@@ -1,0 +1,84 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from casmi import io, metric, validation
+from casmi.adducts import PROTON, formula_mass
+from helpers import make_cache
+
+# Изомеры C7H8N4O2 (одна масса) + кофеин
+WORLD = {
+    "theobromine": ("Cn1cnc2c1c(=O)[nH]c(=O)n2C", "C7H8N4O2"),
+    "paraxanthine": ("Cn1cnc2c1c(=O)n(C)c(=O)[nH]2", "C7H8N4O2"),
+    "theophylline": ("Cn1c(=O)c2[nH]cnc2n(C)c1=O", "C7H8N4O2"),
+    "caffeine": ("Cn1cnc2c1c(=O)n(C)c(=O)n2C", "C8H10N4O2"),
+}
+
+
+def build_world():
+    rows, peaks = [], []
+    for j, (name, (smi, formula)) in enumerate(WORLD.items()):
+        key = metric.metric_ik14(smi)
+        pmz = formula_mass(formula) + PROTON
+        frag = [60.0 + 10 * j, 70.5 + 10 * j, 83.25 + 10 * j]  # у каждой структуры свои фрагменты
+        for r in range(3):
+            raw = "TAUTOMERVARIANT" if (name == "theobromine" and r == 2) else key  # тот же ключ метрики
+            rows.append({io.C_IK14: raw, io.C_SMILES: smi, io.C_ADDUCT: "[M+H]+", io.C_PMZ: pmz,
+                         io.C_FORMULA: formula, io.C_LIB: "enveda-180"})
+            peaks.append((frag, [1.0, 0.5, 0.25]))
+    rows = pd.DataFrame(rows)
+    cache = make_cache(rows, peaks)
+    keys = np.array([metric.metric_ik14(s) for s in rows[io.C_SMILES]], dtype=object)
+    # запрос — строка 0 теобромина
+    q = rows.iloc[[0]].copy()
+    q.index = pd.Index([0], name="row_id")
+    q[io.C_MOL] = "t_0"
+    q["metric_key"] = keys[0]
+    q[io.C_MZ] = [peaks[0][0]]
+    q[io.C_INT] = [peaks[0][1]]
+    split = validation.Split("t", q, {"t_0": WORLD["theobromine"][0]})
+    return cache, keys, split
+
+
+def test_mode_masks():
+    cache, keys, split = build_world()
+    a, extra_a = validation.mode_masks(cache, keys, split, "a")
+    assert not a[0] and a[1:].all() and extra_a is None
+    b, extra_b = validation.mode_masks(cache, keys, split, "b")
+    assert not b[:3].any() and b[3:].all()  # включая строку с другим inchikey14, но тем же ключом метрики
+    assert set(extra_b["key"]) == {keys[0], "TAUTOMERVARIANT"}
+    c, extra_c = validation.mode_masks(cache, keys, split, "c")
+    assert np.array_equal(b, c) and extra_c is None
+
+
+def test_modes_end_to_end():
+    cache, keys, split = build_world()
+    res = validation.evaluate(split, cache, keys, validation.baseline_predictor(cache, n_jobs=1), verbose=False)
+    assert res["a"]["mrr"] == 1.0          # остальные спектры структуры в библиотеке
+    assert res["b"]["in_top25"] == 1.0     # спектров нет, но структура в пуле
+    assert res["c"]["mrr"] == 0.0          # структуры нет в пуле
+
+
+def test_leak_is_detected():
+    cache, keys, split = build_world()
+    cheat = lambda lib_mask, extra, queries: {"t_0": [WORLD["theobromine"][0]]}
+    with pytest.raises(AssertionError, match="УТЕЧКА"):
+        validation.evaluate(split, cache, keys, cheat, modes=("c",), verbose=False)
+
+
+def test_enveda_query_selection_invariants():
+    rng = np.random.default_rng(0)
+    n = 3000
+    rows = pd.DataFrame({
+        io.C_LIB: rng.choice(["enveda-180", "gnps"], n, p=[0.8, 0.2]),
+        io.C_ADDUCT: rng.choice(["[M+H]+", "[M-H]-", "[2M+Na]+", "[M+Na]+"], n),
+    })
+    keys = np.array([f"K{i}" for i in rng.integers(0, 400, n)], dtype=object)
+    picked = validation.select_enveda_queries(rows, keys, n_structures=150, query_frac=0.65, seed=1)
+    assert len(picked) == 150
+    for k, rids in picked.items():
+        assert len(rids) >= 1
+        assert (keys[rids] == k).all()
+        assert (rows[io.C_LIB].to_numpy()[rids] == "enveda-180").all()
+        assert np.isin(rows[io.C_ADDUCT].to_numpy()[rids], validation.TEST_ADDUCTS).all()
+        assert (keys == k).sum() > len(rids)  # хотя бы одна строка структуры осталась в train

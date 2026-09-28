@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "casmi"
+version = "0.1.0"
+description = "Enveda CASMI 2026: структура молекулы по MS/MS-спектрам"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pyarrow",
+]
+
+[project.optional-dependencies]
+# RDKit нужен для ключа метрики и валидации; версия закреплена официальной метрикой
+chem = ["rdkit==2026.3.3"]
+dev = ["pytest", "kaggle"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
