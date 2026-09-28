@@ -17,6 +17,9 @@ def test_formula_mass_ignores_charge_suffix():
     assert formula_mass("C12H30N2+2") == formula_mass("C12H30N2")
     assert formula_mass("C30H60N3O3+3") == formula_mass("C30H60N3O3")
     assert formula_mass("C7H5O2-") == formula_mass("C7H5O2")
+    assert formula_mass("[C53H61N4O7S2]+") == formula_mass("C53H61N4O7S2")
+    assert formula_mass("[C22H26N6O2S2]2+") == formula_mass("C22H26N6O2S2")
+    assert formula_mass("[C5H14NO]+2") == formula_mass("C5H14NO")
 
 
 @pytest.mark.parametrize("bad", ["", "c8h10", "C8H10N4O2x", "Xx2"])

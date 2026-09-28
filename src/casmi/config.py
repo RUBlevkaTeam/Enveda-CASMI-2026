@@ -45,7 +45,10 @@ class BaselineParams:
     adducts: str = "table"       # 'table' — таблица ноутбука; 'parsed' — разбор любой записи аддукта
     pool_key: str = "inchikey14"  # 'inchikey14' — колонка данных; 'metric_key' — ключ метрики (дедуп таутомеров)
     pool_mass: str = "observed"  # 'observed' — медиана нейтральных масс строк; 'formula' — по molecular_formula
-    stable_sort: bool = False    # устойчивая сортировка пула по массе: порядок при равных массах не зависит от версии numpy
+    # Порядок пула при равных массах (у изомеров с массой по формуле она совпадает точно, и при равных
+    # скорах именно он решает ранг): 'numpy' — как в ноутбуке (np.argsort, зависит от порядка вставки
+    # и версии numpy); 'hash' — по crc32 ключа: детерминированно и не зависит от источника/режима.
+    tie_order: str = "numpy"
 
     @property
     def adduct_table(self):

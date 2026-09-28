@@ -58,15 +58,17 @@ MONOISOTOPIC = {
 }
 _TOKEN = re.compile(r'([A-Z][a-z]?)(\d*)')
 _CHARGE = re.compile(r'[+-]\d*$')
+_BRACKETED = re.compile(r'^\[(.+)\](?:\d*[+-]|[+-]\d*)?$')  # COCONUT: '[C53H61N4O7S2]+', '[C22H26N6O2S2]2+'
 
 
 def formula_mass(formula: str) -> float:
-    """Моноизотопная масса по брутто-формуле; заряд в конце ('+', '-', '+2') игнорируется.
+    """Моноизотопная масса по брутто-формуле; заряд в конце ('+', '-', '+2') и скобки '[...]+' игнорируются.
 
     Для постоянно заряженных молекул ('C12H19N2O2+') это масса нейтрального набора атомов,
     то есть та же конвенция, что у сдвига '[M]+' в BASELINE_ADDUCTS (M = pmz + e).
     """
-    body = _CHARGE.sub('', formula)
+    m = _BRACKETED.match(formula)
+    body = m.group(1) if m else _CHARGE.sub('', formula)
     pos = 0
     mass = 0.0
     for m in _TOKEN.finditer(body):

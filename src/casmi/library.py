@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import multiprocessing as mp
 import time
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -199,5 +200,10 @@ def build_baseline_library(cache: RowCache, lib_mask: np.ndarray | None = None,
             smiles_of[k] = s
         masses = np.concatenate([masses, extra["mass"].to_numpy(np.float64)])
     keys = np.array(list(smiles_of))  # ширина dtype по самому длинному ключу
-    order = np.argsort(masses, kind="stable" if params.stable_sort else None)
+    if params.tie_order == "numpy":
+        order = np.argsort(masses)
+    elif params.tie_order == "hash":
+        order = np.lexsort((np.fromiter((zlib.crc32(k.encode()) for k in smiles_of), np.int64, len(smiles_of)), masses))
+    else:
+        raise ValueError(params.tie_order)
     return Library(keys[order], masses[order], smiles_of, spectra)

@@ -83,3 +83,45 @@ def test_enveda_query_selection_invariants():
         assert (rows[io.C_LIB].to_numpy()[rids] == "enveda-180").all()
         assert np.isin(rows[io.C_ADDUCT].to_numpy()[rids], validation.TEST_ADDUCTS).all()
         assert (keys == k).sum() > len(rids)  # хотя бы одна строка структуры осталась в train
+
+
+def external_pool(keys):
+    """Внешний пул: теобромин (отложенная структура) + посторонний изомер."""
+    smi = WORLD["theobromine"][0]
+    return pd.DataFrame({"ext_id": ["X1", "X2"], "smiles": [smi, "CN1C(=O)N(C)c2nc[nH]c2C1=O"],
+                         io.C_IK14: ["EXT1", "EXT2"],
+                         "metric_key": [keys[0], metric.metric_ik14("CN1C(=O)N(C)c2nc[nH]c2C1=O")],
+                         "mass": [formula_mass("C7H8N4O2")] * 2})
+
+
+def test_mode_masks_with_external():
+    cache, keys, split = build_world()
+    ext = external_pool(keys)
+    _, extra_c = validation.mode_masks(cache, keys, split, "c", ext)
+    assert keys[0] in set(extra_c["metric_key"])          # (c): внешний пул не трогаем
+    _, extra_c0 = validation.mode_masks(cache, keys, split, "c0", ext)
+    assert keys[0] not in set(extra_c0["metric_key"])     # (c0): убрано отовсюду
+    _, extra_b = validation.mode_masks(cache, keys, split, "b", ext)
+    assert len(extra_b) == 3 + len(ext)
+
+
+def test_modes_with_external_end_to_end():
+    import dataclasses
+    from casmi.config import BaselineParams
+    cache, keys, split = build_world()
+    cache.rows["metric_key"] = keys
+    params = dataclasses.replace(BaselineParams(), pool_key="metric_key", pool_mass="formula", tie_order="hash")
+    res = validation.evaluate(split, cache, keys, validation.baseline_predictor(cache, params, n_jobs=1),
+                              external=external_pool(keys), verbose=False)
+    assert res["external_coverage"] == 1.0
+    assert res["c"]["in_top25"] == 1.0   # новая для train структура находится во внешнем пуле
+    assert res["c0"]["mrr"] == 0.0
+
+
+def test_leak_in_c0_is_detected_with_external():
+    cache, keys, split = build_world()
+    cheat = lambda lib_mask, extra, queries: {"t_0": [WORLD["theobromine"][0]]}
+    with pytest.raises(AssertionError, match="УТЕЧКА"):
+        validation.evaluate(split, cache, keys, cheat, modes=("c0",), external=external_pool(keys), verbose=False)
+    # в (c) с внешним пулом найти ответ законно
+    validation.evaluate(split, cache, keys, cheat, modes=("c",), external=external_pool(keys), verbose=False)

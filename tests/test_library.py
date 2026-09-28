@@ -96,3 +96,16 @@ def test_pool_by_metric_key_and_formula_mass():
         [neutral_mass(p, a) for p, a in zip(rows[io.C_PMZ], rows[io.C_ADDUCT])])].nunique() < len(base.keys)
     assert np.all(lib.masses == formula_mass("C8H10N4O2"))
     assert sum(map(len, lib.spectra.values())) <= sum(map(len, base.spectra.values()))
+
+
+def test_hash_tie_order_is_independent_of_insertion_order():
+    import dataclasses
+    from casmi.config import BaselineParams
+    rows, peaks = random_world(2)
+    cache = make_cache(rows, peaks)
+    params = dataclasses.replace(BaselineParams(), tie_order="hash")
+    extra = pd.DataFrame({io.C_IK14: [f"EXT{i:011d}" for i in range(30)], "smiles": [f"S{i}" for i in range(30)],
+                          "mass": [250.0] * 30})  # 30 изобар: порядок решает только тай-брейк
+    a = build_baseline_library(cache, None, extra, params)
+    b = build_baseline_library(cache, None, extra.iloc[::-1], params)
+    assert list(a.keys) == list(b.keys)

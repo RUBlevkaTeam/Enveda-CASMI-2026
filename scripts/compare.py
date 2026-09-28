@@ -29,6 +29,8 @@ def main() -> None:
         if split not in b["splits"]:
             continue
         for mode, ra in a["splits"][split].items():
+            if not isinstance(ra, dict):
+                continue
             rb = b["splits"][split].get(mode)
             if rb is None or "rr" not in ra or "rr" not in rb:
                 continue
