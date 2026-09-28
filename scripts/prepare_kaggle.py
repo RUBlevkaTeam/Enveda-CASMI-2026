@@ -52,14 +52,15 @@ def main() -> None:
     shutil.rmtree(arts, ignore_errors=True)
     arts.mkdir(parents=True)
     src = config.artifacts_dir()
-    pd.read_parquet(src / "structures.parquet", columns=["normalized_smiles", "metric_key"]).to_parquet(
+    pd.read_parquet(src / "structures.parquet", columns=["normalized_smiles", "metric_key", "inchikey14"]).to_parquet(
         arts / "structures.parquet")
     for name in args.external:
         pd.read_parquet(src / "external" / f"{name}.parquet",
                         columns=["smiles", "inchikey14", "metric_key", "mass", "formula", "np_likeness"]
                         ).to_parquet(arts / f"{name}.parquet")
-    if args.pubchem_lit:  # литературный слой PubChem (PMID ≥ 1)
+    if args.pubchem_lit:  # литературный слой PubChem (PMID ≥ 1) и популярность структур train/COCONUT
         shutil.copy(src / "pubchem" / "lit.parquet", arts / "lit.parquet")
+        shutil.copy(src / "pubchem" / "pmid_by_ik14.parquet", arts / "pmid_by_ik14.parquet")
     if args.model:  # LTR: фингерпринты пула и модель
         shutil.copy(src / "fp" / "morgan2048.npy", arts / "morgan2048.npy")
         shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")

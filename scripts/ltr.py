@@ -33,19 +33,7 @@ def load_env():
     co = pd.read_parquet(art / "external" / "coconut.parquet")
     lit = pd.read_parquet(art / "pubchem" / "lit.parquet")
     pm_ik = pd.read_parquet(art / "pubchem" / "pmid_by_ik14.parquet")["pubchem_pmid"]
-    # метаданные структур (не зависят от маски): COCONUT, NP-likeness, популярность (PMID), литературный слой
-    tr = st.assign(pmid=st["inchikey14"].map(pm_ik)).groupby("metric_key")["pmid"].max()
-    parts = [pd.DataFrame({"pmid": tr}),
-             pd.DataFrame({"in_coconut": 1, "np_likeness": co["np_likeness"].to_numpy(),
-                           "pmid": co["inchikey14"].map(pm_ik).to_numpy()}, index=co["metric_key"].to_numpy()),
-             pd.DataFrame({"pmid": lit["pmid"].to_numpy(), "is_lit": 1}, index=lit["metric_key"].to_numpy())]
-    struct_meta = pd.concat(parts).groupby(level=0).agg({"in_coconut": "max", "np_likeness": "first",
-                                                         "pmid": "max", "is_lit": "max"})
-    struct_meta["is_lit"] = struct_meta["is_lit"].fillna(0).where(struct_meta["pmid"].fillna(0) < 1, 1)
-    true_ik14 = st.groupby("metric_key")["inchikey14"].agg(set).to_dict()
-    # внешний пул: COCONUT ∪ литературный слой PubChem (без дублей с COCONUT; дубли с train — под маской)
-    ext = pd.concat([co, lit.loc[lit["in_coconut"] == 0, ["metric_key", "inchikey14", "smiles", "formula", "mass"]]],
-                    ignore_index=True) if PUBCHEM else co
+    struct_meta, ext, true_ik14 = features.structure_meta(st, co, lit if PUBCHEM else None, pm_ik)
     idx_dir = art / "analog_index"
     if not (idx_dir / "n_rows.txt").exists():
         analogs.SpectralIndex.build(cache.store).save(idx_dir)

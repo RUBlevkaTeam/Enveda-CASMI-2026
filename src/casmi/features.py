@@ -382,3 +382,33 @@ FEATURES_EXCLUDE = {"molecule_id", "cand_key", "cand_smiles", "label"}
 
 def feature_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if c not in FEATURES_EXCLUDE and not c.startswith("_")]
+
+
+def structure_meta(structures: pd.DataFrame, coconut: pd.DataFrame | None, lit: pd.DataFrame | None,
+                   pmid_by_ik14: pd.Series | None) -> tuple[pd.DataFrame, pd.DataFrame | None, dict]:
+    """Метаданные структур (не зависят от маски) и внешний пул — одинаково для обучения и Kaggle-инференса.
+
+    structures: metric_key, inchikey14 (train); coconut: metric_key, inchikey14, smiles, formula, mass, np_likeness;
+    lit: литературный слой PubChem (metric_key «PC:<ik14>», inchikey14, smiles, formula, mass, pmid, in_coconut).
+    → (struct_meta [in_coconut, np_likeness, pmid, is_lit], внешний пул COCONUT ∪ lit без дублей COCONUT,
+       {ключ метрики → множество стандартных InChIKey14} для меток).
+    """
+    pm = pmid_by_ik14 if pmid_by_ik14 is not None else pd.Series(dtype=float)
+    parts = [pd.DataFrame({"pmid": structures.assign(pmid=structures["inchikey14"].map(pm))
+                           .groupby("metric_key")["pmid"].max()})]
+    ext_parts = []
+    if coconut is not None:
+        parts.append(pd.DataFrame({"in_coconut": 1, "np_likeness": coconut["np_likeness"].to_numpy(),
+                                   "pmid": coconut["inchikey14"].map(pm).to_numpy()},
+                                  index=coconut["metric_key"].to_numpy()))
+        ext_parts.append(coconut)
+    if lit is not None:
+        parts.append(pd.DataFrame({"pmid": lit["pmid"].to_numpy(), "is_lit": 1}, index=lit["metric_key"].to_numpy()))
+        ext_parts.append(lit.loc[lit["in_coconut"] == 0, ["metric_key", "inchikey14", "smiles", "formula", "mass"]])
+    meta = pd.concat(parts).groupby(level=0).agg({"in_coconut": "max", "np_likeness": "first", "pmid": "max",
+                                                  "is_lit": "max"})
+    meta["is_lit"] = meta["is_lit"].fillna(0).where(meta["pmid"].fillna(0) < 1, 1)
+    external = pd.concat(ext_parts, ignore_index=True) if ext_parts else None
+    true_ik14 = structures.groupby("metric_key")["inchikey14"].agg(set).to_dict()
+    return meta, external, true_ik14
+
