@@ -1,8 +1,8 @@
 """Замер метода на локальной валидации в режимах a/b/c.
 
 Запуск:
-  python scripts/evaluate.py --name baseline --split enveda --limit 500   # быстрый dev-замер
-  python scripts/evaluate.py --name baseline --split enveda npx          # полный
+  python scripts/evaluate.py --method baseline --split enveda --limit 500   # быстрый dev-замер
+  python scripts/evaluate.py --method baseline --split enveda npx          # полный
 Результат: таблица в консоли + artifacts/results/<name>.json; строку в EXPERIMENTS.md вносим руками.
 """
 from __future__ import annotations
@@ -26,7 +26,8 @@ def make_predictor(name: str, cache: library.RowCache, jobs: int) -> validation.
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--name", default="baseline")
+    ap.add_argument("--method", default="baseline", help="какой предиктор (см. make_predictor)")
+    ap.add_argument("--name", default=None, help="тег результата; по умолчанию = method")
     ap.add_argument("--split", nargs="+", default=["enveda", "npx"])
     ap.add_argument("--modes", nargs="+", default=list(validation.MODES))
     ap.add_argument("--limit", type=int, default=None, help="первые N молекул сплита")
@@ -35,6 +36,7 @@ def main() -> None:
                     help="на скольких молекулах сверять с официальным score(); 0 — на всех")
     args = ap.parse_args()
     args.official_check = args.official_check or None
+    args.name = args.name or args.method
 
     art = config.artifacts_dir()
     t0 = time.time()
@@ -43,9 +45,9 @@ def main() -> None:
     keys = validation.row_metric_keys(cache.rows, structures)
     key_cache = dict(zip(structures["normalized_smiles"], structures["metric_key"]))
     print(f"кэш загружен за {time.time() - t0:.0f}s", flush=True)
-    predictor = make_predictor(args.name, cache, args.jobs)
+    predictor = make_predictor(args.method, cache, args.jobs)
 
-    results = {"name": args.name, "limit": args.limit, "argv": sys.argv[1:], "splits": {}}
+    results = {"name": args.name, "method": args.method, "limit": args.limit, "argv": sys.argv[1:], "splits": {}}
     for s in args.split:
         split = validation.Split.load(art / "splits", s).subset(args.limit)
         results["splits"][s] = validation.evaluate(split, cache, keys, predictor, tuple(args.modes),

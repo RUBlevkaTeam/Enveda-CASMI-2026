@@ -87,7 +87,7 @@ Code competition: решение — Kaggle-ноутбук без интерне
 .venv/bin/python scripts/build_cache.py --jobs 8            # кэш строк train + спектры бейзлайна (~30 с, ~4 ГБ)
 .venv/bin/python scripts/build_structures.py --jobs 11      # ключи метрики + точные массы (~30 CPU-мин)
 .venv/bin/python scripts/make_splits.py                     # сплиты enveda / npx → artifacts/splits
-.venv/bin/python scripts/evaluate.py --name baseline --split enveda --limit 500   # dev-замер
+.venv/bin/python scripts/evaluate.py --method baseline --split enveda --limit 500   # dev-замер
 .venv/bin/python scripts/parity_baseline.py                 # паритет с исходным ноутбуком
 .venv/bin/python scripts/package_code.py --user <kaggle-user>  # папка для Kaggle dataset с кодом
 ```

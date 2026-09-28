@@ -132,7 +132,7 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
     rows = cache.rows
     if mode == "a":
         return ~np.isin(rows.index.to_numpy(), split.queries.index.to_numpy()), None
-    removed = np.isin(keys, list(split.holdout_keys))
+    removed = pd.Series(keys).isin(split.holdout_keys).to_numpy()  # хэш; np.isin по object-строкам в разы медленнее
     if mode == "c":
         return ~removed, None
     if mode == "b":
