@@ -36,7 +36,8 @@ select_np_queries = validation.select_np_queries  # перенесена в vali
 
 
 def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclude: set, coconut_keys: set,
-                     n_env: int, n_np: int, seed: int = 1) -> dict[str, validation.Split]:
+                     n_env: int, n_np: int, seed: int = 1, n_pub: int = 0,
+                     pubchem_keys: set | None = None) -> dict[str, validation.Split]:
     rows = cache.rows
     ok = ~pd.Series(keys).isin(exclude).to_numpy()
     out = {}
@@ -49,12 +50,17 @@ def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclud
         allowed = coconut_keys - exclude
         picked = select_np_queries(rows, keys, allowed, n_np, seed + 1)
         out["N"] = validation._finish_split("trN", rows, keys, picked, train_path)
+    if n_pub:  # P: структуры публичных библиотек вне COCONUT, но в литературном слое PubChem
+        allowed = (pubchem_keys or set()) - coconut_keys - exclude
+        picked = select_np_queries(rows, keys, allowed, n_pub, seed + 2)
+        out["P"] = validation._finish_split("trP", rows, keys, picked, train_path)
     return out
 
 
 def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, validation.Split],
                             external: pd.DataFrame, struct_meta: pd.DataFrame, params: BaselineParams,
-                            n_jobs: int = 10, verbose: bool = True, analog=None) -> pd.DataFrame:
+                            n_jobs: int = 10, verbose: bool = True, analog=None,
+                            true_ik14: dict | None = None) -> pd.DataFrame:
     meta = features.RowMeta.from_cache(cache)
     row_ids = cache.rows.index.to_numpy()
     lib_col = cache.rows[io.C_LIB].astype(object).to_numpy()
@@ -64,7 +70,7 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
             t0 = time.time()
             qs = []
             for pop, sp in pops.items():
-                if mode == "c" and pop != "N":
+                if mode == "c" and pop not in ("N", "P"):
                     continue
                 q = sp.queries[_fold(sp.queries["metric_key"]) == k]
                 qs.append(q.assign(_pop=pop))
@@ -73,7 +79,7 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
             q = pd.concat(qs)
             if mode == "a":
                 blocked = np.isin(row_ids, q.index.to_numpy())
-                qn = q[q["_pop"] == "N"]
+                qn = q[q["_pop"].isin(["N", "P"])]
                 if len(qn):  # N: все спектры структуры из библиотеки запроса
                     pairs = pd.MultiIndex.from_arrays([qn["metric_key"].to_numpy(), qn[io.C_LIB].to_numpy()]).unique()
                     blocked |= pd.MultiIndex.from_arrays([keys, lib_col]).isin(pairs)
@@ -82,7 +88,7 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
                 lib_mask = ~pd.Series(keys).isin(set(q["metric_key"])).to_numpy()
             pool = features.build_pool(cache, lib_mask, external, struct_meta)
             actx = analog.for_pool(pool.keys, lib_mask) if analog is not None else None
-            f = features.featurize(q, pool, cache, meta, params, n_jobs, actx)
+            f = features.featurize(q, pool, cache, meta, params, n_jobs, actx, true_ik14)
             pop_of = q.groupby(io.C_MOL)["_pop"].first()
             f["_pop"] = f["molecule_id"].map(pop_of).to_numpy()
             f["_mode"], f["_fold"] = mode, k
@@ -96,12 +102,12 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
 
 def build_eval_features(cache: RowCache, keys: np.ndarray, split: validation.Split, mode: str,
                         external: pd.DataFrame, struct_meta: pd.DataFrame, params: BaselineParams,
-                        n_jobs: int = 10, analog=None) -> pd.DataFrame:
+                        n_jobs: int = 10, analog=None, true_ik14: dict | None = None) -> pd.DataFrame:
     meta = features.RowMeta.from_cache(cache)
     lib_mask, extra = validation.mode_masks(cache, keys, split, mode, external)
     pool = features.build_pool(cache, lib_mask, extra, struct_meta)
     actx = analog.for_pool(pool.keys, lib_mask) if analog is not None else None
-    f = features.featurize(split.queries, pool, cache, meta, params, n_jobs, actx)
+    f = features.featurize(split.queries, pool, cache, meta, params, n_jobs, actx, true_ik14)
     if mode == "c0" and len(f) and f["label"].any():
         raise AssertionError("УТЕЧКА: в режиме c0 правильный кандидат попал в пул")
     return f
@@ -137,10 +143,19 @@ def rank_top(df: pd.DataFrame, score: np.ndarray, k: int = 25) -> dict[str, list
 
 
 def evaluate_scores(df: pd.DataFrame, score: np.ndarray, answers: dict[str, str]) -> dict[str, float]:
-    """rr по молекулам (молекулы без кандидатов — 0) через метрику с ключами из признаков."""
-    preds = rank_top(df, score) if len(df) else {}
-    key_cache = dict(zip(df["cand_smiles"], df["cand_key"])) if len(df) else {}
-    return metric.reciprocal_ranks(preds, answers, key_cache=key_cache)
+    """rr по молекулам (молекулы без кандидатов — 0) по меткам признаков: label = совпадение ключа метрики
+    или стандартного InChIKey14 (у кандидатов PubChem ключа метрики нет; расхождение с метрикой ~1.6%)."""
+    out = {m: 0.0 for m in answers}
+    if not len(df):
+        return out
+    d = df[["molecule_id", "label"]].assign(_s=score)
+    d = d.sort_values(["molecule_id", "_s"], ascending=[True, False], kind="stable")
+    d["_r"] = d.groupby("molecule_id", sort=False).cumcount() + 1
+    hit = d[(d["label"] == 1) & (d["_r"] <= 25)].groupby("molecule_id")["_r"].min()
+    for m, r in hit.items():
+        if m in out:
+            out[m] = 1.0 / r
+    return out
 
 
 def single_feature_mrr(df: pd.DataFrame, feats: list[str], answers: dict[str, str]) -> pd.Series:

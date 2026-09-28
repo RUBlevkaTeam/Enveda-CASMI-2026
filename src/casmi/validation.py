@@ -189,7 +189,10 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
         return ~removed, external
     if mode == "c0":
         if external is not None:
-            external = external[~external["metric_key"].isin(split.holdout_keys)]
+            gone = external["metric_key"].isin(split.holdout_keys)
+            if "inchikey14" in external.columns:  # кандидаты PubChem: ключ «PC:<ik14>», убираем и по InChIKey14
+                gone |= external["inchikey14"].isin(set(rows.loc[removed, io.C_IK14]))
+            external = external[~gone.to_numpy()]
         return ~removed, external
     if mode == "b":
         r = rows[removed]

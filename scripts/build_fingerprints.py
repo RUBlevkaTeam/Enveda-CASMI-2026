@@ -37,6 +37,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--external", nargs="*", default=["coconut"])
+    ap.add_argument("--pubchem-lit", action="store_true")
     args = ap.parse_args()
     art = config.artifacts_dir()
     t0 = time.time()
@@ -45,6 +46,8 @@ def main() -> None:
     for name in args.external:
         e = pd.read_parquet(art / "external" / f"{name}.parquet", columns=["metric_key", "smiles", "mass"])
         parts.append(e)
+    if args.pubchem_lit:  # литературный слой PubChem: ключ «PC:<InChIKey14>»
+        parts.append(pd.read_parquet(art / "pubchem" / "lit.parquet", columns=["metric_key", "smiles", "mass"]))
     keys = pd.concat(parts, ignore_index=True).drop_duplicates("metric_key").reset_index(drop=True)
     smiles = keys["smiles"].tolist()
     chunks = [smiles[i:i + 5000] for i in range(0, len(smiles), 5000)]

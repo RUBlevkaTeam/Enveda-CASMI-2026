@@ -125,3 +125,14 @@ def test_leak_in_c0_is_detected_with_external():
         validation.evaluate(split, cache, keys, cheat, modes=("c0",), external=external_pool(keys), verbose=False)
     # в (c) с внешним пулом найти ответ законно
     validation.evaluate(split, cache, keys, cheat, modes=("c",), external=external_pool(keys), verbose=False)
+
+
+def test_c0_removes_external_copies_by_inchikey14():
+    """Копия отложенной структуры во внешнем пуле под другим ключом (как PubChem «PC:<ik14>») тоже убирается в c0."""
+    cache, keys, split = build_world()
+    ext = external_pool(keys)
+    ext.loc[0, "metric_key"] = "PC:SOMEKEY"
+    ext.loc[0, io.C_IK14] = cache.rows.loc[0, io.C_IK14]
+    ext = ext.rename(columns={io.C_IK14: "inchikey14"})
+    _, extra_c0 = validation.mode_masks(cache, keys, split, "c0", ext)
+    assert "PC:SOMEKEY" not in set(extra_c0["metric_key"])

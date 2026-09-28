@@ -44,6 +44,7 @@ class Pool:
     smiles: np.ndarray
     formula: np.ndarray
     mass: np.ndarray
+    ik14: np.ndarray          # стандартный InChIKey14 (метки кандидатов PubChem, дедуп)
     prior: pd.DataFrame       # априорные признаки, построчно выровнены с keys
     row_off: np.ndarray       # CSR: строки библиотеки кандидата i — row_ids[row_off[i]:row_off[i+1]]
     row_ids: np.ndarray
@@ -83,30 +84,39 @@ def build_pool(cache: RowCache, lib_mask: np.ndarray | None, extra: pd.DataFrame
     idx = np.arange(len(rows)) if lib_mask is None else np.flatnonzero(lib_mask)
     nm = neutral_masses(rows[io.C_PMZ].to_numpy()[idx], rows[io.C_ADDUCT].to_numpy()[idx], None)
     idx = idx[~np.isnan(nm)]
-    r = pd.DataFrame({"key": rows["metric_key"].to_numpy()[idx], "row": idx,
+    r = pd.DataFrame({"key": rows["metric_key"].to_numpy()[idx], "row": idx, "ik14": rows[io.C_IK14].to_numpy()[idx],
                       "smiles": rows[io.C_SMILES].to_numpy()[idx], "formula": rows[io.C_FORMULA].to_numpy()[idx],
                       "lib": rows[io.C_LIB].to_numpy()[idx], "npk": rows["n_peaks"].to_numpy()[idx]})
     lib = r["lib"].astype(str)
     r["is_env"] = (lib == "enveda-180").to_numpy(np.int8)
     r["is_pub"] = (~lib.str.startswith("enveda")).to_numpy(np.int8)
-    train = r.groupby("key", sort=False).agg(smiles=("smiles", "first"), formula=("formula", "first"),
+    train = r.groupby("key", sort=False).agg(smiles=("smiles", "first"), formula=("formula", "first"), ik14=("ik14", "first"),
                                              n_spec=("row", "size"), n_libs=("lib", "nunique"),
                                              has_enveda=("is_env", "max"), has_public=("is_pub", "max"))
     train["has_train"] = np.int8(1)
     parts = [train]
     if extra is not None and len(extra):
         e = extra[~extra["metric_key"].isin(train.index)].drop_duplicates("metric_key")
+        if "inchikey14" in e.columns:  # дубликаты по стандартному InChIKey14 (PubChem ↔ train/COCONUT) — первый
+            ik = e["inchikey14"].astype(object)
+            dup = ik.isin(set(train["ik14"])) | (ik.notna() & ik.duplicated())
+            e = e[~dup.to_numpy()]
         parts.append(pd.DataFrame({"smiles": e["smiles"].to_numpy(), "formula": e["formula"].to_numpy(),
+                                   "ik14": (e["inchikey14"] if "inchikey14" in e.columns else pd.Series(None, index=e.index)).to_numpy(),
                                    "n_spec": 0, "n_libs": 0, "has_enveda": np.int8(0), "has_public": np.int8(0),
                                    "has_train": np.int8(0)}, index=pd.Index(e["metric_key"].to_numpy(), name="key")))
     pool = pd.concat(parts)
     fm = {f: formula_mass(f) for f in pool["formula"].unique()}
     pool["mass"] = pool["formula"].map(fm).to_numpy(np.float64)
+    meta_cols = ["in_coconut", "np_likeness", "pmid", "is_lit"]
     if struct_meta is not None:
-        pool = pool.join(struct_meta[["in_coconut", "np_likeness"]], how="left")
-        pool["in_coconut"] = pool["in_coconut"].fillna(0).astype(np.int8)
-    else:
-        pool["in_coconut"], pool["np_likeness"] = np.int8(0), np.nan
+        pool = pool.join(struct_meta[[c for c in meta_cols if c in struct_meta.columns]], how="left")
+    for c in meta_cols:
+        if c not in pool.columns:
+            pool[c] = np.nan
+    for c in ("in_coconut", "is_lit"):
+        pool[c] = pool[c].fillna(0).astype(np.int8)
+    pool["pmid_log"] = np.log1p(pool["pmid"].fillna(0).to_numpy(np.float64))
     crc = np.fromiter((zlib.crc32(str(k).encode()) for k in pool.index), np.int64, len(pool))
     order = np.lexsort((crc, pool["mass"].to_numpy()))
     pool = pool.iloc[order]
@@ -119,9 +129,11 @@ def build_pool(cache: RowCache, lib_mask: np.ndarray | None, extra: pd.DataFrame
     rr = rr[rr.groupby("cand").cumcount() < MAX_SPEC_PER_CAND]
     counts = np.bincount(rr["cand"].to_numpy(), minlength=len(pool))
     row_off = np.concatenate([[0], np.cumsum(counts)])
-    prior = pool[["n_spec", "n_libs", "has_enveda", "has_public", "has_train", "in_coconut", "np_likeness"]].reset_index(drop=True)
+    prior = pool[["n_spec", "n_libs", "has_enveda", "has_public", "has_train", "in_coconut", "np_likeness",
+                  "pmid_log", "is_lit"]].reset_index(drop=True)
     return Pool(pool.index.to_numpy(), pool["smiles"].to_numpy(), pool["formula"].to_numpy(),
-                pool["mass"].to_numpy(), prior, row_off, rr["row"].to_numpy(np.int64))
+                pool["mass"].to_numpy(), pool["ik14"].astype(object).to_numpy(), prior, row_off,
+                rr["row"].to_numpy(np.int64))
 
 
 # ---------------- подформулы ----------------
@@ -280,7 +292,8 @@ def _library_features(q: Query, pool: Pool, cands: np.ndarray, cache: RowCache, 
 
 
 def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params: BaselineParams,
-                   dense: np.ndarray, true_key: str | None = None, analog=None) -> pd.DataFrame | None:
+                   dense: np.ndarray, true_key: str | None = None, analog=None,
+                   true_ik14: set | None = None) -> pd.DataFrame | None:
     tol = q.target * WINDOW_PPM * 1e-6
     lo, hi = np.searchsorted(pool.mass, [q.target - tol, q.target + tol])
     if hi <= lo:
@@ -310,14 +323,18 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
         f[c] = pool.prior[c].to_numpy()[cands]
     # контекст запроса и относительные признаки
     f["q_nspec"], f["q_polarity"], f["q_mass"], f["q_ncand"] = len(q.specs), q.polarity, q.target, len(cands)
-    for col in ("cos_max", "ent_max", "cos_mean", "subf_int"):
+    f["pubchem_only"] = ((f["has_train"] == 0) & (f["in_coconut"] == 0)).astype(np.int8)
+    for col in ("cos_max", "ent_max", "cos_mean", "subf_int", "pmid_log"):
         v = f[col].to_numpy()
         best = np.nanmax(v) if np.isfinite(v).any() else np.nan
         f[f"q_best_{col}"] = best
         f[f"{col}_gap"] = v - best
         f[f"{col}_rank"] = pd.Series(v).rank(ascending=False, method="min").to_numpy()
     if true_key is not None:
-        f["label"] = (f["cand_key"].to_numpy() == true_key).astype(np.int8)
+        lab = f["cand_key"].to_numpy() == true_key
+        if true_ik14:
+            lab |= np.isin(pool.ik14[cands].astype(str), list(true_ik14))
+        f["label"] = lab.astype(np.int8)
     return f
 
 
@@ -333,17 +350,21 @@ def _featurize_group(item):
     if q is None:
         return None
     true_key = g["metric_key"].iloc[0] if "metric_key" in g.columns else None
-    return query_features(q, c["pool"], c["cache"], c["meta"], c["params"], c["dense"], true_key, c.get("analog"))
+    true_ik14 = c["true_ik14"].get(true_key) if c.get("true_ik14") is not None and true_key is not None else None
+    return query_features(q, c["pool"], c["cache"], c["meta"], c["params"], c["dense"], true_key, c.get("analog"),
+                          true_ik14)
 
 
 def featurize(queries: pd.DataFrame, pool: Pool, cache: RowCache, meta: RowMeta,
-              params: BaselineParams = BaselineParams(), n_jobs: int = 1, analog=None) -> pd.DataFrame:
+              params: BaselineParams = BaselineParams(), n_jobs: int = 1, analog=None,
+              true_ik14: dict | None = None) -> pd.DataFrame:
     """Признаки для всех молекул queries (колонки как в test.parquet; metric_key → метка label).
 
     analog: casmi.analogs.AnalogContext, подготовленный под этот пул и маску (for_pool) — группа B.
     """
     groups = list(queries.groupby(io.C_MOL, sort=True))
-    _CTX.update(pool=pool, cache=cache, meta=meta, params=params, dense=np.zeros(MAX_BIN), analog=analog)
+    _CTX.update(pool=pool, cache=cache, meta=meta, params=params, dense=np.zeros(MAX_BIN), analog=analog,
+                true_ik14=true_ik14)
     try:
         if n_jobs <= 1:
             parts = [_featurize_group(it) for it in groups]
