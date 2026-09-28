@@ -207,3 +207,12 @@ def build_baseline_library(cache: RowCache, lib_mask: np.ndarray | None = None,
     else:
         raise ValueError(params.tie_order)
     return Library(keys[order], masses[order], smiles_of, spectra)
+
+
+def row_metric_keys(rows: pd.DataFrame, structures: pd.DataFrame) -> np.ndarray:
+    """Ключ метрики для каждой строки кэша (через таблицу структур)."""
+    m = pd.Series(structures["metric_key"].to_numpy(), index=structures[io.C_SMILES].to_numpy())
+    keys = rows[io.C_SMILES].map(m).to_numpy(dtype=object)
+    if pd.isna(keys).any():
+        raise ValueError(f"нет ключа метрики у {pd.isna(keys).sum()} строк")
+    return keys

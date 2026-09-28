@@ -1,12 +1,15 @@
 """Готовит к публикации на Kaggle (сама публикация — вручную или по явному согласию):
 
-  artifacts/kaggle/code/    — dataset <user>/casmi-code с пакетом casmi/
+  artifacts/kaggle/code/      — dataset <user>/casmi-code с пакетом casmi/
+  artifacts/kaggle/artifacts/ — dataset <user>/casmi-artifacts: structures.parquet (SMILES train → ключ
+                                метрики), внешние пулы (coconut.parquet) — только нужные колонки
   artifacts/kaggle/kernel/  — ноутбук notebooks/casmi26_submission.ipynb + kernel-metadata.json
                               (приватный, интернет выключен, подключены соревнование и casmi-code)
 
 Публикация и сабмит:
-  kaggle datasets create  -p artifacts/kaggle/code                  # первый раз (приватный)
-  kaggle datasets version -p artifacts/kaggle/code -m "что изменилось"  # обновление кода
+  kaggle datasets create  -p artifacts/kaggle/code --dir-mode zip   # первый раз (приватный)
+  kaggle datasets version -p artifacts/kaggle/code --dir-mode zip -m "что изменилось"  # обновление кода
+  kaggle datasets create  -p artifacts/kaggle/artifacts             # артефакты (аналогично version)
   kaggle kernels push -p artifacts/kaggle/kernel                    # новая версия ноутбука, запускается на Kaggle
   kaggle kernels status <user>/casmi26-submission                   # дождаться complete
   kaggle competitions submit enveda-CASMI26-molecule-id-mass-spectra \\
@@ -19,6 +22,8 @@ import argparse
 import json
 import shutil
 
+import pandas as pd
+
 from casmi import config
 
 COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
@@ -29,6 +34,8 @@ def main() -> None:
     ap.add_argument("--user", required=True)
     ap.add_argument("--code-slug", default="casmi-code")
     ap.add_argument("--kernel-slug", default="casmi26-submission")
+    ap.add_argument("--artifacts-slug", default="casmi-artifacts")
+    ap.add_argument("--external", nargs="*", default=["coconut"])
     args = ap.parse_args()
     root = config.artifacts_dir() / "kaggle"
 
@@ -38,6 +45,19 @@ def main() -> None:
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     (code / "dataset-metadata.json").write_text(json.dumps(
         {"title": args.code_slug, "id": f"{args.user}/{args.code_slug}", "licenses": [{"name": "CC0-1.0"}]}, indent=1))
+
+    arts = root / "artifacts"
+    shutil.rmtree(arts, ignore_errors=True)
+    arts.mkdir(parents=True)
+    src = config.artifacts_dir()
+    pd.read_parquet(src / "structures.parquet", columns=["normalized_smiles", "metric_key"]).to_parquet(
+        arts / "structures.parquet")
+    for name in args.external:
+        pd.read_parquet(src / "external" / f"{name}.parquet",
+                        columns=["smiles", "inchikey14", "metric_key", "mass"]).to_parquet(arts / f"{name}.parquet")
+    (arts / "dataset-metadata.json").write_text(json.dumps(
+        {"title": args.artifacts_slug, "id": f"{args.user}/{args.artifacts_slug}",
+         "licenses": [{"name": "CC0-1.0"}]}, indent=1))
 
     kernel = root / "kernel"
     shutil.rmtree(kernel, ignore_errors=True)
@@ -54,12 +74,12 @@ def main() -> None:
         "enable_gpu": False,
         "enable_tpu": False,
         "enable_internet": False,
-        "dataset_sources": [f"{args.user}/{args.code_slug}"],
+        "dataset_sources": [f"{args.user}/{args.code_slug}", f"{args.user}/{args.artifacts_slug}"],
         "competition_sources": [COMPETITION],
         "kernel_sources": [],
         "model_sources": [],
     }, indent=1))
-    print(f"готово: {code}, {kernel}")
+    print(f"готово: {code}, {arts}, {kernel}")
 
 
 if __name__ == "__main__":

@@ -33,13 +33,7 @@ QUERY_COLS = [io.C_ADDUCT, io.C_PMZ, io.C_MZ, io.C_INT, io.C_CE, io.C_LIB, io.C_
 MODES = ("a", "b", "c", "c0")  # c0 считается только при внешнем пуле (без него c0 == c)
 
 
-def row_metric_keys(rows: pd.DataFrame, structures: pd.DataFrame) -> np.ndarray:
-    """Ключ метрики для каждой строки кэша (через таблицу структур)."""
-    m = pd.Series(structures["metric_key"].to_numpy(), index=structures[io.C_SMILES].to_numpy())
-    keys = rows[io.C_SMILES].map(m).to_numpy(dtype=object)
-    if pd.isna(keys).any():
-        raise ValueError(f"нет ключа метрики у {pd.isna(keys).sum()} строк")
-    return keys
+row_metric_keys = library.row_metric_keys  # перенесена в library: нужна и на инференсе
 
 
 @dataclass
