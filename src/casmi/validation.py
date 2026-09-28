@@ -144,7 +144,7 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
     if mode == "b":
         r = rows[removed]
         extra = pd.DataFrame({io.C_IK14: r[io.C_IK14].to_numpy(), "metric_key": keys[removed],
-                              "smiles": r[io.C_SMILES].to_numpy(),
+                              "smiles": r[io.C_SMILES].to_numpy(), "formula": r[io.C_FORMULA].to_numpy(),
                               "mass": [formula_mass(f) for f in r[io.C_FORMULA]]})
         return ~removed, extra if external is None else pd.concat([extra, external], ignore_index=True)
     raise ValueError(mode)

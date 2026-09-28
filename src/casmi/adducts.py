@@ -107,3 +107,19 @@ def parse_adduct(adduct) -> tuple[float, float] | None:
         delta += (1 if sign == '+' else -1) * int(count or 1) * gm
     shift = (delta - z * ELECTRON) / abs(z)
     return n / abs(z), shift
+
+
+def formula_counts(formula: str) -> dict[str, int]:
+    """Брутто-формула → {элемент: число}; заряд и скобки игнорируются, как в formula_mass."""
+    m = _BRACKETED.match(formula)
+    body = m.group(1) if m else _CHARGE.sub('', formula)
+    counts: dict[str, int] = {}
+    pos = 0
+    for t in _TOKEN.finditer(body):
+        if t.start() != pos or t.group(1) not in MONOISOTOPIC:
+            raise ValueError(f"не разобрана формула {formula!r}")
+        counts[t.group(1)] = counts.get(t.group(1), 0) + (int(t.group(2)) if t.group(2) else 1)
+        pos = t.end()
+    if pos != len(body) or pos == 0:
+        raise ValueError(f"не разобрана формула {formula!r}")
+    return counts
