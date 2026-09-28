@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from casmi import io
-from casmi.adducts import BASELINE_ADDUCTS, neutral_masses
+from casmi.adducts import formula_mass, neutral_masses
 from casmi.config import BaselineParams
 from casmi.spectrum import Spectrum, prep_spectrum
 
@@ -150,24 +150,33 @@ def _group_median(codes: np.ndarray, values: np.ndarray, n_groups: int) -> np.nd
 
 def build_baseline_library(cache: RowCache, lib_mask: np.ndarray | None = None,
                            extra_pool: pd.DataFrame | None = None,
-                           adduct_table: dict = BASELINE_ADDUCTS) -> Library:
+                           params: BaselineParams = BaselineParams()) -> Library:
     """Библиотека бейзлайна из строк кэша, отмеченных lib_mask.
 
-    extra_pool: структуры без спектров (колонки key, smiles, mass), которые добавляются в пул
-    кандидатов, если их ключа ещё нет (режим (b) валидации, позже — внешние базы).
+    params.adducts / pool_key / pool_mass задают отклонения от исходного ноутбука
+    (pool_key='metric_key' требует колонку metric_key в cache.rows).
+    extra_pool: структуры без спектров (колонки params.pool_key, smiles, mass), которые добавляются
+    в пул кандидатов, если их ключа ещё нет (режим (b) валидации, позже — внешние базы).
     """
     rows = cache.rows
     idx = np.arange(len(rows)) if lib_mask is None else np.flatnonzero(lib_mask)
-    nm = neutral_masses(rows[io.C_PMZ].to_numpy()[idx], rows[io.C_ADDUCT].to_numpy()[idx], adduct_table)
+    nm = neutral_masses(rows[io.C_PMZ].to_numpy()[idx], rows[io.C_ADDUCT].to_numpy()[idx], params.adduct_table)
     ok = ~np.isnan(nm)
     idx, nm = idx[ok], nm[ok]
 
-    keys_col = rows[io.C_IK14].to_numpy()[idx]
+    keys_col = rows[params.pool_key].to_numpy()[idx]
     codes, uniq_keys = pd.factorize(keys_col, sort=False)  # порядок первого появления
     _, first_pos = np.unique(codes, return_index=True)
     smiles_col = rows[io.C_SMILES].to_numpy()
     smiles_of = {k: smiles_col[idx[p]] for k, p in zip(uniq_keys, first_pos)}
-    masses = _group_median(codes, nm, len(uniq_keys))
+    if params.pool_mass == "observed":
+        masses = _group_median(codes, nm, len(uniq_keys))
+    elif params.pool_mass == "formula":
+        formulas = rows[io.C_FORMULA].to_numpy()[idx[first_pos]]
+        fm = {f: formula_mass(f) for f in set(formulas)}
+        masses = np.array([fm[f] for f in formulas], dtype=np.float64)
+    else:
+        raise ValueError(params.pool_mass)
 
     # лучший спектр на (ключ, аддукт): максимум пиков, при равенстве — первый
     add_codes, _ = pd.factorize(rows[io.C_ADDUCT].to_numpy()[idx], sort=False)
@@ -185,10 +194,10 @@ def build_baseline_library(cache: RowCache, lib_mask: np.ndarray | None = None,
             spectra.setdefault(uniq_keys[codes[p]], []).append(s)
 
     if extra_pool is not None and len(extra_pool):
-        extra = extra_pool[~extra_pool["key"].isin(smiles_of)].drop_duplicates("key")
-        for k, s in zip(extra["key"], extra["smiles"]):
+        extra = extra_pool[~extra_pool[params.pool_key].isin(smiles_of)].drop_duplicates(params.pool_key)
+        for k, s in zip(extra[params.pool_key], extra["smiles"]):
             smiles_of[k] = s
         masses = np.concatenate([masses, extra["mass"].to_numpy(np.float64)])
     keys = np.array(list(smiles_of))  # ширина dtype по самому длинному ключу
-    order = np.argsort(masses)
+    order = np.argsort(masses, kind="stable" if params.stable_sort else None)
     return Library(keys[order], masses[order], smiles_of, spectra)

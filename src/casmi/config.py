@@ -41,3 +41,14 @@ class BaselineParams:
     precursor_margin: float = 0.5  # пики с m/z >= pmz - margin выбрасываются
     top_k: int = 25
     ppm_penalty: float = 0.001   # score = sim - ppm_penalty * ppm_err (масса — тай-брейкер)
+    # Отклонения от бейзлайна (значения по умолчанию = поведение исходного ноутбука)
+    adducts: str = "table"       # 'table' — таблица ноутбука; 'parsed' — разбор любой записи аддукта
+    pool_key: str = "inchikey14"  # 'inchikey14' — колонка данных; 'metric_key' — ключ метрики (дедуп таутомеров)
+    pool_mass: str = "observed"  # 'observed' — медиана нейтральных масс строк; 'formula' — по molecular_formula
+    stable_sort: bool = False    # устойчивая сортировка пула по массе: порядок при равных массах не зависит от версии numpy
+
+    @property
+    def adduct_table(self):
+        """Аргумент table для casmi.adducts.neutral_mass(es)."""
+        from casmi.adducts import BASELINE_ADDUCTS
+        return {"table": BASELINE_ADDUCTS, "parsed": None}[self.adducts]

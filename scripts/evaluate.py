@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import resource
 import sys
@@ -18,16 +19,31 @@ import pandas as pd
 from casmi import config, library, validation
 
 
-def make_predictor(name: str, cache: library.RowCache, jobs: int) -> validation.Predictor:
-    if name == "baseline":
-        return validation.baseline_predictor(cache, config.BaselineParams(), n_jobs=jobs)
-    raise ValueError(f"неизвестный метод {name}")
+def parse_overrides(items: list[str]) -> dict:
+    """['adducts=parsed', 'ppm=5'] → поля BaselineParams с приведением типов."""
+    types = {f.name: f.type for f in dataclasses.fields(config.BaselineParams)}
+    out = {}
+    for item in items:
+        k, v = item.split("=", 1)
+        if k not in types:
+            raise ValueError(f"нет параметра {k}; есть {sorted(types)}")
+        out[k] = {"float": float, "int": int, "bool": lambda x: x.lower() in ("1", "true", "yes")}.get(types[k], str)(v)
+    return out
+
+
+def make_predictor(method: str, cache: library.RowCache, jobs: int, overrides: dict) -> validation.Predictor:
+    if method == "baseline":
+        params = dataclasses.replace(config.BaselineParams(), **overrides)
+        print(params, flush=True)
+        return validation.baseline_predictor(cache, params, n_jobs=jobs)
+    raise ValueError(f"неизвестный метод {method}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--method", default="baseline", help="какой предиктор (см. make_predictor)")
     ap.add_argument("--name", default=None, help="тег результата; по умолчанию = method")
+    ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="переопределить поля BaselineParams")
     ap.add_argument("--split", nargs="+", default=["enveda", "npx"])
     ap.add_argument("--modes", nargs="+", default=list(validation.MODES))
     ap.add_argument("--limit", type=int, default=None, help="первые N молекул сплита")
@@ -43,11 +59,13 @@ def main() -> None:
     cache = library.RowCache.load(art / "baseline_cache")
     structures = pd.read_parquet(art / "structures.parquet")
     keys = validation.row_metric_keys(cache.rows, structures)
+    cache.rows["metric_key"] = keys
     key_cache = dict(zip(structures["normalized_smiles"], structures["metric_key"]))
     print(f"кэш загружен за {time.time() - t0:.0f}s", flush=True)
-    predictor = make_predictor(args.method, cache, args.jobs)
+    overrides = parse_overrides(args.set)
+    predictor = make_predictor(args.method, cache, args.jobs, overrides)
 
-    results = {"name": args.name, "method": args.method, "limit": args.limit, "argv": sys.argv[1:], "splits": {}}
+    results = {"name": args.name, "method": args.method, "overrides": overrides, "limit": args.limit, "argv": sys.argv[1:], "splits": {}}
     for s in args.split:
         split = validation.Split.load(art / "splits", s).subset(args.limit)
         results["splits"][s] = validation.evaluate(split, cache, keys, predictor, tuple(args.modes),

@@ -72,10 +72,27 @@ def test_mask_and_extra_pool():
     rows, peaks = random_world(0)
     cache = make_cache(rows, peaks)
     mask = (rows[io.C_IK14] != "KEY00000000003").to_numpy()
-    extra = pd.DataFrame({"key": ["KEY00000000003", "KEY00000000004"], "smiles": ["X3", "X4"], "mass": [123.0, 1.0]})
+    extra = pd.DataFrame({io.C_IK14: ["KEY00000000003", "KEY00000000004"], "smiles": ["X3", "X4"], "mass": [123.0, 1.0]})
     lib = build_baseline_library(cache, mask, extra)
     assert lib.smiles_of["KEY00000000003"] == "X3"            # новый ключ добавлен без спектров
     assert "KEY00000000003" not in lib.spectra
     assert lib.smiles_of["KEY00000000004"] != "X4"            # существующий ключ не перезаписан
     assert np.all(np.diff(lib.masses) >= 0)
     assert lib.masses[list(lib.keys).index("KEY00000000003")] == 123.0
+
+
+def test_pool_by_metric_key_and_formula_mass():
+    import dataclasses
+    from casmi.adducts import formula_mass
+    from casmi.config import BaselineParams
+    rows, peaks = random_world(1)
+    rows[io.C_FORMULA] = "C8H10N4O2"
+    rows["metric_key"] = rows[io.C_IK14].str[:-1]  # сливает пары ключей, отличающихся последней цифрой
+    cache = make_cache(rows, peaks)
+    base = build_baseline_library(cache)
+    lib = build_baseline_library(cache, params=dataclasses.replace(BaselineParams(), pool_key="metric_key",
+                                                                    pool_mass="formula"))
+    assert len(lib.keys) == rows["metric_key"][~np.isnan(
+        [neutral_mass(p, a) for p, a in zip(rows[io.C_PMZ], rows[io.C_ADDUCT])])].nunique() < len(base.keys)
+    assert np.all(lib.masses == formula_mass("C8H10N4O2"))
+    assert sum(map(len, lib.spectra.values())) <= sum(map(len, base.spectra.values()))

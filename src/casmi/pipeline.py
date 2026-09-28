@@ -17,7 +17,7 @@ from casmi.spectrum import prep_spectrum
 
 def predict_molecule(g: pd.DataFrame, lib: Library, params: BaselineParams = BaselineParams()) -> list[str]:
     """g — все спектры одной молекулы (колонки как в test.parquet)."""
-    nm = [neutral_mass(p, a) for p, a in zip(g[io.C_PMZ], g[io.C_ADDUCT])]
+    nm = [neutral_mass(p, a, params.adduct_table) for p, a in zip(g[io.C_PMZ], g[io.C_ADDUCT])]
     nm = [x for x in nm if not np.isnan(x)]
     if not nm:
         return []

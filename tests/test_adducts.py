@@ -45,3 +45,26 @@ def test_vectorized_is_bitwise_identical():
     pmz[3] = np.nan
     ref = np.array([neutral_mass(p, x) for p, x in zip(pmz, a)])
     assert np.array_equal(neutral_masses(pmz, a), ref, equal_nan=True)
+
+
+def test_parser_reproduces_baseline_table():
+    from casmi.adducts import parse_adduct
+    for a, (mult, shift) in BASELINE_ADDUCTS.items():
+        pm, ps = parse_adduct(a)
+        assert pm == mult and ps == pytest.approx(shift, abs=5e-6), a
+
+
+@pytest.mark.parametrize("adduct, ion_mass", [
+    ("[2M+Na]+", 2 * CAFFEINE + 22.98976928 - 0.00054858),
+    ("[M+CH2O2-H]-", CAFFEINE + 46.0054792 - 1.00782503 + 0.00054858),
+    ("[M-2H2O+H]+", CAFFEINE - 2 * 18.0105647 + 1.00782503 - 0.00054858),
+    ("[M+2H]2+", (CAFFEINE + 2 * 1.00782503 - 2 * 0.00054858) / 2),
+    ("[M]-", CAFFEINE + 0.00054858),
+])
+def test_parsed_adducts_invert_to_neutral_mass(adduct, ion_mass):
+    assert neutral_mass(ion_mass, adduct, table=None) == pytest.approx(CAFFEINE, abs=2e-6)
+
+
+@pytest.mark.parametrize("bad", ["[Cat]2+", "[M+Xx]+", "M+H", "[M+H]", None])
+def test_unparseable_adduct_is_nan(bad):
+    assert np.isnan(neutral_mass(200.0, bad, table=None))

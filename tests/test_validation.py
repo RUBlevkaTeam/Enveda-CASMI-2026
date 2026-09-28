@@ -46,7 +46,8 @@ def test_mode_masks():
     assert not a[0] and a[1:].all() and extra_a is None
     b, extra_b = validation.mode_masks(cache, keys, split, "b")
     assert not b[:3].any() and b[3:].all()  # включая строку с другим inchikey14, но тем же ключом метрики
-    assert set(extra_b["key"]) == {keys[0], "TAUTOMERVARIANT"}
+    assert set(extra_b[io.C_IK14]) == {keys[0], "TAUTOMERVARIANT"}
+    assert set(extra_b["metric_key"]) == {keys[0]}
     c, extra_c = validation.mode_masks(cache, keys, split, "c")
     assert np.array_equal(b, c) and extra_c is None
 

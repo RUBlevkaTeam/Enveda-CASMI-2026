@@ -137,8 +137,9 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
         return ~removed, None
     if mode == "b":
         r = rows[removed]
-        extra = pd.DataFrame({"key": r[io.C_IK14].to_numpy(), "smiles": r[io.C_SMILES].to_numpy(),
-                              "mass": [formula_mass(f) for f in r[io.C_FORMULA]]}).drop_duplicates("key")
+        extra = pd.DataFrame({io.C_IK14: r[io.C_IK14].to_numpy(), "metric_key": keys[removed],
+                              "smiles": r[io.C_SMILES].to_numpy(),
+                              "mass": [formula_mass(f) for f in r[io.C_FORMULA]]})
         return ~removed, extra
     raise ValueError(mode)
 
@@ -150,7 +151,7 @@ Predictor = Callable[[np.ndarray, "pd.DataFrame | None", pd.DataFrame], dict[str
 def baseline_predictor(cache: library.RowCache, params: BaselineParams = BaselineParams(),
                        n_jobs: int = 8) -> Predictor:
     def run(lib_mask, extra_pool, queries):
-        lib = library.build_baseline_library(cache, lib_mask, extra_pool)
+        lib = library.build_baseline_library(cache, lib_mask, extra_pool, params)
         return pipeline.predict(queries, lib, params, n_jobs=n_jobs)
     return run
 
@@ -182,7 +183,8 @@ def evaluate(split: Split, cache: library.RowCache, keys: np.ndarray, predictor:
         vals = np.array(list(rr.values()))
         out[mode] = {"mrr": score, "top1": float((vals == 1).mean()), "in_top25": float((vals > 0).mean()),
                      "n_mol": len(rr), "empty": sum(len(v) == 0 for v in preds.values()),
-                     "seconds": round(t_pred, 1), "seconds_total": round(time.time() - t0, 1)}
+                     "seconds": round(t_pred, 1), "seconds_total": round(time.time() - t0, 1),
+                     "rr": rr}  # по молекулам — для парных сравнений (scripts/compare.py)
         if verbose:
             print(f"  [{split.name}/{mode}] MRR={score:.4f} top1={out[mode]['top1']:.3f} "
                   f"in_top25={out[mode]['in_top25']:.3f} n={len(rr)} ({out[mode]['seconds']}s)", flush=True)
