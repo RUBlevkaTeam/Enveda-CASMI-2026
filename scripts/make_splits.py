@@ -30,13 +30,27 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=1500)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--only", nargs="*", default=["enveda", "npx"], choices=["enveda", "npx", "nph"])
     args = ap.parse_args()
     art = config.artifacts_dir()
     train = config.find_data_dir() / "train.parquet"
     cache = library.RowCache.load(art / "baseline_cache")
     keys = validation.row_metric_keys(cache.rows, pd.read_parquet(art / "structures.parquet"))
-    for split in (validation.make_enveda_split(cache.rows, keys, train, args.n, seed=args.seed),
-                  validation.make_npx_split(cache.rows, keys, train)):
+    for name in args.only:
+        if name == "enveda":
+            split = validation.make_enveda_split(cache.rows, keys, train, args.n, seed=args.seed)
+        elif name == "npx":
+            split = validation.make_npx_split(cache.rows, keys, train)
+        else:  # nph: NP из COCONUT с малым числом спектров, без структур других сплитов и обучающих популяций
+            exclude = set()
+            for s in ("enveda", "npx"):
+                exclude |= validation.Split.load(art / "splits", s).holdout_keys
+            for f in (art / "ltr").glob("*/train.parquet"):
+                t = pd.read_parquet(f, columns=["cand_key", "label"])
+                exclude |= set(t.loc[t["label"] == 1, "cand_key"])
+            coco = set(pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key"])["metric_key"])
+            split = validation.make_np_hard_split(cache.rows, keys, train, coco - exclude, n=1000)
+            print(f"  исключено структур (сплиты + обучение): {len(exclude)}")
         split.save(art / "splits")
         describe(split, cache.rows, keys)
 

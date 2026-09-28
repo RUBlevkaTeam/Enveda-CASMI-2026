@@ -41,6 +41,9 @@ class Split:
     name: str
     queries: pd.DataFrame      # индекс row_id; molecule_id, metric_key + колонки как в test.parquet
     answers: dict[str, str]    # molecule_id → SMILES ответа
+    # режим (a): убирать из библиотеки все спектры структуры из библиотеки запроса (ingest_lib), а не
+    # только сами запросы — совпадение возможно лишь с другими приборами (как у скрытого теста)
+    block_lib: bool = False
 
     @property
     def holdout_keys(self) -> set[str]:
@@ -52,17 +55,20 @@ class Split:
             return self
         mols = sorted(self.answers)[:limit]
         return Split(self.name, self.queries[self.queries[io.C_MOL].isin(mols)],
-                     {m: self.answers[m] for m in mols})
+                     {m: self.answers[m] for m in mols}, self.block_lib)
 
     def save(self, d: Path) -> None:
         d.mkdir(parents=True, exist_ok=True)
         self.queries.to_parquet(d / f"{self.name}.parquet")
         (d / f"{self.name}.answers.json").write_text(json.dumps(self.answers, indent=0))
+        (d / f"{self.name}.meta.json").write_text(json.dumps({"block_lib": self.block_lib}))
 
     @classmethod
     def load(cls, d: Path, name: str) -> Split:
+        meta_path = d / f"{name}.meta.json"
+        meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
         return cls(name, pd.read_parquet(d / f"{name}.parquet"),
-                   json.loads((d / f"{name}.answers.json").read_text()))
+                   json.loads((d / f"{name}.answers.json").read_text()), meta.get("block_lib", False))
 
 
 def _finish_split(name: str, rows: pd.DataFrame, keys: np.ndarray, picked: dict[str, np.ndarray],
@@ -112,6 +118,45 @@ def select_enveda_queries(rows: pd.DataFrame, keys: np.ndarray, n_structures: in
     return picked
 
 
+def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int, seed: int,
+                      max_q: int = 6) -> dict[str, np.ndarray]:
+    """N: для структуры выбираем одну публичную библиотеку и до max_q её спектров с тестовыми аддуктами."""
+    rng = np.random.default_rng(seed)
+    lib = rows[io.C_LIB].to_numpy()
+    is_q = (~pd.Series(lib).astype(str).str.startswith("enveda").to_numpy()) & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy()
+    k_all = pd.Series(keys)
+    n_rows = k_all.value_counts()
+    cand = pd.unique(keys[is_q])
+    cand = np.array([k for k in cand if k in allowed and n_rows[k] >= 2])
+    chosen = rng.choice(cand, size=min(n, len(cand)), replace=False)
+    qi = np.flatnonzero(is_q)
+    by_key = pd.Series(qi).groupby(keys[qi]).agg(list)
+    rows_per_key_lib = pd.Series(1, index=pd.MultiIndex.from_arrays([keys, lib])).groupby(level=[0, 1]).size()
+    picked = {}
+    for k in chosen:
+        rids = np.array(by_key[k])
+        libs = lib[rids]
+        chosen_lib = rng.choice(np.unique(libs))
+        r = rids[libs == chosen_lib]
+        r = rng.permutation(r)[:max_q]
+        picked[k] = (r, chosen_lib)
+    # режим (a) у N: из библиотеки убираются все спектры структуры в выбранной библиотеке (совпадение
+    # возможно только с другими приборами/библиотеками, как у теста) — нужны спектры вне неё
+    return {k: r for k, (r, lb) in picked.items() if n_rows[k] - rows_per_key_lib[(k, lb)] >= 1}
+
+
+def make_np_hard_split(rows: pd.DataFrame, keys: np.ndarray, train_path: Path, allowed: set, n: int = 1000,
+                       max_rows: int = 12, seed: int = 7) -> Split:
+    """nph: «трудные известные» NP — структуры train из COCONUT с малым числом спектров (≤ max_rows);
+    запросы — спектры одной публичной библиотеки, в режиме (a) вся эта библиотека структуры скрыта."""
+    n_rows = pd.Series(keys).value_counts()
+    allowed = {k for k in allowed if n_rows.get(k, 0) <= max_rows}
+    picked = select_np_queries(rows, keys, allowed, n, seed)
+    split = _finish_split("nph", rows, keys, picked, train_path)
+    split.block_lib = True
+    return split
+
+
 def make_npx_split(rows: pd.DataFrame, keys: np.ndarray, train_path: Path) -> Split:
     """enveda-np-examples: все их спектры с тестовыми аддуктами — запросы."""
     is_q = (rows[io.C_LIB] == "enveda-np-examples").to_numpy() & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy()
@@ -133,7 +178,12 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
     """
     rows = cache.rows
     if mode == "a":
-        return ~np.isin(rows.index.to_numpy(), split.queries.index.to_numpy()), external
+        blocked = np.isin(rows.index.to_numpy(), split.queries.index.to_numpy())
+        if split.block_lib:
+            pairs = pd.MultiIndex.from_arrays([split.queries["metric_key"].to_numpy(),
+                                               split.queries[io.C_LIB].to_numpy()]).unique()
+            blocked |= pd.MultiIndex.from_arrays([keys, rows[io.C_LIB].astype(object).to_numpy()]).isin(pairs)
+        return ~blocked, external
     removed = pd.Series(keys).isin(split.holdout_keys).to_numpy()  # хэш; np.isin по object-строкам в разы медленнее
     if mode == "c":
         return ~removed, external

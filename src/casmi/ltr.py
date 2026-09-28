@@ -32,31 +32,7 @@ def _fold(keys) -> np.ndarray:
     return np.array([zlib.crc32(str(k).encode()) % N_FOLDS for k in keys])
 
 
-def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int, seed: int,
-                      max_q: int = 6) -> dict[str, np.ndarray]:
-    """N: для структуры выбираем одну публичную библиотеку и до max_q её спектров с тестовыми аддуктами."""
-    rng = np.random.default_rng(seed)
-    lib = rows[io.C_LIB].to_numpy()
-    is_q = (~pd.Series(lib).astype(str).str.startswith("enveda").to_numpy()) & rows[io.C_ADDUCT].isin(validation.TEST_ADDUCTS).to_numpy()
-    k_all = pd.Series(keys)
-    n_rows = k_all.value_counts()
-    cand = pd.unique(keys[is_q])
-    cand = np.array([k for k in cand if k in allowed and n_rows[k] >= 2])
-    chosen = rng.choice(cand, size=min(n, len(cand)), replace=False)
-    qi = np.flatnonzero(is_q)
-    by_key = pd.Series(qi).groupby(keys[qi]).agg(list)
-    rows_per_key_lib = pd.Series(1, index=pd.MultiIndex.from_arrays([keys, lib])).groupby(level=[0, 1]).size()
-    picked = {}
-    for k in chosen:
-        rids = np.array(by_key[k])
-        libs = lib[rids]
-        chosen_lib = rng.choice(np.unique(libs))
-        r = rids[libs == chosen_lib]
-        r = rng.permutation(r)[:max_q]
-        picked[k] = (r, chosen_lib)
-    # режим (a) у N: из библиотеки убираются все спектры структуры в выбранной библиотеке (совпадение
-    # возможно только с другими приборами/библиотеками, как у теста) — нужны спектры вне неё
-    return {k: r for k, (r, lb) in picked.items() if n_rows[k] - rows_per_key_lib[(k, lb)] >= 1}
+select_np_queries = validation.select_np_queries  # перенесена в validation (нужна и сплиту nph)
 
 
 def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclude: set, coconut_keys: set,
