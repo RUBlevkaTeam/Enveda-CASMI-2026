@@ -3,7 +3,9 @@
 Популяции обучающих запросов (структуры отложенных сплитов исключены):
   E — синтетика как в видимом тесте: структуры enveda-180, запросы — часть их M-спектров;
   N — натуральные продукты: структуры train, которые есть в COCONUT; запросы — спектры одной
-      публичной библиотеки (до 6), остальные спектры структуры остаются.
+      публичной библиотеки (до 6); в режиме a из библиотеки убираются ВСЕ спектры структуры в этой
+      библиотеке — иначе остаются почти точные реплики (cos ~0.99), и ранкер учится, что у известной
+      молекулы совпадение всегда идеальное (а у теста совпадения — с другими приборами, cos ~0.8).
 Режимы: a — из библиотеки убраны только запросы (обе популяции); c — структура убрана из train
 целиком и находится только через внешний пул (только N, у E покрытия нет). Режим b для обучения не
 используется: в нём правильный кандидат — единственный без спектров в окне, и ранкер выучил бы утечку.
@@ -43,6 +45,7 @@ def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int
     chosen = rng.choice(cand, size=min(n, len(cand)), replace=False)
     qi = np.flatnonzero(is_q)
     by_key = pd.Series(qi).groupby(keys[qi]).agg(list)
+    rows_per_key_lib = pd.Series(1, index=pd.MultiIndex.from_arrays([keys, lib])).groupby(level=[0, 1]).size()
     picked = {}
     for k in chosen:
         rids = np.array(by_key[k])
@@ -50,11 +53,10 @@ def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int
         chosen_lib = rng.choice(np.unique(libs))
         r = rids[libs == chosen_lib]
         r = rng.permutation(r)[:max_q]
-        if len(r) == n_rows[k]:
-            r = r[:-1]
-        if len(r):
-            picked[k] = r
-    return picked
+        picked[k] = (r, chosen_lib)
+    # режим (a) у N: из библиотеки убираются все спектры структуры в выбранной библиотеке (совпадение
+    # возможно только с другими приборами/библиотеками, как у теста) — нужны спектры вне неё
+    return {k: r for k, (r, lb) in picked.items() if n_rows[k] - rows_per_key_lib[(k, lb)] >= 1}
 
 
 def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclude: set, coconut_keys: set,
@@ -76,9 +78,10 @@ def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclud
 
 def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, validation.Split],
                             external: pd.DataFrame, struct_meta: pd.DataFrame, params: BaselineParams,
-                            n_jobs: int = 10, verbose: bool = True) -> pd.DataFrame:
+                            n_jobs: int = 10, verbose: bool = True, analog=None) -> pd.DataFrame:
     meta = features.RowMeta.from_cache(cache)
     row_ids = cache.rows.index.to_numpy()
+    lib_col = cache.rows[io.C_LIB].astype(object).to_numpy()
     parts = []
     for k in range(N_FOLDS):
         for mode in ("a", "c"):
@@ -93,11 +96,17 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
                 continue
             q = pd.concat(qs)
             if mode == "a":
-                lib_mask = ~np.isin(row_ids, q.index.to_numpy())
+                blocked = np.isin(row_ids, q.index.to_numpy())
+                qn = q[q["_pop"] == "N"]
+                if len(qn):  # N: все спектры структуры из библиотеки запроса
+                    pairs = pd.MultiIndex.from_arrays([qn["metric_key"].to_numpy(), qn[io.C_LIB].to_numpy()]).unique()
+                    blocked |= pd.MultiIndex.from_arrays([keys, lib_col]).isin(pairs)
+                lib_mask = ~blocked
             else:
                 lib_mask = ~pd.Series(keys).isin(set(q["metric_key"])).to_numpy()
             pool = features.build_pool(cache, lib_mask, external, struct_meta)
-            f = features.featurize(q, pool, cache, meta, params, n_jobs)
+            actx = analog.for_pool(pool.keys, lib_mask) if analog is not None else None
+            f = features.featurize(q, pool, cache, meta, params, n_jobs, actx)
             pop_of = q.groupby(io.C_MOL)["_pop"].first()
             f["_pop"] = f["molecule_id"].map(pop_of).to_numpy()
             f["_mode"], f["_fold"] = mode, k
@@ -111,11 +120,12 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
 
 def build_eval_features(cache: RowCache, keys: np.ndarray, split: validation.Split, mode: str,
                         external: pd.DataFrame, struct_meta: pd.DataFrame, params: BaselineParams,
-                        n_jobs: int = 10) -> pd.DataFrame:
+                        n_jobs: int = 10, analog=None) -> pd.DataFrame:
     meta = features.RowMeta.from_cache(cache)
     lib_mask, extra = validation.mode_masks(cache, keys, split, mode, external)
     pool = features.build_pool(cache, lib_mask, extra, struct_meta)
-    f = features.featurize(split.queries, pool, cache, meta, params, n_jobs)
+    actx = analog.for_pool(pool.keys, lib_mask) if analog is not None else None
+    f = features.featurize(split.queries, pool, cache, meta, params, n_jobs, actx)
     if mode == "c0" and len(f) and f["label"].any():
         raise AssertionError("УТЕЧКА: в режиме c0 правильный кандидат попал в пул")
     return f

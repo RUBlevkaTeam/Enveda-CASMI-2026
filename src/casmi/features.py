@@ -280,7 +280,7 @@ def _library_features(q: Query, pool: Pool, cands: np.ndarray, cache: RowCache, 
 
 
 def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params: BaselineParams,
-                   dense: np.ndarray, true_key: str | None = None) -> pd.DataFrame | None:
+                   dense: np.ndarray, true_key: str | None = None, analog=None) -> pd.DataFrame | None:
     tol = q.target * WINDOW_PPM * 1e-6
     lo, hi = np.searchsorted(pool.mass, [q.target - tol, q.target + tol])
     if hi <= lo:
@@ -292,6 +292,10 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
     lib = _library_features(q, pool, cands, cache, meta, params.bin_width, dense)
     for k, v in lib.items():
         f[k] = v
+    if analog is not None:
+        from casmi.analogs import analog_features
+        for k, v in analog_features(q.specs, cands, analog).items():
+            f[k] = v
     formulas = pool.formula[cands]
     uniq, inv = np.unique(formulas, return_inverse=True)
     sub = np.array([subformula_explained(fm, q.raw_mz, q.raw_int, q.polarity) for fm in uniq]).reshape(-1, 2)
@@ -329,14 +333,17 @@ def _featurize_group(item):
     if q is None:
         return None
     true_key = g["metric_key"].iloc[0] if "metric_key" in g.columns else None
-    return query_features(q, c["pool"], c["cache"], c["meta"], c["params"], c["dense"], true_key)
+    return query_features(q, c["pool"], c["cache"], c["meta"], c["params"], c["dense"], true_key, c.get("analog"))
 
 
 def featurize(queries: pd.DataFrame, pool: Pool, cache: RowCache, meta: RowMeta,
-              params: BaselineParams = BaselineParams(), n_jobs: int = 1) -> pd.DataFrame:
-    """Признаки для всех молекул queries (колонки как в test.parquet; metric_key → метка label)."""
+              params: BaselineParams = BaselineParams(), n_jobs: int = 1, analog=None) -> pd.DataFrame:
+    """Признаки для всех молекул queries (колонки как в test.parquet; metric_key → метка label).
+
+    analog: casmi.analogs.AnalogContext, подготовленный под этот пул и маску (for_pool) — группа B.
+    """
     groups = list(queries.groupby(io.C_MOL, sort=True))
-    _CTX.update(pool=pool, cache=cache, meta=meta, params=params, dense=np.zeros(MAX_BIN))
+    _CTX.update(pool=pool, cache=cache, meta=meta, params=params, dense=np.zeros(MAX_BIN), analog=analog)
     try:
         if n_jobs <= 1:
             parts = [_featurize_group(it) for it in groups]

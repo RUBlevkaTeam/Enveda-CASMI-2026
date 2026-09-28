@@ -17,7 +17,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from casmi import config, features, library, ltr, metric, validation
+from casmi import analogs, config, features, library, ltr, metric, validation
 
 PARAMS = config.BaselineParams(adducts="parsed", pool_key="metric_key", pool_mass="formula", tie_order="hash")
 EVAL_MODES = ("a", "b", "c", "c0")
@@ -32,11 +32,15 @@ def load_env():
     co = pd.read_parquet(art / "external" / "coconut.parquet")
     struct_meta = pd.DataFrame({"in_coconut": np.int8(1), "np_likeness": co["np_likeness"].to_numpy()},
                                index=co["metric_key"].to_numpy())
-    return art, cache, keys, co, struct_meta
+    idx_dir = art / "analog_index"
+    if not (idx_dir / "n_rows.txt").exists():
+        analogs.SpectralIndex.build(cache.store).save(idx_dir)
+    analog = analogs.AnalogContext.load(art, keys, analogs.SpectralIndex.load(idx_dir))
+    return art, cache, keys, co, struct_meta, analog
 
 
 def cmd_build_train(args):
-    art, cache, keys, co, struct_meta = load_env()
+    art, cache, keys, co, struct_meta, analog = load_env()
     exclude = set()
     for s in ("enveda", "npx"):
         exclude |= validation.Split.load(art / "splits", s).holdout_keys
@@ -45,21 +49,24 @@ def cmd_build_train(args):
                                 set(co["metric_key"]), args.n_env, args.n_np, args.seed)
     for p, sp in pops.items():
         print(f"популяция {p}: {len(sp.answers)} молекул, {len(sp.queries)} спектров ({time.time() - t0:.0f}s)")
-    df = ltr.build_training_features(cache, keys, pops, co, struct_meta, PARAMS, n_jobs=args.jobs)
-    out = art / "ltr"
-    out.mkdir(exist_ok=True)
+    df = ltr.build_training_features(cache, keys, pops, co, struct_meta, PARAMS, n_jobs=args.jobs,
+                                     analog=analog if args.analogs else None)
+    out = art / "ltr" / args.tag
+    out.mkdir(parents=True, exist_ok=True)
     df.to_parquet(out / "train.parquet")
     print(f"train: {len(df)} строк, {df['_qid'].nunique()} запросов, {time.time() - t0:.0f}s")
 
 
 def cmd_build_eval(args):
-    art, cache, keys, co, struct_meta = load_env()
+    art, cache, keys, co, struct_meta, analog = load_env()
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         for mode in EVAL_MODES:
             t0 = time.time()
-            f = ltr.build_eval_features(cache, keys, sp, mode, co, struct_meta, PARAMS, n_jobs=args.jobs)
-            f.to_parquet(art / "ltr" / f"eval_{s}_{mode}.parquet")
+            f = ltr.build_eval_features(cache, keys, sp, mode, co, struct_meta, PARAMS, n_jobs=args.jobs,
+                                        analog=analog if args.analogs else None)
+            (art / "ltr" / args.tag).mkdir(parents=True, exist_ok=True)
+            f.to_parquet(art / "ltr" / args.tag / f"eval_{s}_{mode}.parquet")
             print(f"  eval {s}/{mode}: {f['molecule_id'].nunique()} молекул, {len(f)} строк ({time.time() - t0:.0f}s)")
 
 
@@ -69,33 +76,34 @@ def feature_list(df: pd.DataFrame, drop: list[str]) -> list[str]:
 
 def cmd_train(args):
     art = config.artifacts_dir()
-    df = pd.read_parquet(art / "ltr" / "train.parquet")
+    df = pd.read_parquet(art / "ltr" / args.tag / "train.parquet")
     df = df[df["_pop"].isin(args.pops)]
     feats = feature_list(df, args.drop)
     t0 = time.time()
     model = ltr.train_ranker(df, feats)
     (art / "models").mkdir(exist_ok=True)
     model.save_model(str(art / "models" / f"{args.name}.txt"))
-    (art / "models" / f"{args.name}.json").write_text(json.dumps({"pops": args.pops, "features": feats}, indent=1))
+    (art / "models" / f"{args.name}.json").write_text(json.dumps(
+        {"pops": args.pops, "features": feats, "tag": args.tag, "drop": args.drop}, indent=1))
     print(f"{args.name}: {len(feats)} признаков, {model.best_iteration} итераций, {time.time() - t0:.0f}s")
 
 
 def load_model(art, name):
     model = lgb.Booster(model_file=str(art / "models" / f"{name}.txt"))
-    feats = json.loads((art / "models" / f"{name}.json").read_text())["features"]
-    return model, feats
+    meta = json.loads((art / "models" / f"{name}.json").read_text())
+    return model, meta["features"], meta.get("tag", "base")
 
 
 def cmd_evaluate(args):
     art = config.artifacts_dir()
-    model, feats = load_model(art, args.name)
-    res = {"name": args.name, "method": "ltr", "splits": {}}
+    model, feats, tag = load_model(art, args.name)
+    res = {"name": args.name, "method": "ltr", "tag": tag, "splits": {}}
     print("| сплит | n | (a) | (b) | (c) | (c0) |\n|---|---|---|---|---|---|")
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         res["splits"][s] = {}
         for mode in EVAL_MODES:
-            f = pd.read_parquet(art / "ltr" / f"eval_{s}_{mode}.parquet")
+            f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
             score = model.predict(f[feats], num_iteration=model.best_iteration) if len(f) else np.zeros(0)
             rr = ltr.evaluate_scores(f, score, sp.answers)
             if mode == "c0" and metric.mean_rr(rr) > 0:
@@ -110,13 +118,13 @@ def cmd_evaluate(args):
 
 def cmd_importance(args):
     art = config.artifacts_dir()
-    model, feats = load_model(art, args.name)
+    model, feats, tag = load_model(art, args.name)
     gain = pd.Series(model.feature_importance("gain"), index=feats)
     table = pd.DataFrame({"gain_%": (100 * gain / gain.sum()).round(2)})
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         for mode in ("a", "c"):
-            f = pd.read_parquet(art / "ltr" / f"eval_{s}_{mode}.parquet")
+            f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
             if not len(f) or not f["label"].any():
                 continue
             contrib = model.predict(f[feats], num_iteration=model.best_iteration, pred_contrib=True)[:, :-1]
@@ -135,13 +143,18 @@ def main():
     b.add_argument("--n-np", type=int, default=4000)
     b.add_argument("--seed", type=int, default=1)
     b.add_argument("--jobs", type=int, default=10)
+    b.add_argument("--analogs", action="store_true", help="признаки аналогов (группа B)")
+    b.add_argument("--tag", default="base", help="набор признаков: artifacts/ltr/<tag>/")
     e = sub.add_parser("build-eval")
     e.add_argument("--splits", nargs="+", default=["enveda", "npx"])
     e.add_argument("--jobs", type=int, default=10)
+    e.add_argument("--analogs", action="store_true")
+    e.add_argument("--tag", default="base")
     t = sub.add_parser("train")
     t.add_argument("--name", required=True)
     t.add_argument("--pops", nargs="+", default=["E", "N"])
     t.add_argument("--drop", nargs="*", default=[], help="исключить признаки (абляция)")
+    t.add_argument("--tag", default="base")
     v = sub.add_parser("evaluate")
     v.add_argument("--name", required=True)
     v.add_argument("--splits", nargs="+", default=["enveda", "npx"])
