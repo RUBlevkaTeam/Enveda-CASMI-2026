@@ -36,6 +36,7 @@ def main() -> None:
     ap.add_argument("--kernel-slug", default="casmi26-submission")
     ap.add_argument("--artifacts-slug", default="casmi-artifacts")
     ap.add_argument("--external", nargs="*", default=["coconut"])
+    ap.add_argument("--model", default=None, help="LTR-модель из artifacts/models для датасета артефактов")
     args = ap.parse_args()
     root = config.artifacts_dir() / "kaggle"
 
@@ -54,7 +55,13 @@ def main() -> None:
         arts / "structures.parquet")
     for name in args.external:
         pd.read_parquet(src / "external" / f"{name}.parquet",
-                        columns=["smiles", "inchikey14", "metric_key", "mass"]).to_parquet(arts / f"{name}.parquet")
+                        columns=["smiles", "inchikey14", "metric_key", "mass", "formula", "np_likeness"]
+                        ).to_parquet(arts / f"{name}.parquet")
+    if args.model:  # LTR: фингерпринты пула и модель
+        shutil.copy(src / "fp" / "morgan2048.npy", arts / "morgan2048.npy")
+        shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")
+        for ext in ("txt", "json"):
+            shutil.copy(src / "models" / f"{args.model}.{ext}", arts / f"{args.model}.{ext}")
     (arts / "dataset-metadata.json").write_text(json.dumps(
         {"title": args.artifacts_slug, "id": f"{args.user}/{args.artifacts_slug}",
          "licenses": [{"name": "CC0-1.0"}]}, indent=1))

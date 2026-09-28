@@ -79,11 +79,22 @@ class SpectralIndex:
         return idx, scores[idx]
 
 
+_POP8 = np.array([bin(i).count("1") for i in range(256)], np.uint8)
+
+
+def _popcount(x: np.ndarray) -> np.ndarray:
+    """Число единичных бит по последней оси (uint64). numpy < 2.0 не имеет bitwise_count — таблица по байтам."""
+    if hasattr(np, "bitwise_count"):
+        return np.bitwise_count(x).sum(-1, dtype=np.int64)
+    b = np.ascontiguousarray(x).view(np.uint8)
+    return _POP8[b].sum(-1, dtype=np.int64)
+
+
 def tanimoto(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """a: [n, W] uint64, b: [m, W] → [n, m] Tanimoto."""
-    inter = np.bitwise_count(a[:, None, :] & b[None, :, :]).sum(-1)
-    ca = np.bitwise_count(a).sum(-1)[:, None]
-    cb = np.bitwise_count(b).sum(-1)[None, :]
+    inter = _popcount(a[:, None, :] & b[None, :, :])
+    ca = _popcount(a)[:, None]
+    cb = _popcount(b)[None, :]
     union = ca + cb - inter
     return np.where(union > 0, inter / np.maximum(union, 1), 0.0)
 
@@ -100,8 +111,12 @@ class AnalogContext:
 
     @classmethod
     def load(cls, art: Path, row_keys: np.ndarray, index: SpectralIndex) -> AnalogContext:
-        fps = np.load(art / "fp" / "morgan2048.npy", mmap_mode="r")
-        keys = pd.read_parquet(art / "fp" / "keys.parquet")
+        return cls.from_files(art / "fp" / "morgan2048.npy", art / "fp" / "keys.parquet", row_keys, index)
+
+    @classmethod
+    def from_files(cls, fps_path: Path, keys_path: Path, row_keys: np.ndarray, index: SpectralIndex) -> AnalogContext:
+        fps = np.load(fps_path, mmap_mode="r")
+        keys = pd.read_parquet(keys_path)
         fp_index = pd.Index(keys["metric_key"].to_numpy())
         return cls(index, fps, keys["mass"].to_numpy(np.float64), fp_index.get_indexer(row_keys), fp_index)
 

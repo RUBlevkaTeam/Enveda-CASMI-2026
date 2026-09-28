@@ -60,3 +60,12 @@ def test_analog_features_prefer_structural_neighbours():
     f = analog_features(q, np.arange(3), ctx)
     assert f["an_ws"][0] > f["an_ws"][1] and np.isnan(f["an_ws"][2])
     assert f["an_mod"][0] > 0 and f["an_mod"][1] == 0   # гептанол − гексанол = CH2; нафталин — не модификация
+
+
+def test_popcount_fallback_matches_numpy():
+    from casmi import analogs
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 2**63, size=(7, 32), dtype=np.uint64)
+    fast = analogs._popcount(x)
+    b = x.view(np.uint8)
+    assert np.array_equal(fast, analogs._POP8[b].sum(-1, dtype=np.int64))
