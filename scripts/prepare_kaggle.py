@@ -37,6 +37,7 @@ def main() -> None:
     ap.add_argument("--artifacts-slug", default="casmi-artifacts")
     ap.add_argument("--external", nargs="*", default=["coconut"])
     ap.add_argument("--model", default=None, help="LTR-модель из artifacts/models для датасета артефактов")
+    ap.add_argument("--pubchem-lit", action="store_true", help="литературный слой PubChem (lit.parquet)")
     args = ap.parse_args()
     root = config.artifacts_dir() / "kaggle"
 
@@ -57,6 +58,8 @@ def main() -> None:
         pd.read_parquet(src / "external" / f"{name}.parquet",
                         columns=["smiles", "inchikey14", "metric_key", "mass", "formula", "np_likeness"]
                         ).to_parquet(arts / f"{name}.parquet")
+    if args.pubchem_lit:  # литературный слой PubChem (PMID ≥ 1)
+        shutil.copy(src / "pubchem" / "lit.parquet", arts / "lit.parquet")
     if args.model:  # LTR: фингерпринты пула и модель
         shutil.copy(src / "fp" / "morgan2048.npy", arts / "morgan2048.npy")
         shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")
