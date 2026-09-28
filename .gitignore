@@ -1,0 +1,25 @@
+# данные соревнования и внешние базы
+data/
+*.parquet
+*.csv
+!tests/fixtures/*.csv
+
+# кэши и артефакты (библиотека, сплиты, модели, результаты)
+artifacts/
+*.npy
+*.npz
+*.pkl
+*.joblib
+*.pt
+*.lgb
+
+# скачанный код Kaggle (метрика и т.п.)
+reference/
+
+# окружение и служебное
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
