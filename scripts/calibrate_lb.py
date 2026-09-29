@@ -22,14 +22,14 @@ from casmi.adducts import neutral_mass
 SPLITS = ("enveda", "npx", "nph", "pcl", "npo")
 MODES = ("a", "c")
 # публичные скоры (EXPERIMENTS.md, раздел «Лидерборд»)
-LB = {"v1": 0.120, "v2": 0.240, "v3": 0.003, "v4": 0.100, "v6": 0.103, "v8": 0.249}
+LB = {"v1": 0.120, "v2": 0.240, "v3": 0.003, "v4": 0.100, "v6": 0.103, "v8": 0.249, "v9": 0.254}
 
 
 def model_rr(art, name, split, mode, answers):
-    model = lgb.Booster(model_file=str(art / "models" / f"{name}.txt"))
     meta = json.loads((art / "models" / f"{name}.json").read_text())
+    models = [lgb.Booster(model_file=str(art / "models" / fn)) for fn in (meta.get("files") or [f"{name}.txt"])]
     f = pd.read_parquet(art / "ltr" / meta["tag"] / f"eval_{split}_{mode}.parquet")
-    sc = model.predict(f[meta["features"]])
+    sc = ltr.predict_ensemble(models, f, meta["features"])
     rr = pd.Series(ltr.evaluate_scores(f, sc, answers))
     top = (f.assign(_s=sc).sort_values(["molecule_id", "_s"], ascending=[True, False])
            .groupby("molecule_id").head(1).set_index("molecule_id"))
@@ -65,6 +65,7 @@ def main():
         for mode in MODES:
             rr2, cls2 = model_rr(art, "ltr2_EN", s, mode, sp.answers)
             rr8, _ = model_rr(art, "ltr4_ENP", s, mode, sp.answers)
+            rr9, _ = model_rr(art, "A2", s, mode, sp.answers)
             rows[f"{s}_{mode}"] = {
                 "v1": v1[s]["a"]["mrr"] if mode == "a" else 0.0,   # пул v1 — только train
                 "v2": rr2.mean(),
@@ -72,6 +73,7 @@ def main():
                 "v4": (rr2 * (cls2 == "public")).mean(),
                 "v6": pm,
                 "v8": rr8.mean(),
+                "v9": rr9.mean(),
             }
     A = pd.DataFrame(rows).loc[list(LB)]            # системы × сценарии
     b = pd.Series(LB)
@@ -101,7 +103,7 @@ def main():
 
     # прогноз публичного скора для моделей, которых не было на LB (по откалиброванным весам)
     cand = {}
-    for name in ("ltr2_E", "ltr2_N", "ltr2_EN", "ltr4_E", "ltr4_NP", "ltr4_ENP"):
+    for name in ("ltr2_EN", "ltr4_ENP", "plain2", "A2", "B2"):
         row = {}
         for s in SPLITS:
             sp = validation.Split.load(art / "splits", s)
