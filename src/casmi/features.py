@@ -405,8 +405,11 @@ def structure_meta(structures: pd.DataFrame, coconut: pd.DataFrame | None, lit: 
     if lit is not None:
         parts.append(pd.DataFrame({"pmid": lit["pmid"].to_numpy(), "is_lit": 1}, index=lit["metric_key"].to_numpy()))
         ext_parts.append(lit.loc[lit["in_coconut"] == 0, ["metric_key", "inchikey14", "smiles", "formula", "mass"]])
-    meta = pd.concat(parts).groupby(level=0).agg({"in_coconut": "max", "np_likeness": "first", "pmid": "max",
-                                                  "is_lit": "max"})
+    meta = pd.concat(parts)
+    for c in ("in_coconut", "np_likeness", "pmid", "is_lit"):  # без COCONUT/PubChem колонок может не быть
+        if c not in meta.columns:
+            meta[c] = np.nan
+    meta = meta.groupby(level=0).agg({"in_coconut": "max", "np_likeness": "first", "pmid": "max", "is_lit": "max"})
     meta["is_lit"] = meta["is_lit"].fillna(0).where(meta["pmid"].fillna(0) < 1, 1)
     external = pd.concat(ext_parts, ignore_index=True) if ext_parts else None
     true_ik14 = structures.groupby("metric_key")["inchikey14"].agg(set).to_dict()

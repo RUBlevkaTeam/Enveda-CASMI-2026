@@ -30,7 +30,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=1500)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--only", nargs="*", default=["enveda", "npx"], choices=["enveda", "npx", "nph", "pcl"])
+    ap.add_argument("--only", nargs="*", default=["enveda", "npx"], choices=["enveda", "npx", "nph", "pcl", "npo"])
     args = ap.parse_args()
     art = config.artifacts_dir()
     train = config.find_data_dir() / "train.parquet"
@@ -43,7 +43,7 @@ def main() -> None:
             split = validation.make_npx_split(cache.rows, keys, train)
         else:  # nph / pcl: мало спектров, без структур других сплитов и обучающих популяций
             exclude = set()
-            for s in ("enveda", "npx", "nph"):
+            for s in ("enveda", "npx", "nph", "pcl"):
                 if (art / "splits" / f"{s}.parquet").exists() and s != name:
                     exclude |= validation.Split.load(art / "splits", s).holdout_keys
             for f in (art / "ltr").glob("*/train.parquet"):
@@ -52,6 +52,15 @@ def main() -> None:
             coco = set(pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key"])["metric_key"])
             if name == "nph":  # NP из COCONUT
                 split = validation.make_np_hard_split(cache.rows, keys, train, coco - exclude, n=1000)
+            elif name == "npo":  # «незнаменитые» NP: в COCONUT, но без публикаций (PMID = 0 или нет в PubChem)
+                st = pd.read_parquet(art / "structures.parquet", columns=["metric_key", "inchikey14"])
+                pm = pd.read_parquet(art / "pubchem" / "pmid_by_ik14.parquet")["pubchem_pmid"]
+                pmid = st.assign(p=st["inchikey14"].map(pm).fillna(0)).groupby("metric_key")["p"].max()
+                npo_keys = set(pmid.index[pmid.to_numpy() == 0]) & coco
+                split = validation.make_np_hard_split(cache.rows, keys, train, npo_keys - exclude, n=1000)
+                split.name = "npo"
+                split.queries = split.queries.assign(**{io.C_MOL: split.queries[io.C_MOL].str.replace("nph_", "npo_")})
+                split.answers = {m.replace("nph_", "npo_"): a for m, a in split.answers.items()}
             else:  # pcl: вне COCONUT, но в литературном слое PubChem (PMID ≥ 1)
                 st = pd.read_parquet(art / "structures.parquet", columns=["metric_key", "inchikey14"])
                 lit_ik = set(pd.read_parquet(art / "pubchem" / "lit.parquet", columns=["inchikey14"])["inchikey14"])

@@ -21,10 +21,9 @@ from casmi import analogs, config, features, library, ltr, metric, validation
 
 PARAMS = config.BaselineParams(adducts="parsed", pool_key="metric_key", pool_mass="formula", tie_order="hash")
 EVAL_MODES = ("a", "b", "c", "c0")
-PUBCHEM = True  # литературный слой PubChem во внешнем пуле
 
 
-def load_env():
+def load_env(pubchem: bool = True):
     art = config.artifacts_dir()
     cache = library.RowCache.load(art / "baseline_cache")
     st = pd.read_parquet(art / "structures.parquet")
@@ -33,7 +32,7 @@ def load_env():
     co = pd.read_parquet(art / "external" / "coconut.parquet")
     lit = pd.read_parquet(art / "pubchem" / "lit.parquet")
     pm_ik = pd.read_parquet(art / "pubchem" / "pmid_by_ik14.parquet")["pubchem_pmid"]
-    struct_meta, ext, true_ik14 = features.structure_meta(st, co, lit if PUBCHEM else None, pm_ik)
+    struct_meta, ext, true_ik14 = features.structure_meta(st, co, lit if pubchem else None, pm_ik)
     idx_dir = art / "analog_index"
     if not (idx_dir / "n_rows.txt").exists():
         analogs.SpectralIndex.build(cache.store).save(idx_dir)
@@ -65,7 +64,7 @@ def cmd_build_train(args):
 
 
 def cmd_build_eval(args):
-    art, cache, keys, co, struct_meta, analog, true_ik14, pc_keys = load_env()
+    art, cache, keys, co, struct_meta, analog, true_ik14, pc_keys = load_env(not args.no_pubchem)
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         for mode in EVAL_MODES:
@@ -158,6 +157,7 @@ def main():
     e.add_argument("--jobs", type=int, default=10)
     e.add_argument("--analogs", action="store_true")
     e.add_argument("--tag", default="base")
+    e.add_argument("--no-pubchem", action="store_true", help="пул без литературного слоя PubChem (как у v2)")
     t = sub.add_parser("train")
     t.add_argument("--name", required=True)
     t.add_argument("--pops", nargs="+", default=["E", "N"])
