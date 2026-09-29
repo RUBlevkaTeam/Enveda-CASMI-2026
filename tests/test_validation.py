@@ -70,13 +70,19 @@ def test_leak_is_detected():
 def test_enveda_query_selection_invariants():
     rng = np.random.default_rng(0)
     n = 3000
+    from casmi.adducts import parse_adduct
     rows = pd.DataFrame({
         io.C_LIB: rng.choice(["enveda-180", "gnps"], n, p=[0.8, 0.2]),
         io.C_ADDUCT: rng.choice(["[M+H]+", "[M-H]-", "[2M+Na]+", "[M+Na]+"], n),
+        io.C_FORMULA: "C8H10N4O2",
     })
+    fm = formula_mass("C8H10N4O2")
+    rows[io.C_PMZ] = [fm * parse_adduct(a)[0] + parse_adduct(a)[1] for a in rows[io.C_ADDUCT]]  # согласованы с формулой
+    rows.loc[:9, io.C_PMZ] += 1.0  # 10 битых прекурсоров — не должны стать запросами
     keys = np.array([f"K{i}" for i in rng.integers(0, 400, n)], dtype=object)
     picked = validation.select_enveda_queries(rows, keys, n_structures=150, query_frac=0.65, seed=1)
     assert len(picked) == 150
+    assert not (set(np.concatenate(list(picked.values()))) & set(range(10)))
     for k, rids in picked.items():
         assert len(rids) >= 1
         assert (keys[rids] == k).all()

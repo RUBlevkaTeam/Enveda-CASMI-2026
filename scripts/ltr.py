@@ -44,16 +44,15 @@ def load_env(pubchem: bool = True):
 def cmd_build_train(args):
     art, cache, keys, co, struct_meta, analog, true_ik14, pc_keys = load_env()
     exclude = set()
-    for s in ("enveda", "npx"):
-        exclude |= validation.Split.load(art / "splits", s).holdout_keys
+    for f in (art / "splits").glob("*.answers.json"):  # все сплиты (enveda, npx, nph, pcl, npo, …)
+        exclude |= validation.Split.load(art / "splits", f.name.removesuffix(".answers.json")).holdout_keys
     t0 = time.time()
     coco_keys = set(pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key"])["metric_key"])
-    for s in ("nph", "pcl"):
-        if (art / "splits" / f"{s}.parquet").exists():
-            exclude |= validation.Split.load(art / "splits", s).holdout_keys
     pops = ltr.training_queries(cache, keys, config.find_data_dir() / "train.parquet", exclude,
                                 coco_keys, args.n_env, args.n_np, args.seed, args.n_pub, pc_keys)
     for p, sp in pops.items():
+        leak = sp.holdout_keys & exclude
+        assert not leak, f"УТЕЧКА: популяция {p} содержит {len(leak)} структур валидационных сплитов"
         print(f"популяция {p}: {len(sp.answers)} молекул, {len(sp.queries)} спектров ({time.time() - t0:.0f}s)")
     df = ltr.build_training_features(cache, keys, pops, co, struct_meta, PARAMS, n_jobs=args.jobs,
                                      analog=analog if args.analogs else None, true_ik14=true_ik14)

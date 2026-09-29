@@ -35,6 +35,19 @@ MODES = ("a", "b", "c", "c0")  # c0 считается только при вн�
 
 row_metric_keys = library.row_metric_keys  # перенесена в library: нужна и на инференсе
 
+PRECURSOR_TOL_PPM = 10.0
+
+
+def precursor_consistent(rows: pd.DataFrame, tol_ppm: float = PRECURSOR_TOL_PPM) -> np.ndarray:
+    """Строки, чья нейтральная масса (разбор аддукта) сходится с массой формулы структуры в пределах tol_ppm.
+    Битые записи библиотек (целые m/z, перепутанный аддукт, 2M вместо M) иначе дают запросы, ответ которых
+    физически не попадает в окно по массе (16% nph/npo до фильтра)."""
+    from casmi.adducts import neutral_masses
+    nm = neutral_masses(rows[io.C_PMZ].to_numpy(), rows[io.C_ADDUCT].to_numpy(), None)
+    fm = rows[io.C_FORMULA].map({f: formula_mass(f) for f in pd.unique(rows[io.C_FORMULA])}).to_numpy(np.float64)
+    with np.errstate(invalid="ignore"):
+        return np.abs(nm - fm) / fm * 1e6 <= tol_ppm
+
 
 @dataclass
 class Split:
@@ -56,6 +69,15 @@ class Split:
         mols = sorted(self.answers)[:limit]
         return Split(self.name, self.queries[self.queries[io.C_MOL].isin(mols)],
                      {m: self.answers[m] for m in mols}, self.block_lib)
+
+    def drop_inconsistent_precursors(self, rows: pd.DataFrame) -> tuple[Split, int, int]:
+        """Убрать запросы с несогласованной массой прекурсора; молекулы без запросов — из сплита.
+        → (новый сплит, убрано спектров, убрано молекул). Остальные molecule_id не меняются."""
+        ok = precursor_consistent(rows.loc[self.queries.index])
+        q = self.queries[ok]
+        mols = set(q[io.C_MOL])
+        answers = {m: a for m, a in self.answers.items() if m in mols}
+        return Split(self.name, q, answers, self.block_lib), int((~ok).sum()), len(self.answers) - len(answers)
 
     def save(self, d: Path) -> None:
         d.mkdir(parents=True, exist_ok=True)
@@ -100,7 +122,8 @@ def select_enveda_queries(rows: pd.DataFrame, keys: np.ndarray, n_structures: in
     минимум один; хотя бы одна строка структуры остаётся в train (иначе режим (a) не определён).
     """
     rng = np.random.default_rng(seed)
-    is_q = (rows[io.C_LIB] == "enveda-180").to_numpy() & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy()
+    is_q = ((rows[io.C_LIB] == "enveda-180").to_numpy() & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy()
+            & precursor_consistent(rows))
     n_rows_of = pd.Series(keys).value_counts()
     cand_keys = pd.unique(keys[is_q])
     cand_keys = cand_keys[n_rows_of.reindex(cand_keys).to_numpy() >= 2]
@@ -123,7 +146,8 @@ def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int
     """N: для структуры выбираем одну публичную библиотеку и до max_q её спектров с тестовыми аддуктами."""
     rng = np.random.default_rng(seed)
     lib = rows[io.C_LIB].to_numpy()
-    is_q = (~pd.Series(lib).astype(str).str.startswith("enveda").to_numpy()) & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy()
+    is_q = ((~pd.Series(lib).astype(str).str.startswith("enveda").to_numpy())
+            & rows[io.C_ADDUCT].isin(TEST_ADDUCTS).to_numpy() & precursor_consistent(rows))
     k_all = pd.Series(keys)
     n_rows = k_all.value_counts()
     cand = pd.unique(keys[is_q])

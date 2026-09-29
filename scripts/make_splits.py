@@ -31,11 +31,18 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=1500)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--only", nargs="*", default=["enveda", "npx"], choices=["enveda", "npx", "nph", "pcl", "npo"])
+    ap.add_argument("--refilter", nargs="*", default=[], help="дочистить готовые сплиты от несогласованных прекурсоров")
     args = ap.parse_args()
     art = config.artifacts_dir()
     train = config.find_data_dir() / "train.parquet"
     cache = library.RowCache.load(art / "baseline_cache")
     keys = validation.row_metric_keys(cache.rows, pd.read_parquet(art / "structures.parquet"))
+    for name in args.refilter:
+        sp, n_spec, n_mol = validation.Split.load(art / "splits", name).drop_inconsistent_precursors(cache.rows)
+        sp.save(art / "splits")
+        print(f"[{name}] дочищен: убрано спектров {n_spec}, молекул {n_mol}; осталось {len(sp.answers)}")
+    if args.refilter:
+        return
     for name in args.only:
         if name == "enveda":
             split = validation.make_enveda_split(cache.rows, keys, train, args.n, seed=args.seed)
@@ -43,8 +50,9 @@ def main() -> None:
             split = validation.make_npx_split(cache.rows, keys, train)
         else:  # nph / pcl: мало спектров, без структур других сплитов и обучающих популяций
             exclude = set()
-            for s in ("enveda", "npx", "nph", "pcl"):
-                if (art / "splits" / f"{s}.parquet").exists() and s != name:
+            for f in (art / "splits").glob("*.answers.json"):  # все остальные сплиты, какие есть
+                s = f.name.removesuffix(".answers.json")
+                if s != name:
                     exclude |= validation.Split.load(art / "splits", s).holdout_keys
             for f in (art / "ltr").glob("*/train.parquet"):
                 t = pd.read_parquet(f, columns=["cand_key", "label"])
