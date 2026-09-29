@@ -71,3 +71,12 @@ def test_parsed_adducts_invert_to_neutral_mass(adduct, ion_mass):
 @pytest.mark.parametrize("bad", ["[Cat]2+", "[M+Xx]+", "M+H", "[M+H]", None])
 def test_unparseable_adduct_is_nan(bad):
     assert np.isnan(neutral_mass(200.0, bad, table=None))
+
+
+@pytest.mark.parametrize("raw, canon", [
+    ("[C26H31N2O4]+", "C26H31N2O4"), ("C26H31N2O4+", "C26H31N2O4"), ("C22H32N4+2", "C22H32N4"),
+    ("C6Cl6", "C6Cl6"), ("CO2", "CO2"), ("H2O", "H2O"), ("C2H3Cl3", "C2H3Cl3"), ("BrC6H5", "C6H5Br"),
+])
+def test_canonical_formula(raw, canon):
+    from casmi.adducts import canonical_formula
+    assert canonical_formula(raw) == canon

@@ -129,5 +129,6 @@ def canonical_formula(formula: str) -> str:
     """Единая запись состава: без скобок и заряда, порядок Хилла (C, H, затем по алфавиту).
     '[C26H31N2O4]+' и 'C26H31N2O4+' → 'C26H31N2O4' — иначе один изомерный набор рвётся на группы."""
     c = formula_counts(formula)
-    order = (["C", "H"] if "C" in c else []) + sorted(e for e in c if not ("C" in c and e in ("C", "H")))
+    head = [e for e in ("C", "H") if e in c] if "C" in c else []
+    order = head + sorted(e for e in c if e not in head)
     return "".join(f"{e}{c[e] if c[e] != 1 else ''}" for e in order)
