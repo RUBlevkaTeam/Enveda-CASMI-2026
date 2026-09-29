@@ -24,7 +24,8 @@ import numpy as np
 import pandas as pd
 
 from casmi import io
-from casmi.adducts import ELECTRON, MONOISOTOPIC, PROTON, formula_counts, formula_mass, neutral_mass, neutral_masses
+from casmi.adducts import (ELECTRON, MONOISOTOPIC, PROTON, canonical_formula, formula_counts, formula_mass,
+                           neutral_mass, neutral_masses)
 from casmi.config import BaselineParams
 from casmi.library import RowCache
 from casmi.spectrum import prep_spectrum
@@ -40,6 +41,11 @@ HALOGENS = ("F", "Cl", "Br", "I")
 # (2026-09-29; np-examples совпадает): +1.90 ppm в положительной, +0.63 ppm в отрицательной моде.
 # У публичных библиотек 0. Нейтральную массу timsTOF-спектров делим на (1 + δ·1e-6).
 TIMSTOF_PPM = {1: 1.90, -1: 0.63}
+# по аддуктам (сдвиг зависит от m/z/аддукта; ревью 2026-09-29): для аддуктов вне таблицы — по полярности
+TIMSTOF_PPM_ADDUCT = {"[M+H]+": 2.22, "[M-H]-": 0.80, "[M+CH2O2-H]-": 0.35, "[M+Na]+": 1.03,
+                      "[M+NH4]+": 1.49, "[M+Cl]-": -0.15, "[M+K]+": 0.25}
+# версия смысла признаков: модель обучена на признаках этой версии; ноутбук сверяет её перед инференсом
+FEATURE_VERSION = "2026-09-29-rec2"
 
 
 @dataclass
@@ -110,6 +116,8 @@ def build_pool(cache: RowCache, lib_mask: np.ndarray | None, extra: pd.DataFrame
                                    "n_spec": 0, "n_libs": 0, "has_enveda": np.int8(0), "has_public": np.int8(0),
                                    "has_train": np.int8(0)}, index=pd.Index(e["metric_key"].to_numpy(), name="key")))
     pool = pd.concat(parts)
+    canon = {f: canonical_formula(f) for f in pool["formula"].unique()}
+    pool["formula"] = pool["formula"].map(canon)
     fm = {f: formula_mass(f) for f in pool["formula"].unique()}
     pool["mass"] = pool["formula"].map(fm).to_numpy(np.float64)
     meta_cols = ["in_coconut", "np_likeness", "pmid", "is_lit"]
@@ -208,8 +216,8 @@ def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams)
     nm = []
     for p, a, ins in zip(g[io.C_PMZ], g[io.C_ADDUCT], g[io.C_INSTR] if io.C_INSTR in g.columns else [None] * len(g)):
         x = neutral_mass(p, a, None)
-        if ins == "timsTOF":  # систематический сдвиг прибора (TIMSTOF_PPM)
-            x /= 1 + TIMSTOF_PPM[spectrum_polarity(a)] * 1e-6
+        if ins == "timsTOF":  # систематический сдвиг прибора (TIMSTOF_PPM_ADDUCT / TIMSTOF_PPM)
+            x /= 1 + TIMSTOF_PPM_ADDUCT.get(str(a).strip(), TIMSTOF_PPM[spectrum_polarity(a)]) * 1e-6
         nm.append(x)
     nm = [x for x in nm if not np.isnan(x)]
     if not nm:
@@ -341,6 +349,7 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
     sub = np.array([subformula_explained(fm, q.raw_mz, q.raw_int, q.raw_pol) for fm in uniq]).reshape(-1, 2)
     f["subf_int"], f["subf_npk"] = sub[inv, 0], sub[inv, 1]
     f["n_isomers"] = np.bincount(inv)[inv]
+    f["_form"] = inv   # служебная (не признак): группа формулы внутри запроса
     comp = [formula_counts(fm) for fm in uniq]
     for el in ("C", "H", "N", "O", "S", "P"):
         f[f"n_{el}"] = np.array([c.get(el, 0) for c in comp])[inv]

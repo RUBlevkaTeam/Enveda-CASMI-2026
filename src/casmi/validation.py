@@ -142,8 +142,13 @@ def select_enveda_queries(rows: pd.DataFrame, keys: np.ndarray, n_structures: in
 
 
 def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int, seed: int,
-                      max_q: int = 6) -> dict[str, np.ndarray]:
-    """N: для структуры выбираем одну публичную библиотеку и до max_q её спектров с тестовыми аддуктами."""
+                      max_q: int = 6, require_a: bool = True):
+    """Для структуры выбираем одну публичную библиотеку и до max_q её спектров с тестовыми аддуктами.
+
+    require_a=True (сплиты): только структуры со спектрами вне выбранной библиотеки (иначе режим (a) не
+    определён) → {ключ: строки}. require_a=False (обучение): все структуры → ({ключ: строки}, множество
+    пригодных для режима (a)); режиму (c) это условие не нужно, а без него выпадают самые незнаменитые
+    (однобиблиотечные) структуры."""
     rng = np.random.default_rng(seed)
     lib = rows[io.C_LIB].to_numpy()
     is_q = ((~pd.Series(lib).astype(str).str.startswith("enveda").to_numpy())
@@ -151,7 +156,7 @@ def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int
     k_all = pd.Series(keys)
     n_rows = k_all.value_counts()
     cand = pd.unique(keys[is_q])
-    cand = np.array([k for k in cand if k in allowed and n_rows[k] >= 2])
+    cand = np.array([k for k in cand if k in allowed and (n_rows[k] >= 2 or not require_a)])
     chosen = rng.choice(cand, size=min(n, len(cand)), replace=False)
     qi = np.flatnonzero(is_q)
     by_key = pd.Series(qi).groupby(keys[qi]).agg(list)
@@ -166,7 +171,10 @@ def select_np_queries(rows: pd.DataFrame, keys: np.ndarray, allowed: set, n: int
         picked[k] = (r, chosen_lib)
     # режим (a) у N: из библиотеки убираются все спектры структуры в выбранной библиотеке (совпадение
     # возможно только с другими приборами/библиотеками, как у теста) — нужны спектры вне неё
-    return {k: r for k, (r, lb) in picked.items() if n_rows[k] - rows_per_key_lib[(k, lb)] >= 1}
+    a_ok = {k for k, (r, lb) in picked.items() if n_rows[k] - rows_per_key_lib[(k, lb)] >= 1}
+    if require_a:
+        return {k: r for k, (r, lb) in picked.items() if k in a_ok}
+    return {k: r for k, (r, lb) in picked.items()}, a_ok
 
 
 def make_np_hard_split(rows: pd.DataFrame, keys: np.ndarray, train_path: Path, allowed: set, n: int = 1000,

@@ -123,3 +123,11 @@ def formula_counts(formula: str) -> dict[str, int]:
     if pos != len(body) or pos == 0:
         raise ValueError(f"не разобрана формула {formula!r}")
     return counts
+
+
+def canonical_formula(formula: str) -> str:
+    """Единая запись состава: без скобок и заряда, порядок Хилла (C, H, затем по алфавиту).
+    '[C26H31N2O4]+' и 'C26H31N2O4+' → 'C26H31N2O4' — иначе один изомерный набор рвётся на группы."""
+    c = formula_counts(formula)
+    order = (["C", "H"] if "C" in c else []) + sorted(e for e in c if not ("C" in c and e in ("C", "H")))
+    return "".join(f"{e}{c[e] if c[e] != 1 else ''}" for e in order)

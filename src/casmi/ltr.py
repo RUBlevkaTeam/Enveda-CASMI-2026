@@ -47,18 +47,19 @@ def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclud
         picked = validation.select_enveda_queries(rows, sub_keys, n_env, 0.65, seed)
         picked = {k: v for k, v in picked.items() if k != "__excluded__"}
         out["E"] = validation._finish_split("trE", rows, keys, picked, train_path)
+    def np_pop(name, allowed, n, sd):
+        picked, a_ok = select_np_queries(rows, keys, allowed, n, sd, require_a=False)
+        sp = validation._finish_split(name, rows, keys, picked, train_path)
+        sp.queries["_a_ok"] = sp.queries["metric_key"].isin(a_ok).to_numpy()  # режим (a) — только им
+        return sp
+
     if n_np:
-        allowed = coconut_keys - exclude
-        picked = select_np_queries(rows, keys, allowed, n_np, seed + 1)
-        out["N"] = validation._finish_split("trN", rows, keys, picked, train_path)
+        out["N"] = np_pop("trN", coconut_keys - exclude, n_np, seed + 1)
     if n_pub:  # P: структуры публичных библиотек вне COCONUT, но в литературном слое PubChem
-        allowed = (pubchem_keys or set()) - coconut_keys - exclude
-        picked = select_np_queries(rows, keys, allowed, n_pub, seed + 2)
-        out["P"] = validation._finish_split("trP", rows, keys, picked, train_path)
+        out["P"] = np_pop("trP", (pubchem_keys or set()) - coconut_keys - exclude, n_pub, seed + 2)
     if n_obs:  # O: «незнаменитые» NP — train∩COCONUT без публикаций (PMID = 0), как ~24% скрытого теста
-        allowed = (obscure_keys or set()) & coconut_keys - exclude
-        picked = select_np_queries(rows, keys, allowed, n_obs, seed + 3)
-        out["O"] = validation._finish_split("trO", rows, keys, picked, train_path)
+        taken = out["N"].holdout_keys if "N" in out else set()
+        out["O"] = np_pop("trO", (obscure_keys or set()) & coconut_keys - exclude - taken, n_obs, seed + 3)
     return out
 
 
@@ -82,6 +83,8 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
             if not qs:
                 continue
             q = pd.concat(qs)
+            if mode == "a" and "_a_ok" in q.columns:  # N/P/O: в (a) только структуры со спектрами вне библиотеки запроса
+                q = q[q["_a_ok"].fillna(True).astype(bool).to_numpy()]
             if mode == "a":
                 blocked = np.isin(row_ids, q.index.to_numpy())
                 qn = q[q["_pop"].isin(["N", "P", "O"])]
@@ -161,8 +164,8 @@ def _recompute_pmid_relative(d: pd.DataFrame) -> pd.DataFrame:
     d["pmid_log_rank"] = g.rank(ascending=False, method="min")
     if "pmid_log_z" in d.columns:
         d["pmid_log_z"] = (d["pmid_log"] - g.transform("mean")) / (g.transform("std") + 1e-6)
-    if "pmid_log_fgap" in d.columns:  # внутри формулы: группы (запрос, состав)
-        form = d[["n_C", "n_H", "n_N", "n_O", "n_S", "n_P", "n_hal"]].astype(str).agg("-".join, axis=1)
+    if "pmid_log_fgap" in d.columns:  # внутри формулы: те же группы, что в query_features (_form)
+        form = d["_form"] if "_form" in d.columns else d[["n_C", "n_H", "n_N", "n_O", "n_S", "n_P", "n_hal"]].astype(str).agg("-".join, axis=1)
         gf = d["pmid_log"].groupby([d["_qid"], form])
         d["pmid_log_fgap"] = d["pmid_log"] - gf.transform("max")
         d["pmid_log_frank"] = gf.rank(ascending=False, method="min")
@@ -173,9 +176,13 @@ def obscure_copies(d: pd.DataFrame, frac: float, seed: int = 0) -> pd.DataFrame:
     """Контрфактические копии «знаменитых» запросов режима c: у правильного ответа популярность обнулена
     (pmid_log = 0, is_lit = 0), относительные признаки популярности пересчитаны. Учит ранкер, что ответ бывает
     и незнаменитым (иначе «цитируемый = ответ»). frac — доля знаменитых запросов, получающих копию."""
-    sel = d["_mode"].eq("c") & d["_pop"].isin(["N", "P"])
-    pos_pm = d[sel & (d["label"] == 1)].groupby("_qid")["pmid_log"].max()
-    qids = pos_pm.index[pos_pm.to_numpy() > 0].to_numpy()
+    sel = d["_mode"].eq("c") & d["_pop"].eq("N")
+    pos = d[sel & (d["label"] == 1)]
+    g = pos.groupby("_qid")
+    ok = (g["pmid_log"].max() > 0) & (g["in_coconut"].min() == 1) & (g["pubchem_only"].max() == 0)
+    # P и позитивы-копии из PubChem дали бы невозможную в реальных пулах комбинацию
+    # pubchem_only=1 & is_lit=0 & pmid=0 — правильный ответ опознавался бы по ней на 100% (ревью 2026-09-29)
+    qids = ok.index[ok.to_numpy()].to_numpy()
     if frac < 1:
         qids = np.random.default_rng(seed).choice(qids, int(len(qids) * frac), replace=False)
     c = d[d["_qid"].isin(set(qids))].copy()

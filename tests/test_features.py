@@ -73,12 +73,12 @@ def test_timstof_offset_is_removed_from_target():
     meta = features.RowMeta.from_cache(cache)
     g = split.queries.copy()
     true_mass = formula_mass(WORLD["theobromine"][1])
-    shifted = (true_mass * (1 + features.TIMSTOF_PPM[1] * 1e-6)) + PROTON   # как меряет timsTOF
+    shifted = (true_mass * (1 + features.TIMSTOF_PPM_ADDUCT["[M+H]+"] * 1e-6)) + PROTON   # как меряет timsTOF
     g[io.C_PMZ] = shifted
     q = features.make_query("t_0", g.assign(**{io.C_INSTR: "timsTOF"}), meta, BaselineParams())
     assert abs(q.target - true_mass) / true_mass * 1e6 < 0.05
     q2 = features.make_query("t_0", g.assign(**{io.C_INSTR: "Orbitrap"}), meta, BaselineParams())
-    assert abs(q2.target - true_mass) / true_mass * 1e6 == pytest.approx(features.TIMSTOF_PPM[1], abs=0.05)
+    assert abs(q2.target - true_mass) / true_mass * 1e6 == pytest.approx(features.TIMSTOF_PPM_ADDUCT["[M+H]+"], abs=0.05)
 
 
 def test_subformula_uses_each_peak_polarity():

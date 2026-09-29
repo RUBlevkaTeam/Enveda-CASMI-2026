@@ -39,7 +39,7 @@ def load_env(pubchem: bool = True):
     if not (idx_dir / "n_rows.txt").exists():
         analogs.SpectralIndex.build(cache.store).save(idx_dir)
     analog = (analogs.AnalogContext.load(art, keys, analogs.SpectralIndex.load(idx_dir))
-              .with_polarity(cache.rows[io.C_ION].astype(str).eq("positive").to_numpy()))
+              .with_polarity(~cache.rows[io.C_ADDUCT].astype(str).str.strip().str.endswith("-").to_numpy()))
     pc_keys = set(lit["metric_key"]) | set(
         st.loc[st["inchikey14"].isin(set(lit.loc[lit["in_train"] == 1, "inchikey14"])), "metric_key"])
     # «незнаменитые»: структуры train без публикаций (PMID = 0 или нет в PubChem)
@@ -70,6 +70,7 @@ def cmd_build_train(args):
     out = art / "ltr" / args.tag
     out.mkdir(parents=True, exist_ok=True)
     df.to_parquet(out / "train.parquet")
+    (out / "meta.json").write_text(json.dumps({"feature_version": features.FEATURE_VERSION}))
     print(f"train: {len(df)} строк, {df['_qid'].nunique()} запросов, {time.time() - t0:.0f}s")
 
 
@@ -83,6 +84,7 @@ def cmd_build_eval(args):
                                         analog=analog if args.analogs else None, true_ik14=true_ik14)
             (art / "ltr" / args.tag).mkdir(parents=True, exist_ok=True)
             f.to_parquet(art / "ltr" / args.tag / f"eval_{s}_{mode}.parquet")
+            (art / "ltr" / args.tag / "meta.json").write_text(json.dumps({"feature_version": features.FEATURE_VERSION}))
             print(f"  eval {s}/{mode}: {f['molecule_id'].nunique()} молекул, {len(f)} строк ({time.time() - t0:.0f}s)")
 
 
@@ -116,6 +118,8 @@ def cmd_train(args):
         files.append(fn)
     (d / f"{args.name}.json").write_text(json.dumps(
         {"pops": args.pops, "features": feats, "tag": args.tag, "drop": drop, "rec": args.rec,
+         "feature_version": (json.loads((art / "ltr" / args.tag / "meta.json").read_text())["feature_version"]
+                             if (art / "ltr" / args.tag / "meta.json").exists() else None),
          "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
          "iterations": [m.best_iteration for m in models]}, indent=1))
     print(f"{args.name}: {len(models)} моделей, {len(feats)} признаков, итерации "

@@ -29,17 +29,22 @@ def calib_score(rr: dict[str, pd.Series], weights: dict[str, float]) -> float:
 
 def paired_bootstrap(rr_new: dict[str, pd.Series], rr_base: dict[str, pd.Series], weights: dict[str, float],
                      n_boot: int = 1000, seed: int = 0) -> tuple[float, float, float]:
-    """Δ CALIB и 95% ДИ: ресэмплинг молекул внутри каждого сценария, пары по molecule_id."""
+    """Δ CALIB и 95% ДИ: ресэмплинг молекул внутри сплита, ОДНИ и те же индексы для всех режимов сплита
+    (npx_a и npx_c — те же молекулы; независимый ресэмплинг занижал бы ДИ). Пары по molecule_id."""
     rng = np.random.default_rng(seed)
     diffs = np.zeros(n_boot)
     delta = 0.0
+    by_split: dict[str, list[str]] = {}
     for s, w in weights.items():
-        if w <= 0 or s not in rr_new or s not in rr_base:
-            continue
-        a = rr_new[s]
-        d = (a - rr_base[s].reindex(a.index).fillna(0.0)).to_numpy()
-        delta += w * d.mean()
-        diffs += w * d[rng.integers(0, len(d), size=(n_boot, len(d)))].mean(1)
+        if w > 0 and s in rr_new and s in rr_base:
+            by_split.setdefault(s.rsplit("_", 1)[0], []).append(s)
+    for split, scen in by_split.items():
+        mols = rr_new[scen[0]].index
+        idx = rng.integers(0, len(mols), size=(n_boot, len(mols)))
+        for s in scen:
+            d = (rr_new[s].reindex(mols).fillna(0.0) - rr_base[s].reindex(mols).fillna(0.0)).to_numpy()
+            delta += weights[s] * d.mean()
+            diffs += weights[s] * d[idx].mean(1)
     lo, hi = np.percentile(diffs, [2.5, 97.5])
     return float(delta), float(lo), float(hi)
 
