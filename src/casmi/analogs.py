@@ -108,6 +108,8 @@ class AnalogContext:
     fp_index: pd.Index         # ключ метрики → индекс фингерпринта
     allowed: np.ndarray | None = None   # маска строк библиотеки для текущего режима
     pool_fp: np.ndarray | None = None   # индекс фингерпринта для каждого кандидата пула
+    row_pos: np.ndarray | None = None   # строка библиотеки снята в положительной моде (фильтр полярности)
+    allowed_pol: dict | None = None     # {+1: маска, -1: маска} = allowed ∧ полярность строки
 
     @classmethod
     def load(cls, art: Path, row_keys: np.ndarray, index: SpectralIndex) -> AnalogContext:
@@ -120,21 +122,34 @@ class AnalogContext:
         fp_index = pd.Index(keys["metric_key"].to_numpy())
         return cls(index, fps, keys["mass"].to_numpy(np.float64), fp_index.get_indexer(row_keys), fp_index)
 
+    def with_polarity(self, row_pos: np.ndarray) -> AnalogContext:
+        """Включить фильтр полярности: спектр запроса ищет соседей только среди строк своей полярности."""
+        self.row_pos = np.asarray(row_pos, bool)
+        return self
+
     def for_pool(self, pool_keys: np.ndarray, allowed: np.ndarray | None) -> AnalogContext:
+        allowed_pol = None
+        if self.row_pos is not None:
+            base = np.ones(len(self.row_pos), bool) if allowed is None else np.asarray(allowed, bool)
+            allowed_pol = {1: base & self.row_pos, -1: base & ~self.row_pos}
         return AnalogContext(self.index, self.fps, self.fp_mass, self.row_fp, self.fp_index,
-                             allowed, self.fp_index.get_indexer(pool_keys))
+                             allowed, self.fp_index.get_indexer(pool_keys), self.row_pos, allowed_pol)
 
 
 B_FEATURES = ["an_s1", "an_s5", "an_tmax", "an_t1", "an_ws", "an_wmean", "an_mod", "an_mod_t",
               "an_ws_gap", "an_ws_rank", "an_tmax_gap"]
 
 
-def analog_features(specs: list, cands: np.ndarray, ctx: AnalogContext) -> dict[str, np.ndarray]:
+def analog_features(specs: list, cands: np.ndarray, ctx: AnalogContext,
+                    spec_pol: np.ndarray | None = None) -> dict[str, np.ndarray]:
     n = len(cands)
     out = {f: np.full(n, np.nan) for f in B_FEATURES}
     rows, scores = [], []
-    for qb, qw in specs:
-        r, s = ctx.index.search(qb, qw, ctx.allowed)
+    for i, (qb, qw) in enumerate(specs):
+        mask = ctx.allowed
+        if ctx.allowed_pol is not None and spec_pol is not None and i < len(spec_pol):
+            mask = ctx.allowed_pol[int(spec_pol[i])]
+        r, s = ctx.index.search(qb, qw, mask)
         rows.append(r)
         scores.append(s)
     if not rows or sum(len(r) for r in rows) == 0:

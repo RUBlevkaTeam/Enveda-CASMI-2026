@@ -69,3 +69,20 @@ def test_popcount_fallback_matches_numpy():
     fast = analogs._popcount(x)
     b = x.view(np.uint8)
     assert np.array_equal(fast, analogs._POP8[b].sum(-1, dtype=np.int64))
+
+
+def test_analog_search_respects_polarity():
+    import pandas as pd
+    from casmi.analogs import AnalogContext, analog_features
+    rows, peaks = random_world(5, n_rows=120)
+    cache = make_cache(rows, peaks)
+    idx = SpectralIndex.build(cache.store)
+    fps = np.ones((1, 32), np.uint64)
+    row_pos = np.zeros(len(rows), bool)            # все строки библиотеки — отрицательные
+    ctx = AnalogContext(idx, fps, np.array([100.0]), np.zeros(len(rows), int), pd.Index(["A"])).with_polarity(row_pos)
+    ctx = ctx.for_pool(np.array(["A"]), None)
+    q = [s for s in (cache.store.get(i) for i in range(len(rows))) if s is not None][:1]
+    f_pos = analog_features(q, np.arange(1), ctx, np.array([1]))
+    f_neg = analog_features(q, np.arange(1), ctx, np.array([-1]))
+    assert np.isnan(f_pos["an_s1"][0])             # положительному спектру соседей нет
+    assert f_neg["an_s1"][0] > 0

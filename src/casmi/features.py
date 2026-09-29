@@ -36,6 +36,10 @@ SUBF_TOL_PPM, SUBF_TOL_DA = 10.0, 0.002
 MAX_BIN = 500_000            # бины 0.01 Да → m/z до 5000
 LN2x2 = 2 * np.log(2)
 HALOGENS = ("F", "Cl", "Br", "I")
+# Систематический сдвиг массы прекурсора timsTOF: медиана (масса по аддукту − масса формулы) на enveda-180
+# (2026-09-29; np-examples совпадает): +1.90 ppm в положительной, +0.63 ppm в отрицательной моде.
+# У публичных библиотек 0. Нейтральную массу timsTOF-спектров делим на (1 + δ·1e-6).
+TIMSTOF_PPM = {1: 1.90, -1: 0.63}
 
 
 @dataclass
@@ -154,21 +158,29 @@ def _heavy_combos(formula: str) -> tuple[np.ndarray, np.ndarray, int]:
     return np.asarray(mass, float)[keep], np.asarray(rdbe0 + 0 * mass, float)[keep], h_max
 
 
-def subformula_explained(formula: str, mz: np.ndarray, inten: np.ndarray, polarity: int) -> tuple[float, float]:
+def subformula_explained(formula: str, mz: np.ndarray, inten: np.ndarray, polarity) -> tuple[float, float]:
     """Доля интенсивности и доля пиков, объяснимых подформулой формулы кандидата
-    (ионы [f+H]+ / f+• для положительной моды, [f−H]− / f−• для отрицательной)."""
+    (ионы [f+H]+ / f+• для положительной моды, [f−H]− / f−• для отрицательной).
+    polarity — ±1 для всех пиков или массив по пикам (молекула снята в обеих полярностях)."""
     if len(mz) == 0:
         return np.nan, np.nan
     heavy, rdbe0, h_max = _heavy_combos(formula)
     hm = MONOISOTOPIC["H"]
-    adjs = (PROTON, -ELECTRON) if polarity > 0 else (-PROTON, ELECTRON)
+    pol = np.broadcast_to(np.asarray(polarity), np.shape(mz))
     explained = np.zeros(len(mz), bool)
-    for adj in adjs:
-        nm = (mz - adj)[:, None]                               # peaks × combos
-        h = np.rint((nm - heavy[None, :]) / hm)
-        tol = np.maximum(SUBF_TOL_DA, mz[:, None] * SUBF_TOL_PPM * 1e-6)
-        ok = (h >= 0) & (h <= h_max + 1) & (np.abs(nm - heavy[None, :] - h * hm) <= tol) & (rdbe0[None, :] - h / 2 >= -0.5)
-        explained |= ok.any(axis=1)
+    for sign in (1, -1):
+        sel = pol == sign
+        if not sel.any():
+            continue
+        m = mz[sel]
+        ex = np.zeros(len(m), bool)
+        for adj in ((PROTON, -ELECTRON) if sign > 0 else (-PROTON, ELECTRON)):
+            nm = (m - adj)[:, None]                            # peaks × combos
+            h = np.rint((nm - heavy[None, :]) / hm)
+            tol = np.maximum(SUBF_TOL_DA, m[:, None] * SUBF_TOL_PPM * 1e-6)
+            ok = (h >= 0) & (h <= h_max + 1) & (np.abs(nm - heavy[None, :] - h * hm) <= tol) & (rdbe0[None, :] - h / 2 >= -0.5)
+            ex |= ok.any(axis=1)
+        explained[sel] = ex
     return float(inten[explained].sum() / inten.sum()), float(explained.mean())
 
 
@@ -184,14 +196,25 @@ class Query:
     spec_codes: np.ndarray   # [n_spec, 3]: коды аддукта, энергии, прибора
     raw_mz: np.ndarray       # топ-пики всех спектров для подформул
     raw_int: np.ndarray
+    spec_pol: np.ndarray     # ±1 по спектрам
+    raw_pol: np.ndarray      # ±1 по пикам raw_mz
+
+
+def spectrum_polarity(adduct) -> int:
+    return -1 if str(adduct).strip().endswith("-") else 1
 
 
 def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams) -> Query | None:
-    nm = [neutral_mass(p, a, None) for p, a in zip(g[io.C_PMZ], g[io.C_ADDUCT])]
+    nm = []
+    for p, a, ins in zip(g[io.C_PMZ], g[io.C_ADDUCT], g[io.C_INSTR] if io.C_INSTR in g.columns else [None] * len(g)):
+        x = neutral_mass(p, a, None)
+        if ins == "timsTOF":  # систематический сдвиг прибора (TIMSTOF_PPM)
+            x /= 1 + TIMSTOF_PPM[spectrum_polarity(a)] * 1e-6
+        nm.append(x)
     nm = [x for x in nm if not np.isnan(x)]
     if not nm:
         return None
-    specs, pmzs, codes, raw_mz, raw_int = [], [], [], [], []
+    specs, pmzs, codes, raw_mz, raw_int, spec_pol, raw_pol = [], [], [], [], [], [], []
     for _, row in g.iterrows():
         mz = np.asarray(row[io.C_MZ], float)
         it = np.asarray(row[io.C_INT], float)
@@ -207,12 +230,16 @@ def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams)
         top = np.argsort(i)[-SUBF_TOP_PEAKS:]
         raw_mz.append(m[top])
         raw_int.append(i[top] / max(i[top].sum(), 1e-12))
-    ion = str(g[io.C_ADDUCT].iloc[0]).strip()
-    polarity = -1 if ion.endswith("-") else 1
+        sp = spectrum_polarity(row[io.C_ADDUCT])
+        spec_pol.append(sp)
+        raw_pol.append(np.full(len(top), sp, np.int8))
+    pols = np.array(spec_pol, np.int8) if spec_pol else np.array([spectrum_polarity(g[io.C_ADDUCT].iloc[0])], np.int8)
+    polarity = -1 if (pols < 0).mean() > 0.5 else 1   # преобладающая полярность
     return Query(mol, float(np.median(nm)), polarity, specs, np.array(pmzs, float),
                  np.array(codes, np.int32).reshape(-1, 3),
                  np.concatenate(raw_mz) if raw_mz else np.zeros(0),
-                 np.concatenate(raw_int) if raw_int else np.zeros(0))
+                 np.concatenate(raw_int) if raw_int else np.zeros(0),
+                 np.array(spec_pol, np.int8), np.concatenate(raw_pol) if raw_pol else np.zeros(0, np.int8))
 
 
 # ---------------- признаки ----------------
@@ -307,11 +334,11 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
         f[k] = v
     if analog is not None:
         from casmi.analogs import analog_features
-        for k, v in analog_features(q.specs, cands, analog).items():
+        for k, v in analog_features(q.specs, cands, analog, q.spec_pol).items():
             f[k] = v
     formulas = pool.formula[cands]
     uniq, inv = np.unique(formulas, return_inverse=True)
-    sub = np.array([subformula_explained(fm, q.raw_mz, q.raw_int, q.polarity) for fm in uniq]).reshape(-1, 2)
+    sub = np.array([subformula_explained(fm, q.raw_mz, q.raw_int, q.raw_pol) for fm in uniq]).reshape(-1, 2)
     f["subf_int"], f["subf_npk"] = sub[inv, 0], sub[inv, 1]
     f["n_isomers"] = np.bincount(inv)[inv]
     comp = [formula_counts(fm) for fm in uniq]
@@ -323,6 +350,8 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
         f[c] = pool.prior[c].to_numpy()[cands]
     # контекст запроса и относительные признаки
     f["q_nspec"], f["q_polarity"], f["q_mass"], f["q_ncand"] = len(q.specs), q.polarity, q.target, len(cands)
+    f["q_frac_neg"] = float((q.spec_pol < 0).mean()) if len(q.spec_pol) else float(q.polarity < 0)
+    f["form_share"] = f["n_isomers"] / len(cands)
     f["pubchem_only"] = ((f["has_train"] == 0) & (f["in_coconut"] == 0)).astype(np.int8)
     for col in ("cos_max", "ent_max", "cos_mean", "subf_int", "pmid_log"):
         v = f[col].to_numpy()
@@ -330,6 +359,16 @@ def query_features(q: Query, pool: Pool, cache: RowCache, meta: RowMeta, params:
         f[f"q_best_{col}"] = best
         f[f"{col}_gap"] = v - best
         f[f"{col}_rank"] = pd.Series(v).rank(ascending=False, method="min").to_numpy()
+    # решение принимается среди изомеров одной формулы: ранги/отставания внутри формулы и z-оценки в запросе
+    for col in ("an_ws", "an_tmax", "an_wmean", "cos_max", "pmid_log"):
+        if col not in f.columns:
+            continue
+        v = f[col]
+        g_f = v.groupby(inv)
+        f[f"{col}_frank"] = g_f.rank(ascending=False, method="min").to_numpy()
+        f[f"{col}_fgap"] = (v - g_f.transform("max")).to_numpy()
+        sd = v.std()
+        f[f"{col}_z"] = ((v - v.mean()) / (sd + 1e-6)).to_numpy() if np.isfinite(sd) else np.nan
     if true_key is not None:
         lab = f["cand_key"].to_numpy() == true_key
         if true_ik14:

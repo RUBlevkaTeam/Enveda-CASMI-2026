@@ -65,3 +65,27 @@ def test_entropy_similarity_formula_matches_definition():
     pm, qm = p[m], q[m]
     fast = np.sum((pm + qm) * np.log(pm + qm) - pm * np.log(pm) - qm * np.log(qm)) / (2 * np.log(2))
     assert fast == pytest.approx(ref)
+
+
+def test_timstof_offset_is_removed_from_target():
+    from casmi.config import BaselineParams
+    cache, keys, split = _world_with_keys()
+    meta = features.RowMeta.from_cache(cache)
+    g = split.queries.copy()
+    true_mass = formula_mass(WORLD["theobromine"][1])
+    shifted = (true_mass * (1 + features.TIMSTOF_PPM[1] * 1e-6)) + PROTON   # как меряет timsTOF
+    g[io.C_PMZ] = shifted
+    q = features.make_query("t_0", g.assign(**{io.C_INSTR: "timsTOF"}), meta, BaselineParams())
+    assert abs(q.target - true_mass) / true_mass * 1e6 < 0.05
+    q2 = features.make_query("t_0", g.assign(**{io.C_INSTR: "Orbitrap"}), meta, BaselineParams())
+    assert abs(q2.target - true_mass) / true_mass * 1e6 == pytest.approx(features.TIMSTOF_PPM[1], abs=0.05)
+
+
+def test_subformula_uses_each_peak_polarity():
+    formula = "C7H8N4O2"
+    pos = formula_mass("C5H5N2O") + PROTON
+    neg = formula_mass("C5H5N2O") - PROTON
+    mz, it = np.array([pos, neg]), np.array([0.5, 0.5])
+    assert features.subformula_explained(formula, mz, it, np.array([1, -1]))[0] == 1.0
+    # скаляр и массив одной полярности эквивалентны (обратная совместимость)
+    assert features.subformula_explained(formula, mz, it, 1) == features.subformula_explained(formula, mz, it, np.array([1, 1]))
