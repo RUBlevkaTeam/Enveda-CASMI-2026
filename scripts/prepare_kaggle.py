@@ -64,8 +64,10 @@ def main() -> None:
     if args.model:  # LTR: фингерпринты пула и модель
         shutil.copy(src / "fp" / "morgan2048.npy", arts / "morgan2048.npy")
         shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")
-        for ext in ("txt", "json"):
-            shutil.copy(src / "models" / f"{args.model}.{ext}", arts / f"{args.model}.{ext}")
+        meta = json.loads((src / "models" / f"{args.model}.json").read_text())
+        shutil.copy(src / "models" / f"{args.model}.json", arts / f"{args.model}.json")
+        for fn in meta.get("files") or [f"{args.model}.txt"]:  # ансамбль: все бустеры
+            shutil.copy(src / "models" / fn, arts / fn)
     (arts / "dataset-metadata.json").write_text(json.dumps(
         {"title": args.artifacts_slug, "id": f"{args.user}/{args.artifacts_slug}",
          "licenses": [{"name": "CC0-1.0"}]}, indent=1))
