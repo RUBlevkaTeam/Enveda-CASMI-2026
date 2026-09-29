@@ -92,10 +92,11 @@ def main():
     print("\nВеса сценариев (доля публичной части):")
     print(w[w > 1e-3].round(3).to_string(), f"\nненаходимые (остаток): {u:.3f}")
     print("\nЛидерборд vs калиброванная смесь:")
-    loo = {}
+    loo, loo_w = {}, {}
     for k in LB:
         wk, _ = fit(A.drop(index=k), b.drop(index=k))
         loo[k] = float(A.loc[k].to_numpy() @ wk.to_numpy())
+        loo_w[f"loo_{k}"] = {s: float(v) for s, v in wk.items() if v > 1e-6}
     print(pd.DataFrame({"LB": b, "подгонка": pred, "leave-one-out": pd.Series(loo)}).round(3).to_string())
 
     # прогноз публичного скора для моделей, которых не было на LB (по откалиброванным весам)
@@ -116,6 +117,10 @@ def main():
     print("\nПрогноз по калиброванной смеси (веса выше):")
     print(C[[c for c in C.columns if c.split("_")[0] in ("npx", "nph", "npo") or c == "прогноз LB"]].round(3).to_string())
     pd.Series(w).to_json(art / "results" / "lb_calibration_weights.json")
+    # наборы весов для проверки устойчивости решений (casmi.calib): точечный + leave-one-out
+    sets = {"point": {s: float(v) for s, v in w.items() if v > 1e-6}, **loo_w}
+    (art / "results" / "lb_calibration_weights_sets.json").write_text(json.dumps(sets, indent=1))
+    print(f"\nсохранено наборов весов: {len(sets)}")
 
 
 if __name__ == "__main__":

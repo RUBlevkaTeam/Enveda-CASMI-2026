@@ -37,7 +37,8 @@ select_np_queries = validation.select_np_queries  # перенесена в vali
 
 def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclude: set, coconut_keys: set,
                      n_env: int, n_np: int, seed: int = 1, n_pub: int = 0,
-                     pubchem_keys: set | None = None) -> dict[str, validation.Split]:
+                     pubchem_keys: set | None = None, n_obs: int = 0,
+                     obscure_keys: set | None = None) -> dict[str, validation.Split]:
     rows = cache.rows
     ok = ~pd.Series(keys).isin(exclude).to_numpy()
     out = {}
@@ -54,6 +55,10 @@ def training_queries(cache: RowCache, keys: np.ndarray, train_path: Path, exclud
         allowed = (pubchem_keys or set()) - coconut_keys - exclude
         picked = select_np_queries(rows, keys, allowed, n_pub, seed + 2)
         out["P"] = validation._finish_split("trP", rows, keys, picked, train_path)
+    if n_obs:  # O: «незнаменитые» NP — train∩COCONUT без публикаций (PMID = 0), как ~24% скрытого теста
+        allowed = (obscure_keys or set()) & coconut_keys - exclude
+        picked = select_np_queries(rows, keys, allowed, n_obs, seed + 3)
+        out["O"] = validation._finish_split("trO", rows, keys, picked, train_path)
     return out
 
 
@@ -70,7 +75,7 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
             t0 = time.time()
             qs = []
             for pop, sp in pops.items():
-                if mode == "c" and pop not in ("N", "P"):
+                if mode == "c" and pop not in ("N", "P", "O"):
                     continue
                 q = sp.queries[_fold(sp.queries["metric_key"]) == k]
                 qs.append(q.assign(_pop=pop))
@@ -79,7 +84,7 @@ def build_training_features(cache: RowCache, keys: np.ndarray, pops: dict[str, v
             q = pd.concat(qs)
             if mode == "a":
                 blocked = np.isin(row_ids, q.index.to_numpy())
-                qn = q[q["_pop"].isin(["N", "P"])]
+                qn = q[q["_pop"].isin(["N", "P", "O"])]
                 if len(qn):  # N: все спектры структуры из библиотеки запроса
                     pairs = pd.MultiIndex.from_arrays([qn["metric_key"].to_numpy(), qn[io.C_LIB].to_numpy()]).unique()
                     blocked |= pd.MultiIndex.from_arrays([keys, lib_col]).isin(pairs)
@@ -117,22 +122,104 @@ def _groups(df: pd.DataFrame, qcol: str) -> np.ndarray:
     return df.groupby(qcol, sort=False).size().to_numpy()
 
 
-def train_ranker(train: pd.DataFrame, feats: list[str], valid_fold: int = 0, num_rounds: int = 2000,
-                 params: dict | None = None, verbose: bool = True) -> lgb.Booster:
-    """LightGBM lambdarank; ранняя остановка по фолду valid_fold; запросы без позитива выбрасываются."""
-    has_pos = train.groupby("_qid")["label"].transform("max") > 0
-    d = train[has_pos].sort_values("_qid", kind="stable")
+BASE_PARAMS = {"objective": "lambdarank", "metric": "map", "eval_at": [25], "learning_rate": 0.05,
+               "num_leaves": 63, "min_data_in_leaf": 50, "feature_fraction": 0.8, "bagging_fraction": 0.8,
+               "bagging_freq": 1, "lambdarank_truncation_level": 30, "verbose": -1, "num_threads": 10, "seed": 0}
+# REC (аудит 2026-09-29, ~30 вариантов на калиброванной цели): регуляризованное дерево
+REC_PARAMS = {**BASE_PARAMS, "num_leaves": 31, "min_data_in_leaf": 200, "lambda_l2": 10.0, "feature_fraction": 0.6}
+# маркеры популяции: меняют смысл между обучением и скрытым тестом
+REC_DROP = ["has_enveda", "has_public", "n_libs"]
+# доли классов в публичной части LB (точечная калибровка, EXPERIMENTS.md §6)
+TARGET_MIX = {"E": 0.0017, "known": 0.154, "famous": 0.037, "obscure": 0.243}
+
+
+def query_classes(d: pd.DataFrame) -> pd.Series:
+    """Класс запроса по строкам: E (синтетика), known (режим a), famous / obscure (режим c, есть ли у ответа PMID)."""
+    pos_pm = d[d["label"] == 1].groupby("_qid")["pmid_log"].max()
+    pm = d["_qid"].map(pos_pm).fillna(0).to_numpy()
+    cls = np.where(d["_pop"].to_numpy() == "E", "E",
+                   np.where(d["_mode"].to_numpy() == "a", "known", np.where(pm > 0, "famous", "obscure")))
+    return pd.Series(cls, index=d.index)
+
+
+def mixture_weights(d: pd.DataFrame, target: dict = TARGET_MIX) -> np.ndarray:
+    """Вес строки = доля класса в цели / доля класса среди обучающих запросов (среднее по запросам = 1)."""
+    cls = query_classes(d)
+    nq = d.assign(_c=cls.to_numpy()).groupby("_c")["_qid"].nunique()
+    tot = sum(target[k] for k in nq.index)
+    wq = {k: (target[k] / tot) / (nq[k] / nq.sum()) for k in nq.index}
+    w = cls.map(wq).to_numpy(float)
+    qw = pd.Series(w).groupby(d["_qid"].to_numpy()).first()
+    return w / qw.mean()
+
+
+def _recompute_pmid_relative(d: pd.DataFrame) -> pd.DataFrame:
+    g = d.groupby("_qid", sort=False)["pmid_log"]
+    best = g.transform("max")
+    d["q_best_pmid_log"] = best
+    d["pmid_log_gap"] = d["pmid_log"] - best
+    d["pmid_log_rank"] = g.rank(ascending=False, method="min")
+    if "pmid_log_z" in d.columns:
+        d["pmid_log_z"] = (d["pmid_log"] - g.transform("mean")) / (g.transform("std") + 1e-6)
+    if "pmid_log_fgap" in d.columns:  # внутри формулы: группы (запрос, состав)
+        form = d[["n_C", "n_H", "n_N", "n_O", "n_S", "n_P", "n_hal"]].astype(str).agg("-".join, axis=1)
+        gf = d["pmid_log"].groupby([d["_qid"], form])
+        d["pmid_log_fgap"] = d["pmid_log"] - gf.transform("max")
+        d["pmid_log_frank"] = gf.rank(ascending=False, method="min")
+    return d
+
+
+def obscure_copies(d: pd.DataFrame, frac: float, seed: int = 0) -> pd.DataFrame:
+    """Контрфактические копии «знаменитых» запросов режима c: у правильного ответа популярность обнулена
+    (pmid_log = 0, is_lit = 0), относительные признаки популярности пересчитаны. Учит ранкер, что ответ бывает
+    и незнаменитым (иначе «цитируемый = ответ»). frac — доля знаменитых запросов, получающих копию."""
+    sel = d["_mode"].eq("c") & d["_pop"].isin(["N", "P"])
+    pos_pm = d[sel & (d["label"] == 1)].groupby("_qid")["pmid_log"].max()
+    qids = pos_pm.index[pos_pm.to_numpy() > 0].to_numpy()
+    if frac < 1:
+        qids = np.random.default_rng(seed).choice(qids, int(len(qids) * frac), replace=False)
+    c = d[d["_qid"].isin(set(qids))].copy()
+    c["_qid"] = c["_qid"] + "|obs"
+    pos = c["label"] == 1
+    c.loc[pos, "pmid_log"] = 0.0
+    if "is_lit" in c.columns:
+        c.loc[pos, "is_lit"] = 0
+    return _recompute_pmid_relative(c)
+
+
+def train_ranker(train: pd.DataFrame, feats: list[str], valid_fold: int = 0, num_rounds: int = 3000,
+                 params: dict | None = None, weight: np.ndarray | None = None, verbose: bool = True) -> lgb.Booster:
+    """LightGBM lambdarank; обучение на фолдах ≠ valid_fold, ранняя остановка по valid_fold (с теми же весами);
+    запросы без позитива выбрасываются."""
+    has_pos = (train.groupby("_qid")["label"].transform("max") > 0).to_numpy()
+    d = train[has_pos].assign(_w=(weight[has_pos] if weight is not None else 1.0)).sort_values("_qid", kind="stable")
     tr, va = d[d["_fold"] != valid_fold], d[d["_fold"] == valid_fold]
-    p = {"objective": "lambdarank", "metric": "map", "eval_at": [25], "learning_rate": 0.05,
-         "num_leaves": 63, "min_data_in_leaf": 50, "feature_fraction": 0.8, "bagging_fraction": 0.8,
-         "bagging_freq": 1, "lambdarank_truncation_level": 30, "verbose": -1, "num_threads": 10, "seed": 0}
-    p.update(params or {})
-    dtr = lgb.Dataset(tr[feats], tr["label"], group=_groups(tr, "_qid"))
-    dva = lgb.Dataset(va[feats], va["label"], group=_groups(va, "_qid"), reference=dtr)
+    p = {**BASE_PARAMS, **(params or {})}
+    dtr = lgb.Dataset(tr[feats], tr["label"], group=_groups(tr, "_qid"), weight=tr["_w"].to_numpy())
+    dva = lgb.Dataset(va[feats], va["label"], group=_groups(va, "_qid"), weight=va["_w"].to_numpy(), reference=dtr)
     cb = [lgb.early_stopping(100, verbose=False)]
     if verbose:
         cb.append(lgb.log_evaluation(200))
     return lgb.train(p, dtr, num_rounds, valid_sets=[dva], callbacks=cb)
+
+
+def train_ensemble(train: pd.DataFrame, feats: list[str], params: dict | None = None,
+                   weight: np.ndarray | None = None, seeds: tuple[int, ...] = (0,),
+                   verbose: bool = True) -> list[lgb.Booster]:
+    """N_FOLDS моделей (каждая остановлена на своём фолде) × seeds; предсказание — среднее сырых скоров."""
+    models = []
+    for sd in seeds:
+        for k in range(N_FOLDS):
+            p = {**(params or {}), "seed": sd, "bagging_seed": sd, "feature_fraction_seed": sd}
+            m = train_ranker(train, feats, valid_fold=k, params=p, weight=weight, verbose=False)
+            models.append(m)
+            if verbose:
+                print(f"  seed {sd} fold {k}: {m.best_iteration} итераций", flush=True)
+    return models
+
+
+def predict_ensemble(models: list[lgb.Booster], df: pd.DataFrame, feats: list[str]) -> np.ndarray:
+    return np.mean([m.predict(df[feats], num_iteration=m.best_iteration or None) for m in models], axis=0)
 
 
 def rank_top(df: pd.DataFrame, score: np.ndarray, k: int = 25) -> dict[str, list[str]]:

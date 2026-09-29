@@ -1,11 +1,12 @@
 """LTR-пайплайн: признаки для обучения/оценки, обучение LightGBM, оценка по режимам, важности.
 
-  python scripts/ltr.py build-train --n-env 4000 --n-np 4000   # → artifacts/ltr/train.parquet
-  python scripts/ltr.py build-eval                             # → artifacts/ltr/eval_<split>_<mode>.parquet
-  python scripts/ltr.py train --name ltr1 --pops E N           # → artifacts/models/ltr1.txt
-  python scripts/ltr.py evaluate --name ltr1                   # MRR по сплитам/режимам → results/ltr1.json
-  python scripts/ltr.py importance --name ltr1                 # gain, SHAP, MRR одного признака
-Пул везде: train ∪ COCONUT. Параметры предобработки: v2h (разбор аддуктов, масса по формуле).
+  python scripts/ltr.py build-train --n-env 4000 --n-np 4000 --n-pub 2000 --n-obs 3000 --analogs --tag rec
+  python scripts/ltr.py build-eval --splits enveda npx nph pcl npo --analogs --tag rec
+  python scripts/ltr.py train --name rec_A --tag rec --pops E N P O --rec --seeds 0 1 2
+  python scripts/ltr.py evaluate --name rec_A --splits enveda npx nph pcl npo --base ltr4_ENP
+  python scripts/ltr.py importance --name rec_A --splits npx nph
+Пул: train ∪ COCONUT ∪ литературный слой PubChem. Модель — ансамбль бустеров (фолды × seeds), скор — среднее.
+Оценка: MRR по сплитам/режимам + калиброванная цель CALIB (casmi.calib) с парным бутстрепом против --base.
 """
 from __future__ import annotations
 
@@ -17,10 +18,11 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from casmi import analogs, config, features, library, ltr, metric, validation
+from casmi import analogs, calib, config, features, io, library, ltr, metric, validation
 
 PARAMS = config.BaselineParams(adducts="parsed", pool_key="metric_key", pool_mass="formula", tie_order="hash")
 EVAL_MODES = ("a", "b", "c", "c0")
+CALIB_MODES = ("a", "c")
 
 
 def load_env(pubchem: bool = True):
@@ -36,25 +38,34 @@ def load_env(pubchem: bool = True):
     idx_dir = art / "analog_index"
     if not (idx_dir / "n_rows.txt").exists():
         analogs.SpectralIndex.build(cache.store).save(idx_dir)
-    analog = analogs.AnalogContext.load(art, keys, analogs.SpectralIndex.load(idx_dir))
-    return art, cache, keys, ext, struct_meta, analog, true_ik14, set(lit["metric_key"]) | set(
+    analog = (analogs.AnalogContext.load(art, keys, analogs.SpectralIndex.load(idx_dir))
+              .with_polarity(cache.rows[io.C_ION].astype(str).eq("positive").to_numpy()))
+    pc_keys = set(lit["metric_key"]) | set(
         st.loc[st["inchikey14"].isin(set(lit.loc[lit["in_train"] == 1, "inchikey14"])), "metric_key"])
+    # «незнаменитые»: структуры train без публикаций (PMID = 0 или нет в PubChem)
+    pmid_by_key = st.assign(p=st["inchikey14"].map(pm_ik).fillna(0)).groupby("metric_key")["p"].max()
+    obscure_keys = set(pmid_by_key.index[pmid_by_key.to_numpy() == 0])
+    return art, cache, keys, ext, struct_meta, analog, true_ik14, pc_keys, obscure_keys
+
+
+def split_names(art) -> list[str]:
+    return sorted(f.name.removesuffix(".answers.json") for f in (art / "splits").glob("*.answers.json"))
 
 
 def cmd_build_train(args):
-    art, cache, keys, co, struct_meta, analog, true_ik14, pc_keys = load_env()
+    art, cache, keys, ext, struct_meta, analog, true_ik14, pc_keys, obscure_keys = load_env()
     exclude = set()
-    for f in (art / "splits").glob("*.answers.json"):  # все сплиты (enveda, npx, nph, pcl, npo, …)
-        exclude |= validation.Split.load(art / "splits", f.name.removesuffix(".answers.json")).holdout_keys
+    for s in split_names(art):  # все сплиты (enveda, npx, nph, pcl, npo, …)
+        exclude |= validation.Split.load(art / "splits", s).holdout_keys
     t0 = time.time()
     coco_keys = set(pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key"])["metric_key"])
-    pops = ltr.training_queries(cache, keys, config.find_data_dir() / "train.parquet", exclude,
-                                coco_keys, args.n_env, args.n_np, args.seed, args.n_pub, pc_keys)
+    pops = ltr.training_queries(cache, keys, config.find_data_dir() / "train.parquet", exclude, coco_keys,
+                                args.n_env, args.n_np, args.seed, args.n_pub, pc_keys, args.n_obs, obscure_keys)
     for p, sp in pops.items():
         leak = sp.holdout_keys & exclude
         assert not leak, f"УТЕЧКА: популяция {p} содержит {len(leak)} структур валидационных сплитов"
         print(f"популяция {p}: {len(sp.answers)} молекул, {len(sp.queries)} спектров ({time.time() - t0:.0f}s)")
-    df = ltr.build_training_features(cache, keys, pops, co, struct_meta, PARAMS, n_jobs=args.jobs,
+    df = ltr.build_training_features(cache, keys, pops, ext, struct_meta, PARAMS, n_jobs=args.jobs,
                                      analog=analog if args.analogs else None, true_ik14=true_ik14)
     out = art / "ltr" / args.tag
     out.mkdir(parents=True, exist_ok=True)
@@ -63,12 +74,12 @@ def cmd_build_train(args):
 
 
 def cmd_build_eval(args):
-    art, cache, keys, co, struct_meta, analog, true_ik14, pc_keys = load_env(not args.no_pubchem)
+    art, cache, keys, ext, struct_meta, analog, true_ik14, _, _ = load_env(not args.no_pubchem)
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         for mode in EVAL_MODES:
             t0 = time.time()
-            f = ltr.build_eval_features(cache, keys, sp, mode, co, struct_meta, PARAMS, n_jobs=args.jobs,
+            f = ltr.build_eval_features(cache, keys, sp, mode, ext, struct_meta, PARAMS, n_jobs=args.jobs,
                                         analog=analog if args.analogs else None, true_ik14=true_ik14)
             (art / "ltr" / args.tag).mkdir(parents=True, exist_ok=True)
             f.to_parquet(art / "ltr" / args.tag / f"eval_{s}_{mode}.parquet")
@@ -82,49 +93,93 @@ def feature_list(df: pd.DataFrame, drop: list[str]) -> list[str]:
 def cmd_train(args):
     art = config.artifacts_dir()
     df = pd.read_parquet(art / "ltr" / args.tag / "train.parquet")
-    df = df[df["_pop"].isin(args.pops)]
-    feats = feature_list(df, args.drop)
+    df = df[df["_pop"].isin(args.pops)].reset_index(drop=True)
+    drop = list(args.drop) + (ltr.REC_DROP if args.rec else [])
+    feats = feature_list(df, drop)
     t0 = time.time()
-    model = ltr.train_ranker(df, feats)
-    (art / "models").mkdir(exist_ok=True)
-    model.save_model(str(art / "models" / f"{args.name}.txt"))
-    (art / "models" / f"{args.name}.json").write_text(json.dumps(
-        {"pops": args.pops, "features": feats, "tag": args.tag, "drop": args.drop}, indent=1))
-    print(f"{args.name}: {len(feats)} признаков, {model.best_iteration} итераций, {time.time() - t0:.0f}s")
+    if args.aug_frac > 0:
+        aug = ltr.obscure_copies(df, args.aug_frac, seed=0)
+        df = pd.concat([df, aug], ignore_index=True)
+        print(f"контрфактические копии: {aug['_qid'].nunique()} запросов")
+    weight = ltr.mixture_weights(df) if args.rec else None
+    if weight is not None:
+        cls = ltr.query_classes(df)
+        print("запросов по классам:", df.assign(_c=cls.to_numpy()).groupby("_c")["_qid"].nunique().to_dict())
+    params = ltr.REC_PARAMS if args.rec else ltr.BASE_PARAMS
+    models = ltr.train_ensemble(df, feats, params, weight, seeds=tuple(args.seeds))
+    d = art / "models"
+    d.mkdir(exist_ok=True)
+    files = []
+    for i, m in enumerate(models):
+        fn = f"{args.name}__{i}.txt"
+        m.save_model(str(d / fn))
+        files.append(fn)
+    (d / f"{args.name}.json").write_text(json.dumps(
+        {"pops": args.pops, "features": feats, "tag": args.tag, "drop": drop, "rec": args.rec,
+         "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
+         "iterations": [m.best_iteration for m in models]}, indent=1))
+    print(f"{args.name}: {len(models)} моделей, {len(feats)} признаков, итерации "
+          f"{[m.best_iteration for m in models]}, {time.time() - t0:.0f}s")
 
 
 def load_model(art, name):
-    model = lgb.Booster(model_file=str(art / "models" / f"{name}.txt"))
+    """→ (список бустеров, признаки, тег признаков). Поддерживает и старые одиночные модели <name>.txt."""
     meta = json.loads((art / "models" / f"{name}.json").read_text())
-    return model, meta["features"], meta.get("tag", "base")
+    files = meta.get("files") or [f"{name}.txt"]
+    models = [lgb.Booster(model_file=str(art / "models" / fn)) for fn in files]
+    return models, meta["features"], meta.get("tag", "base")
+
+
+def score_model(models, feats, f: pd.DataFrame) -> np.ndarray:
+    return ltr.predict_ensemble(models, f, feats) if len(f) else np.zeros(0)
+
+
+def evaluate_model(art, name, tag, splits):
+    models, feats, own_tag = load_model(art, name)
+    tag = tag or own_tag
+    out, rr_scen = {}, {}
+    for s in splits:
+        sp = validation.Split.load(art / "splits", s)
+        out[s] = {}
+        for mode in EVAL_MODES:
+            f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
+            rr = ltr.evaluate_scores(f, score_model(models, feats, f), sp.answers)
+            if mode == "c0" and metric.mean_rr(rr) > 0:
+                raise AssertionError(f"УТЕЧКА в c0 ({s})")
+            vals = np.array(list(rr.values()))
+            out[s][mode] = {"mrr": metric.mean_rr(rr), "top1": float((vals == 1).mean()),
+                            "in_top25": float((vals > 0).mean()), "n_mol": len(rr), "rr": rr}
+            if mode in CALIB_MODES:
+                rr_scen[f"{s}_{mode}"] = pd.Series(rr)
+    return out, rr_scen, tag
 
 
 def cmd_evaluate(args):
     art = config.artifacts_dir()
-    model, feats, tag = load_model(art, args.name)
-    res = {"name": args.name, "method": "ltr", "tag": tag, "splits": {}}
-    print("| сплит | n | (a) | (b) | (c) | (c0) |\n|---|---|---|---|---|---|")
-    for s in args.splits:
-        sp = validation.Split.load(art / "splits", s)
-        res["splits"][s] = {}
-        for mode in EVAL_MODES:
-            f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
-            score = model.predict(f[feats], num_iteration=model.best_iteration) if len(f) else np.zeros(0)
-            rr = ltr.evaluate_scores(f, score, sp.answers)
-            if mode == "c0" and metric.mean_rr(rr) > 0:
-                raise AssertionError("УТЕЧКА в c0")
-            vals = np.array(list(rr.values()))
-            res["splits"][s][mode] = {"mrr": metric.mean_rr(rr), "top1": float((vals == 1).mean()),
-                                      "in_top25": float((vals > 0).mean()), "n_mol": len(rr), "rr": rr}
-        r = res["splits"][s]
-        print(f"| {s} | {len(sp.answers)} | " + " | ".join(f"{r[m]['mrr']:.4f}" for m in EVAL_MODES) + " |")
-    (art / "results" / f"{args.name}.json").write_text(json.dumps(res, indent=1))
+    res, rr_new, tag = evaluate_model(art, args.name, args.tag, args.splits)
+    print(f"признаки: {tag}\n| сплит | n | (a) | (b) | (c) | (c0) |\n|---|---|---|---|---|---|")
+    for s, r in res.items():
+        print(f"| {s} | {r['a']['n_mol']} | " + " | ".join(f"{r[m]['mrr']:.4f}" for m in EVAL_MODES) + " |")
+    sets = calib.load_weight_sets(art / "results")
+    print(f"\nCALIB (точечные веса): {calib.calib_score(rr_new, sets['point']):.4f}")
+    summary = {"name": args.name, "method": "ltr", "tag": tag, "splits": res,
+               "calib": {k: calib.calib_score(rr_new, w) for k, w in sets.items()}}
+    if args.base:
+        _, rr_base, _ = evaluate_model(art, args.base, tag, args.splits)
+        d, lo, hi = calib.paired_bootstrap(rr_new, rr_base, sets["point"])
+        print(f"Δ CALIB к {args.base}: {d:+.4f} [{lo:+.4f}, {hi:+.4f}] (95% ДИ, парный бутстреп)")
+        t = calib.robustness_table(rr_new, rr_base, sets)
+        print("устойчивость к альтернативным смесям (Δ по наборам весов):")
+        print(t.round(4).to_string())
+        summary["vs_base"] = {"base": args.base, "delta": d, "ci": [lo, hi], "min_delta": float(t["delta"].min())}
+    (art / "results").mkdir(exist_ok=True)
+    (art / "results" / f"{args.name}.json").write_text(json.dumps(summary, indent=1))
 
 
 def cmd_importance(args):
     art = config.artifacts_dir()
-    model, feats, tag = load_model(art, args.name)
-    gain = pd.Series(model.feature_importance("gain"), index=feats)
+    models, feats, tag = load_model(art, args.name)
+    gain = pd.Series(np.mean([m.feature_importance("gain") for m in models], 0), index=feats)
     table = pd.DataFrame({"gain_%": (100 * gain / gain.sum()).round(2)})
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
@@ -132,11 +187,13 @@ def cmd_importance(args):
             f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
             if not len(f) or not f["label"].any():
                 continue
-            contrib = model.predict(f[feats], num_iteration=model.best_iteration, pred_contrib=True)[:, :-1]
+            contrib = np.mean([m.predict(f[feats], num_iteration=m.best_iteration or None, pred_contrib=True)[:, :-1]
+                               for m in models], 0)
             table[f"shap_{s}_{mode}"] = np.abs(contrib).mean(0).round(4)
-            table[f"mrr1_{s}_{mode}"] = ltr.single_feature_mrr(f, feats, sp.answers).reindex(feats).round(4)
+            if args.single:
+                table[f"mrr1_{s}_{mode}"] = ltr.single_feature_mrr(f, feats, sp.answers).reindex(feats).round(4)
     table = table.sort_values("gain_%", ascending=False)
-    print(table.to_string())
+    print(table.head(40).to_string())
     table.to_csv(art / "results" / f"{args.name}_importance.csv")
 
 
@@ -146,8 +203,9 @@ def main():
     b = sub.add_parser("build-train")
     b.add_argument("--n-env", type=int, default=4000)
     b.add_argument("--n-np", type=int, default=4000)
-    b.add_argument("--seed", type=int, default=1)
     b.add_argument("--n-pub", type=int, default=0, help="популяция P (публичные вне COCONUT, в PubChem-lit)")
+    b.add_argument("--n-obs", type=int, default=0, help="популяция O (train∩COCONUT без публикаций)")
+    b.add_argument("--seed", type=int, default=1)
     b.add_argument("--jobs", type=int, default=10)
     b.add_argument("--analogs", action="store_true", help="признаки аналогов (группа B)")
     b.add_argument("--tag", default="base", help="набор признаков: artifacts/ltr/<tag>/")
@@ -162,12 +220,18 @@ def main():
     t.add_argument("--pops", nargs="+", default=["E", "N"])
     t.add_argument("--drop", nargs="*", default=[], help="исключить признаки (абляция)")
     t.add_argument("--tag", default="base")
+    t.add_argument("--rec", action="store_true", help="REC: веса под смесь LB, регуляризация, без маркеров популяции")
+    t.add_argument("--seeds", nargs="+", type=int, default=[0])
+    t.add_argument("--aug-frac", type=float, default=0.0, help="доля знаменитых запросов c с контрфактической копией")
     v = sub.add_parser("evaluate")
     v.add_argument("--name", required=True)
     v.add_argument("--splits", nargs="+", default=["enveda", "npx"])
+    v.add_argument("--tag", default=None, help="набор признаков (по умолчанию — тот, на котором обучена модель)")
+    v.add_argument("--base", default=None, help="эталонная модель для парного сравнения на тех же признаках")
     i = sub.add_parser("importance")
     i.add_argument("--name", required=True)
     i.add_argument("--splits", nargs="+", default=["enveda", "npx"])
+    i.add_argument("--single", action="store_true", help="ещё и MRR одного признака (медленно)")
     args = ap.parse_args()
     {"build-train": cmd_build_train, "build-eval": cmd_build_eval, "train": cmd_train,
      "evaluate": cmd_evaluate, "importance": cmd_importance}[args.cmd](args)

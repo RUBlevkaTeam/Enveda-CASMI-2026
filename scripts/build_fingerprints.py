@@ -42,10 +42,13 @@ def main() -> None:
     art = config.artifacts_dir()
     t0 = time.time()
     st = pd.read_parquet(art / "structures.parquet", columns=["normalized_smiles", "metric_key", "exact_mass"])
-    parts = [pd.DataFrame({"metric_key": st["metric_key"], "smiles": st["normalized_smiles"], "mass": st["exact_mass"]})]
+    # внешние пулы ПЕРВЫМИ: для структур train∩COCONUT берётся SMILES из COCONUT — именно так новая молекула
+    # скрытого теста попадает в пул (у 8–9% таких структур SMILES train и COCONUT дают разные Morgan, T ~0.6)
+    parts = []
     for name in args.external:
         e = pd.read_parquet(art / "external" / f"{name}.parquet", columns=["metric_key", "smiles", "mass"])
         parts.append(e)
+    parts.append(pd.DataFrame({"metric_key": st["metric_key"], "smiles": st["normalized_smiles"], "mass": st["exact_mass"]}))
     if args.pubchem_lit:  # литературный слой PubChem: ключ «PC:<InChIKey14>»
         parts.append(pd.read_parquet(art / "pubchem" / "lit.parquet", columns=["metric_key", "smiles", "mass"]))
     keys = pd.concat(parts, ignore_index=True).drop_duplicates("metric_key").reset_index(drop=True)
