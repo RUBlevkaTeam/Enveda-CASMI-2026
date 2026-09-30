@@ -38,9 +38,10 @@ def main() -> None:
     ap.add_argument("--external", nargs="*", default=["coconut"])
     ap.add_argument("--model", default=None, help="LTR-модель из artifacts/models для датасета артефактов")
     ap.add_argument("--pubchem-lit", action="store_true", help="литературный слой PubChem (lit.parquet)")
+    ap.add_argument("--rdkit", action="store_true", help="подключить датасет <user>/rdkit-wheel (RDKit на Kaggle)")
     ap.add_argument("--pubchem-tier", action="store_true",
-                    help="подключить датасет <user>/casmi-pubchem-tier (уровень «только PubChem», ~5 ГБ, "
-                         "грузится отдельно: artifacts/kaggle/pubchem_tier)")
+                    help="подключить датасет <user>/casmi-pubchem-tier (уровень «только PubChem», компактный, 1.2 ГБ, "
+                         "грузится отдельно: artifacts/kaggle/pubchem_tier из pubchem/tier_pack)")
     args = ap.parse_args()
     root = config.artifacts_dir() / "kaggle"
 
@@ -95,17 +96,18 @@ def main() -> None:
         "enable_tpu": False,
         "enable_internet": False,
         "dataset_sources": [f"{args.user}/{args.code_slug}", f"{args.user}/{args.artifacts_slug}"]
-                           + ([f"{args.user}/casmi-pubchem-tier"] if args.pubchem_tier else []),
+                           + ([f"{args.user}/casmi-pubchem-tier"] if args.pubchem_tier else [])
+                           + ([f"{args.user}/rdkit-wheel"] if args.rdkit or args.pubchem_tier else []),
         "competition_sources": [COMPETITION],
         "kernel_sources": [],
         "model_sources": [],
     }, indent=1))
-    if args.pubchem_tier:  # отдельный датасет: жёсткие ссылки на artifacts/pubchem/tier (грузится один раз)
+    if args.pubchem_tier:  # отдельный датасет: жёсткие ссылки на artifacts/pubchem/tier_pack (грузится один раз)
         import os
         tier = root / "pubchem_tier"
         shutil.rmtree(tier, ignore_errors=True)
         tier.mkdir(parents=True)
-        for f in (src / "pubchem" / "tier").glob("tier_*"):
+        for f in (src / "pubchem" / "tier_pack").glob("tier_*"):
             os.link(f, tier / f.name)
         (tier / "dataset-metadata.json").write_text(json.dumps(
             {"title": "casmi-pubchem-tier", "id": f"{args.user}/casmi-pubchem-tier",

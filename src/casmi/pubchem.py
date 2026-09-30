@@ -96,9 +96,29 @@ class PubChemTier:
     blob: np.ndarray
 
     @classmethod
-    def load(cls, d: Path) -> PubChemTier:
-        ld = lambda n: np.load(d / f"tier_{n}.npy", mmap_mode="r")  # noqa: E731
-        return cls(ld("mass"), ld("cid"), ld("off"), np.memmap(d / "tier_smiles.bin", dtype=np.uint8, mode="r"))
+    def load(cls, d: Path, cache: Path | None = None) -> PubChemTier:
+        """Полная копия (tier_mass/cid/off.npy + tier_smiles.bin) или компактная для Kaggle (tier_mass32.npy,
+        tier_len.npy + tier_smiles.bin, который Kaggle распаковывает из .gz сам, или tier_smiles.bin.gz —
+        тогда блоб распаковывается один раз в cache: $CASMI_TIER_CACHE или /tmp/casmi_tier)."""
+        d = Path(d)
+        if (d / "tier_off.npy").exists():
+            ld = lambda n: np.load(d / f"tier_{n}.npy", mmap_mode="r")  # noqa: E731
+            return cls(ld("mass"), ld("cid"), ld("off"), np.memmap(d / "tier_smiles.bin", dtype=np.uint8, mode="r"))
+        import gzip
+        import os
+        import shutil
+        cache = Path(cache or os.environ.get("CASMI_TIER_CACHE", "/tmp/casmi_tier"))
+        blob = cache / "tier_smiles.bin"
+        ln = np.load(d / "tier_len.npy")
+        off = np.concatenate([[0], np.cumsum(ln, dtype=np.int64)])
+        if (d / "tier_smiles.bin").exists() and (d / "tier_smiles.bin").stat().st_size == off[-1]:
+            blob = d / "tier_smiles.bin"   # Kaggle распаковывает .gz в датасете сам
+        elif not blob.exists() or blob.stat().st_size != off[-1]:
+            cache.mkdir(parents=True, exist_ok=True)
+            with gzip.open(d / "tier_smiles.bin.gz", "rb") as src, open(blob, "wb") as dst:
+                shutil.copyfileobj(src, dst, 64 << 20)
+        return cls(np.load(d / "tier_mass32.npy").astype(np.float64), np.full(len(ln), -1, np.int32), off,
+                   np.memmap(blob, dtype=np.uint8, mode="r"))
 
     def window(self, target: float, ppm: float) -> tuple[int, int]:
         tol = target * ppm * 1e-6

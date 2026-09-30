@@ -13,7 +13,10 @@ mass.npy, cid.npy, pmid.npy, ik14.npy, in_train.npy, in_coconut.npy
 Этап tier: уровень «только PubChem» для Kaggle — структуры пула PubChem вне train/COCONUT/литературного слоя
 (PMID = 0), в порядке массы, SMILES одним блобом в том же порядке (окно массы читается одним куском):
 artifacts/pubchem/tier/tier_{mass.npy, cid.npy, off.npy, smiles.bin}.
-Запуск: python scripts/build_pubchem.py stats | build | lit | tier
+Этап tier-pack: компактная копия уровня для Kaggle (канал медленный) — без структур с F/Si/B/Se (в натуральных
+продуктах почти не встречаются, 23% уровня), масса float32, длины SMILES uint16, SMILES gzip →
+artifacts/pubchem/tier_pack/{tier_mass32.npy, tier_len.npy, tier_smiles.bin.gz} (casmi.pubchem.PubChemTier.load).
+Запуск: python scripts/build_pubchem.py stats | build | lit | tier | tier-pack
 """
 from __future__ import annotations
 
@@ -236,16 +239,45 @@ def cmd_tier(_):
     print(f"уровень PubChem: {len(sel)} структур, {size:.2f} ГБ; {time.time() - t0:.0f}s")
 
 
+NON_NP_ELEMENTS = re.compile(r"F|\[Si|\[Se|\[se|\[B|\[b|B(?!r)|(?<!\[)b")
+
+
+def cmd_tier_pack(_):
+    import gzip as gz
+    from casmi.pubchem import PubChemTier
+    t0 = time.time()
+    d = config.artifacts_dir() / "pubchem"
+    tier = PubChemTier.load(d / "tier")
+    out = d / "tier_pack"
+    out.mkdir(exist_ok=True)
+    n, masses, lens = len(tier.mass), [], []
+    with gz.open(out / "tier_smiles.bin.gz", "wb", compresslevel=6) as fh:
+        for lo in range(0, n, 2_000_000):
+            hi = min(lo + 2_000_000, n)
+            smi = tier.smiles(lo, hi)
+            keep = np.fromiter((NON_NP_ELEMENTS.search(x) is None for x in smi), bool, len(smi))
+            b = [x.encode() for x, k in zip(smi, keep) if k]
+            fh.write(b"".join(b))
+            masses.append(np.asarray(tier.mass[lo:hi])[keep].astype(np.float32))
+            lens.append(np.fromiter((len(x) for x in b), np.uint16, len(b)))
+    mass, ln = np.concatenate(masses), np.concatenate(lens)
+    np.save(out / "tier_mass32.npy", mass)
+    np.save(out / "tier_len.npy", ln)
+    size = sum(f.stat().st_size for f in out.iterdir()) / 1e9
+    print(f"уровень для Kaggle: {len(mass)} из {n} структур (без F/Si/B/Se), {size:.2f} ГБ; {time.time() - t0:.0f}s")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("stats")
     sub.add_parser("build")
     sub.add_parser("tier")
+    sub.add_parser("tier-pack")
     lit = sub.add_parser("lit")
     lit.add_argument("--min-pmid", type=int, default=1)
     args = ap.parse_args()
-    {"tier": cmd_tier, "stats": cmd_stats, "build": cmd_build, "lit": cmd_lit}[args.cmd](args)
+    {"tier": cmd_tier, "tier-pack": cmd_tier_pack, "stats": cmd_stats, "build": cmd_build, "lit": cmd_lit}[args.cmd](args)
 
 
 if __name__ == "__main__":

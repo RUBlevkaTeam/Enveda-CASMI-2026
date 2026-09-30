@@ -4,6 +4,9 @@
 из строк похожей длины (обрезка по максимуму пиков в батче), цели распаковываются из битов на лету.
 Аугментации: выпадение 10% пиков (кроме топ-3), шум интенсивности, сдвиг калибровки m/z ±3 ppm.
 Бюджет времени на фолд (--hours): число шагов подбирается по замеру скорости, косинусный спад — под него.
+Контраст (--contrast λ, нужны decoy_*.npy из scripts/build_fpnet_decoys.py): к BCE добавляется кросс-энтропия
+«правильная структура против ≤31 изомера той же формулы» по скору z·bits (= правдоподобие битов с точностью
+до общей константы); вес λ/2048 — в единицах суммарного по битам BCE. Контроль: MRR среди изомеров (iso_*).
 
 Локально (проверка кода): python scripts/train_fpnet.py --data artifacts/fpnet/data_dev --limit 20000 --folds 0 --epochs 1
 Kaggle (2×T4): кернел из scripts/prepare_kaggle_fpnet.py запускает `python -m casmi.fpnet_train` по процессу на GPU.
@@ -30,6 +33,12 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
+def load_decoys(d: Path):
+    if not (d / "decoy_idx.npy").exists():
+        return None
+    return np.load(d / "decoy_idx.npy"), np.load(d / "decoy_fps.npy")
+
+
 def load_data(d: Path, limit: int | None, seed: int):
     meta = pd.read_parquet(d / "meta.parquet")
     offsets = np.load(d / "offsets.npy")
@@ -49,8 +58,30 @@ def load_data(d: Path, limit: int | None, seed: int):
     return m, MZ, IT, ce[keep], targets
 
 
+class Shared:
+    """Цели и декои на GPU — одна копия на все выборки фолда."""
+
+    def __init__(self, targets, decoys, device):
+        t = lambda a, dt: torch.as_tensor(np.ascontiguousarray(a), dtype=dt).to(device)  # noqa: E731
+        self.targets = t(targets, torch.uint8)
+        self.dec_idx = t(decoys[0], torch.long) if decoys is not None else None
+        self.dec_fps = t(decoys[1], torch.uint8) if decoys is not None else None
+        self.shifts = torch.arange(8, device=device, dtype=torch.uint8)
+
+    def unpack(self, packed: torch.Tensor) -> torch.Tensor:
+        return ((packed.unsqueeze(-1) >> self.shifts) & 1).reshape(*packed.shape[:-1], -1)
+
+    def decoys(self, tgt: torch.Tensor):
+        """→ (биты [B, D, 2048] float16, маска [B, D]) или None."""
+        if self.dec_idx is None:
+            return None
+        di = self.dec_idx[tgt]
+        valid = di >= 0
+        return self.unpack(self.dec_fps[di.clamp(min=0)]).half(), valid
+
+
 class GpuData:
-    def __init__(self, meta, MZ, IT, CE, targets, idx, device):
+    def __init__(self, meta, MZ, IT, CE, shared: Shared, idx, device):
         t = lambda a, dt: torch.as_tensor(np.ascontiguousarray(a), dtype=dt).to(device)  # noqa: E731
         self.mz, self.it = t(MZ[idx], torch.float32), t(IT[idx], torch.float16)
         self.pmz = t(meta["pmz"].to_numpy()[idx], torch.float32)
@@ -59,9 +90,8 @@ class GpuData:
         self.pol = t(meta["pol"].to_numpy()[idx], torch.long)
         self.ce = t(CE[idx], torch.float32)
         self.tgt = t(meta["target"].to_numpy()[idx], torch.long)
-        self.targets = t(targets, torch.uint8)
+        self.shared = shared
         self.n_peaks = (IT[idx] > 0).sum(1)
-        self.shifts = torch.arange(8, device=device, dtype=torch.uint8)
         self.n = len(idx)
 
     def batch(self, b: np.ndarray, augment: bool, gen: torch.Generator | None = None):
@@ -76,8 +106,27 @@ class GpuData:
             drop = (torch.rand(B, L, device=dev) < 0.1)
             drop[:, :3] = False
             it = torch.where(drop, torch.zeros_like(it), it * torch.exp(0.15 * torch.randn(B, L, device=dev)))
-        bits = ((self.targets[self.tgt[bt]].unsqueeze(-1) >> self.shifts) & 1).reshape(len(b), -1).float()
+        bits = self.shared.unpack(self.shared.targets[self.tgt[bt]]).float()
         return (mz, it, pmz, self.adduct[bt], self.instr[bt], self.pol[bt], self.ce[bt]), bits
+
+    def decoys(self, b: np.ndarray):
+        return self.shared.decoys(self.tgt[torch.as_tensor(b, device=self.mz.device)])
+
+
+def isomer_scores(lg: torch.Tensor, bits: torch.Tensor, dec) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Скоры «правильная против изомеров»: z·bits (правдоподобие) → (true [B], decoys [B, D] с −inf, есть декои [B])."""
+    db, valid = dec
+    s_true = (lg * bits).sum(-1)
+    s_dec = torch.einsum("bdk,bk->bd", db.float(), lg).masked_fill(~valid, float("-inf"))
+    return s_true, s_dec, valid.any(1)
+
+
+def contrastive_loss(lg, bits, dec) -> torch.Tensor:
+    s_true, s_dec, has = isomer_scores(lg, bits, dec)
+    if not has.any():
+        return lg.new_zeros(())
+    logits = torch.cat([s_true[has, None], s_dec[has]], 1)
+    return F.cross_entropy(logits, torch.zeros(int(has.sum()), dtype=torch.long, device=lg.device))
 
 
 def length_batches(n_peaks: np.ndarray, bs: int, rng) -> list[np.ndarray]:
@@ -91,6 +140,8 @@ def length_batches(n_peaks: np.ndarray, bs: int, rng) -> list[np.ndarray]:
 def evaluate(model, data: GpuData, bs: int, amp: bool) -> dict:
     model.eval()
     tot, tani, cos, n = 0.0, 0.0, 0.0, 0
+    iso = {"iso_mrr_ll": 0.0, "iso_top1_ll": 0.0, "iso_mrr_cos": 0.0, "iso_top1_cos": 0.0}
+    n_iso = 0
     order = np.argsort(data.n_peaks, kind="stable")
     for i in range(0, data.n, bs):
         b = order[i:i + bs]
@@ -105,20 +156,37 @@ def evaluate(model, data: GpuData, bs: int, amp: bool) -> dict:
         tani += (inter / (hard.sum(1) + y.sum(1) - inter).clamp(min=1)).sum().item()
         cos += ((p * y).sum(1) / (p.norm(dim=1) * y.norm(dim=1)).clamp(min=1e-9)).sum().item()
         n += len(b)
+        dec = data.decoys(b)
+        if dec is not None:   # ранг правильной среди изомеров: по правдоподобию и по косинусу (как fp_ll / fp_cos)
+            s_true, s_dec, has = isomer_scores(lg, y, dec)
+            db, valid = dec
+            pn = p / p.norm(dim=1, keepdim=True).clamp(min=1e-9)
+            c_true = (pn * y).sum(-1) / y.norm(dim=1).clamp(min=1e-9)
+            c_dec = (torch.einsum("bdk,bk->bd", db.float(), pn) / db.float().norm(dim=-1).clamp(min=1e-9)
+                     ).masked_fill(~valid, float("-inf"))
+            for name, t_, d_ in (("ll", s_true, s_dec), ("cos", c_true, c_dec)):
+                r = 1 + (d_[has] >= t_[has, None]).sum(1).float()
+                iso[f"iso_mrr_{name}"] += (1 / r).sum().item()
+                iso[f"iso_top1_{name}"] += (r == 1).sum().item()
+            n_iso += int(has.sum())
     model.train()
-    return {"bce": tot / n, "tani05": tani / n, "cos": cos / n}
+    out = {"bce": tot / n, "tani05": tani / n, "cos": cos / n}
+    if n_iso:
+        out.update({k: v / n_iso for k, v in iso.items()})
+    return out
 
 
-def train_fold(k: int, meta, MZ, IT, CE, targets, args, device) -> dict:
+def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys=None) -> dict:
     fold = meta["fold"].to_numpy()
     rng = np.random.default_rng(args.seed + k)
     tr = np.flatnonzero(fold != k)
     va = np.flatnonzero(fold == k)
     va = np.sort(rng.choice(va, min(args.val, len(va)), replace=False))
-    dtr = GpuData(meta, MZ, IT, CE, targets, tr, device)
-    dva = GpuData(meta, MZ, IT, CE, targets, va, device)
+    shared = Shared(targets, decoys, device)
+    dtr = GpuData(meta, MZ, IT, CE, shared, tr, device)
+    dva = GpuData(meta, MZ, IT, CE, shared, va, device)
     va_env = meta["env"].to_numpy()[va] == 1
-    dva_env = GpuData(meta, MZ, IT, CE, targets, va[va_env], device) if va_env.any() else None
+    dva_env = GpuData(meta, MZ, IT, CE, shared, va[va_env], device) if va_env.any() else None
     torch.manual_seed(args.seed + k)
     model = FPNet(json.loads(args.cfg) if args.cfg else None).to(device)
     # смещение выхода = лог-шансы частоты битов: старт с априорного распределения
@@ -150,6 +218,8 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device) -> dict:
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
                 lg = model(*x)
             loss = F.binary_cross_entropy_with_logits(lg.float(), y)
+            if args.contrast > 0 and decoys is not None:
+                loss = loss + args.contrast / fpnet.N_BITS * contrastive_loss(lg.float(), y, dtr.decoys(b))
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -175,9 +245,11 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device) -> dict:
         hist.append(ev)
         log(f"fold {k} epoch {epoch}: " + ", ".join(f"{a} {v:.4f}" if isinstance(v, float) else f"{a} {v}"
                                                     for a, v in ev.items()))
-        if ev["bce"] < best:
-            best = ev["bce"]
+        crit = ev["bce"] if args.select == "bce" else -ev.get(args.select, 0.0)
+        if crit < best:
+            best = crit
             save_model(model, out / f"fpnet_f{k}.pt", {"fold": k, "epoch": epoch, "step": step, **ev})
+    save_model(model, out / f"fpnet_f{k}_last.pt", {"fold": k, "epoch": epoch, "step": step, **hist[-1]})
     (out / f"history_f{k}.json").write_text(json.dumps(hist, indent=1))
     return hist[-1]
 
@@ -198,13 +270,17 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--cfg", default=None, help="JSON с параметрами сети (d, layers, …)")
     ap.add_argument("--log-every", type=int, default=500)
+    ap.add_argument("--contrast", type=float, default=0.0, help="вес контраста против изомеров (0 — только BCE)")
+    ap.add_argument("--select", default="bce", choices=["bce", "iso_mrr_ll", "iso_mrr_cos"],
+                    help="метрика выбора чекпоинта на своём фолде")
     args = ap.parse_args()
     dev = args.device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
     device = torch.device(dev)
     t0 = time.time()
     meta, MZ, IT, CE, targets = load_data(Path(args.data), args.limit, args.seed)
+    decoys = load_decoys(Path(args.data))
     log(f"данные: {len(meta)} строк, {targets.shape[0]} структур, {time.time() - t0:.0f}s; device {device}")
-    res = {k: train_fold(k, meta, MZ, IT, CE, targets, args, device) for k in args.folds}
+    res = {k: train_fold(k, meta, MZ, IT, CE, targets, args, device, decoys) for k in args.folds}
     log("итог:", json.dumps(res))
 
 

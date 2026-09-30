@@ -111,9 +111,12 @@ class Predictor:
 
     @classmethod
     def load(cls, d: Path, device="cpu") -> Predictor:
+        import re
         models = {}
         for p in sorted(Path(d).glob("fpnet_f*.pt")):
-            models[int(p.stem.removeprefix("fpnet_f"))] = load_model(p, device)
+            m = re.fullmatch(r"fpnet_f(\d+)", p.stem)   # fpnet_f0_last.pt и т.п. — не модели ансамбля
+            if m:
+                models[int(m.group(1))] = load_model(p, device)
         if not models:
             raise FileNotFoundError(f"нет моделей fpnet_f*.pt в {d}")
         return cls(models, device)
