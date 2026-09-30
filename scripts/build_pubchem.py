@@ -10,7 +10,10 @@ CID-InChI-Key → data/external/pubchem/.
 Результат в порядке массы (все структуры, дубликаты с train/COCONUT помечены флагами, а не удалены):
 mass.npy, cid.npy, pmid.npy, ik14.npy, in_train.npy, in_coconut.npy
 + smiles.bin / smiles_off.npy (в том же порядке).
-Запуск: python scripts/build_pubchem.py stats | build
+Этап tier: уровень «только PubChem» для Kaggle — структуры пула PubChem вне train/COCONUT/литературного слоя
+(PMID = 0), в порядке массы, SMILES одним блобом в том же порядке (окно массы читается одним куском):
+artifacts/pubchem/tier/tier_{mass.npy, cid.npy, off.npy, smiles.bin}.
+Запуск: python scripts/build_pubchem.py stats | build | lit | tier
 """
 from __future__ import annotations
 
@@ -203,15 +206,46 @@ def cmd_lit(args):
           f"в COCONUT {df.in_coconut.sum()}; {time.time() - t0:.0f}s")
 
 
+def cmd_tier(_):
+    t0 = time.time()
+    d = config.artifacts_dir() / "pubchem"
+    out = d / "tier"
+    out.mkdir(exist_ok=True)
+    ld = lambda n: np.load(d / f"{n}.npy", mmap_mode="r")  # noqa: E731
+    pmid, in_tr, in_co = np.asarray(ld("pmid")), np.asarray(ld("in_train")), np.asarray(ld("in_coconut"))
+    sel = np.flatnonzero((pmid == 0) & ~in_tr & ~in_co)          # уже в порядке массы
+    cid = np.asarray(ld("cid"))[sel]
+    mass = np.asarray(ld("mass"))[sel]
+    s_cid, s_off = ld("smiles_cid"), np.asarray(ld("smiles_off"))
+    pos = np.searchsorted(s_cid, cid)
+    ok = (pos < len(s_cid)) & (np.asarray(s_cid)[np.minimum(pos, len(s_cid) - 1)] == cid)
+    sel, cid, mass, pos = sel[ok], cid[ok], mass[ok], pos[ok]
+    print(f"уровень: {len(sel)} из {len(pmid)} структур (без SMILES {(~ok).sum()}); {time.time() - t0:.0f}s", flush=True)
+    blob = np.memmap(d / "smiles.bin", dtype=np.uint8, mode="r")
+    a, ln = s_off[pos], s_off[pos + 1] - s_off[pos]
+    offs = np.concatenate([[0], np.cumsum(ln)]).astype(np.int64)
+    with open(out / "tier_smiles.bin", "wb") as fh:
+        for i in range(0, len(sel), 2_000_000):
+            aa, ll = a[i:i + 2_000_000], ln[i:i + 2_000_000]
+            idx = np.repeat(aa - np.cumsum(ll) + ll, ll) + np.arange(ll.sum())
+            fh.write(np.asarray(blob[idx]).tobytes())
+    np.save(out / "tier_mass.npy", mass)
+    np.save(out / "tier_cid.npy", cid.astype(np.int32))
+    np.save(out / "tier_off.npy", offs)
+    size = sum(f.stat().st_size for f in out.iterdir()) / 1e9
+    print(f"уровень PubChem: {len(sel)} структур, {size:.2f} ГБ; {time.time() - t0:.0f}s")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("stats")
     sub.add_parser("build")
+    sub.add_parser("tier")
     lit = sub.add_parser("lit")
     lit.add_argument("--min-pmid", type=int, default=1)
     args = ap.parse_args()
-    {"stats": cmd_stats, "build": cmd_build, "lit": cmd_lit}[args.cmd](args)
+    {"tier": cmd_tier, "stats": cmd_stats, "build": cmd_build, "lit": cmd_lit}[args.cmd](args)
 
 
 if __name__ == "__main__":

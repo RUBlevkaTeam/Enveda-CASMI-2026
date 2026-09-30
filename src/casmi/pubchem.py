@@ -84,3 +84,61 @@ def window_candidates(pc: PubChemPool, target: float, ppm: float, exclude_ik14: 
     df = pd.DataFrame({"key": ["PC:" + k.decode() for k in ik], "ik14": ik, "smiles": smiles, "formula": formulas,
                        "mass": np.asarray(pc.mass[idx], np.float64), "pmid": np.asarray(pc.pmid[idx], np.int64)})
     return df[ok].reset_index(drop=True), fps[ok]
+
+
+@dataclass
+class PubChemTier:
+    """Уровень «только PubChem» (scripts/build_pubchem.py tier): структуры вне train/COCONUT/литературного слоя,
+    в порядке массы; SMILES одним блобом в том же порядке — окно массы читается одним куском."""
+    mass: np.ndarray
+    cid: np.ndarray
+    off: np.ndarray
+    blob: np.ndarray
+
+    @classmethod
+    def load(cls, d: Path) -> PubChemTier:
+        ld = lambda n: np.load(d / f"tier_{n}.npy", mmap_mode="r")  # noqa: E731
+        return cls(ld("mass"), ld("cid"), ld("off"), np.memmap(d / "tier_smiles.bin", dtype=np.uint8, mode="r"))
+
+    def window(self, target: float, ppm: float) -> tuple[int, int]:
+        tol = target * ppm * 1e-6
+        lo, hi = np.searchsorted(self.mass, [target - tol, target + tol])
+        return int(lo), int(hi)
+
+    def smiles(self, lo: int, hi: int) -> list[str]:
+        a = int(self.off[lo])
+        raw = bytes(self.blob[a:int(self.off[hi])])
+        o = np.asarray(self.off[lo:hi + 1]) - a
+        return [raw[o[i]:o[i + 1]].decode() for i in range(hi - lo)]
+
+
+def raw_fingerprints(smiles: list[str]) -> np.ndarray:
+    """Morgan r=2 2048 бит без канонизации таутомера (для PubChem она не улучшает ранжирование FPNet —
+    results/pc_mode_p.parquet), упакованные uint64 [n, 32]; нули — SMILES не разобран."""
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem import rdFingerprintGenerator
+    RDLogger.DisableLog("rdApp.*")
+    gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=N_BITS)
+    fps = np.zeros((len(smiles), N_BITS // 64), np.uint64)
+    for i, s in enumerate(smiles):
+        m = Chem.MolFromSmiles(s)
+        if m is not None:
+            fps[i] = np.packbits(gen.GetFingerprintAsNumPy(m).astype(np.uint8), bitorder="little").view(np.uint64)
+    return fps
+
+
+def tier_top(tier: PubChemTier, target: float, logits: np.ndarray, ppm: float = 6.0,
+             k: int = 25) -> tuple[list[str], np.ndarray]:
+    """k кандидатов уровня в окне ±ppm с наибольшим косинусом между битами и вероятностями FPNet."""
+    lo, hi = tier.window(target, ppm)
+    if hi <= lo:
+        return [], np.zeros(0)
+    smi = tier.smiles(lo, hi)
+    fps = raw_fingerprints(smi)
+    B = np.unpackbits(fps.view(np.uint8), axis=1, bitorder="little").astype(np.float32)
+    p = 1 / (1 + np.exp(-logits.astype(np.float64)))
+    nb = B.sum(1)
+    cos = np.where(nb > 0, (B @ p) / np.maximum(np.sqrt(nb) * np.linalg.norm(p), 1e-9), -np.inf)
+    top = np.argsort(-cos, kind="stable")[:k]
+    top = top[np.isfinite(cos[top])]
+    return [smi[i] for i in top], cos[top]

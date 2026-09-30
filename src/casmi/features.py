@@ -212,14 +212,19 @@ def spectrum_polarity(adduct) -> int:
     return -1 if str(adduct).strip().endswith("-") else 1
 
 
-def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams) -> Query | None:
+def query_neutral_masses(g: pd.DataFrame) -> list[float]:
+    """Нейтральные массы спектров запроса (аддукт → масса, поправка timsTOF), без NaN."""
     nm = []
     for p, a, ins in zip(g[io.C_PMZ], g[io.C_ADDUCT], g[io.C_INSTR] if io.C_INSTR in g.columns else [None] * len(g)):
         x = neutral_mass(p, a, None)
         if ins == "timsTOF":  # систематический сдвиг прибора (TIMSTOF_PPM_ADDUCT / TIMSTOF_PPM)
             x /= 1 + TIMSTOF_PPM_ADDUCT.get(str(a).strip(), TIMSTOF_PPM[spectrum_polarity(a)]) * 1e-6
         nm.append(x)
-    nm = [x for x in nm if not np.isnan(x)]
+    return [x for x in nm if not np.isnan(x)]
+
+
+def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams) -> Query | None:
+    nm = query_neutral_masses(g)
     if not nm:
         return None
     specs, pmzs, codes, raw_mz, raw_int, spec_pol, raw_pol = [], [], [], [], [], [], []
