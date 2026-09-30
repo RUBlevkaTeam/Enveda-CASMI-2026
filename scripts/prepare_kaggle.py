@@ -70,6 +70,14 @@ def main() -> None:
         shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")
         meta = json.loads((src / "models" / f"{args.model}.json").read_text())
         shutil.copy(src / "models" / f"{args.model}.json", arts / f"{args.model}.json")
+        if meta.get("prior_version"):  # NP-приоры COCONUT
+            shutil.copy(src / "external" / "coconut_priors.parquet", arts / "coconut_priors.parquet")
+        if meta.get("frag_version"):   # фрагментация: базовая модель для отбора топ-K (+ RDKit из rdkit-wheel)
+            bm = json.loads((src / "models" / f"{meta['frag_base']}.json").read_text())
+            shutil.copy(src / "models" / f"{meta['frag_base']}.json", arts / f"{meta['frag_base']}.json")
+            for fn in bm["files"]:
+                shutil.copy(src / "models" / fn, arts / fn)
+            args.rdkit = True
         if meta.get("fp_version"):  # признаки FPNet: веса моделей фолдов + биты каноничных таутомеров
             shutil.copy(src / "fp" / "morgan2048_taut.npy", arts / "morgan2048_taut.npy")
             for p in sorted((config.PROJECT_ROOT / meta["fpnet"]).glob("fpnet_f*.pt")):
