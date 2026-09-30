@@ -156,6 +156,76 @@ def cmd_add_fp(args):
     (dst / "meta.json").write_text(json.dumps(meta))
 
 
+def cmd_add_prior(args):
+    """NP-приоры COCONUT (casmi.priors) к готовому набору: train и все eval_* сплитов, join по cand_key."""
+    from casmi import priors
+    art = config.artifacts_dir()
+    src, dst = art / "ltr" / args.tag, art / "ltr" / args.out_tag
+    dst.mkdir(parents=True, exist_ok=True)
+    table = pd.read_parquet(art / "external" / "coconut_priors.parquet")
+    for p in sorted(src.glob("*.parquet")):
+        if p.name.startswith("fp_logits") or p.name.endswith("queries.parquet"):
+            continue
+        f = pd.read_parquet(p)
+        extra = priors.prior_features(f, table, "_qid" if p.name == "train.parquet" else "molecule_id")
+        pd.concat([f.drop(columns=[c for c in extra.columns if c in f.columns]), extra], axis=1).to_parquet(dst / p.name)
+        print(f"  {p.name}: {len(f)} строк, у позитивов в COCONUT {extra.loc[f['label'] == 1, 'co_annot'].notna().mean():.2f}",
+              flush=True)
+    meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
+    meta.update(prior_version=priors.PRIOR_VERSION, prior_base_tag=args.tag)
+    (dst / "meta.json").write_text(json.dumps(meta))
+
+
+def cmd_add_frag(args):
+    """Фрагментация in silico (casmi.fragments) для топ-K кандидатов каждого запроса по скору базовой модели:
+    обучающие запросы — OOF (модель A3 с valid_fold = k не обучалась на фолде k), сплиты — весь ансамбль."""
+    from casmi import fragments
+    art = config.artifacts_dir()
+    src, dst = art / "ltr" / args.tag, art / "ltr" / args.out_tag
+    dst.mkdir(parents=True, exist_ok=True)
+    models, feats, _ = load_model(art, args.base)
+    fold_of_model = [i % ltr.N_FOLDS for i in range(len(models))]   # train_ensemble: seed снаружи, фолд внутри
+
+    def topk(f: pd.DataFrame, score: np.ndarray, qcol: str) -> np.ndarray:
+        r = pd.Series(score, index=f.index).groupby(f[qcol].to_numpy()).rank(ascending=False, method="first")
+        return (r <= args.topk).to_numpy()
+
+    def peaks_of(q: pd.DataFrame) -> dict:
+        return {m: features.query_raw_peaks(g, PARAMS) for m, g in q.groupby(io.C_MOL)}
+
+    def add(f, peaks, sel, qcol):
+        extra = fragments.frag_features(f, peaks, sel, qcol, n_jobs=args.jobs)
+        return pd.concat([f.drop(columns=[c for c in extra.columns if c in f.columns]), extra], axis=1)
+
+    for s in args.splits:
+        t0 = time.time()
+        sp = validation.Split.load(art / "splits", s)
+        peaks = peaks_of(sp.queries)
+        for mode in EVAL_MODES:
+            f = pd.read_parquet(src / f"eval_{s}_{mode}.parquet")
+            if len(f):
+                f = add(f, peaks, topk(f, score_model(models, feats, f), "molecule_id"), "molecule_id")
+            f.to_parquet(dst / f"eval_{s}_{mode}.parquet")
+        print(f"  eval {s}: {time.time() - t0:.0f}s", flush=True)
+    if not args.skip_train:
+        t0 = time.time()
+        qpath = next(p for p in (src / "train_queries.parquet", art / "ltr" / "rec2fp" / "train_queries.parquet")
+                     if p.exists())
+        peaks = peaks_of(pd.read_parquet(qpath))
+        df = pd.read_parquet(src / "train.parquet")
+        score = np.zeros(len(df))
+        for k in range(ltr.N_FOLDS):
+            rows = (df["_fold"] == k).to_numpy()
+            mk = [m for m, fk in zip(models, fold_of_model) if fk == k]
+            score[rows] = ltr.predict_ensemble(mk, df[rows], feats)
+        df = add(df, peaks, topk(df, score, "_qid"), "_qid")
+        df.to_parquet(dst / "train.parquet")
+        print(f"  train: {df['frag_w'].notna().sum()} строк с frag ({time.time() - t0:.0f}s)")
+    meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
+    meta.update(frag_version=fragments.FRAG_VERSION, frag_base=args.base, frag_topk=args.topk)
+    (dst / "meta.json").write_text(json.dumps(meta))
+
+
 def feature_list(df: pd.DataFrame, drop: list[str]) -> list[str]:
     return [f for f in features.feature_columns(df) if f not in set(drop)]
 
@@ -188,6 +258,8 @@ def cmd_train(args):
     (d / f"{args.name}.json").write_text(json.dumps(
         {"pops": args.pops, "features": feats, "tag": args.tag, "drop": drop, "rec": args.rec,
          "feature_version": tag_meta.get("feature_version"), "fp_version": tag_meta.get("fp_version"),
+         "prior_version": tag_meta.get("prior_version"), "frag_version": tag_meta.get("frag_version"),
+         "frag_base": tag_meta.get("frag_base"), "frag_topk": tag_meta.get("frag_topk"),
          "fpnet": tag_meta.get("fpnet"),
          "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
          "iterations": [m.best_iteration for m in models]}, indent=1))
@@ -319,8 +391,19 @@ def main():
     a.add_argument("--n-pub", type=int, default=2000)
     a.add_argument("--n-obs", type=int, default=4000)
     a.add_argument("--seed", type=int, default=1)
+    af = sub.add_parser("add-frag")
+    af.add_argument("--tag", required=True)
+    af.add_argument("--out-tag", required=True)
+    af.add_argument("--base", default="A3", help="модель для отбора топ-K (её фолд-модели дают OOF-скор train)")
+    af.add_argument("--topk", type=int, default=50)
+    af.add_argument("--splits", nargs="+", default=["enveda", "npx", "nph", "pcl", "npo"])
+    af.add_argument("--skip-train", action="store_true")
+    af.add_argument("--jobs", type=int, default=10)
+    ap_ = sub.add_parser("add-prior")
+    ap_.add_argument("--tag", required=True)
+    ap_.add_argument("--out-tag", required=True)
     args = ap.parse_args()
-    {"build-train": cmd_build_train, "add-fp": cmd_add_fp, "build-eval": cmd_build_eval, "train": cmd_train,
+    {"build-train": cmd_build_train, "add-fp": cmd_add_fp, "add-prior": cmd_add_prior, "add-frag": cmd_add_frag, "build-eval": cmd_build_eval, "train": cmd_train,
      "evaluate": cmd_evaluate, "importance": cmd_importance}[args.cmd](args)
 
 

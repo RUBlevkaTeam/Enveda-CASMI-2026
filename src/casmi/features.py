@@ -223,6 +223,29 @@ def query_neutral_masses(g: pd.DataFrame) -> list[float]:
     return [x for x in nm if not np.isnan(x)]
 
 
+def raw_peaks(mz: np.ndarray, it: np.ndarray, pmz: float, params: BaselineParams) -> tuple[np.ndarray, np.ndarray]:
+    """Топ-SUBF_TOP_PEAKS пиков спектра ниже прекурсора, интенсивность нормирована на сумму (подформулы, фрагменты)."""
+    keep = mz < pmz - params.precursor_margin
+    m, i = mz[keep], it[keep]
+    top = np.argsort(i)[-SUBF_TOP_PEAKS:]
+    return m[top], i[top] / max(i[top].sum(), 1e-12)
+
+
+def query_raw_peaks(g: pd.DataFrame, params: BaselineParams) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Пики всех спектров запроса, как raw_mz/raw_int/raw_pol в make_query (спектры с пустой предобработкой — мимо)."""
+    mzs, its, pols = [], [], []
+    for _, row in g.iterrows():
+        mz, it = np.asarray(row[io.C_MZ], float), np.asarray(row[io.C_INT], float)
+        if prep_spectrum(mz, it, row[io.C_PMZ], params) is None:
+            continue
+        m, i = raw_peaks(mz, it, row[io.C_PMZ], params)
+        mzs.append(m); its.append(i)
+        pols.append(np.full(len(m), spectrum_polarity(row[io.C_ADDUCT]), np.int8))
+    if not mzs:
+        return np.zeros(0), np.zeros(0), np.zeros(0, np.int8)
+    return np.concatenate(mzs), np.concatenate(its), np.concatenate(pols)
+
+
 def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams) -> Query | None:
     nm = query_neutral_masses(g)
     if not nm:
@@ -238,14 +261,12 @@ def make_query(mol: str, g: pd.DataFrame, meta: RowMeta, params: BaselineParams)
         pmzs.append(row[io.C_PMZ])
         codes.append((meta.code("adduct", row[io.C_ADDUCT]), meta.code("ce", row.get(io.C_CE)),
                       meta.code("instr", row.get(io.C_INSTR))))
-        keep = mz < row[io.C_PMZ] - params.precursor_margin
-        m, i = mz[keep], it[keep]
-        top = np.argsort(i)[-SUBF_TOP_PEAKS:]
-        raw_mz.append(m[top])
-        raw_int.append(i[top] / max(i[top].sum(), 1e-12))
+        m, i = raw_peaks(mz, it, row[io.C_PMZ], params)
+        raw_mz.append(m)
+        raw_int.append(i)
         sp = spectrum_polarity(row[io.C_ADDUCT])
         spec_pol.append(sp)
-        raw_pol.append(np.full(len(top), sp, np.int8))
+        raw_pol.append(np.full(len(m), sp, np.int8))
     pols = np.array(spec_pol, np.int8) if spec_pol else np.array([spectrum_polarity(g[io.C_ADDUCT].iloc[0])], np.int8)
     polarity = -1 if (pols < 0).mean() > 0.5 else 1   # преобладающая полярность
     return Query(mol, float(np.median(nm)), polarity, specs, np.array(pmzs, float),

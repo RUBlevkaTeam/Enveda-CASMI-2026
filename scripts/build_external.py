@@ -6,6 +6,7 @@
 (один представитель на InChIKey14), затем дедуп по ключу метрики.
 Колонки: ext_id, smiles, inchikey14, metric_key, formula, mass (+ np_likeness).
 Запуск: python scripts/build_external.py --jobs 11   (~480k канонизаций, ~10 мин)
+--priors: только NP-приоры COCONUT по ключу метрики → artifacts/external/coconut_priors.parquet (casmi.priors), ~20 с.
 """
 from __future__ import annotations
 
@@ -40,8 +41,21 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="coconut", choices=["coconut"])
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--priors", action="store_true", help="только таблица NP-приоров (нужен готовый coconut.parquet)")
     args = ap.parse_args()
     t0 = time.time()
+    if args.priors:
+        from casmi.priors import coconut_prior_table
+        out = config.artifacts_dir() / "external"
+        co = pd.read_parquet(out / "coconut.parquet", columns=["inchikey14", "metric_key"])
+        raw = pd.read_csv(config.find_data_dir() / COCONUT_CSV, low_memory=False,
+                          usecols=["standard_inchi_key", "name", "annotation_level", "np_classifier_pathway",
+                                   "np_classifier_is_glycoside"])
+        t = coconut_prior_table(raw, co.drop_duplicates("inchikey14").set_index("inchikey14")["metric_key"])
+        t.to_parquet(out / "coconut_priors.parquet")
+        print(f"приоры: {len(t)} структур; co_trivial {t.co_trivial.mean():.3f}, co_named {t.co_named.mean():.3f}, "
+              f"co_annot {t.co_annot.mean():.2f}; {time.time() - t0:.0f}s")
+        return
     df = load_coconut()
     df["mass"] = df["formula"].map(formula_mass)
     df["metric_key"] = chem.metric_keys(df["smiles"].tolist(), n_jobs=args.jobs)
