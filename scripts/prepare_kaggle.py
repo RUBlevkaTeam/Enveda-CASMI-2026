@@ -27,6 +27,8 @@ import pandas as pd
 from casmi import config
 
 COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
+STATIC_FILES = ["morgan2048.npy", "morgan2048_taut.npy", "fp_keys.parquet", "lit.parquet", "pmid_by_ik14.parquet",
+                "coconut.parquet", "structures.parquet"]
 
 
 def main() -> None:
@@ -38,6 +40,9 @@ def main() -> None:
     ap.add_argument("--external", nargs="*", default=["coconut"])
     ap.add_argument("--model", default=None, help="LTR-модель из artifacts/models для датасета артефактов")
     ap.add_argument("--pubchem-lit", action="store_true", help="литературный слой PubChem (lit.parquet)")
+    ap.add_argument("--static", action="store_true",
+                    help="большие неизменные файлы (фингерпринты, литслой, COCONUT, структуры) — в отдельный датасет "
+                         "<user>/casmi-static (artifacts/kaggle/static, грузится один раз); в casmi-artifacts — модели и мелочь")
     ap.add_argument("--rdkit", action="store_true", help="подключить датасет <user>/rdkit-wheel (RDKit на Kaggle)")
     ap.add_argument("--pubchem-tier", action="store_true",
                     help="подключить датасет <user>/casmi-pubchem-tier (уровень «только PubChem», компактный, 1.2 ГБ, "
@@ -87,6 +92,15 @@ def main() -> None:
     (arts / "dataset-metadata.json").write_text(json.dumps(
         {"title": args.artifacts_slug, "id": f"{args.user}/{args.artifacts_slug}",
          "licenses": [{"name": "CC0-1.0"}]}, indent=1))
+    if args.static:
+        static = root / "static"
+        shutil.rmtree(static, ignore_errors=True)
+        static.mkdir(parents=True)
+        for fn in STATIC_FILES:
+            if (arts / fn).exists():
+                shutil.move(arts / fn, static / fn)
+        (static / "dataset-metadata.json").write_text(json.dumps(
+            {"title": "casmi-static", "id": f"{args.user}/casmi-static", "licenses": [{"name": "CC0-1.0"}]}, indent=1))
 
     kernel = root / "kernel"
     shutil.rmtree(kernel, ignore_errors=True)
@@ -104,6 +118,7 @@ def main() -> None:
         "enable_tpu": False,
         "enable_internet": False,
         "dataset_sources": [f"{args.user}/{args.code_slug}", f"{args.user}/{args.artifacts_slug}"]
+                           + ([f"{args.user}/casmi-static"] if args.static else [])
                            + ([f"{args.user}/casmi-pubchem-tier"] if args.pubchem_tier else [])
                            + ([f"{args.user}/rdkit-wheel"] if args.rdkit or args.pubchem_tier else []),
         "competition_sources": [COMPETITION],
