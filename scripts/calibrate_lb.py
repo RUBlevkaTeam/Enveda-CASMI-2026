@@ -22,7 +22,7 @@ from casmi.adducts import neutral_mass
 SPLITS = ("enveda", "npx", "nph", "pcl", "npo")
 MODES = ("a", "c")
 # публичные скоры (EXPERIMENTS.md, раздел «Лидерборд»)
-LB = {"v1": 0.120, "v2": 0.240, "v3": 0.003, "v4": 0.100, "v6": 0.103, "v8": 0.249, "v9": 0.254}
+LB = {"v1": 0.120, "v2": 0.240, "v3": 0.003, "v4": 0.100, "v6": 0.103, "v8": 0.249, "v9": 0.254, "v10": 0.277}
 
 
 def model_rr(art, name, split, mode, answers):
@@ -66,6 +66,7 @@ def main():
             rr2, cls2 = model_rr(art, "ltr2_EN", s, mode, sp.answers)
             rr8, _ = model_rr(art, "ltr4_ENP", s, mode, sp.answers)
             rr9, _ = model_rr(art, "A2", s, mode, sp.answers)
+            rr10, _ = model_rr(art, "A3", s, mode, sp.answers)
             rows[f"{s}_{mode}"] = {
                 "v1": v1[s]["a"]["mrr"] if mode == "a" else 0.0,   # пул v1 — только train
                 "v2": rr2.mean(),
@@ -74,6 +75,7 @@ def main():
                 "v6": pm,
                 "v8": rr8.mean(),
                 "v9": rr9.mean(),
+                "v10": rr10.mean(),
             }
     A = pd.DataFrame(rows).loc[list(LB)]            # системы × сценарии
     b = pd.Series(LB)
@@ -103,7 +105,7 @@ def main():
 
     # прогноз публичного скора для моделей, которых не было на LB (по откалиброванным весам)
     cand = {}
-    for name in ("ltr2_EN", "ltr4_ENP", "plain2", "A2", "B2"):
+    for name in ("ltr2_EN", "ltr4_ENP", "plain2", "A2", "B2", "A3"):
         row = {}
         for s in SPLITS:
             sp = validation.Split.load(art / "splits", s)
