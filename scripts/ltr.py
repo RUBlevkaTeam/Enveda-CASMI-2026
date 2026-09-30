@@ -5,6 +5,7 @@
   python scripts/ltr.py train --name rec_A --tag rec --pops E N P O --rec --seeds 0 1 2
   python scripts/ltr.py evaluate --name rec_A --splits enveda npx nph pcl npo --base ltr4_ENP
   python scripts/ltr.py importance --name rec_A --splits npx nph
+  python scripts/ltr.py add-fp --tag rec2 --out-tag rec2fp --fpnet artifacts/fpnet/models   # признаки FPNet
 Пул: train ∪ COCONUT ∪ литературный слой PubChem. Модель — ансамбль бустеров (фолды × seeds), скор — среднее.
 Оценка: MRR по сплитам/режимам + калиброванная цель CALIB (casmi.calib) с парным бутстрепом против --base.
 """
@@ -88,6 +89,73 @@ def cmd_build_eval(args):
             print(f"  eval {s}/{mode}: {f['molecule_id'].nunique()} молекул, {len(f)} строк ({time.time() - t0:.0f}s)")
 
 
+def cmd_add_fp(args):
+    """Признаки FPNet (casmi.fpnet) к готовому набору: eval — среднее всех моделей фолдов (структуры сплитов
+    исключены из обучения всех), train — модель фолда запроса (OOF). Популяции train воспроизводятся тем же
+    вызовом training_queries и сверяются с кадром по меткам. Логиты сохраняются в fp_logits_*.npz набора."""
+    from casmi import fpnet
+    from casmi.fpnet_predict import predict_molecules
+    art = config.artifacts_dir()
+    src, dst = art / "ltr" / args.tag, art / "ltr" / args.out_tag
+    dst.mkdir(parents=True, exist_ok=True)
+    fk = pd.read_parquet(art / "fp" / "keys.parquet", columns=["metric_key"])["metric_key"]
+    fp_keys = pd.Series(np.arange(len(fk)), index=fk.to_numpy())
+    fps = np.load(art / "fp" / args.fp_file)
+
+    def add(f: pd.DataFrame, logits: dict, qcol: str) -> pd.DataFrame:
+        extra = fpnet.candidate_features(f, logits, fpnet.fp_rows(f["cand_key"], fp_keys), fps, qcol)
+        return pd.concat([f.drop(columns=[c for c in extra.columns if c in f.columns]), extra], axis=1)
+
+    for s in args.splits:
+        t0 = time.time()
+        sp = validation.Split.load(art / "splits", s)
+        logits = predict_molecules(sp.queries, args.fpnet, False, args.device, dst / f"fp_logits_eval_{s}.npz")
+        for mode in EVAL_MODES:
+            f = pd.read_parquet(src / f"eval_{s}_{mode}.parquet")
+            add(f, logits, "molecule_id").to_parquet(dst / f"eval_{s}_{mode}.parquet")
+        print(f"  eval {s}: {len(logits)} молекул ({time.time() - t0:.0f}s)", flush=True)
+    if not args.skip_train:
+        t0 = time.time()
+        qpath = dst / "train_queries.parquet"   # воспроизведённые популяции (дорого: ~10 мин)
+        if qpath.exists():
+            q = pd.read_parquet(qpath)
+        else:
+            _, cache, keys, _, _, _, _, pc_keys, obscure_keys = load_env()
+            exclude = set()
+            for s in split_names(art):
+                exclude |= validation.Split.load(art / "splits", s).holdout_keys
+            coco_keys = set(pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key"])["metric_key"])
+            pops = ltr.training_queries(cache, keys, config.find_data_dir() / "train.parquet", exclude, coco_keys,
+                                        args.n_env, args.n_np, args.seed, args.n_pub, pc_keys, args.n_obs, obscure_keys)
+            del cache
+            q = pd.concat([sp.queries for sp in pops.values()], ignore_index=True)
+            q.to_parquet(qpath)
+        df = pd.read_parquet(src / "train.parquet")
+        # сверка: позитив запроса — ключ метрики истинной структуры или кандидат с тем же InChIKey14
+        st = pd.read_parquet(art / "structures.parquet", columns=["metric_key", "inchikey14"])
+        true_ik = st.groupby("metric_key")["inchikey14"].agg(set)
+        ik_of = pd.concat([st.set_index("metric_key")["inchikey14"],
+                           pd.read_parquet(art / "external" / "coconut.parquet", columns=["metric_key", "inchikey14"])
+                           .set_index("metric_key")["inchikey14"],
+                           pd.read_parquet(art / "pubchem" / "lit.parquet", columns=["metric_key", "inchikey14"])
+                           .set_index("metric_key")["inchikey14"]])
+        ik_of = ik_of[~ik_of.index.duplicated()]
+        truth = q.drop_duplicates("molecule_id").set_index("molecule_id")["metric_key"]
+        pos = df.loc[df["label"] == 1, ["molecule_id", "cand_key"]]
+        tk = truth.reindex(pos["molecule_id"]).to_numpy()
+        ok = pd.Series([c == t or ik_of.get(c) in true_ik.get(t, ()) for c, t in zip(pos["cand_key"], tk)])
+        bad = int((~ok.groupby(pos["molecule_id"].to_numpy()).any()).sum())
+        missing = set(df["molecule_id"].unique()) - set(truth.index)
+        assert not missing and bad == 0, f"популяции не воспроизведены: нет {len(missing)}, несовпадений {bad}"
+        assert np.array_equal(ltr._fold(q["metric_key"]), fpnet.fold_of(q["metric_key"]))
+        logits = predict_molecules(q, args.fpnet, True, args.device, dst / "fp_logits_train.npz", args.partial)
+        add(df, logits, "_qid").to_parquet(dst / "train.parquet")
+        print(f"  train: {df['_qid'].nunique()} запросов, {len(logits)} молекул ({time.time() - t0:.0f}s)")
+    meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
+    meta.update(fp_version=fpnet.FP_VERSION, fpnet=str(args.fpnet), base_tag=args.tag)
+    (dst / "meta.json").write_text(json.dumps(meta))
+
+
 def feature_list(df: pd.DataFrame, drop: list[str]) -> list[str]:
     return [f for f in features.feature_columns(df) if f not in set(drop)]
 
@@ -111,6 +179,7 @@ def cmd_train(args):
     models = ltr.train_ensemble(df, feats, params, weight, seeds=tuple(args.seeds))
     d = art / "models"
     d.mkdir(exist_ok=True)
+    tag_meta = json.loads((art / "ltr" / args.tag / "meta.json").read_text()) if (art / "ltr" / args.tag / "meta.json").exists() else {}
     files = []
     for i, m in enumerate(models):
         fn = f"{args.name}__{i}.txt"
@@ -118,8 +187,8 @@ def cmd_train(args):
         files.append(fn)
     (d / f"{args.name}.json").write_text(json.dumps(
         {"pops": args.pops, "features": feats, "tag": args.tag, "drop": drop, "rec": args.rec,
-         "feature_version": (json.loads((art / "ltr" / args.tag / "meta.json").read_text())["feature_version"]
-                             if (art / "ltr" / args.tag / "meta.json").exists() else None),
+         "feature_version": tag_meta.get("feature_version"), "fp_version": tag_meta.get("fp_version"),
+         "fpnet": tag_meta.get("fpnet"),
          "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
          "iterations": [m.best_iteration for m in models]}, indent=1))
     print(f"{args.name}: {len(models)} моделей, {len(feats)} признаков, итерации "
@@ -236,8 +305,22 @@ def main():
     i.add_argument("--name", required=True)
     i.add_argument("--splits", nargs="+", default=["enveda", "npx"])
     i.add_argument("--single", action="store_true", help="ещё и MRR одного признака (медленно)")
+    a = sub.add_parser("add-fp")
+    a.add_argument("--tag", required=True, help="исходный набор признаков")
+    a.add_argument("--out-tag", required=True)
+    a.add_argument("--fpnet", required=True, help="папка с fpnet_f*.pt")
+    a.add_argument("--splits", nargs="+", default=["enveda", "npx", "nph", "pcl", "npo"])
+    a.add_argument("--device", default="cpu")
+    a.add_argument("--fp-file", default="morgan2048_taut.npy", help="биты кандидатов (как цели модели)")
+    a.add_argument("--skip-train", action="store_true")
+    a.add_argument("--partial", action="store_true", help="train: только фолды, для которых есть модели FPNet")
+    a.add_argument("--n-env", type=int, default=4000)   # как у набора rec2
+    a.add_argument("--n-np", type=int, default=4000)
+    a.add_argument("--n-pub", type=int, default=2000)
+    a.add_argument("--n-obs", type=int, default=4000)
+    a.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
-    {"build-train": cmd_build_train, "build-eval": cmd_build_eval, "train": cmd_train,
+    {"build-train": cmd_build_train, "add-fp": cmd_add_fp, "build-eval": cmd_build_eval, "train": cmd_train,
      "evaluate": cmd_evaluate, "importance": cmd_importance}[args.cmd](args)
 
 

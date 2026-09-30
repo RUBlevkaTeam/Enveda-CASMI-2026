@@ -66,6 +66,10 @@ def main() -> None:
         shutil.copy(src / "fp" / "keys.parquet", arts / "fp_keys.parquet")
         meta = json.loads((src / "models" / f"{args.model}.json").read_text())
         shutil.copy(src / "models" / f"{args.model}.json", arts / f"{args.model}.json")
+        if meta.get("fp_version"):  # признаки FPNet: веса моделей фолдов + биты каноничных таутомеров
+            shutil.copy(src / "fp" / "morgan2048_taut.npy", arts / "morgan2048_taut.npy")
+            for p in sorted((config.PROJECT_ROOT / meta["fpnet"]).glob("fpnet_f*.pt")):
+                shutil.copy(p, arts / p.name)
         for fn in meta.get("files") or [f"{args.model}.txt"]:  # ансамбль: все бустеры
             shutil.copy(src / "models" / fn, arts / fn)
     (arts / "dataset-metadata.json").write_text(json.dumps(

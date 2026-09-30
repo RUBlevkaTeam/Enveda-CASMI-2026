@@ -58,6 +58,11 @@ Code competition: решение — Kaggle-ноутбук без интерне
    Кандидаты только из train новые молекулы угадать не могут.
 5. multiprocessing "spawn" не работает из кода, переданного через stdin (`python - <<EOF`):
    дети пытаются перезапустить `<stdin>`. Скрипты — только файлами с `if __name__ == "__main__"`.
+6. На macOS torch и lightgbm в одном процессе падают (две копии libomp: segfault или OMP Error #15,
+   порядок импорта не спасает). Логиты FPNet локально — подпроцессом (`casmi.fpnet_predict.predict_molecules`
+   делает это сам); на Kaggle (Linux) — в том же процессе.
+7. Фингерпринты для FPNet — только `morgan2048_taut.npy` (каноничный таутомер): SMILES train уже канонизированы
+   организаторами, COCONUT/PubChem — нет, у 16% общих структур биты расходятся. `morgan2048.npy` — для аналогов.
 
 ## План
 
@@ -134,6 +139,12 @@ Code competition: решение — Kaggle-ноутбук без интерне
 .venv/bin/python scripts/evaluate.py --method baseline --split enveda --limit 500   # dev-замер
 .venv/bin/python scripts/parity_baseline.py                 # паритет с исходным ноутбуком
 .venv/bin/python scripts/prepare_kaggle.py --user kratosyan   # папки датасета с кодом и ноутбука для Kaggle (публикация — вручную)
+# FPNet (спектр → Morgan): фингерпринты каноничных таутомеров (~1 ч), данные (~1 мин), обучение на Kaggle 2×T4
+.venv/bin/python scripts/build_fingerprints.py --jobs 11 --pubchem-lit --taut
+.venv/bin/python scripts/build_fpnet_data.py --jobs 8
+.venv/bin/python scripts/train_fpnet.py --data artifacts/fpnet/data --limit 20000 --folds 0 --epochs 1   # проверка кода (MPS)
+.venv/bin/python scripts/prepare_kaggle_fpnet.py --user kratosyan --folds 0 1 --hours 3   # датасеты + GPU-кернел
+.venv/bin/python scripts/ltr.py add-fp --tag rec2 --out-tag rec2fp --fpnet artifacts/fpnet/models   # признаки fp_*
 ```
 
 ## Структура
@@ -141,7 +152,8 @@ Code competition: решение — Kaggle-ноутбук без интерне
 - `src/casmi/`: config (пути, параметры), io (чтение parquet, имена колонок), adducts (аддукты,
   массы по формуле), spectrum (предобработка), similarity, library (кэш строк + библиотека по маске),
   candidates (окно по массе), ranking, pipeline, metric (+ `_official_metric.py`), chem (ключи
-  метрики массово), submission, validation.
+  метрики массово), submission, validation, fpnet (кодирование спектров, признаки fp_*), fpnet_model (сеть,
+  torch), fpnet_train (обучение по фолдам, запускается и на Kaggle), fpnet_predict (логиты молекул).
 - `scripts/` — сборка артефактов, сплиты, оценка, паритет. `tests/` — pytest.
 - `notebooks/casmi26_submission.ipynb` — сабмит; `notebooks/legacy/` — исходный бейзлайн (эталон паритета).
 - `artifacts/` (в git не попадает): baseline_cache/, structures.parquet, splits/, results/.
