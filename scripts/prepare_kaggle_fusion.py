@@ -1,0 +1,156 @@
+"""Форк публичного ноутбука «CASMI26 | v4n + Engine Fusion + Union [LB 0.399]» (seyitkaangunes, код Apache-2.0,
+на основе ahmedberatozer v4n, prvsiyan, megayak) + наш A4P третьим списком.
+
+Сам публичный ноутбук в репозиторий не кладётся: скрипт берёт скачанную копию (`kaggle kernels pull … -m`) и вставляет:
+1. после ячейки их движка — ячейку OURS: наш пайплайн (ноутбук notebooks/casmi26_submission.ipynb, MODEL=A4P, без
+   генерации, топ-40) в отдельном процессе (их пакет тоже называется `casmi`) и только с нашими датасетами
+   (изолированный CASMI_KAGGLE_INPUT из /kaggle/input/datasets/<user>/*), тест — тот же COMP (подмена на 12 молекул
+   при коммите);
+2. в ячейку ICEBERG — наши кандидаты во вход ICEBERG/GLACIER (как их движок, группы одной формулы);
+3. в ячейку слияния — взвешенный RRF трёх списков: v4n (1.0), их движок (ALPHA = 0.6), наш A4P (BETA), K = 3,
+   затем перестановка изомеров по ICEBERG/GLACIER, как у них.
+
+  python scripts/prepare_kaggle_fusion.py --user kratosyan --src <скачанный .ipynb> --beta 0.5
+  kaggle kernels push -p artifacts/kaggle/fusion_kernel
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+
+from casmi import config
+
+OURS_CELL = '''# OURS (kratosyan): наш пайплайн A4P (casmi-code + casmi-artifacts + casmi-static) в отдельном процессе → топ-40
+OURS_SRC = {src!r}
+OURS = {{}}
+try:
+    _t0 = time.time()
+    _oi = '/kaggle/working/ours_input'
+    os.makedirs(_oi, exist_ok=True)
+    for _d in glob.glob('/kaggle/input/datasets/{user}/*') + glob.glob('/kaggle/input/{user}/*'):
+        _dst = os.path.join(_oi, os.path.basename(_d))
+        if not os.path.exists(_dst):
+            os.symlink(_d, _dst)
+    print('ours input:', sorted(os.listdir(_oi)), flush=True)
+    open('/kaggle/working/ours_runner.py', 'w').write(OURS_SRC)
+    _env = dict(os.environ, CASMI_KAGGLE_INPUT=_oi, CASMI_DATA=COMP, CASMI_CODE_LINK_DIR='/kaggle/working/ours_code',
+                CASMI_ARTIFACTS='/kaggle/working/ours_art', OURS_OUT='/kaggle/working/ours_lists.json')
+    _rr = subprocess.run([sys.executable, '/kaggle/working/ours_runner.py'], capture_output=True, text=True,
+                         timeout=3 * 3600, env=_env, cwd='/kaggle/working')
+    print(_rr.stdout[-3000:]); print(_rr.stderr[-3000:])
+    OURS = json.load(open('/kaggle/working/ours_lists.json'))
+    print('ours lists', len(OURS), f'{{time.time()-_t0:.0f}}s', flush=True)
+except Exception as _e:
+    print('OURS FAILED -> without ours:', repr(_e))
+'''
+
+ICE_ADD = '''        print('ICE_UNION: engine candidates added to ICE input:', n_add, flush=True)
+    if OURS:                             # ADDED (OURS): наши кандидаты тоже во вход ICEBERG/GLACIER
+        from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _CMFo
+        from rdkit import Chem as _Cho
+        def _fo(s):
+            try:
+                return _CMFo(_Cho.MolFromSmiles(s))
+            except Exception:
+                return s
+        n_add_o = 0
+        for m in mids:
+            o_ = OURS.get(str(m))
+            if not o_:
+                continue
+            bs, bf = list(BASE[m][0][:TOPN]), list(BASE[m][4][:TOPN])
+            have = set(cands.get(m, [])) | set(bs)
+            os_ = [s for s in o_[:40] if s not in have]
+            extra = ice_fuse.ice_candidates(bs + os_, bf + [_fo(s) for s in os_], len(bs) + len(os_))
+            before = len(cands.get(m, []))
+            cands[m] = list(dict.fromkeys(list(cands.get(m, [])) + extra))
+            n_add_o += len(cands[m]) - before
+        print('ICE_UNION: our candidates added to ICE input:', n_add_o, flush=True)'''
+
+FUSE3 = '''BETA = {beta}                              # вес нашего списка A4P в RRF
+def fuse3(v_smis, e_smis, e_keys, o_smis, n=40):
+    sc, smi_of = {{}}, {{}}
+    for r, s in enumerate(v_smis, 1):
+        k = chem.score_key(s) or s
+        sc[k] = sc.get(k, 0.0) + 1.0 / (KRR + r); smi_of.setdefault(k, s)
+    for r, (s, k) in enumerate(zip(e_smis, e_keys), 1):
+        if not k:
+            continue
+        sc[k] = sc.get(k, 0.0) + ALPHA / (KRR + r); smi_of.setdefault(k, s)
+    for r, s in enumerate(o_smis, 1):
+        k = chem.score_key(s) or s
+        sc[k] = sc.get(k, 0.0) + BETA / (KRR + r); smi_of.setdefault(k, s)
+    order = sorted(sc, key=lambda k: -sc[k])[:n]
+    return [smi_of[k] for k in order], order, [sc[k] for k in order]
+
+if ENG or OURS:'''
+
+
+def ours_runner_source(nb_path, k: int = 40) -> str:
+    """Скрипт из нашего ноутбука: конфиг (A4P, без генерации и проб) → библиотека → LTR → топ-k в $OURS_OUT."""
+    nb = json.load(open(nb_path))
+    cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    cfg, setup, cache, main = cells[0], cells[1], cells[2], cells[3]
+    cfg = re.sub(r"^MODEL = .*$", "MODEL = 'A4P'", cfg, flags=re.M)
+    cfg = re.sub(r"^PROBE = .*$", "PROBE = None", cfg, flags=re.M)
+    cfg = re.sub(r"^GEN = .*$", "GEN = False", cfg, flags=re.M)
+    assert "preds = ltr.rank_top(f, score)\n" in main
+    main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n")
+    dump = ("\nimport json as _json\n_json.dump({str(m): list(v) for m, v in preds.items()}, "
+            "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n")
+    return "\n\n".join([cfg, setup, cache, main, dump])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--user", required=True)
+    ap.add_argument("--src", required=True, help="скачанный .ipynb публичного ноутбука 0.399")
+    ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
+    ap.add_argument("--beta", type=float, default=0.5)
+    ap.add_argument("--slug", default="casmi26-fusion")
+    args = ap.parse_args()
+    nb = json.load(open(args.src))
+    src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb")
+    code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+    find = lambda pat: next(i for i in code if pat in "".join(nb["cells"][i]["source"]))  # noqa: E731
+    i_eng, i_ice, i_fuse = find("ENG_FILES = {"), find("ICE_SCORES, ice_stats"), find("def fuse2(")
+    s = "".join(nb["cells"][i_ice]["source"])
+    old = "        print('ICE_UNION: engine candidates added to ICE input:', n_add, flush=True)"
+    assert s.count(old) == 1
+    nb["cells"][i_ice]["source"] = s.replace(old, ICE_ADD).splitlines(keepends=True)
+    s = "".join(nb["cells"][i_fuse]["source"])
+    assert s.count("\nif ENG:") == 1 and "fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])" in s
+    s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta))
+    s = s.replace("        e = ENG.get(str(mid))\n        if e and e['smiles']:\n            fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])",
+                  "        e = ENG.get(str(mid)) or {'smiles': [], 'keys': []}\n        o_ = OURS.get(str(mid), [])\n"
+                  "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_)")
+    assert "fuse3(vs, e['smiles'], e['keys'], o_)" in s
+    nb["cells"][i_fuse]["source"] = s.splitlines(keepends=True)
+    cell = {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+            "source": OURS_CELL.format(src=src, user=args.user).splitlines(keepends=True)}
+    nb["cells"].insert(i_eng + 1, cell)
+    nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
+        "# CASMI26 fusion: public v4n + engine [LB 0.399] + our A4P\n\n",
+        "Fork of seyitkaangunes/casmi26-v4n-engine-fusion-union-lb-0-399 (Apache-2.0; credits there: ahmedberatozer v4n, "
+        "prvsiyan, megayak, ms-pred ICEBERG/GLACIER). Added: our A4P list as a third RRF input (weight BETA) and its "
+        "candidates in the ICEBERG/GLACIER union.\n"]})
+    out = config.artifacts_dir() / "kaggle" / "fusion_kernel"
+    out.mkdir(parents=True, exist_ok=True)
+    fn = f"{args.slug}.ipynb"
+    json.dump(nb, open(out / fn, "w"), ensure_ascii=False, indent=1)
+    meta = json.load(open(args.src_meta)) if args.src_meta else {}
+    ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
+               f"{args.user}/rdkit-wheel"]
+    (out / "kernel-metadata.json").write_text(json.dumps({
+        "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
+        "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
+        "dataset_sources": list(meta.get("dataset_sources", [])) + ours_ds,
+        "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
+        "machine_shape": "NvidiaTeslaT4",
+        **({"docker_image": meta["docker_image"]} if meta.get("docker_image") else {})}, indent=1))
+    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}")
+
+
+if __name__ == "__main__":
+    main()
