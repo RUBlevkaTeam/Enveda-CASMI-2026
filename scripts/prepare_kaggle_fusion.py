@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import textwrap
 
 from casmi import config
 
@@ -101,7 +102,10 @@ def ours_runner_source(nb_path, k: int = 40) -> str:
     main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n")
     dump = ("\nimport json as _json\n_json.dump({str(m): list(v) for m, v in preds.items()}, "
             "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n")
-    return "\n\n".join([cfg, setup, cache, main, dump])
+    body = "\n\n".join([cfg, setup, cache, main, dump])
+    # под защитой __main__: сборка кэша и фрагментация запускают процессы через spawn, а без защиты каждый дочерний
+    # процесс заново выполнял бы весь скрипт (зависание; в Jupyter этого нет — у __main__ там нет файла)
+    return "if __name__ == '__main__':\n" + textwrap.indent(body, "    ")
 
 
 def main() -> None:
