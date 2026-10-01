@@ -124,7 +124,7 @@ def fp_rows(cand_keys, fp_keys: pd.Series) -> np.ndarray:
 
 
 def candidate_features(df: pd.DataFrame, logits: dict[str, np.ndarray], rows: np.ndarray, fps: np.ndarray,
-                       qcol: str = "molecule_id") -> pd.DataFrame:
+                       qcol: str = "molecule_id", prefix: str = "fp") -> pd.DataFrame:
     """Признаки FP для кадра признаков LTR (строка = пара запрос–кандидат).
 
     logits: {molecule_id → логиты [2048]} (среднее по спектрам молекулы и моделям);
@@ -169,4 +169,6 @@ def candidate_features(df: pd.DataFrame, logits: dict[str, np.ndarray], rows: np
         f[f"{col}_fgap"] = v - gf.transform("max")
         sd = g.transform("std")
         f[f"{col}_z"] = (v - g.transform("mean")) / (sd + 1e-6)
+    if prefix != "fp":   # второй набор моделей (например, крупная сеть): те же признаки с префиксом
+        f.columns = [prefix + c[2:] if c.startswith("fp_") else c for c in f.columns]
     return f

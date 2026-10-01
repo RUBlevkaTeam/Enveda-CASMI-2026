@@ -103,13 +103,13 @@ def cmd_add_fp(args):
     fps = np.load(art / "fp" / args.fp_file)
 
     def add(f: pd.DataFrame, logits: dict, qcol: str) -> pd.DataFrame:
-        extra = fpnet.candidate_features(f, logits, fpnet.fp_rows(f["cand_key"], fp_keys), fps, qcol)
+        extra = fpnet.candidate_features(f, logits, fpnet.fp_rows(f["cand_key"], fp_keys), fps, qcol, args.prefix)
         return pd.concat([f.drop(columns=[c for c in extra.columns if c in f.columns]), extra], axis=1)
 
     for s in args.splits:
         t0 = time.time()
         sp = validation.Split.load(art / "splits", s)
-        logits = predict_molecules(sp.queries, args.fpnet, False, args.device, dst / f"fp_logits_eval_{s}.npz")
+        logits = predict_molecules(sp.queries, args.fpnet, False, args.device, dst / f"{args.prefix}_logits_eval_{s}.npz")
         for mode in EVAL_MODES:
             f = pd.read_parquet(src / f"eval_{s}_{mode}.parquet")
             add(f, logits, "molecule_id").to_parquet(dst / f"eval_{s}_{mode}.parquet")
@@ -148,11 +148,14 @@ def cmd_add_fp(args):
         missing = set(df["molecule_id"].unique()) - set(truth.index)
         assert not missing and bad == 0, f"популяции не воспроизведены: нет {len(missing)}, несовпадений {bad}"
         assert np.array_equal(ltr._fold(q["metric_key"]), fpnet.fold_of(q["metric_key"]))
-        logits = predict_molecules(q, args.fpnet, True, args.device, dst / "fp_logits_train.npz", args.partial)
+        logits = predict_molecules(q, args.fpnet, True, args.device, dst / f"{args.prefix}_logits_train.npz", args.partial)
         add(df, logits, "_qid").to_parquet(dst / "train.parquet")
         print(f"  train: {df['_qid'].nunique()} запросов, {len(logits)} молекул ({time.time() - t0:.0f}s)")
     meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
-    meta.update(fp_version=fpnet.FP_VERSION, fpnet=str(args.fpnet), base_tag=args.tag)
+    if args.prefix == "fp":
+        meta.update(fp_version=fpnet.FP_VERSION, fpnet=str(args.fpnet), base_tag=args.tag)
+    else:   # второй набор моделей FPNet: признаки <prefix>_*, модели — в meta["fpnet_extra"]
+        meta.setdefault("fpnet_extra", {})[args.prefix] = str(args.fpnet)
     (dst / "meta.json").write_text(json.dumps(meta))
 
 
@@ -260,7 +263,7 @@ def cmd_train(args):
          "feature_version": tag_meta.get("feature_version"), "fp_version": tag_meta.get("fp_version"),
          "prior_version": tag_meta.get("prior_version"), "frag_version": tag_meta.get("frag_version"),
          "frag_base": tag_meta.get("frag_base"), "frag_topk": tag_meta.get("frag_topk"),
-         "fpnet": tag_meta.get("fpnet"),
+         "fpnet": tag_meta.get("fpnet"), "fpnet_extra": tag_meta.get("fpnet_extra"),
          "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
          "iterations": [m.best_iteration for m in models]}, indent=1))
     print(f"{args.name}: {len(models)} моделей, {len(feats)} признаков, итерации "
@@ -386,6 +389,7 @@ def main():
     a.add_argument("--fp-file", default="morgan2048_taut.npy", help="биты кандидатов (как цели модели)")
     a.add_argument("--skip-train", action="store_true")
     a.add_argument("--partial", action="store_true", help="train: только фолды, для которых есть модели FPNet")
+    a.add_argument("--prefix", default="fp", help="префикс признаков (второй набор моделей: fpb)")
     a.add_argument("--n-env", type=int, default=4000)   # как у набора rec2
     a.add_argument("--n-np", type=int, default=4000)
     a.add_argument("--n-pub", type=int, default=2000)

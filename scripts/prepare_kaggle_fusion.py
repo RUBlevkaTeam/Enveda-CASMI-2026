@@ -142,12 +142,12 @@ def patch_popularity(nb) -> bool:
     return found
 
 
-def ours_runner_source(nb_path, k: int = 40) -> str:
+def ours_runner_source(nb_path, k: int = 40, model: str = "A4P") -> str:
     """Скрипт из нашего ноутбука: конфиг (A4P, без генерации и проб) → библиотека → LTR → топ-k в $OURS_OUT."""
     nb = json.load(open(nb_path))
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     cfg, setup, cache, main = cells[0], cells[1], cells[2], cells[3]
-    cfg = re.sub(r"^MODEL = .*$", "MODEL = 'A4P'", cfg, flags=re.M)
+    cfg = re.sub(r"^MODEL = .*$", f"MODEL = '{model}'", cfg, flags=re.M)
     cfg = re.sub(r"^PROBE = .*$", "PROBE = None", cfg, flags=re.M)
     cfg = re.sub(r"^GEN = .*$", "GEN = False", cfg, flags=re.M)
     assert "preds = ltr.rank_top(f, score)\n" in main
@@ -166,11 +166,12 @@ def main() -> None:
     ap.add_argument("--src", required=True, help="скачанный .ipynb публичного ноутбука 0.399")
     ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
     ap.add_argument("--beta", type=float, default=0.5)
+    ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
     ap.add_argument("--slug", default="casmi26-fusion")
     ap.add_argument("--out", default="fusion_kernel")
     args = ap.parse_args()
     nb = json.load(open(args.src))
-    src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb")
+    src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", model=args.model)
     code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
     find = lambda pat: next(i for i in code if pat in "".join(nb["cells"][i]["source"]))  # noqa: E731
     i_eng, i_ice, i_fuse = find("ENG_FILES = {"), find("ICE_SCORES, ice_stats"), find("def fuse2(")

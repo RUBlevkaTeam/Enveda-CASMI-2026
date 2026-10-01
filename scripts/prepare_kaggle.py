@@ -95,6 +95,9 @@ def main() -> None:
             shutil.copy(src / "fp" / "morgan2048_taut.npy", arts / "morgan2048_taut.npy")
             for p in sorted((config.PROJECT_ROOT / meta["fpnet"]).glob("fpnet_f*.pt")):
                 shutil.copy(p, arts / p.name)
+            for pfx, d in (meta.get("fpnet_extra") or {}).items():   # второй набор: fpnet<суффикс>_f<k>.pt
+                for p in sorted((config.PROJECT_ROOT / d).glob("fpnet_f[0-9].pt")):
+                    shutil.copy(p, arts / p.name.replace("fpnet_", f"fpnet{pfx[2:]}_"))
         for fn in meta.get("files") or [f"{args.model}.txt"]:  # ансамбль: все бустеры
             shutil.copy(src / "models" / fn, arts / fn)
     (arts / "dataset-metadata.json").write_text(json.dumps(

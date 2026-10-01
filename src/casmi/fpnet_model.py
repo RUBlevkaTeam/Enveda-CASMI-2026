@@ -110,11 +110,11 @@ class Predictor:
         self.models, self.device = models, device
 
     @classmethod
-    def load(cls, d: Path, device="cpu") -> Predictor:
+    def load(cls, d: Path, device="cpu", name: str = "fpnet") -> Predictor:
         import re
         models = {}
-        for p in sorted(Path(d).glob("fpnet_f*.pt")):
-            m = re.fullmatch(r"fpnet_f(\d+)", p.stem)   # fpnet_f0_last.pt и т.п. — не модели ансамбля
+        for p in sorted(Path(d).glob(f"{name}_f*.pt")):
+            m = re.fullmatch(rf"{name}_f(\d+)", p.stem)   # fpnet_f0_last.pt и т.п. — не модели ансамбля
             if m:
                 models[int(m.group(1))] = load_model(p, device)
         if not models:

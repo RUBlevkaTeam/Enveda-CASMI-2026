@@ -22,13 +22,13 @@ from casmi import fpnet
 
 
 def predict_molecules(queries: pd.DataFrame, models, oof: bool = False, device: str = "cpu",
-                      out: Path | None = None, partial: bool = False) -> dict[str, np.ndarray]:
+                      out: Path | None = None, partial: bool = False, name: str = "fpnet") -> dict[str, np.ndarray]:
     """{молекула → логиты}. На macOS — подпроцессом (конфликт libomp с lightgbm), иначе в этом процессе.
     out: куда сохранить логиты (npz); по умолчанию — временный файл.
     partial (только с oof): молекулы фолдов без модели пропускаются (предварительные замеры)."""
     if sys.platform != "darwin":
         from casmi.fpnet_model import Predictor
-        pred = Predictor.load(models, device)
+        pred = Predictor.load(models, device, name)
         if oof and partial:
             queries = queries[np.isin(fpnet.fold_of(queries["metric_key"]), list(pred.models))]
         folds = fpnet.fold_of(queries["metric_key"]).astype(np.int64) if oof else None
@@ -40,7 +40,8 @@ def predict_molecules(queries: pd.DataFrame, models, oof: bool = False, device: 
         qp, op = Path(tmp) / "q.parquet", Path(out) if out is not None else Path(tmp) / "logits.npz"
         queries.to_parquet(qp)
         cmd = [sys.executable, "-m", "casmi.fpnet_predict", "--models", str(models), "--queries", str(qp),
-               "--out", str(op), "--device", device] + (["--oof"] if oof else []) + (["--partial"] if partial else [])
+               "--out", str(op), "--device", device, "--name", name] + (["--oof"] if oof else []) + \
+            (["--partial"] if partial else [])
         subprocess.run(cmd, check=True)
         return load_logits(op)
 
@@ -63,10 +64,11 @@ def main() -> None:
     ap.add_argument("--oof", action="store_true")
     ap.add_argument("--partial", action="store_true", help="с --oof: пропустить молекулы фолдов без модели")
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--name", default="fpnet", help="префикс файлов моделей: <name>_f<k>.pt")
     args = ap.parse_args()
     from casmi.fpnet_model import Predictor
     t0 = time.time()
-    pred = Predictor.load(args.models, args.device)
+    pred = Predictor.load(args.models, args.device, args.name)
     q = pd.read_parquet(args.queries)
     if args.oof and args.partial:
         q = q[np.isin(fpnet.fold_of(q["metric_key"]), list(pred.models))]
