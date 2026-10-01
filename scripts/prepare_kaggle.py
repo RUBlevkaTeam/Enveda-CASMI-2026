@@ -43,6 +43,8 @@ def main() -> None:
     ap.add_argument("--static", action="store_true",
                     help="большие неизменные файлы (фингерпринты, литслой, COCONUT, структуры) — в отдельный датасет "
                          "<user>/casmi-static (artifacts/kaggle/static, грузится один раз); в casmi-artifacts — модели и мелочь")
+    ap.add_argument("--ice", action="store_true",
+                    help="GPU-ноутбук с ICEBERG/GLACIER (публичные ahmedberatozer/casmi26-iceberg, casmi26-glacier)")
     ap.add_argument("--gen", action="store_true", help="модели генерации (gen_rank/gen_merge) и библиотека групп")
     ap.add_argument("--rdkit", action="store_true", help="подключить датасет <user>/rdkit-wheel (RDKit на Kaggle)")
     ap.add_argument("--pubchem-tier", action="store_true",
@@ -120,13 +122,15 @@ def main() -> None:
         "language": "python",
         "kernel_type": "notebook",
         "is_private": True,
-        "enable_gpu": False,
+        "enable_gpu": bool(args.ice),
+        **({"machine_shape": "NvidiaTeslaT4"} if args.ice else {}),
         "enable_tpu": False,
         "enable_internet": False,
         "dataset_sources": [f"{args.user}/{args.code_slug}", f"{args.user}/{args.artifacts_slug}"]
                            + ([f"{args.user}/casmi-static"] if args.static else [])
                            + ([f"{args.user}/casmi-pubchem-tier"] if args.pubchem_tier else [])
-                           + ([f"{args.user}/rdkit-wheel"] if args.rdkit or args.pubchem_tier else []),
+                           + ([f"{args.user}/rdkit-wheel"] if args.rdkit or args.pubchem_tier else [])
+                           + (["ahmedberatozer/casmi26-iceberg", "ahmedberatozer/casmi26-glacier"] if args.ice else []),
         "competition_sources": [COMPETITION],
         "kernel_sources": [],
         "model_sources": [],
