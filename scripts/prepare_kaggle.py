@@ -43,6 +43,7 @@ def main() -> None:
     ap.add_argument("--static", action="store_true",
                     help="большие неизменные файлы (фингерпринты, литслой, COCONUT, структуры) — в отдельный датасет "
                          "<user>/casmi-static (artifacts/kaggle/static, грузится один раз); в casmi-artifacts — модели и мелочь")
+    ap.add_argument("--gen", action="store_true", help="модели генерации (gen_rank/gen_merge) и библиотека групп")
     ap.add_argument("--rdkit", action="store_true", help="подключить датасет <user>/rdkit-wheel (RDKit на Kaggle)")
     ap.add_argument("--pubchem-tier", action="store_true",
                     help="подключить датасет <user>/casmi-pubchem-tier (уровень «только PubChem», компактный, 1.2 ГБ, "
@@ -82,6 +83,11 @@ def main() -> None:
             shutil.copy(src / "models" / f"{meta['frag_base']}.json", arts / f"{meta['frag_base']}.json")
             for fn in bm["files"]:
                 shutil.copy(src / "models" / fn, arts / fn)
+            args.rdkit = True
+        if args.gen:   # генерация кандидатов: ранкер продуктов, слияние, библиотека групп (+ RDKit)
+            for fn in ("gen_rank.txt", "gen_merge.txt", "gen_merge.json"):
+                shutil.copy(src / "models" / fn, arts / fn)
+            shutil.copy(src / "gen" / "piece_lib.parquet", arts / "piece_lib.parquet")
             args.rdkit = True
         if meta.get("fp_version"):  # признаки FPNet: веса моделей фолдов + биты каноничных таутомеров
             shutil.copy(src / "fp" / "morgan2048_taut.npy", arts / "morgan2048_taut.npy")

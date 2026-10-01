@@ -194,3 +194,104 @@ def relative_features(d: pd.DataFrame, qcol: str = "molecule_id") -> pd.DataFram
         d[f"{c}_z"] = (d[c] - g[c].transform("mean")) / (g[c].transform("std") + 1e-6)
         d[f"{c}_rank"] = g[c].rank(ascending=False)
     return d
+
+
+# ---------------- инференс: генерация для запросов и слияние с пулом ----------------
+
+MERGE_FEATURES = ["is_gen", "pscore", "gscore", "cos_max", "fp_cos", "g_cos", "q_ptop", "q_gtop", "q_libmax",
+                  "q_fptop", "q_gcos_top", "p_gap", "g_gap", "p_rank", "g_rank"]
+_W: dict = {}
+
+
+def seed_pool_from_files(keys, fps, structures, coconut, lit) -> SeedPool:
+    """Пул затравок из файлов артефактов (fp keys/morgan2048_taut, структуры train, COCONUT, PubChem-lit)."""
+    k = pd.read_parquet(keys)
+    st = pd.read_parquet(structures, columns=["metric_key", "normalized_smiles", "inchikey14"])
+    co = pd.read_parquet(coconut, columns=["metric_key", "smiles", "inchikey14"])
+    li = pd.read_parquet(lit, columns=["metric_key", "smiles", "inchikey14"])
+    sm = pd.concat([co.set_index("metric_key").smiles,
+                    st.drop_duplicates("metric_key").set_index("metric_key").normalized_smiles,
+                    li.set_index("metric_key").smiles])
+    ik = pd.concat([co.set_index("metric_key").inchikey14,
+                    st.drop_duplicates("metric_key").set_index("metric_key").inchikey14,
+                    li.set_index("metric_key").inchikey14])
+    return SeedPool.build(k, np.load(fps, mmap_mode="r"), sm, ik)
+
+
+def _init_worker(paths: dict, lib_path, n_pieces: int, n_seeds: int):
+    lib = load_library(lib_path, n_pieces)
+    _W.update(pool=seed_pool_from_files(**paths), lib=lib, logf=dict(zip(zip(lib.piece, lib.site), lib.logf)),
+              n_seeds=n_seeds)
+
+
+def _gen_one(item):
+    from casmi import fragments
+    mol, target, logits, peaks = item
+    seeds = _W["pool"].select(target, _W["lib"], logits, _W["n_seeds"])
+    d = products(mol, seeds, logits, _W["logf"])
+    if len(d):
+        fr = fragments.frag_features(d, {mol: peaks}, np.ones(len(d), bool), "molecule_id")
+        d = pd.concat([d, fr[fragments.FRAG_FEATURES + ["frag_w_z", "frag_w_gap"]]], axis=1)
+    return d
+
+
+def generate_queries(items: list, paths: dict, lib_path, n_pieces: int, n_seeds: int, n_jobs: int = 1) -> pd.DataFrame:
+    """items: [(molecule_id, нейтральная масса, логиты FPNet, пики запроса)] → продукты с признаками GEN_FEATURES."""
+    import multiprocessing as mp
+    if n_jobs > 1:
+        with mp.get_context("spawn").Pool(n_jobs, initializer=_init_worker,
+                                          initargs=(paths, lib_path, n_pieces, n_seeds)) as p:
+            parts = p.map(_gen_one, items, chunksize=2)
+    else:
+        _init_worker(paths, lib_path, n_pieces, n_seeds)
+        parts = [_gen_one(it) for it in items]
+    parts = [x for x in parts if len(x)]
+    if not parts:
+        return pd.DataFrame(columns=["molecule_id", "cand_smiles", "ik14"] + GEN_FEATURES)
+    return relative_features(pd.concat(parts, ignore_index=True))
+
+
+def top(d: pd.DataFrame, col: str, k: int = 25) -> pd.DataFrame:
+    return d.sort_values(["molecule_id", col], ascending=[True, False]).groupby("molecule_id").head(k)
+
+
+def merge_frame(pool_top: pd.DataFrame, gen_top: pd.DataFrame, scen: str = "test") -> pd.DataFrame:
+    """Топ-25 пула (pscore, cos_max, fp_cos) + топ-25 генерации (gscore, g_cos) → признаки слияния.
+    Метки (если есть): в сценариях a/c сгенерированная копия ответа снимается дедупом (label = 0)."""
+    pt = pool_top.reindex(columns=["molecule_id", "cand_key", "cand_smiles", "pscore", "cos_max", "fp_cos", "label"])
+    gt = gen_top.reindex(columns=["molecule_id", "cand_smiles", "ik14", "gscore", "g_cos", "label"])
+    pt["is_gen"], gt["is_gen"] = 0, 1
+    if scen in ("a", "c"):
+        gt["label"] = 0
+    d = pd.concat([pt, gt], ignore_index=True)
+    g = d.groupby("molecule_id")
+    d["q_ptop"], d["q_gtop"] = g.pscore.transform("max"), g.gscore.transform("max")
+    d["q_libmax"], d["q_fptop"] = g.cos_max.transform("max"), g.fp_cos.transform("max")
+    d["q_gcos_top"] = g.g_cos.transform("max")
+    d["p_gap"], d["g_gap"] = d.pscore - d.q_ptop, d.gscore - d.q_gtop
+    d["p_rank"], d["g_rank"] = g.pscore.rank(ascending=False), g.gscore.rank(ascending=False)
+    d["scen"] = scen
+    d["qid"] = d.molecule_id.astype(str) + "|" + scen
+    return d
+
+
+def final_lists(d: pd.DataFrame, score_col: str = "mscore", k: int = 25) -> dict[str, list[str]]:
+    """Итоговые списки: по убыванию скора слияния, без дублей по InChIKey14 (сгенерированная копия кандидата пула)."""
+    from rdkit import Chem, RDLogger
+    RDLogger.DisableLog("rdApp.*")
+    d = d.sort_values(["molecule_id", score_col], ascending=[True, False])
+    out = {}
+    for mol, g in d.groupby("molecule_id", sort=False):
+        seen, lst = set(), []
+        for smi, ik in zip(g.cand_smiles, g.ik14):
+            if not isinstance(ik, str):
+                m = Chem.MolFromSmiles(smi)
+                ik = Chem.MolToInchiKey(m)[:14] if m is not None else smi
+            if ik in seen:
+                continue
+            seen.add(ik)
+            lst.append(smi)
+            if len(lst) == k:
+                break
+        out[mol] = lst
+    return out

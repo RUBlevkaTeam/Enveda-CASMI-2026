@@ -33,8 +33,7 @@ NP_SPLITS = ["npo", "nph", "npx", "pcl"]
 POOL_BASE, POOL_TAG = "A4P", "rec2fpFP"
 LGB_GEN = {"objective": "lambdarank", "learning_rate": 0.05, "num_leaves": 15, "min_data_in_leaf": 50, "verbose": -1,
            "num_threads": 10}
-MERGE_FEATURES = ["is_gen", "pscore", "gscore", "cos_max", "fp_cos", "g_cos", "q_ptop", "q_gtop", "q_libmax",
-                  "q_fptop", "q_gcos_top", "p_gap", "g_gap", "p_rank", "g_rank"]
+MERGE_FEATURES = generate.MERGE_FEATURES
 _G: dict = {}
 
 
@@ -143,22 +142,7 @@ def _top(d, col, k=25):
     return d.sort_values(["molecule_id", col], ascending=[True, False]).groupby("molecule_id").head(k)
 
 
-def merge_frame(pool_top: pd.DataFrame, gen_top: pd.DataFrame, scen: str) -> pd.DataFrame:
-    """Строки: топ-25 пула (pscore) + топ-25 генерации (gscore) одного сценария; признаки уверенности списков."""
-    pt = pool_top[["molecule_id", "cand_key", "cand_smiles", "pscore", "cos_max", "fp_cos", "label"]].assign(is_gen=0)
-    gt = gen_top[["molecule_id", "cand_smiles", "ik14", "gscore", "g_cos", "label"]].assign(is_gen=1)
-    if scen != "g":
-        gt = gt.assign(label=0)          # ответ в пуле: его сгенерированная копия снимается дедупом
-    d = pd.concat([pt, gt], ignore_index=True)
-    g = d.groupby("molecule_id")
-    d["q_ptop"], d["q_gtop"] = g.pscore.transform("max"), g.gscore.transform("max")
-    d["q_libmax"], d["q_fptop"] = g.cos_max.transform("max"), g.fp_cos.transform("max")
-    d["q_gcos_top"] = g.g_cos.transform("max")
-    d["p_gap"], d["g_gap"] = d.pscore - d.q_ptop, d.gscore - d.q_gtop
-    d["p_rank"], d["g_rank"] = g.pscore.rank(ascending=False), g.gscore.rank(ascending=False)
-    d["scen"] = scen
-    d["qid"] = d.molecule_id + "|" + scen
-    return d
+merge_frame = generate.merge_frame
 
 
 def pool_scores(f: pd.DataFrame, models, feats, oof: bool) -> np.ndarray:
