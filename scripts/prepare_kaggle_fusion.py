@@ -167,6 +167,7 @@ def main() -> None:
     ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
     ap.add_argument("--beta", type=float, default=0.5)
     ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
+    ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--slug", default="casmi26-fusion")
     ap.add_argument("--out", default="fusion_kernel")
     args = ap.parse_args()
@@ -187,8 +188,10 @@ def main() -> None:
                   "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_)")
     assert "fuse3(vs, e['smiles'], e['keys'], o_)" in s
     nb["cells"][i_fuse]["source"] = s.splitlines(keepends=True)
+    body = ("OURS = {}   # (kratosyan) без нашего списка — чистая база для сравнения\n" if args.no_ours
+            else OURS_CELL.format(src=src, user=args.user))
     cell = {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-            "source": OURS_CELL.format(src=src, user=args.user).splitlines(keepends=True)}
+            "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
     pop = patch_popularity(nb)
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
@@ -201,8 +204,9 @@ def main() -> None:
     fn = f"{args.slug}.ipynb"
     json.dump(nb, open(out / fn, "w"), ensure_ascii=False, indent=1)
     meta = json.load(open(args.src_meta)) if args.src_meta else {}
-    ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
-               f"{args.user}/rdkit-wheel"] + ([f"{args.user}/casmi-pop"] if pop else [])
+    ours_ds = ([] if args.no_ours else [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts",
+                                        f"{args.user}/casmi-static", f"{args.user}/rdkit-wheel"]) + \
+        ([f"{args.user}/casmi-pop"] if pop else [])
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
