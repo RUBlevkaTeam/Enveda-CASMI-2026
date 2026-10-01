@@ -138,3 +138,86 @@ def frag_features(df: pd.DataFrame, peaks: dict, sel: np.ndarray, qcol: str = "m
         out[f"{col}_fgap"] = v - gf.transform("max")
         out[f"{col}_z"] = (v - g.transform("mean")) / (g.transform("std") + 1e-6)
     return out
+
+
+# ---------------- v2: веса связей (MetFrag-подобно), штраф переноса H, вес пика (m/z)^0.6·I ----------------
+
+H_SHIFT_W = {0: 1.0, 1: 0.8, -1: 0.8, 2: 0.5, -2: 0.5}
+
+
+def _bond_weight(b) -> float:
+    """Лёгкость разрыва: C–гетероатом 1.0, C–C одинарная 0.6, кольцевая одинарная ×0.8, двойная 0.2, ароматическая 0.1."""
+    from rdkit import Chem
+    if b.GetIsAromatic():
+        return 0.1
+    if b.GetBondType() != Chem.BondType.SINGLE:
+        return 0.2
+    hetero = b.GetBeginAtom().GetSymbol() != "C" or b.GetEndAtom().GetSymbol() != "C"
+    w = 1.0 if hetero else 0.6
+    return w * (0.8 if b.IsInRing() else 1.0)
+
+
+@lru_cache(maxsize=200_000)
+def fragment_masses_w(smiles: str) -> tuple[np.ndarray, np.ndarray] | None:
+    """→ (массы фрагментов, лучший вес образования: произведение весов разрезанных связей) по уникальным массам."""
+    from rdkit import Chem, RDLogger
+    RDLogger.DisableLog("rdApp.*")
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None or mol.GetNumAtoms() < 2:
+        return None
+    n = mol.GetNumAtoms()
+    try:
+        am = np.array([MONOISOTOPIC[a.GetSymbol()] + a.GetTotalNumHs() * H for a in mol.GetAtoms()])
+    except KeyError:
+        return None
+    bonds = list(mol.GetBonds())
+    ed = np.array([(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in bonds], np.int64).reshape(-1, 2)
+    bw = np.array([_bond_weight(b) for b in bonds])
+    E = len(ed)
+    if E == 0:
+        return None
+    cuts = [(i,) for i in range(E)]
+    if n <= MAX_ATOMS:
+        cuts += list(combinations(range(E), 2))
+    P = len(cuts)
+    keep = np.ones((P, E), bool)
+    wcut = np.ones(P)
+    for p, c in enumerate(cuts):
+        keep[p, list(c)] = False
+        wcut[p] = np.prod(bw[list(c)])
+    pp, ee = np.nonzero(keep)
+    g = csr_matrix((np.ones(len(pp), np.int8), (ed[ee, 0] + pp * n, ed[ee, 1] + pp * n)), shape=(P * n, P * n))
+    _, lab = connected_components(g, directed=False)
+    size = np.bincount(lab)
+    mass = np.bincount(lab, weights=np.tile(am, P))
+    comp_w = np.zeros(len(size))
+    comp_w[lab] = np.repeat(wcut, n)
+    frag = size < n
+    m, w = np.round(mass[frag], 4), comp_w[frag]
+    order = np.lexsort((-w, m))
+    m, w = m[order], w[order]
+    first = np.r_[True, m[1:] != m[:-1]]
+    return m[first], w[first]
+
+
+def explain_v2(smiles: str, mz: np.ndarray, inten: np.ndarray, polarity) -> tuple[float, float]:
+    """(взвешенная доля: Σ вес_пика·лучший_вес_фрагмента·штраф_H / Σ вес_пика, та же без весов связей);
+    вес пика = (m/z)^0.6 · интенсивность (MetFrag)."""
+    fm = fragment_masses_w(smiles)
+    if fm is None or len(mz) == 0:
+        return np.nan, np.nan
+    frag, fw = fm
+    pol = np.broadcast_to(np.asarray(polarity), np.shape(mz)).astype(float)
+    neutral = mz - pol * PROTON
+    tol = np.maximum(TOL_DA, mz * TOL_PPM * 1e-6)
+    best, best_nb = np.zeros(len(mz)), np.zeros(len(mz))
+    for k in H_SHIFTS:
+        t = neutral - k * H
+        lo, hi = np.searchsorted(frag, t - tol), np.searchsorted(frag, t + tol)
+        for i in np.flatnonzero(hi > lo):
+            hw = H_SHIFT_W[int(k)]
+            best[i] = max(best[i], fw[lo[i]:hi[i]].max() * hw)
+            best_nb[i] = max(best_nb[i], hw)
+    pw = np.power(mz, 0.6) * inten
+    s = pw.sum()
+    return float((pw * best).sum() / s), float((pw * best_nb).sum() / s)
