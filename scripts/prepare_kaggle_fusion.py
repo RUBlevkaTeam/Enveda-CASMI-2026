@@ -90,6 +90,58 @@ def fuse3(v_smis, e_smis, e_keys, o_smis, n=40):
 if ENG or OURS:'''
 
 
+POP_FIX = r"""
+# (kratosyan) популярность PubChem-канала: приватные pc_lsid/pc_lpmid (по позиции в хранилище) заменены поиском
+# по хешу стандартного InChIKey14 в нашей таблице pop_hash/pop_lsid/pop_lpmid (датасет casmi-pop)
+_POP_FN = '''
+def _pop_of(keys):
+    q = np.array([k if len(k) == 14 else 'AAAAAAAAAAAAAA' for k in keys], dtype='S14').view(np.uint8).reshape(-1, 14)
+    lo = q[:, :8].copy().view(np.uint64).ravel()
+    hi = np.zeros((len(q), 8), np.uint8); hi[:, :6] = q[:, 8:]
+    h = lo ^ (hi.view(np.uint64).ravel() * np.uint64(0x9E3779B97F4A7C15))
+    ph = _W['ph']; pos = np.minimum(np.searchsorted(ph, h), len(ph) - 1); hit = ph[pos] == h
+    return np.where(hit, _W['pls'][pos] + _W['plp'][pos], np.float32(np.log1p(1.0))).astype(np.float32)
+'''
+V17_PATCH = V17_PATCH.replace("_init_worker0 = init_worker", "_init_worker0 = init_worker\n" + _POP_FN, 1)
+V17_PATCH = V17_PATCH.replace(
+    "        _W['ls'] = np.load(os.path.join(_POP_DIR, 'pc_lsid.npy'), mmap_mode='r')\n"
+    "        _W['lp'] = np.load(os.path.join(_POP_DIR, 'pc_lpmid.npy'), mmap_mode='r')",
+    "        _W['ls'] = True\n        _W['ph'] = np.load(os.path.join(_POP_DIR, 'pop_hash.npy'))\n"
+    "        _W['pls'] = np.load(os.path.join(_POP_DIR, 'pop_lsid.npy')).astype(np.float32)\n"
+    "        _W['plp'] = np.load(os.path.join(_POP_DIR, 'pop_lpmid.npy')).astype(np.float32)", 1)
+V17_PATCH = V17_PATCH.replace(
+    "    for i, s in enumerate(smis):\n        m = Chem.MolFromSmiles(s)\n        if m is None:\n            continue\n"
+    "        E[i] = gen.GetFingerprintAsNumPy(m)[raw_e]; ok[i] = True",
+    "    _iks = [''] * n\n    for i, s in enumerate(smis):\n        m = Chem.MolFromSmiles(s)\n        if m is None:\n"
+    "            continue\n        E[i] = gen.GetFingerprintAsNumPy(m)[raw_e]; ok[i] = True\n"
+    "        if 'ph' in _W and _POP_LAM > 0:\n            try:\n                _iks[i] = Chem.MolToInchiKey(m)[:14]\n"
+    "            except Exception:\n                pass", 1)
+V17_PATCH = V17_PATCH.replace(
+    "    pop = (np.asarray(_W['ls'][a0:a0 + n], np.float32) + np.asarray(_W['lp'][a0:a0 + n], np.float32))"
+    " if use_pop else np.zeros(n, np.float32)",
+    "    pop = _pop_of(_iks) if use_pop else np.zeros(n, np.float32)", 1)
+assert "_pop_of(_iks)" in V17_PATCH and "pop_hash.npy" in V17_PATCH and "_iks[i] = Chem.MolToInchiKey" in V17_PATCH
+print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14', flush=True)
+"""
+
+
+def patch_popularity(nb) -> bool:
+    """v29: приватные таблицы популярности PubChem-канала → наша хеш-таблица (casmi-pop); пул — наши pool_lsid/lpmid."""
+    found = False
+    for c in nb["cells"]:
+        s = "".join(c["source"])
+        if "find('pc_lsid.npy')" in s:
+            s = s.replace("find('pc_lsid.npy')", "find('pop_hash.npy')")
+            found = True
+        lines = s.splitlines(keepends=True)
+        at = [k for k, line in enumerate(lines) if line.startswith("V17_PATCH = ")]
+        if at:
+            lines.insert(at[0] + 1, POP_FIX)
+            s = "".join(lines)
+        c["source"] = s.splitlines(keepends=True)
+    return found
+
+
 def ours_runner_source(nb_path, k: int = 40) -> str:
     """Скрипт из нашего ноутбука: конфиг (A4P, без генерации и проб) → библиотека → LTR → топ-k в $OURS_OUT."""
     nb = json.load(open(nb_path))
@@ -115,6 +167,7 @@ def main() -> None:
     ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
     ap.add_argument("--beta", type=float, default=0.5)
     ap.add_argument("--slug", default="casmi26-fusion")
+    ap.add_argument("--out", default="fusion_kernel")
     args = ap.parse_args()
     nb = json.load(open(args.src))
     src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb")
@@ -136,25 +189,26 @@ def main() -> None:
     cell = {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
             "source": OURS_CELL.format(src=src, user=args.user).splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
+    pop = patch_popularity(nb)
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
         "# CASMI26 fusion: public v4n + engine [LB 0.399] + our A4P\n\n",
         "Fork of seyitkaangunes/casmi26-v4n-engine-fusion-union-lb-0-399 (Apache-2.0; credits there: ahmedberatozer v4n, "
         "prvsiyan, megayak, ms-pred ICEBERG/GLACIER). Added: our A4P list as a third RRF input (weight BETA) and its "
         "candidates in the ICEBERG/GLACIER union.\n"]})
-    out = config.artifacts_dir() / "kaggle" / "fusion_kernel"
+    out = config.artifacts_dir() / "kaggle" / args.out
     out.mkdir(parents=True, exist_ok=True)
     fn = f"{args.slug}.ipynb"
     json.dump(nb, open(out / fn, "w"), ensure_ascii=False, indent=1)
     meta = json.load(open(args.src_meta)) if args.src_meta else {}
     ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
-               f"{args.user}/rdkit-wheel"]
+               f"{args.user}/rdkit-wheel"] + ([f"{args.user}/casmi-pop"] if pop else [])
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
-        "dataset_sources": list(meta.get("dataset_sources", [])) + ours_ds,
+        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
-    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}")
+    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop}")
 
 
 if __name__ == "__main__":
