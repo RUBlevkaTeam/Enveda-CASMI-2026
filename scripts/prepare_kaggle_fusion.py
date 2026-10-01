@@ -11,7 +11,7 @@
    затем перестановка изомеров по ICEBERG/GLACIER, как у них.
 
   python scripts/prepare_kaggle_fusion.py --user kratosyan --src <скачанный .ipynb> --beta 0.5
-  kaggle kernels push -p artifacts/kaggle/fusion_kernel
+  kaggle kernels push -p artifacts/kaggle/fusion_kernel --accelerator NvidiaTeslaT4
 """
 from __future__ import annotations
 
@@ -28,10 +28,12 @@ try:
     _t0 = time.time()
     _oi = '/kaggle/working/ours_input'
     os.makedirs(_oi, exist_ok=True)
-    for _d in glob.glob('/kaggle/input/datasets/{user}/*') + glob.glob('/kaggle/input/{user}/*'):
-        _dst = os.path.join(_oi, os.path.basename(_d))
-        if not os.path.exists(_dst):
-            os.symlink(_d, _dst)
+    for _slug in ('casmi-code', 'casmi-artifacts', 'casmi-static', 'rdkit-wheel'):   # монтирование зависит от образа
+        _hits = [h for pat in ('/kaggle/input/{{s}}', '/kaggle/input/*/{{s}}', '/kaggle/input/*/*/{{s}}')
+                 for h in glob.glob(pat.format(s=_slug)) if os.path.isdir(h)]
+        _dst = os.path.join(_oi, _slug)
+        if _hits and not os.path.exists(_dst):
+            os.symlink(sorted(_hits, key=len)[0], _dst)
     print('ours input:', sorted(os.listdir(_oi)), flush=True)
     open('/kaggle/working/ours_runner.py', 'w').write(OURS_SRC)
     _env = dict(os.environ, CASMI_KAGGLE_INPUT=_oi, CASMI_DATA=COMP, CASMI_CODE_LINK_DIR='/kaggle/working/ours_code',
@@ -147,8 +149,7 @@ def main() -> None:
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
         "dataset_sources": list(meta.get("dataset_sources", [])) + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
-        "machine_shape": "NvidiaTeslaT4",
-        **({"docker_image": meta["docker_image"]} if meta.get("docker_image") else {})}, indent=1))
+        "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
     print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}")
 
 
