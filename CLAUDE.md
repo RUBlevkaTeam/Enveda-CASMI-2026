@@ -127,7 +127,15 @@ Code competition: решение — Kaggle-ноутбук без интерне
   с протухшими токенами → все последующие загрузки этого датасета получают 403/400. Лечится удалением этих
   файлов. Статус `datasets status = ready` может относиться к старой версии — перед `kernels push` проверять
   даты файлов (`datasets files`). Лимит сабмитов сбрасывается в 00:00 UTC.
-- Долгие фоновые операции (загрузки, ожидания) — только под `caffeinate -i`: Mac засыпает и рвёт соединения.
+- Долгие фоновые операции (загрузки, ожидания) — только под `caffeinate -i`: Mac засыпает и рвёт соединения
+  (с закрытой крышкой не помогает: расчёт идёт только в короткие пробуждения раз в 15 мин).
+- Ещё ловушки Kaggle: не больше 2 GPU-сессий одновременно (третий push — «Maximum batch GPU session count»);
+  `.gz` в датасете Kaggle распаковывает сам (файл без .gz); `datasets files` отдаёт страницы по 20 — проверять
+  с `--page-size 200`; в статусе кернела проверять `KernelWorkerStatus.(COMPLETE|ERROR|CANCEL)`, а не слово error.
+- Сторонние публичные пакеты ICEBERG/GLACIER (ahmedberatozer) пользователь разрешил; любой другой чужой код (форки
+  публичных ноутбуков и т.п.) — только с явного согласия.
+- multiprocessing на macOS: `fork` после pyarrow/OpenMP-потоков зависает — для пулов с тяжёлой инициализацией `spawn`
+  + initializer (casmi.generate.generate_queries, gen_cli).
 
 ## Команды
 
@@ -145,6 +153,10 @@ Code competition: решение — Kaggle-ноутбук без интерне
 .venv/bin/python scripts/train_fpnet.py --data artifacts/fpnet/data --limit 20000 --folds 0 --epochs 1   # проверка кода (MPS)
 .venv/bin/python scripts/prepare_kaggle_fpnet.py --user kratosyan --folds 0 1 --hours 3   # датасеты + GPU-кернел
 .venv/bin/python scripts/ltr.py add-fp --tag rec2 --out-tag rec2fp --fpnet artifacts/fpnet/models   # признаки fp_*
+.venv/bin/python scripts/ltr.py add-frag --tag rec2fp --out-tag rec2fpF   # фрагментация in silico (топ-50 по A3)
+.venv/bin/python scripts/ltr.py add-prior --tag rec2fpF --out-tag rec2fpFP   # NP-приоры COCONUT → модель A4P
+.venv/bin/python scripts/gen.py pool-tables       # генерация кандидатов: тяжёлые шаги — на Kaggle (prepare_kaggle_gen.py)
+.venv/bin/python scripts/prepare_kaggle.py --user kratosyan --model A4P --pubchem-lit --static [--gen] [--ice]
 ```
 
 ## Структура
