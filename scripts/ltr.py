@@ -183,6 +183,27 @@ def cmd_add_prior(args):
     (dst / "meta.json").write_text(json.dumps(meta))
 
 
+def cmd_add_pop(args):
+    """PubChem-популярность, патенты и NP-флаги LOTUS/NPAtlas (casmi.popprior) к готовому набору: train и все eval_*."""
+    from casmi import popprior
+    art = config.artifacts_dir()
+    src, dst = art / "ltr" / args.tag, art / "ltr" / args.out_tag
+    dst.mkdir(parents=True, exist_ok=True)
+    table = pd.read_parquet(art / "external" / "popprior.parquet")
+    for p in sorted(src.glob("*.parquet")):
+        if p.name.endswith("queries.parquet"):
+            continue
+        f = pd.read_parquet(p)
+        extra = popprior.pop_features(f, table, "_qid" if p.name == "train.parquet" else "molecule_id")
+        pd.concat([f.drop(columns=[c for c in extra.columns if c in f.columns]), extra], axis=1).to_parquet(dst / p.name)
+        pos = f["label"] == 1
+        print(f"  {p.name}: {len(f)} строк; у позитивов найдено в PubChem {extra.loc[pos, 'pp_found'].mean():.2f}, "
+              f"LOTUS {extra.loc[pos, 'pp_lotus'].mean():.2f}, у всех LOTUS {extra['pp_lotus'].mean():.3f}", flush=True)
+    meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
+    meta.update(popprior_version=popprior.POPPRIOR_VERSION, popprior_base_tag=args.tag)
+    (dst / "meta.json").write_text(json.dumps(meta))
+
+
 def cmd_add_frag(args):
     """Фрагментация in silico (casmi.fragments) для топ-K кандидатов каждого запроса по скору базовой модели:
     обучающие запросы — OOF (модель A3 с valid_fold = k не обучалась на фолде k), сплиты — весь ансамбль."""
@@ -253,13 +274,13 @@ def cmd_train(args):
         cls = ltr.query_classes(df)
         print("запросов по классам:", df.assign(_c=cls.to_numpy()).groupby("_c")["_qid"].nunique().to_dict())
     params = ltr.REC_PARAMS if args.rec else ltr.BASE_PARAMS
-    models = ltr.train_ensemble(df, feats, params, weight, seeds=tuple(args.seeds))
+    models = ltr.train_ensemble(df, feats, params, weight, seeds=tuple(args.seeds), algo=args.algo)
     d = art / "models"
     d.mkdir(exist_ok=True)
     tag_meta = json.loads((art / "ltr" / args.tag / "meta.json").read_text()) if (art / "ltr" / args.tag / "meta.json").exists() else {}
     files = []
     for i, m in enumerate(models):
-        fn = f"{args.name}__{i}.txt"
+        fn = f"{args.name}__{i}.{'cbm' if args.algo == 'cb' else 'txt'}"
         m.save_model(str(d / fn))
         files.append(fn)
     (d / f"{args.name}.json").write_text(json.dumps(
@@ -268,22 +289,33 @@ def cmd_train(args):
          "prior_version": tag_meta.get("prior_version"), "frag_version": tag_meta.get("frag_version"),
          "frag_base": tag_meta.get("frag_base"), "frag_topk": tag_meta.get("frag_topk"),
          "fpnet": tag_meta.get("fpnet"), "fpnet_extra": tag_meta.get("fpnet_extra"),
-         "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files,
+         "popprior_version": tag_meta.get("popprior_version"),
+         "aug_frac": args.aug_frac, "seeds": args.seeds, "files": files, "algo": args.algo,
          "iterations": [m.best_iteration for m in models]}, indent=1))
     print(f"{args.name}: {len(models)} моделей, {len(feats)} признаков, итерации "
           f"{[m.best_iteration for m in models]}, {time.time() - t0:.0f}s")
 
 
 def load_model(art, name):
-    """→ (список бустеров, признаки, тег признаков). Поддерживает и старые одиночные модели <name>.txt."""
+    """→ (список бустеров, признаки, тег признаков). Поддерживает и старые одиночные модели <name>.txt.
+    Смесь ранкеров (meta["blend"] = {модель: вес}) → ("blend", [(модели, признаки, вес), …], тег)."""
     meta = json.loads((art / "models" / f"{name}.json").read_text())
+    if "blend" in meta:
+        parts = [(*load_model(art, n)[:2], w) for n, w in meta["blend"].items()]
+        return "blend", parts, meta.get("tag", "base")
     files = meta.get("files") or [f"{name}.txt"]
-    models = [lgb.Booster(model_file=str(art / "models" / fn)) for fn in files]
+    models = [ltr.CatRanker.load(str(art / "models" / fn)) if fn.endswith(".cbm")
+              else lgb.Booster(model_file=str(art / "models" / fn)) for fn in files]
     return models, meta["features"], meta.get("tag", "base")
 
 
 def score_model(models, feats, f: pd.DataFrame) -> np.ndarray:
-    return ltr.predict_ensemble(models, f, feats) if len(f) else np.zeros(0)
+    if not len(f):
+        return np.zeros(0)
+    if isinstance(models, str) and models == "blend":   # смесь: сумма весов × z-скор внутри запроса
+        qid = f["molecule_id"].to_numpy()
+        return sum(w * ltr.query_z(score_model(m, ft, f), qid) for m, ft, w in feats)
+    return ltr.predict_ensemble(models, f, feats)
 
 
 def evaluate_model(art, name, tag, splits):
@@ -326,6 +358,15 @@ def cmd_evaluate(args):
         summary["vs_base"] = {"base": args.base, "delta": d, "ci": [lo, hi], "min_delta": float(t["delta"].min())}
     (art / "results").mkdir(exist_ok=True)
     (art / "results" / f"{args.name}.json").write_text(json.dumps(summary, indent=1))
+
+
+def cmd_blend(args):
+    """Смесь готовых ранкеров: скор = Σ вес × z(скор модели внутри запроса). Признаки тега — у первой модели."""
+    art = config.artifacts_dir()
+    parts = {n: float(w) for n, w in (x.split(":") for x in args.parts)}
+    first = json.loads((art / "models" / f"{next(iter(parts))}.json").read_text())
+    (art / "models" / f"{args.name}.json").write_text(json.dumps({"blend": parts, "tag": first.get("tag")}, indent=1))
+    print(f"{args.name}: смесь {parts}, признаки {first.get('tag')}")
 
 
 def cmd_importance(args):
@@ -374,7 +415,11 @@ def main():
     t.add_argument("--tag", default="base")
     t.add_argument("--rec", action="store_true", help="REC: веса под смесь LB, регуляризация, без маркеров популяции")
     t.add_argument("--seeds", nargs="+", type=int, default=[0])
+    t.add_argument("--algo", choices=["lgb", "cb"], default="lgb", help="LightGBM lambdarank или CatBoost YetiRank")
     t.add_argument("--aug-frac", type=float, default=0.0, help="доля знаменитых запросов c с контрфактической копией")
+    bl = sub.add_parser("blend")
+    bl.add_argument("--name", required=True)
+    bl.add_argument("--parts", nargs="+", required=True, help="модель:вес, например A4P:1 C4P:1")
     v = sub.add_parser("evaluate")
     v.add_argument("--name", required=True)
     v.add_argument("--splits", nargs="+", default=["enveda", "npx"])
@@ -412,9 +457,12 @@ def main():
     ap_ = sub.add_parser("add-prior")
     ap_.add_argument("--tag", required=True)
     ap_.add_argument("--out-tag", required=True)
+    aq = sub.add_parser("add-pop")
+    aq.add_argument("--tag", required=True)
+    aq.add_argument("--out-tag", required=True)
     args = ap.parse_args()
-    {"build-train": cmd_build_train, "add-fp": cmd_add_fp, "add-prior": cmd_add_prior, "add-frag": cmd_add_frag, "build-eval": cmd_build_eval, "train": cmd_train,
-     "evaluate": cmd_evaluate, "importance": cmd_importance}[args.cmd](args)
+    {"add-pop": cmd_add_pop, "build-train": cmd_build_train, "add-fp": cmd_add_fp, "add-prior": cmd_add_prior, "add-frag": cmd_add_frag, "build-eval": cmd_build_eval, "train": cmd_train,
+     "evaluate": cmd_evaluate, "importance": cmd_importance, "blend": cmd_blend}[args.cmd](args)
 
 
 if __name__ == "__main__":

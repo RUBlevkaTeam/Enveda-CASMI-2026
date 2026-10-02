@@ -37,9 +37,32 @@ def load_coconut() -> pd.DataFrame:
                          "formula": c.molecular_formula.to_numpy(), "np_likeness": c.np_likeness.to_numpy()})
 
 
+BIO_META = "external/chebi/bio_meta.pkl"   # kaggle datasets download prvsiyan/chebi-lipidmaps-casmi26 -f bio_meta.pkl
+
+
+def load_bio() -> pd.DataFrame:
+    """ChEBI + LIPID MAPS (публичный датасет prvsiyan/chebi-lipidmaps-casmi26, CC BY-NC-SA 4.0: для финала
+    пересобрать из первоисточников ChEBI / LMSD): {keys: InChIKey14, smiles}. Формула — RDKit."""
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    RDLogger.DisableLog("rdApp.*")
+    m = pd.read_pickle(config.find_data_dir() / BIO_META)
+    d = pd.DataFrame({"inchikey14": m["keys"].astype(str), "smiles": m["smiles"].astype(str)})
+    n0 = len(d)
+    d = d[~d.smiles.str.contains(".", regex=False)]
+    mols = [Chem.MolFromSmiles(x) for x in d.smiles]
+    d = d.assign(formula=[CalcMolFormula(x) if x is not None else None for x in mols]).dropna(subset=["formula"])
+    known = set(MONOISOTOPIC)
+    d = d[d.formula.map(lambda f: re.fullmatch(r"([A-Z][a-z]?\d*)+", f) is not None
+                        and set(re.findall(r"[A-Z][a-z]?", f)) <= known)].drop_duplicates("inchikey14")
+    print(f"ChEBI + LIPID MAPS: {n0} → {len(d)} (один фрагмент, без заряда, органические элементы)")
+    return pd.DataFrame({"ext_id": d.inchikey14.to_numpy(), "smiles": d.smiles.to_numpy(),
+                         "inchikey14": d.inchikey14.to_numpy(), "formula": d.formula.to_numpy()})
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", default="coconut", choices=["coconut"])
+    ap.add_argument("--source", default="coconut", choices=["coconut", "bio"])
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--priors", action="store_true", help="только таблица NP-приоров (нужен готовый coconut.parquet)")
     args = ap.parse_args()
@@ -56,7 +79,7 @@ def main() -> None:
         print(f"приоры: {len(t)} структур; co_trivial {t.co_trivial.mean():.3f}, co_named {t.co_named.mean():.3f}, "
               f"co_annot {t.co_annot.mean():.2f}; {time.time() - t0:.0f}s")
         return
-    df = load_coconut()
+    df = load_coconut() if args.source == "coconut" else load_bio()
     df["mass"] = df["formula"].map(formula_mass)
     df["metric_key"] = chem.metric_keys(df["smiles"].tolist(), n_jobs=args.jobs)
     bad = df.metric_key.isna().sum()

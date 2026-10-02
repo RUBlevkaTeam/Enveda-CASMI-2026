@@ -210,23 +210,74 @@ def train_ranker(train: pd.DataFrame, feats: list[str], valid_fold: int = 0, num
     return lgb.train(p, dtr, num_rounds, valid_sets=[dva], callbacks=cb)
 
 
+CB_PARAMS = {"loss_function": "YetiRank", "eval_metric": "MAP:top=25", "iterations": 2000, "learning_rate": 0.15,
+             "depth": 6, "l2_leaf_reg": 10.0, "rsm": 0.6, "od_type": "Iter", "od_wait": 100, "thread_count": 10,
+             "verbose": False}
+
+
+class CatRanker:
+    """CatBoost-ранкер с интерфейсом бустера LightGBM для predict_ensemble (best_iteration, predict)."""
+
+    def __init__(self, model):
+        self.model = model
+        self.best_iteration = int(model.get_best_iteration() or model.tree_count_)
+
+    def predict(self, X, num_iteration=None):
+        return self.model.predict(X)
+
+    def save_model(self, path: str) -> None:
+        self.model.save_model(path)
+
+    @classmethod
+    def load(cls, path: str) -> "CatRanker":
+        from catboost import CatBoostRanker
+        m = CatBoostRanker()
+        m.load_model(path)
+        return cls(m)
+
+
+def train_ranker_cb(train: pd.DataFrame, feats: list[str], valid_fold: int = 0, params: dict | None = None,
+                    weight: np.ndarray | None = None) -> CatRanker:
+    """CatBoost YetiRank: те же фолды, веса запросов (group_weight) и ранняя остановка, что у train_ranker."""
+    from catboost import CatBoostRanker, Pool
+    has_pos = (train.groupby("_qid")["label"].transform("max") > 0).to_numpy()
+    d = train[has_pos].assign(_w=(weight[has_pos] if weight is not None else 1.0)).sort_values("_qid", kind="stable")
+    tr, va = d[d["_fold"] != valid_fold], d[d["_fold"] == valid_fold]
+    pool = lambda x: Pool(x[feats], x["label"], group_id=x["_qid"].to_numpy(),  # noqa: E731
+                          group_weight=x["_w"].to_numpy())
+    m = CatBoostRanker(**{**CB_PARAMS, **(params or {})})
+    m.fit(pool(tr), eval_set=pool(va), use_best_model=True)
+    return CatRanker(m)
+
+
 def train_ensemble(train: pd.DataFrame, feats: list[str], params: dict | None = None,
                    weight: np.ndarray | None = None, seeds: tuple[int, ...] = (0,),
-                   verbose: bool = True) -> list[lgb.Booster]:
-    """N_FOLDS моделей (каждая остановлена на своём фолде) × seeds; предсказание — среднее сырых скоров."""
+                   verbose: bool = True, algo: str = "lgb") -> list:
+    """N_FOLDS моделей (каждая остановлена на своём фолде) × seeds; предсказание — среднее сырых скоров.
+    algo: 'lgb' — LightGBM lambdarank (params), 'cb' — CatBoost YetiRank (CB_PARAMS)."""
     models = []
     for sd in seeds:
         for k in range(N_FOLDS):
-            p = {**(params or {}), "seed": sd, "bagging_seed": sd, "feature_fraction_seed": sd}
-            m = train_ranker(train, feats, valid_fold=k, params=p, weight=weight, verbose=False)
+            if algo == "cb":
+                m = train_ranker_cb(train, feats, valid_fold=k, params={"random_seed": sd}, weight=weight)
+            else:
+                p = {**(params or {}), "seed": sd, "bagging_seed": sd, "feature_fraction_seed": sd}
+                m = train_ranker(train, feats, valid_fold=k, params=p, weight=weight, verbose=False)
             models.append(m)
             if verbose:
                 print(f"  seed {sd} fold {k}: {m.best_iteration} итераций", flush=True)
     return models
 
 
-def predict_ensemble(models: list[lgb.Booster], df: pd.DataFrame, feats: list[str]) -> np.ndarray:
+def predict_ensemble(models: list, df: pd.DataFrame, feats: list[str]) -> np.ndarray:
     return np.mean([m.predict(df[feats], num_iteration=m.best_iteration or None) for m in models], axis=0)
+
+
+def query_z(score: np.ndarray, qid: np.ndarray) -> np.ndarray:
+    """z-нормировка скора внутри запроса: скоры разных ранкеров становятся сопоставимыми (метрика — только порядок)."""
+    s = pd.Series(np.asarray(score, float))
+    g = s.groupby(np.asarray(qid))
+    return ((s - g.transform("mean")) / (g.transform("std").fillna(0) + 1e-9)).to_numpy()
 
 
 def rank_top(df: pd.DataFrame, score: np.ndarray, k: int = 25) -> dict[str, list[str]]:
