@@ -72,7 +72,11 @@ ICE_ADD = '''        print('ICE_UNION: engine candidates added to ICE input:', n
         print('ICE_UNION: our candidates added to ICE input:', n_add_o, flush=True)'''
 
 FUSE3 = '''BETA = {beta}                              # вес нашего списка A4P в RRF
-def fuse3(v_smis, e_smis, e_keys, o_smis, n=40):
+BETA_CONF = {beta_conf}                         # вес при уверенном библиотечном совпадении базы (lib_max ≥ LIB_TAU); None — BETA
+def _beta_of(mid):
+    b = BASE.get(mid, BASE.get(str(mid)))
+    return BETA_CONF if BETA_CONF is not None and b is not None and b[2] >= LIB_TAU else BETA
+def fuse3(v_smis, e_smis, e_keys, o_smis, n=40, beta=BETA):
     sc, smi_of = {{}}, {{}}
     for r, s in enumerate(v_smis, 1):
         k = chem.score_key(s) or s
@@ -83,7 +87,7 @@ def fuse3(v_smis, e_smis, e_keys, o_smis, n=40):
         sc[k] = sc.get(k, 0.0) + ALPHA / (KRR + r); smi_of.setdefault(k, s)
     for r, s in enumerate(o_smis, 1):
         k = chem.score_key(s) or s
-        sc[k] = sc.get(k, 0.0) + BETA / (KRR + r); smi_of.setdefault(k, s)
+        sc[k] = sc.get(k, 0.0) + beta / (KRR + r); smi_of.setdefault(k, s)
     order = sorted(sc, key=lambda k: -sc[k])[:n]
     return [smi_of[k] for k in order], order, [sc[k] for k in order]
 
@@ -203,6 +207,8 @@ def main() -> None:
     ap.add_argument("--src", required=True, help="скачанный .ipynb публичного ноутбука 0.399")
     ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
     ap.add_argument("--beta", type=float, default=0.5)
+    ap.add_argument("--beta-conf", type=float, default=None,
+                    help="вес нашего списка у молекул с уверенным библиотечным совпадением базы (lib_max ≥ LIB_TAU)")
     ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
     ap.add_argument("--pop-lam", type=float, default=None, help="вес популярности в PubChem-канале (v29: 0.25; 0 — выкл.)")
     ap.add_argument("--pool-mu", type=float, default=None, help="вес популярности в пуле (v29: 0.15; 0 — выкл.)")
@@ -225,11 +231,11 @@ def main() -> None:
     nb["cells"][i_ice]["source"] = s.replace(old, ICE_ADD).splitlines(keepends=True)
     s = "".join(nb["cells"][i_fuse]["source"])
     assert s.count("\nif ENG:") == 1 and "fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])" in s
-    s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta))
+    s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta, beta_conf=args.beta_conf))
     s = s.replace("        e = ENG.get(str(mid))\n        if e and e['smiles']:\n            fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])",
                   "        e = ENG.get(str(mid)) or {'smiles': [], 'keys': []}\n        o_ = OURS.get(str(mid), [])\n"
-                  "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_)")
-    assert "fuse3(vs, e['smiles'], e['keys'], o_)" in s
+                  "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_, beta=_beta_of(mid))")
+    assert "fuse3(vs, e['smiles'], e['keys'], o_, beta=_beta_of(mid))" in s
     nb["cells"][i_fuse]["source"] = s.splitlines(keepends=True)
     body = ("OURS = {}   # (kratosyan) без нашего списка — чистая база для сравнения\n" if args.no_ours
             else OURS_CELL.format(src=src, user=args.user))
@@ -261,7 +267,7 @@ def main() -> None:
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
-    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
+    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
 
 
 if __name__ == "__main__":
