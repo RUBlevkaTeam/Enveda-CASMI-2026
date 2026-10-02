@@ -94,7 +94,7 @@ def cmd_add_fp(args):
     исключены из обучения всех), train — модель фолда запроса (OOF). Популяции train воспроизводятся тем же
     вызовом training_queries и сверяются с кадром по меткам. Логиты сохраняются в fp_logits_*.npz набора."""
     from casmi import fpnet
-    from casmi.fpnet_predict import predict_molecules
+    from casmi.fpnet_predict import load_logits, predict_molecules
     art = config.artifacts_dir()
     src, dst = art / "ltr" / args.tag, art / "ltr" / args.out_tag
     dst.mkdir(parents=True, exist_ok=True)
@@ -109,7 +109,9 @@ def cmd_add_fp(args):
     for s in args.splits:
         t0 = time.time()
         sp = validation.Split.load(art / "splits", s)
-        logits = predict_molecules(sp.queries, args.fpnet, False, args.device, dst / f"{args.prefix}_logits_eval_{s}.npz")
+        lp = dst / f"{args.prefix}_logits_eval_{s}.npz"
+        logits = (load_logits(lp) if args.reuse_logits and lp.exists()
+                  else predict_molecules(sp.queries, args.fpnet, False, args.device, lp))
         for mode in EVAL_MODES:
             f = pd.read_parquet(src / f"eval_{s}_{mode}.parquet")
             add(f, logits, "molecule_id").to_parquet(dst / f"eval_{s}_{mode}.parquet")
@@ -148,7 +150,9 @@ def cmd_add_fp(args):
         missing = set(df["molecule_id"].unique()) - set(truth.index)
         assert not missing and bad == 0, f"популяции не воспроизведены: нет {len(missing)}, несовпадений {bad}"
         assert np.array_equal(ltr._fold(q["metric_key"]), fpnet.fold_of(q["metric_key"]))
-        logits = predict_molecules(q, args.fpnet, True, args.device, dst / f"{args.prefix}_logits_train.npz", args.partial)
+        lp = dst / f"{args.prefix}_logits_train.npz"
+        logits = (load_logits(lp) if args.reuse_logits and lp.exists()
+                  else predict_molecules(q, args.fpnet, True, args.device, lp, args.partial))
         add(df, logits, "_qid").to_parquet(dst / "train.parquet")
         print(f"  train: {df['_qid'].nunique()} запросов, {len(logits)} молекул ({time.time() - t0:.0f}s)")
     meta = json.loads((src / "meta.json").read_text()) if (src / "meta.json").exists() else {}
@@ -390,6 +394,8 @@ def main():
     a.add_argument("--skip-train", action="store_true")
     a.add_argument("--partial", action="store_true", help="train: только фолды, для которых есть модели FPNet")
     a.add_argument("--prefix", default="fp", help="префикс признаков (второй набор моделей: fpb)")
+    a.add_argument("--reuse-logits", action="store_true",
+                   help="готовые <prefix>_logits_*.npz в папке набора (посчитаны на Kaggle GPU) не пересчитывать")
     a.add_argument("--n-env", type=int, default=4000)   # как у набора rec2
     a.add_argument("--n-np", type=int, default=4000)
     a.add_argument("--n-pub", type=int, default=2000)
