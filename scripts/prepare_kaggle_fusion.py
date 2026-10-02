@@ -125,11 +125,16 @@ print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14'
 """
 
 
-def patch_popularity(nb) -> bool:
-    """v29: приватные таблицы популярности PubChem-канала → наша хеш-таблица (casmi-pop); пул — наши pool_lsid/lpmid."""
+def patch_popularity(nb, pop_lam: float | None = None, pool_mu: float | None = None) -> bool:
+    """v29: приватные таблицы популярности PubChem-канала → наша хеш-таблица (casmi-pop); пул — наши pool_lsid/lpmid.
+    pop_lam / pool_mu — свои веса популярности в PubChem-канале и в пуле (0 — выключить)."""
     found = False
     for c in nb["cells"]:
         s = "".join(c["source"])
+        if pop_lam is not None and re.search(r"^POP_LAM, POP_UNION = [0-9.]+, ", s, flags=re.M):
+            s = re.sub(r"^POP_LAM, POP_UNION = [0-9.]+, ", f"POP_LAM, POP_UNION = {pop_lam}, ", s, flags=re.M)
+        if pool_mu is not None and re.search(r"^POOLPOP_MU = [0-9.]+", s, flags=re.M):
+            s = re.sub(r"^POOLPOP_MU = [0-9.]+", f"POOLPOP_MU = {pool_mu}", s, flags=re.M)
         if "find('pc_lsid.npy')" in s:
             s = s.replace("find('pc_lsid.npy')", "find('pop_hash.npy')")
             found = True
@@ -167,6 +172,8 @@ def main() -> None:
     ap.add_argument("--src-meta", default=None, help="его kernel-metadata.json (датасеты, образ)")
     ap.add_argument("--beta", type=float, default=0.5)
     ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
+    ap.add_argument("--pop-lam", type=float, default=None, help="вес популярности в PubChem-канале (v29: 0.25; 0 — выкл.)")
+    ap.add_argument("--pool-mu", type=float, default=None, help="вес популярности в пуле (v29: 0.15; 0 — выкл.)")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--slug", default="casmi26-fusion")
     ap.add_argument("--out", default="fusion_kernel")
@@ -193,7 +200,7 @@ def main() -> None:
     cell = {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
             "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
-    pop = patch_popularity(nb)
+    pop = patch_popularity(nb, args.pop_lam, args.pool_mu)
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
         "# CASMI26 fusion: public v4n + engine [LB 0.399] + our A4P\n\n",
         "Fork of seyitkaangunes/casmi26-v4n-engine-fusion-union-lb-0-399 (Apache-2.0; credits there: ahmedberatozer v4n, "
@@ -213,7 +220,7 @@ def main() -> None:
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
-    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop}")
+    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu})")
 
 
 if __name__ == "__main__":
