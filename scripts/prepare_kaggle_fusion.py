@@ -90,6 +90,16 @@ def fuse3(v_smis, e_smis, e_keys, o_smis, n=40):
 if ENG or OURS:'''
 
 
+# Раннеры ICEBERG/GLACIER берут CE спектра как mean(ce_ev): суммарный спектр «20,40,60» сравнивается с предсказанием
+# при 40 эВ, а склейку предсказаний 20+40+60 (SUM_CE, уже есть в раннерах) делают только при неизвестной CE.
+SUM_CE_FIX = """    n_sum = 0                            # ADDED (kratosyan): суммарные спектры → склейка SUM_CE в раннерах
+    for _it in items:
+        for _sp in _it['spectra']:
+            if _sp.get('ce_units') != 'NCE' and _sp.get('ce_ev') is not None and len(_sp['ce_ev']) > 1:
+                _sp['ce_ev'] = None; n_sum += 1
+    print('SUM_CE: summed spectra sent as 20+40+60 merge:', n_sum, flush=True)
+"""
+
 POP_FIX = r"""
 # (kratosyan) популярность PubChem-канала: приватные pc_lsid/pc_lpmid (по позиции в хранилище) заменены поиском
 # по хешу стандартного InChIKey14 в нашей таблице pop_hash/pop_lsid/pop_lpmid (датасет casmi-pop)
@@ -147,16 +157,38 @@ def patch_popularity(nb, pop_lam: float | None = None, pool_mu: float | None = N
     return found
 
 
-def ours_runner_source(nb_path, k: int = 40, model: str = "A4P") -> str:
-    """Скрипт из нашего ноутбука: конфиг (A4P, без генерации и проб) → библиотека → LTR → топ-k в $OURS_OUT."""
+# генерация в нашем списке: слитый список (топ-25 пула + топ-25 продуктов) первым, затем остаток топ-k пула
+# без дублей по InChIKey14 — длина до k
+GEN_MERGE = """preds = {m: _gen_then_pool(gen_preds.get(m, []), v) for m, v in preds.items()}"""
+GEN_HELPER = """
+def _gen_then_pool(gen, pool, k={k}):
+    from rdkit import Chem
+    out, seen = [], set()
+    for s in list(gen) + list(pool):
+        m = Chem.MolFromSmiles(s)
+        ik = Chem.MolToInchiKey(m)[:14] if m is not None else s
+        if ik not in seen:
+            seen.add(ik); out.append(s)
+    return out[:k]
+"""
+
+
+def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = False) -> str:
+    """Скрипт из нашего ноутбука: конфиг (A4P, без проб) → библиотека → LTR (→ генерация) → топ-k в $OURS_OUT."""
     nb = json.load(open(nb_path))
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     cfg, setup, cache, main = cells[0], cells[1], cells[2], cells[3]
     cfg = re.sub(r"^MODEL = .*$", f"MODEL = '{model}'", cfg, flags=re.M)
     cfg = re.sub(r"^PROBE = .*$", "PROBE = None", cfg, flags=re.M)
-    cfg = re.sub(r"^GEN = .*$", "GEN = False", cfg, flags=re.M)
+    cfg = re.sub(r"^GEN = .*$", f"GEN = {gen}", cfg, flags=re.M)
+    cfg = re.sub(r"^ICE = (\w+)", "ICE = False", cfg, flags=re.M)   # ICEBERG/GLACIER считает сам форк
+    assert re.search(r"^ICE = False", cfg, flags=re.M) and re.search(rf"^GEN = {gen}$", cfg, flags=re.M)
     assert "preds = ltr.rank_top(f, score)\n" in main
     main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n")
+    if gen:
+        old_gen = "preds = {m: gen_preds.get(m, v) for m, v in preds.items()}"
+        assert main.count(old_gen) == 1
+        main = GEN_HELPER.format(k=k) + main.replace(old_gen, GEN_MERGE)
     dump = ("\nimport json as _json\n_json.dump({str(m): list(v) for m, v in preds.items()}, "
             "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n")
     body = "\n\n".join([cfg, setup, cache, main, dump])
@@ -174,12 +206,16 @@ def main() -> None:
     ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
     ap.add_argument("--pop-lam", type=float, default=None, help="вес популярности в PubChem-канале (v29: 0.25; 0 — выкл.)")
     ap.add_argument("--pool-mu", type=float, default=None, help="вес популярности в пуле (v29: 0.15; 0 — выкл.)")
+    ap.add_argument("--ours-k", type=int, default=40, help="длина нашего списка в слиянии")
+    ap.add_argument("--ours-gen", action="store_true", help="наш список с генерацией кандидатов (casmi.generate)")
+    ap.add_argument("--sum-ce", action="store_true", help="суммарные спектры в ICEBERG/GLACIER — склейкой 20+40+60")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--slug", default="casmi26-fusion")
     ap.add_argument("--out", default="fusion_kernel")
     args = ap.parse_args()
     nb = json.load(open(args.src))
-    src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", model=args.model)
+    src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=args.ours_k,
+                             model=args.model, gen=args.ours_gen)
     code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
     find = lambda pat: next(i for i in code if pat in "".join(nb["cells"][i]["source"]))  # noqa: E731
     i_eng, i_ice, i_fuse = find("ENG_FILES = {"), find("ICE_SCORES, ice_stats"), find("def fuse2(")
@@ -201,6 +237,11 @@ def main() -> None:
             "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
     pop = patch_popularity(nb, args.pop_lam, args.pool_mu)
+    if args.sum_ce:   # суммарные спектры «20,40,60» → склейка предсказаний 20+40+60 в ICEBERG/GLACIER
+        old_items = "    items = ice_fuse.build_ice_input(te, cands)\n"
+        hit = [c for c in nb["cells"] if c["cell_type"] == "code" and old_items in "".join(c["source"])]
+        assert len(hit) == 1 and "".join(hit[0]["source"]).count(old_items) == 1
+        hit[0]["source"] = "".join(hit[0]["source"]).replace(old_items, old_items + SUM_CE_FIX).splitlines(keepends=True)
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
         "# CASMI26 fusion: public v4n + engine [LB 0.399] + our A4P\n\n",
         "Fork of seyitkaangunes/casmi26-v4n-engine-fusion-union-lb-0-399 (Apache-2.0; credits there: ahmedberatozer v4n, "
@@ -220,7 +261,7 @@ def main() -> None:
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
-    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu})")
+    print(f"готово: {out / fn}; BETA {args.beta}; ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
 
 
 if __name__ == "__main__":
