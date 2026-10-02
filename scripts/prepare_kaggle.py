@@ -39,6 +39,7 @@ def main() -> None:
     ap.add_argument("--artifacts-slug", default="casmi-artifacts")
     ap.add_argument("--external", nargs="*", default=["coconut"])
     ap.add_argument("--model", default=None, help="LTR-модель из artifacts/models для датасета артефактов")
+    ap.add_argument("--keep-models", nargs="*", default=[], help="ещё модели в датасет (без их доп. файлов), напр. A4P")
     ap.add_argument("--pubchem-lit", action="store_true", help="литературный слой PubChem (lit.parquet)")
     ap.add_argument("--static", action="store_true",
                     help="большие неизменные файлы (фингерпринты, литслой, COCONUT, структуры) — в отдельный датасет "
@@ -80,6 +81,8 @@ def main() -> None:
         shutil.copy(src / "models" / f"{args.model}.json", arts / f"{args.model}.json")
         if meta.get("prior_version"):  # NP-приоры COCONUT
             shutil.copy(src / "external" / "coconut_priors.parquet", arts / "coconut_priors.parquet")
+        if meta.get("popprior_version"):  # PubChem-популярность, патенты, NP-флаги (casmi.popprior)
+            shutil.copy(src / "external" / "popprior.parquet", arts / "popprior.parquet")
         if meta.get("frag_version"):   # фрагментация: базовая модель для отбора топ-K (+ RDKit из rdkit-wheel)
             bm = json.loads((src / "models" / f"{meta['frag_base']}.json").read_text())
             shutil.copy(src / "models" / f"{meta['frag_base']}.json", arts / f"{meta['frag_base']}.json")
@@ -100,6 +103,11 @@ def main() -> None:
                     shutil.copy(p, arts / p.name.replace("fpnet_", f"fpnet{pfx[2:]}_"))
         for fn in meta.get("files") or [f"{args.model}.txt"]:  # ансамбль: все бустеры
             shutil.copy(src / "models" / fn, arts / fn)
+        for km in args.keep_models:   # прежние модели (для форков, закоммиченных на их имени)
+            kmeta = json.loads((src / "models" / f"{km}.json").read_text())
+            shutil.copy(src / "models" / f"{km}.json", arts / f"{km}.json")
+            for fn in kmeta.get("files") or [f"{km}.txt"]:
+                shutil.copy(src / "models" / fn, arts / fn)
     (arts / "dataset-metadata.json").write_text(json.dumps(
         {"title": args.artifacts_slug, "id": f"{args.user}/{args.artifacts_slug}",
          "licenses": [{"name": "CC0-1.0"}]}, indent=1))

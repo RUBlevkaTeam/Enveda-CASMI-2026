@@ -134,6 +134,9 @@ Code competition: решение — Kaggle-ноутбук без интерне
   с `--page-size 200`; в статусе кернела проверять `KernelWorkerStatus.(COMPLETE|ERROR|CANCEL)`, а не слово error.
 - Сторонние публичные пакеты ICEBERG/GLACIER (ahmedberatozer) пользователь разрешил; любой другой чужой код (форки
   публичных ноутбуков и т.п.) — только с явного согласия.
+- Образ Kaggle для форка закреплять (`docker_image`, `GOOD_IMAGE` в prepare_kaggle_fusion.py): 2026-10-02 образ по умолчанию
+  сменился, колесо RDKit cp312 у ICEBERG/GLACIER перестало ставиться — пересчёт изомеров выключился без падения ноутбука.
+  В проверке вывода форка смотреть `ICE reordered N` > 0 и `ICE meta status`.
 - multiprocessing на macOS: `fork` после pyarrow/OpenMP-потоков зависает — для пулов с тяжёлой инициализацией `spawn`
   + initializer (casmi.generate.generate_queries, gen_cli).
 

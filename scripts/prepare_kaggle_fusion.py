@@ -139,6 +139,9 @@ print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14'
 """
 
 
+# GPU-образ, на котором форк работал целиком (casmi26-d3-sumce, 2026-10-02 17:08: ICEBERG/GLACIER + T4)
+GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
+
 POP_PUBLIC = "dmitriigluzdov/casmi26-pubchem-popularity-prior"   # pc_*/pool_* в порядке хранилища и пула v4n (MIT/CC0)
 
 
@@ -232,6 +235,7 @@ def main() -> None:
     ap.add_argument("--ours-gen", action="store_true", help="наш список с генерацией кандидатов (casmi.generate)")
     ap.add_argument("--sum-ce", action="store_true", help="суммарные спектры в ICEBERG/GLACIER — склейкой 20+40+60")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
+    ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ Kaggle (по умолчанию — проверенный GPU-образ)")
     ap.add_argument("--slug", default="casmi26-fusion")
     ap.add_argument("--out", default="fusion_kernel")
     args = ap.parse_args()
@@ -282,7 +286,9 @@ def main() -> None:
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
-        "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
+        "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
+    # образ закреплён: без него берётся «последний», а 2026-10-02 Kaggle сменил его — колесо RDKit cp312 у ICEBERG/GLACIER
+    # перестало ставиться и пересчёт изомеров молча выключился (docker_image автора v29 — CPU-образ, тоже не годится)
     print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
 
 
