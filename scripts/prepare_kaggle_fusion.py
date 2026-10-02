@@ -139,11 +139,25 @@ print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14'
 """
 
 
-def patch_popularity(nb, pop_lam: float | None = None, pool_mu: float | None = None) -> bool:
-    """v29: приватные таблицы популярности PubChem-канала → наша хеш-таблица (casmi-pop); пул — наши pool_lsid/lpmid.
+POP_PUBLIC = "dmitriigluzdov/casmi26-pubchem-popularity-prior"   # pc_*/pool_* в порядке хранилища и пула v4n (MIT/CC0)
+
+
+def patch_popularity(nb, pop_lam: float | None = None, pool_mu: float | None = None, src: str = "ours") -> bool:
+    """v29: приватные таблицы популярности (pc_lsid/pc_lpmid, pool_lsid/pool_lpmid) →
+    src='ours' — наша хеш-таблица InChIKey14 (casmi-pop) для PubChem-канала + наши pool_*;
+    src='public' — публичный датасет POP_PUBLIC: те же имена файлов и порядок строк, код v29 не меняется.
     pop_lam / pool_mu — свои веса популярности в PubChem-канале и в пуле (0 — выключить)."""
     found = False
     for c in nb["cells"]:
+        if src == "public":
+            s = "".join(c["source"])
+            if pop_lam is not None:
+                s = re.sub(r"^POP_LAM, POP_UNION = [0-9.]+, ", f"POP_LAM, POP_UNION = {pop_lam}, ", s, flags=re.M)
+            if pool_mu is not None:
+                s = re.sub(r"^POOLPOP_MU = [0-9.]+", f"POOLPOP_MU = {pool_mu}", s, flags=re.M)
+            found |= "find('pc_lsid.npy')" in s
+            c["source"] = s.splitlines(keepends=True)
+            continue
         s = "".join(c["source"])
         if pop_lam is not None and re.search(r"^POP_LAM, POP_UNION = [0-9.]+, ", s, flags=re.M):
             s = re.sub(r"^POP_LAM, POP_UNION = [0-9.]+, ", f"POP_LAM, POP_UNION = {pop_lam}, ", s, flags=re.M)
@@ -211,6 +225,8 @@ def main() -> None:
                     help="вес нашего списка у молекул с уверенным библиотечным совпадением базы (lib_max ≥ LIB_TAU)")
     ap.add_argument("--model", default="A4P", help="наша LTR-модель для третьего списка")
     ap.add_argument("--pop-lam", type=float, default=None, help="вес популярности в PubChem-канале (v29: 0.25; 0 — выкл.)")
+    ap.add_argument("--pop-src", choices=["ours", "public"], default="ours",
+                    help="таблицы популярности: наши (casmi-pop) или публичные dmitriigluzdov (сумма по CID, как у автора v29)")
     ap.add_argument("--pool-mu", type=float, default=None, help="вес популярности в пуле (v29: 0.15; 0 — выкл.)")
     ap.add_argument("--ours-k", type=int, default=40, help="длина нашего списка в слиянии")
     ap.add_argument("--ours-gen", action="store_true", help="наш список с генерацией кандидатов (casmi.generate)")
@@ -242,7 +258,7 @@ def main() -> None:
     cell = {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
             "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
-    pop = patch_popularity(nb, args.pop_lam, args.pool_mu)
+    pop = patch_popularity(nb, args.pop_lam, args.pool_mu, args.pop_src)
     if args.sum_ce:   # суммарные спектры «20,40,60» → склейка предсказаний 20+40+60 в ICEBERG/GLACIER
         old_items = "    items = ice_fuse.build_ice_input(te, cands)\n"
         hit = [c for c in nb["cells"] if c["cell_type"] == "code" and old_items in "".join(c["source"])]
@@ -260,14 +276,14 @@ def main() -> None:
     meta = json.load(open(args.src_meta)) if args.src_meta else {}
     ours_ds = ([] if args.no_ours else [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts",
                                         f"{args.user}/casmi-static", f"{args.user}/rdkit-wheel"]) + \
-        ([f"{args.user}/casmi-pop"] if pop else [])
+        ([(POP_PUBLIC if args.pop_src == "public" else f"{args.user}/casmi-pop")] if pop else [])
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4"}, indent=1))   # без docker_image автора: он оказался CPU-образом (torch +cpu)
-    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} (λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
+    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
 
 
 if __name__ == "__main__":
