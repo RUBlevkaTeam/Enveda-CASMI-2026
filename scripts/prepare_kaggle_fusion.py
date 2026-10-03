@@ -139,6 +139,22 @@ print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14'
 """
 
 
+# Последняя ячейка: в выводе только submission.csv и run_manifest.json. Иначе остаются тысячи служебных файлов
+# (кэш спектров, ice_work/gl_work, numba), и `kaggle kernels output` листает их постранично → 429 / SSL-ошибки API.
+CLEANUP = """# (kratosyan) cleanup: keep only submission.csv and run_manifest.json in the output
+import os as _os, shutil as _sh
+_keep = {'submission.csv', 'run_manifest.json'}
+for _n in _os.listdir('/kaggle/working'):
+    _p = _os.path.join('/kaggle/working', _n)
+    if _n in _keep:
+        continue
+    try:
+        _sh.rmtree(_p) if (_os.path.isdir(_p) and not _os.path.islink(_p)) else _os.remove(_p)
+    except Exception as _e:
+        print('cleanup skip', _n, repr(_e))
+print('output:', sorted(_os.listdir('/kaggle/working')))
+"""
+
 # GPU-образ, на котором форк работал целиком (casmi26-d3-sumce, 2026-10-02 17:08: ICEBERG/GLACIER + T4)
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
 
@@ -263,6 +279,8 @@ def main() -> None:
             "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
     pop = patch_popularity(nb, args.pop_lam, args.pool_mu, args.pop_src)
+    nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                        "source": CLEANUP.splitlines(keepends=True)})
     if args.sum_ce:   # суммарные спектры «20,40,60» → склейка предсказаний 20+40+60 в ICEBERG/GLACIER
         old_items = "    items = ice_fuse.build_ice_input(te, cands)\n"
         hit = [c for c in nb["cells"] if c["cell_type"] == "code" and old_items in "".join(c["source"])]
