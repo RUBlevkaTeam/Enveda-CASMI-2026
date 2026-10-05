@@ -43,6 +43,11 @@ try:
                          timeout=3 * 3600, env=_env, cwd='/kaggle/working')
     print(_rr.stdout[-3000:]); print(_rr.stderr[-3000:])
     OURS = json.load(open('/kaggle/working/ours_lists.json'))
+    try:
+        OURS_CONF = json.load(open('/kaggle/working/ours_lists_conf.json'))
+    except Exception:
+        OURS_CONF = {{}}
+    print('ours conf', len(OURS_CONF), flush=True)
     print('ours lists', len(OURS), f'{{time.time()-_t0:.0f}}s', flush=True)
 except Exception as _e:
     print('OURS FAILED -> without ours:', repr(_e))
@@ -90,9 +95,28 @@ def _by_key(d, smis, keys):
         if v is not None:
             km.setdefault(_skey(s_), v)
     return [d.get(s_) if d.get(s_) is not None else km.get(k) for s_, k in zip(smis, keys)]
+BETA_MODE, BETA_P1_THR, BETA_LOW, BETA_Q, BETA_NOICE = {beta_mode!r}, {p1_thr}, {beta_low}, {beta_q}, {beta_noice}
+_P1 = {{str(m): (v or {{}}).get('p1') for m, v in (globals().get('OURS_CONF') or {{}}).items()}}
+_PQ = sorted(x for x in _P1.values() if x is not None)
+_PCUT = (_PQ[len(_PQ) // 3], _PQ[2 * len(_PQ) // 3]) if len(_PQ) >= 3 else None
+_NB = {{}}
 def _beta_of(mid):
     b = BASE.get(mid, BASE.get(str(mid)))
-    return BETA_CONF if BETA_CONF is not None and b is not None and b[2] >= LIB_TAU else BETA
+    if BETA_CONF is not None and b is not None and b[2] >= LIB_TAU:
+        beta = BETA_CONF
+    else:
+        beta = BETA
+        p1 = _P1.get(str(mid))
+        if BETA_MODE == 'p1thr' and p1 is not None and p1 < BETA_P1_THR:
+            beta = BETA_LOW            # неуверенный наш №1 — пропускаем вперёд №1 v4n
+        elif BETA_MODE == 'p1q' and p1 is not None and _PCUT:
+            beta = BETA_Q[0] if p1 < _PCUT[0] else (BETA_Q[1] if p1 < _PCUT[1] else BETA_Q[2])
+    if BETA_NOICE is not None:          # молекулы без скоров ICE (отрицательная мода и пр.): опора на наш список
+        _ice = ICE_SCORES.get(str(mid), {{}}) if isinstance(ICE_SCORES, dict) else {{}}
+        if not any(v is not None for v in _ice.values()):
+            beta = BETA_NOICE
+    _NB[beta] = _NB.get(beta, 0) + 1
+    return beta
 def fuse3(v_smis, e_smis, e_keys, o_smis, n=40, beta=BETA):
     sc, smi_of = {{}}, {{}}
     for r, s in enumerate(v_smis, 1):
@@ -254,6 +278,16 @@ def _gen_then_pool(gen, pool, k={k}):
 """
 
 
+# Уверенность нашего списка для адаптивного BETA (H2): p1 = softmax(скоры ансамбля) №1 по всем кандидатам молекулы (T = 1),
+# margin = скор №1 − скор №2 (как scratchpad/margin.py аудита; P(№1 верен) по бинам p1 ≈ 0.19/0.50/0.60/0.84/0.96)
+CONF_CODE = """_cd = f[['molecule_id']].assign(_s=np.asarray(score, float))
+_cd['_e'] = np.exp(_cd._s - _cd.groupby('molecule_id')._s.transform('max'))
+_cg = _cd.groupby('molecule_id')
+_p1 = _cg._e.max() / _cg._e.sum()
+_s12 = _cg._s.apply(lambda x: np.sort(x.to_numpy())[::-1][:2])
+_ours_conf = {str(m): {'p1': float(_p1[m]), 'margin': float(v[0] - v[1]) if len(v) > 1 else 10.0} for m, v in _s12.items()}
+"""
+
 def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = False) -> str:
     """Скрипт из нашего ноутбука: конфиг (A4P, без проб) → библиотека → LTR (→ генерация) → топ-k в $OURS_OUT."""
     nb = json.load(open(nb_path))
@@ -265,13 +299,15 @@ def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = Fal
     cfg = re.sub(r"^ICE = (\w+)", "ICE = False", cfg, flags=re.M)   # ICEBERG/GLACIER считает сам форк
     assert re.search(r"^ICE = False", cfg, flags=re.M) and re.search(rf"^GEN = {gen}$", cfg, flags=re.M)
     assert "preds = ltr.rank_top(f, score)\n" in main
-    main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n")
+    main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n" + CONF_CODE)
     if gen:
         old_gen = "preds = {m: gen_preds.get(m, v) for m, v in preds.items()}"
         assert main.count(old_gen) == 1
         main = GEN_HELPER.format(k=k) + main.replace(old_gen, GEN_MERGE)
     dump = ("\nimport json as _json\n_json.dump({str(m): list(v) for m, v in preds.items()}, "
-            "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n")
+            "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n"
+            "_json.dump(_ours_conf, open(os.environ['OURS_OUT'].replace('.json', '_conf.json'), 'w'))\n"
+            "print('OURS conf:', len(_ours_conf))\n")
     body = "\n\n".join([cfg, setup, cache, main, dump])
     # под защитой __main__: сборка кэша и фрагментация запускают процессы через spawn, а без защиты каждый дочерний
     # процесс заново выполнял бы весь скрипт (зависание; в Jupyter этого нет — у __main__ там нет файла)
@@ -300,6 +336,12 @@ def main() -> None:
     ap.add_argument("--post-gl-lam", type=float, default=None, help="вес GL в финальной перестановке слитого списка (v29: = GL_LAM 1.0)")
     ap.add_argument("--hygiene", action="store_true", help="скоры ICE/GL по ключу метрики; без двойных голосов таутомеров нашего списка")
     ap.add_argument("--probe-top1", action="store_true", help="проба: в сабмите только первый кандидат")
+    ap.add_argument("--beta-mode", choices=["const", "p1thr", "p1q"], default="const",
+                    help="BETA по молекуле: const; p1thr — BETA_LOW при p1 < порога; p1q — по третям p1 в тесте (H2)")
+    ap.add_argument("--p1-thr", type=float, default=0.3)
+    ap.add_argument("--beta-low", type=float, default=0.95)
+    ap.add_argument("--beta-q", type=float, nargs=3, default=[0.9, 1.25, 1.8])
+    ap.add_argument("--beta-noice", type=float, default=None, help="BETA для молекул без скоров ICE (H2)")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ Kaggle (по умолчанию — проверенный GPU-образ)")
     ap.add_argument("--slug", default="casmi26-fusion")
@@ -318,6 +360,8 @@ def main() -> None:
     s = "".join(nb["cells"][i_fuse]["source"])
     assert s.count("\nif ENG:") == 1 and "fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])" in s
     s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta, beta_conf=args.beta_conf, hyg=args.hygiene,
+                                                    beta_mode=args.beta_mode, p1_thr=args.p1_thr, beta_low=args.beta_low,
+                                                    beta_q=tuple(args.beta_q), beta_noice=args.beta_noice,
                                                     post_ice=("ICE_LAM" if args.post_ice_lam is None else args.post_ice_lam),
                                                     post_gl=("GL_LAM" if args.post_gl_lam is None else args.post_gl_lam)))
     old_rr = ("            if ice:\n                try:\n                    o = ice_fuse.rerank(fsm, fk, fsc, [_form2(x) for x in fsm], ice, lam=ICE_LAM, top_n=len(fsm))\n"
@@ -331,6 +375,9 @@ def main() -> None:
               "                        o = gl_fuse.rerank_multi(fsm, fk, fsc, [_form2(x) for x in fsm], [_i, _g], [POST_ICE_LAM, POST_GL_LAM], top_n=len(fsm))\n")
     assert s.count(old_rr) == 1, "финальная перестановка ICE/GL не найдена"
     s = s.replace(old_rr, new_rr)
+    old_pr = "    print('fused (+ICE) submission written;"
+    assert s.count(old_pr) == 1
+    s = s.replace(old_pr, "    print('BETA по молекулам:', _NB)\n" + old_pr)
     s = s.replace("        e = ENG.get(str(mid))\n        if e and e['smiles']:\n            fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])",
                   "        e = ENG.get(str(mid)) or {'smiles': [], 'keys': []}\n        o_ = OURS.get(str(mid), [])\n"
                   "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_, beta=_beta_of(mid))")
@@ -387,7 +434,7 @@ def main() -> None:
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
     # образ закреплён: без него берётся «последний», а 2026-10-02 Kaggle сменил его — колесо RDKit cp312 у ICEBERG/GLACIER
     # перестало ставиться и пересчёт изомеров молча выключился (docker_image автора v29 — CPU-образ, тоже не годится)
-    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}; бюджеты ICE/GL {args.ice_budget}/{args.gl_budget}; пост-ICE/GL {args.post_ice_lam}/{args.post_gl_lam}; гигиена {args.hygiene}; проба top-1 {args.probe_top1}")
+    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}; бюджеты ICE/GL {args.ice_budget}/{args.gl_budget}; пост-ICE/GL {args.post_ice_lam}/{args.post_gl_lam}; гигиена {args.hygiene}; проба top-1 {args.probe_top1}; BETA-режим {args.beta_mode} (порог {args.p1_thr}/{args.beta_low}, трети {args.beta_q}, без ICE {args.beta_noice})")
 
 
 if __name__ == "__main__":
