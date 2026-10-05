@@ -250,6 +250,8 @@ def main() -> None:
     ap.add_argument("--ours-k", type=int, default=40, help="длина нашего списка в слиянии")
     ap.add_argument("--ours-gen", action="store_true", help="наш список с генерацией кандидатов (casmi.generate)")
     ap.add_argument("--sum-ce", action="store_true", help="суммарные спектры в ICEBERG/GLACIER — склейкой 20+40+60")
+    ap.add_argument("--ice-budget", type=int, default=None, help="ICE_BUDGET, с (v29: 5400; не успевшие молекулы без ICE)")
+    ap.add_argument("--gl-budget", type=int, default=None, help="GL_BUDGET, с (v29: 4000)")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ Kaggle (по умолчанию — проверенный GPU-образ)")
     ap.add_argument("--slug", default="casmi26-fusion")
@@ -279,6 +281,20 @@ def main() -> None:
             "source": body.splitlines(keepends=True)}
     nb["cells"].insert(i_eng + 1, cell)
     pop = patch_popularity(nb, args.pop_lam, args.pool_mu, args.pop_src)
+    if args.ice_budget or args.gl_budget:   # бюджеты ICEBERG/GLACIER на скрытом тесте (коммит — ICE_BUDGET 300, как было)
+        nb_ice = nb_gl = 0
+        for c in nb["cells"]:
+            s_ = "".join(c["source"])
+            if args.ice_budget:
+                s_, k = re.subn(r"^(TOPN, ICE_LAM, ICE_BUDGET, ICE_PC = \d+, [0-9.]+, )\d+(, \w+)",
+                                rf"\g<1>{args.ice_budget}\g<2>", s_, flags=re.M)
+                nb_ice += k
+            if args.gl_budget:
+                s_, k = re.subn(r"^(GL_SCORES, gl_stats, GL_LAM, GL_BUDGET = .*, [0-9.]+, )\d+$",
+                                rf"\g<1>{args.gl_budget}", s_, flags=re.M)
+                nb_gl += k
+            c["source"] = s_.splitlines(keepends=True)
+        assert nb_ice == bool(args.ice_budget) and nb_gl == bool(args.gl_budget), (nb_ice, nb_gl)
     nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                         "source": CLEANUP.splitlines(keepends=True)})
     if args.sum_ce:   # суммарные спектры «20,40,60» → склейка предсказаний 20+40+60 в ICEBERG/GLACIER
@@ -307,7 +323,7 @@ def main() -> None:
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
     # образ закреплён: без него берётся «последний», а 2026-10-02 Kaggle сменил его — колесо RDKit cp312 у ICEBERG/GLACIER
     # перестало ставиться и пересчёт изомеров молча выключился (docker_image автора v29 — CPU-образ, тоже не годится)
-    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}")
+    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}; бюджеты ICE/GL {args.ice_budget}/{args.gl_budget}")
 
 
 if __name__ == "__main__":
