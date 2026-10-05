@@ -73,6 +73,23 @@ ICE_ADD = '''        print('ICE_UNION: engine candidates added to ICE input:', n
 
 FUSE3 = '''BETA = {beta}                              # вес нашего списка A4P в RRF
 BETA_CONF = {beta_conf}                         # вес при уверенном библиотечном совпадении базы (lib_max ≥ LIB_TAU); None — BETA
+POST_ICE_LAM, POST_GL_LAM = {post_ice}, {post_gl}   # вес ICE/GL в финальной перестановке СЛИТОГО списка (до слияния — ICE_LAM/GL_LAM)
+HYG = {hyg}                                     # гигиена: скоры ICE/GL по ключу метрики; без двойных голосов таутомеров в нашем списке
+_SK = {{}}
+def _skey(s):
+    if s not in _SK:
+        _SK[s] = chem.score_key(s) or s
+    return _SK[s]
+def _by_key(d, smis, keys):
+    """{{smiles: score}} → список, выровненный по smis: сначала по строке, иначе по ключу метрики (другая запись той же
+    структуры в ICE-входе)."""
+    if not d:
+        return d
+    km = {{}}
+    for s_, v in d.items():
+        if v is not None:
+            km.setdefault(_skey(s_), v)
+    return [d.get(s_) if d.get(s_) is not None else km.get(k) for s_, k in zip(smis, keys)]
 def _beta_of(mid):
     b = BASE.get(mid, BASE.get(str(mid)))
     return BETA_CONF if BETA_CONF is not None and b is not None and b[2] >= LIB_TAU else BETA
@@ -85,8 +102,12 @@ def fuse3(v_smis, e_smis, e_keys, o_smis, n=40, beta=BETA):
         if not k:
             continue
         sc[k] = sc.get(k, 0.0) + ALPHA / (KRR + r); smi_of.setdefault(k, s)
-    for r, s in enumerate(o_smis, 1):
+    o_seen, r = set(), 0
+    for s in o_smis:
         k = chem.score_key(s) or s
+        if HYG and k in o_seen:             # таутомерный дубль в нашем списке не голосует дважды
+            continue
+        o_seen.add(k); r += 1
         sc[k] = sc.get(k, 0.0) + beta / (KRR + r); smi_of.setdefault(k, s)
     order = sorted(sc, key=lambda k: -sc[k])[:n]
     return [smi_of[k] for k in order], order, [sc[k] for k in order]
@@ -142,7 +163,21 @@ print('(kratosyan) V17_PATCH: популярность по хешу InChIKey14'
 # Последняя ячейка: в выводе только submission.csv и run_manifest.json. Иначе остаются тысячи служебных файлов
 # (кэш спектров, ice_work/gl_work, numba), и `kaggle kernels output` листает их постранично → 429 / SSL-ошибки API.
 CLEANUP = """# (kratosyan) cleanup: keep only submission.csv and run_manifest.json in the output
-import os as _os, shutil as _sh
+import os as _os, shutil as _sh, hashlib as _hl, json as _js, glob as _gl
+_h = {}
+for _f in ['eng_lists.json', 'ours_lists.json', 'pc_lists.json', 'submission.csv', 'ice_work/ice_in.json',
+           'ice_work/ice_out.json', 'gl_work/gl_out.json']:
+    _fp = _os.path.join('/kaggle/working', _f)
+    if _os.path.exists(_fp):
+        _h[_f] = _hl.sha256(open(_fp, 'rb').read()).hexdigest()[:16]
+_h['rdkit_wheels'] = sorted(_os.path.basename(w) for w in _gl.glob('/kaggle/input/**/rdkit-*.whl*', recursive=True))
+try:
+    _m = _js.load(open('/kaggle/working/run_manifest.json'))
+except Exception:
+    _m = {}
+_m['kratosyan_hashes'] = _h
+_js.dump(_m, open('/kaggle/working/run_manifest.json', 'w'), indent=1)
+print('hashes:', _h)
 _keep = {'submission.csv', 'run_manifest.json'}
 for _n in _os.listdir('/kaggle/working'):
     _p = _os.path.join('/kaggle/working', _n)
@@ -153,6 +188,15 @@ for _n in _os.listdir('/kaggle/working'):
     except Exception as _e:
         print('cleanup skip', _n, repr(_e))
 print('output:', sorted(_os.listdir('/kaggle/working')))
+"""
+
+# Проба-счётчик (H5a): в сабмите только первый кандидат каждой молекулы — скор = доля молекул с верным №1
+PROBE_TOP1 = """# (kratosyan) PROBE: keep only the top-1 candidate per molecule
+_sub = pd.read_csv('submission.csv')
+_sub['smiles'] = _sub.smiles.map(lambda s: [x for x in str(s).split(';') if x][0])
+assert len(_sub) and _sub.smiles.str.len().min() > 0
+_sub.to_csv('submission.csv', index=False)
+print('PROBE top-1 written:', len(_sub))
 """
 
 # GPU-образ, на котором форк работал целиком (casmi26-d3-sumce, 2026-10-02 17:08: ICEBERG/GLACIER + T4)
@@ -252,6 +296,10 @@ def main() -> None:
     ap.add_argument("--sum-ce", action="store_true", help="суммарные спектры в ICEBERG/GLACIER — склейкой 20+40+60")
     ap.add_argument("--ice-budget", type=int, default=None, help="ICE_BUDGET, с (v29: 5400; не успевшие молекулы без ICE)")
     ap.add_argument("--gl-budget", type=int, default=None, help="GL_BUDGET, с (v29: 4000)")
+    ap.add_argument("--post-ice-lam", type=float, default=None, help="вес ICE в финальной перестановке слитого списка (v29: = ICE_LAM 1.0)")
+    ap.add_argument("--post-gl-lam", type=float, default=None, help="вес GL в финальной перестановке слитого списка (v29: = GL_LAM 1.0)")
+    ap.add_argument("--hygiene", action="store_true", help="скоры ICE/GL по ключу метрики; без двойных голосов таутомеров нашего списка")
+    ap.add_argument("--probe-top1", action="store_true", help="проба: в сабмите только первый кандидат")
     ap.add_argument("--no-ours", action="store_true", help="без нашего списка (OURS = {}): чистая база для сравнения")
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ Kaggle (по умолчанию — проверенный GPU-образ)")
     ap.add_argument("--slug", default="casmi26-fusion")
@@ -269,7 +317,20 @@ def main() -> None:
     nb["cells"][i_ice]["source"] = s.replace(old, ICE_ADD).splitlines(keepends=True)
     s = "".join(nb["cells"][i_fuse]["source"])
     assert s.count("\nif ENG:") == 1 and "fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])" in s
-    s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta, beta_conf=args.beta_conf))
+    s = s.replace("\nif ENG:", "\n" + FUSE3.format(beta=args.beta, beta_conf=args.beta_conf, hyg=args.hygiene,
+                                                    post_ice=("ICE_LAM" if args.post_ice_lam is None else args.post_ice_lam),
+                                                    post_gl=("GL_LAM" if args.post_gl_lam is None else args.post_gl_lam)))
+    old_rr = ("            if ice:\n                try:\n                    o = ice_fuse.rerank(fsm, fk, fsc, [_form2(x) for x in fsm], ice, lam=ICE_LAM, top_n=len(fsm))\n"
+              "                    _g = gl_of(mid)\n                    if _g:\n"
+              "                        o = gl_fuse.rerank_multi(fsm, fk, fsc, [_form2(x) for x in fsm], [ice, _g], [ICE_LAM, GL_LAM], top_n=len(fsm))\n")
+    new_rr = ("            if ice and (POST_ICE_LAM > 0 or POST_GL_LAM > 0):\n                try:\n"
+              "                    _i = _by_key(ice, fsm, fk) if HYG else ice\n"
+              "                    o = ice_fuse.rerank(fsm, fk, fsc, [_form2(x) for x in fsm], _i, lam=POST_ICE_LAM, top_n=len(fsm))\n"
+              "                    _g = gl_of(mid)\n                    if _g:\n"
+              "                        _g = _by_key(_g, fsm, fk) if HYG else _g\n"
+              "                        o = gl_fuse.rerank_multi(fsm, fk, fsc, [_form2(x) for x in fsm], [_i, _g], [POST_ICE_LAM, POST_GL_LAM], top_n=len(fsm))\n")
+    assert s.count(old_rr) == 1, "финальная перестановка ICE/GL не найдена"
+    s = s.replace(old_rr, new_rr)
     s = s.replace("        e = ENG.get(str(mid))\n        if e and e['smiles']:\n            fsm, fk, fsc = fuse2(vs, e['smiles'], e['keys'])",
                   "        e = ENG.get(str(mid)) or {'smiles': [], 'keys': []}\n        o_ = OURS.get(str(mid), [])\n"
                   "        if e['smiles'] or o_:\n            fsm, fk, fsc = fuse3(vs, e['smiles'], e['keys'], o_, beta=_beta_of(mid))")
@@ -295,6 +356,9 @@ def main() -> None:
                 nb_gl += k
             c["source"] = s_.splitlines(keepends=True)
         assert nb_ice == bool(args.ice_budget) and nb_gl == bool(args.gl_budget), (nb_ice, nb_gl)
+    if args.probe_top1:
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": PROBE_TOP1.splitlines(keepends=True)})
     nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                         "source": CLEANUP.splitlines(keepends=True)})
     if args.sum_ce:   # суммарные спектры «20,40,60» → склейка предсказаний 20+40+60 в ICEBERG/GLACIER
@@ -323,7 +387,7 @@ def main() -> None:
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
     # образ закреплён: без него берётся «последний», а 2026-10-02 Kaggle сменил его — колесо RDKit cp312 у ICEBERG/GLACIER
     # перестало ставиться и пересчёт изомеров молча выключился (docker_image автора v29 — CPU-образ, тоже не годится)
-    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}; бюджеты ICE/GL {args.ice_budget}/{args.gl_budget}")
+    print(f"готово: {out / fn}; BETA {args.beta} (уверенные: {args.beta_conf}); ячеек {len(nb['cells'])}; популярность v29: {pop} ({args.pop_src}; λ {args.pop_lam}, μ {args.pool_mu}); наш список: топ-{args.ours_k}{' + генерация' if args.ours_gen else ''}; SUM_CE {args.sum_ce}; бюджеты ICE/GL {args.ice_budget}/{args.gl_budget}; пост-ICE/GL {args.post_ice_lam}/{args.post_gl_lam}; гигиена {args.hygiene}; проба top-1 {args.probe_top1}")
 
 
 if __name__ == "__main__":
