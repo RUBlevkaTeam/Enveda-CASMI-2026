@@ -7,6 +7,12 @@
 по EMA-модели на своём фолде: MRR правильной среди изомеров по эмбеддингу (iso_mrr_emb), правдоподобию битов
 (iso_mrr_ll) и косинусу (iso_mrr_cos) — при S спектрах и при одном (сравнимо с FPNet: iso_mrr_ll 0.723–0.735).
 
+Энкодер кандидата --cand mlp|gnn|both (casmi.msnet): для gnn/both нужны графы целей и декоев --graph-data
+(датасет casmi-graph-data, casmi.graph_data): граф цели t — номер t, декоя j (строка decoy_fps) — T + j, далее —
+молекулы, нужные только жёстким декоям. Жёсткие декои (hard_idx: ≤31 ближайший по Танимото изомер той же формулы —
+как кандидаты движков, на которых случайные декои завышают MRR) — негативы обучения при --decoys hard|both и
+всегда — второй контроль hard_iso_* (те же молекулы и спектры), если датасет графов подключён.
+
 Kaggle (2×T4): кернел из scripts/prepare_kaggle_msnet.py, по процессу `python -m casmi.msnet_train` на GPU.
 Локально (проверка кода): python -m casmi.msnet_train --data <папка> --limit 20000 --folds 0 --epochs 1 --device cpu
 """
@@ -26,7 +32,75 @@ import torch.nn.functional as F
 
 from casmi import fpnet
 from casmi.fpnet_train import Shared, load_data, load_decoys, log
+from casmi.molgraph import GraphStore
 from casmi.msnet import MSNet, save_model
+
+GRAPH_ARRAYS = ["atom_off", "atoms", "bond_off", "bonds", "bfeat"]
+
+
+def load_graphs(d: Path) -> dict[str, np.ndarray]:
+    """Датасет casmi-graph-data: графы (graph_*) + жёсткие декои (hard_idx в номерах графов, extra_fps), если есть."""
+    g = {k: np.load(d / f"graph_{k}.npy") for k in GRAPH_ARRAYS}
+    if (d / "hard_idx.npy").exists():
+        g["hard_idx"], g["extra_fps"] = np.load(d / "hard_idx.npy"), np.load(d / "extra_fps.npy")
+    return g
+
+
+def make_shared(targets: np.ndarray, decoys, graphs: dict | None, train_decoys: str, device) -> Shared:
+    """Без графов — как раньше (декои — номера строк decoy_fps). С графами — всё в номерах графов: биты кандидата g —
+    строка g таблицы [targets | decoy_fps | extra_fps], наборы декоев shared.dec_sets: rand (случайные изомеры,
+    build_fpnet_decoys) и hard (ближайшие по Танимото, casmi.graph_data hard). shared.dec_idx — активный набор
+    (обучение: train_decoys = rand | hard | both, both — оба набора без повторов)."""
+    if graphs is None:
+        assert train_decoys == "rand", "жёсткие декои — из датасета графов (--graph-data)"
+        shared = Shared(targets, decoys, device)
+        shared.graphs, shared.dec_sets = None, {}
+        return shared
+    T = len(targets)
+    assert decoys is not None, "с графами нужны декои"
+    didx, dfp = decoys
+    extra = graphs.get("extra_fps", np.zeros((0, dfp.shape[1]), np.uint8))
+    n = T + len(dfp) + len(extra)
+    assert len(graphs["atom_off"]) - 1 == n, ("графы не соответствуют целям/декоям", len(graphs["atom_off"]) - 1, n)
+    sets = {"rand": np.where(didx >= 0, didx.astype(np.int64) + T, -1)}
+    if "hard_idx" in graphs:
+        sets["hard"] = graphs["hard_idx"].astype(np.int64)
+    if train_decoys == "both":
+        assert "hard" in sets, "в датасете графов нет жёстких декоев"
+        h = sets["hard"].copy()
+        h[(h[:, :, None] == sets["rand"][:, None, :]).any(2)] = -1                # уже есть среди случайных
+        sets["both"] = np.concatenate([sets["rand"], h], 1)
+    assert train_decoys in sets, (train_decoys, list(sets))
+    shared = Shared(targets, (sets[train_decoys], np.concatenate([targets, dfp, extra])), device)
+    shared.dec_sets = {k: torch.as_tensor(v, device=device) for k, v in sets.items() if k != "both"}
+    shared.dec_sets["train"] = shared.dec_idx
+    shared.graphs = GraphStore(graphs, device)
+    return shared
+
+
+def cand_embed(model: MSNet, shared: Shared, tg: torch.Tensor, amp: bool = False):
+    """Правильная структура и изомеры одним проходом энкодера кандидата (только существующие декои).
+    → (биты целей [B, 2048], эмб. целей [B, e], эмб. декоев [B, D, e] | None, биты декоев [B, D, 2048] | None,
+    маска декоев [B, D] | None)."""
+    B = len(tg)
+    bits_t = shared.unpack(shared.targets[tg]).float()
+    dec = shared.decoys(tg)
+    db, valid = dec if dec is not None else (None, None)
+    bits = gr = None
+    if model.uses_bits:
+        bits = bits_t if dec is None else torch.cat([bits_t, db[valid].float()])
+    if model.uses_graph:
+        assert shared.graphs is not None, "cand gnn/both: нужен --graph-data"
+        ids = tg if dec is None else torch.cat([tg, shared.dec_idx[tg][valid]])     # номера графов (make_shared)
+        gr = shared.graphs.batch(ids)
+    # GNN — под autocast (fp16 на T4); MLP по битам — как раньше, в fp32
+    with torch.autocast(device_type=tg.device.type, dtype=torch.float16, enabled=amp and model.uses_graph):
+        e = model.embed_candidates(bits, gr)
+    c_dec = None
+    if dec is not None:
+        c_dec = e.new_zeros(B, valid.shape[1], e.shape[1])
+        c_dec[valid] = e[B:]
+    return bits_t, e[:B], c_dec, db, valid
 
 
 class MolData:
@@ -88,16 +162,13 @@ class MolData:
         return x, tg
 
 
-def infonce(model: MSNet, z: torch.Tensor, tg: torch.Tensor, shared: Shared, in_batch: bool) -> tuple[torch.Tensor, ...]:
+def infonce(model: MSNet, z: torch.Tensor, tg: torch.Tensor, shared: Shared, in_batch: bool,
+            amp: bool = False) -> tuple[torch.Tensor, ...]:
     """InfoNCE: правильная структура (место 0) против изомеров и (опц.) чужих структур батча. → (loss, rank-скоры)."""
-    bits = shared.unpack(shared.targets[tg]).float()                       # [B, 2048]
-    c_true = model.embed_candidates(bits)                                   # [B, e]
+    _, c_true, c_dec, _, valid = cand_embed(model, shared, tg, amp)          # [B, e], [B, D, e]
     s_true = (z * c_true).sum(-1, keepdim=True)
     parts, masks = [s_true], [torch.zeros_like(s_true, dtype=torch.bool)]
-    dec = shared.decoys(tg)
-    if dec is not None:
-        db, valid = dec
-        c_dec = model.embed_candidates(db.float())                          # [B, D, e]
+    if c_dec is not None:
         parts.append(torch.einsum("bde,be->bd", c_dec, z)); masks.append(~valid)
     if in_batch and len(tg) > 1:
         parts.append(z @ c_true.T)                                          # [B, B]
@@ -119,20 +190,17 @@ def evaluate(model: MSNet, data: MolData, mols: np.ndarray, rows: list[np.ndarra
         with torch.autocast(device_type=data.device.type, dtype=torch.float16, enabled=amp):
             lg, z = model(*x)
         lg = lg.float()
-        y = data.shared.unpack(data.shared.targets[tg]).float()
+        y, c_y, c_d, db, valid = cand_embed(model, data.shared, tg, amp)
         acc["bce"] += F.binary_cross_entropy_with_logits(lg, y, reduction="sum").item() / y.shape[1]
         n += len(tg)
-        dec = data.shared.decoys(tg)
-        if dec is None:
+        if c_d is None:
             continue
-        db, valid = dec
         has = valid.any(1)
         if not has.any():
             continue
         dbf = db.float()
         p = torch.sigmoid(lg)
         pn = p / p.norm(dim=1, keepdim=True).clamp(min=1e-9)
-        c_y, c_d = model.embed_candidates(y), model.embed_candidates(dbf)
         zs = z.roll(1, 0)          # контроль приора: спектры чужой молекулы — MRR должен упасть к случайному
         scores = {
             "emb": ((z * c_y).sum(-1), torch.einsum("bde,be->bd", c_d, z)),
@@ -155,10 +223,10 @@ def evaluate(model: MSNet, data: MolData, mols: np.ndarray, rows: list[np.ndarra
     return out
 
 
-def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys) -> dict:
+def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=None) -> dict:
     fold = meta["fold"].to_numpy()
     rng = np.random.default_rng(args.seed + k)
-    shared = Shared(targets, decoys, device)
+    shared = make_shared(targets, decoys, graphs, args.decoys, device)
     dtr = MolData(meta, MZ, IT, CE, shared, np.flatnonzero(fold != k), device)
     dva = MolData(meta, MZ, IT, CE, shared, np.flatnonzero(fold == k), device)
     erng = np.random.default_rng(1000 + k)                          # фиксированный контроль: те же молекулы и спектры
@@ -169,7 +237,10 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys) -> dict:
               "s1_": (va_all, dva.sample(va_all, 1, erng, fixed=1))}
     torch.manual_seed(args.seed + k)
     cfg = {**(json.loads(args.cfg) if args.cfg else {}), "max_spectra": args.spectra}
+    if args.cand:
+        cfg["cand"] = args.cand
     model = MSNet(cfg).to(device)
+    assert not model.uses_graph or graphs is not None, "cand gnn/both: нужен --graph-data"
     used = np.unique(dtr.targets)
     freq = np.unpackbits(targets[used], axis=1, bitorder="little").mean(0).clip(1e-4, 1 - 1e-4)
     with torch.no_grad():
@@ -206,7 +277,7 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys) -> dict:
             bce = F.binary_cross_entropy_with_logits(lg.float(), y)
             loss = bce
             if args.contrast > 0:
-                nce, _ = infonce(model, z, tg, shared, in_batch=args.in_batch)
+                nce, _ = infonce(model, z, tg, shared, in_batch=args.in_batch, amp=amp)
                 loss = loss + args.contrast / 64 * nce   # BCE — среднее по битам (~0.05), CE ~1–3: λ=1 → CE/64
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
@@ -232,7 +303,14 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys) -> dict:
         epoch += 1
         ev = {}
         for pre, (m_, r_) in evsets.items():
+            if "rand" in shared.dec_sets:       # iso_* — всегда против случайных изомеров (сравнимо с MLP v1)
+                shared.dec_idx = shared.dec_sets["rand"]
             ev.update({pre + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()})
+            if "hard" in shared.dec_sets:       # те же молекулы и спектры против жёстких декоев: hard_iso_*
+                shared.dec_idx = shared.dec_sets["hard"]
+                ev.update({pre + "hard_" + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()
+                           if a.startswith("iso_")})
+                shared.dec_idx = shared.dec_sets["train"]
         ev.update(epoch=epoch, step=step, minutes=(time.time() - t0) / 60)
         hist.append(ev)
         log(f"fold {k} epoch {epoch}: " + ", ".join(f"{a} {v:.4f}" if isinstance(v, float) else f"{a} {v}"
@@ -266,6 +344,11 @@ def main() -> None:
     ap.add_argument("--contrast", type=float, default=1.0, help="вес InfoNCE би-энкодера (0 — только BCE)")
     ap.add_argument("--in-batch", type=int, default=1, help="негативы из батча в InfoNCE (1/0)")
     ap.add_argument("--noise-peaks", type=int, default=0, help="до N шумовых пиков на спектр (аугментация)")
+    ap.add_argument("--cand", default=None, choices=["mlp", "gnn", "both"], help="энкодер кандидата (иначе из --cfg)")
+    ap.add_argument("--graph-data", default=None, help="папка casmi-graph-data (графы целей и декоев) для gnn/both; "
+                    "с ней же — контроль против жёстких декоев (hard_iso_*) при любом --cand")
+    ap.add_argument("--decoys", default="rand", choices=["rand", "hard", "both"],
+                    help="негативы InfoNCE: случайные изомеры, ближайшие по Танимото (нужен --graph-data) или оба")
     ap.add_argument("--select", default="iso_mrr_emb", help="метрика выбора чекпоинта (больше — лучше)")
     ap.add_argument("--log-every", type=int, default=500)
     args = ap.parse_args()
@@ -274,9 +357,11 @@ def main() -> None:
     t0 = time.time()
     meta, MZ, IT, CE, targets = load_data(Path(args.data), args.limit, args.seed)
     decoys = load_decoys(Path(args.data))
+    graphs = load_graphs(Path(args.graph_data)) if args.graph_data else None
     log(f"данные: {len(meta)} спектров, {targets.shape[0]} структур, декои {'есть' if decoys else 'нет'}, "
+        f"графы {'нет' if graphs is None else len(graphs['atom_off']) - 1}, "
         f"{time.time() - t0:.0f}s; device {device}; аргументы {vars(args)}")
-    res = {k: train_fold(k, meta, MZ, IT, CE, targets, args, device, decoys) for k in args.folds}
+    res = {k: train_fold(k, meta, MZ, IT, CE, targets, args, device, decoys, graphs) for k in args.folds}
     log("итог:", json.dumps(res))
 
 

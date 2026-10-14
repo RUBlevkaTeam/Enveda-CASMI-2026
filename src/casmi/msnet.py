@@ -5,6 +5,9 @@
 трансформер с CLS-токеном. Головы: (1) логиты битов (BCE, как у FPNet), (2) нормированный эмбеддинг молекулы;
 кандидат кодируется MLP по своим битам Morgan (би-энкодер), скор = масштаб · косинус. Би-энкодер учится выбирать
 правильную структуру среди изомеров той же формулы (InfoNCE, casmi.msnet_train).
+
+Энкодер кандидата — cfg["cand"]: "mlp" (по умолчанию, биты Morgan), "gnn" (граф каноничного таутомера,
+casmi.molgraph.MolGNN: различает позиционные изомеры с почти одинаковыми битами), "both" (сумма двух до нормировки).
 """
 from __future__ import annotations
 
@@ -19,8 +22,10 @@ from torch import nn
 from casmi import fpnet
 from casmi.fpnet_model import DEFAULT_CFG as FP_CFG
 from casmi.fpnet_model import FPNet
+from casmi.molgraph import MolGNN, from_smiles, to_batch
 
-DEFAULT_CFG = {**FP_CFG, "set_layers": 2, "emb": 256, "cand_hidden": 1024, "tau": 0.05, "max_spectra": 4}
+DEFAULT_CFG = {**FP_CFG, "set_layers": 2, "emb": 256, "cand_hidden": 1024, "tau": 0.05, "max_spectra": 4,
+               "cand": "mlp", "gnn_hidden": 256, "gnn_layers": 5}
 
 
 class MSNet(nn.Module):
@@ -39,8 +44,13 @@ class MSNet(nn.Module):
         self.fp_head = nn.Sequential(nn.Linear(2 * d, c["head_hidden"]), nn.GELU(), nn.Dropout(c["dropout"]),
                                      nn.Linear(c["head_hidden"], fpnet.N_BITS))
         self.emb_head = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Linear(d, c["emb"]))
-        self.cand = nn.Sequential(nn.Linear(fpnet.N_BITS, c["cand_hidden"]), nn.GELU(),
-                                  nn.Linear(c["cand_hidden"], c["emb"]))
+        assert c["cand"] in ("mlp", "gnn", "both"), c["cand"]
+        self.uses_bits, self.uses_graph = c["cand"] in ("mlp", "both"), c["cand"] in ("gnn", "both")
+        if self.uses_bits:          # имя self.cand — как в моделях до GNN (их state_dict грузится без изменений)
+            self.cand = nn.Sequential(nn.Linear(fpnet.N_BITS, c["cand_hidden"]), nn.GELU(),
+                                      nn.Linear(c["cand_hidden"], c["emb"]))
+        if self.uses_graph:
+            self.cand_gnn = MolGNN(c["gnn_hidden"], c["gnn_layers"], c["emb"], c["dropout"])
         self.logit_scale = nn.Parameter(torch.tensor(math.log(1 / c["tau"])))
 
     def forward(self, mz, it, pmz, adduct, instr, pol, ce, smask):
@@ -57,9 +67,18 @@ class MSNet(nn.Module):
         z = torch.cat([x[:, 0], (x[:, 1:] * w).sum(1) / w.sum(1).clamp(min=1)], -1)
         return self.fp_head(z), F.normalize(self.emb_head(z).float(), dim=-1)
 
-    def embed_candidates(self, bits: torch.Tensor) -> torch.Tensor:
-        """Биты кандидатов [..., 2048] (0/1) → нормированные эмбеддинги [..., emb]."""
-        return F.normalize(self.cand(bits.to(self.cand[0].weight.dtype)).float(), dim=-1)
+    def embed_candidates(self, bits: torch.Tensor | None = None, graphs: dict | None = None) -> torch.Tensor:
+        """Кандидаты → нормированные эмбеддинги [..., emb]: биты [..., 2048] (0/1) для "mlp"/"both", графы
+        (molgraph.GraphStore.batch / to_batch; n_graphs = число кандидатов, плоско) для "gnn"/"both"."""
+        out = None
+        if self.uses_bits:
+            assert bits is not None, "энкодеру кандидата нужны биты"
+            out = self.cand(bits.to(self.cand[0].weight.dtype)).float()
+        if self.uses_graph:
+            assert graphs is not None, "энкодеру кандидата нужны графы"
+            g = self.cand_gnn(graphs).float()
+            out = g if out is None else out + g.reshape(out.shape)
+        return F.normalize(out, dim=-1)
 
     def scale(self) -> torch.Tensor:
         return self.logit_scale.clamp(max=math.log(100)).exp()
@@ -79,9 +98,11 @@ def load_model(path: Path, device="cpu") -> MSNet:
 
 
 @torch.no_grad()
-def score_molecule(model: MSNet, enc: dict[str, np.ndarray], cand_bits: np.ndarray, device="cpu") -> dict:
+def score_molecule(model: MSNet, enc: dict[str, np.ndarray], cand_bits: np.ndarray, device="cpu",
+                   cand_graphs: dict | list[str] | None = None) -> dict:
     """Спектры одной молекулы (fpnet.encode_rows, ≤ max_spectra·4 строк) и биты кандидатов [n, 2048] →
-    скоры кандидатов: emb (косинус би-энкодера), ll (z·bits по логитам), cos (как fp_cos)."""
+    скоры кандидатов: emb (косинус би-энкодера), ll (z·bits по логитам), cos (как fp_cos).
+    cand_graphs — для cand "gnn"/"both": CSR графов кандидатов (molgraph.pack/from_smiles) или их SMILES."""
     n = len(enc["pmz"])
     it = enc["it"]
     L = max(int((it > 0).sum(1).max()) if n else 1, 1)
@@ -92,6 +113,10 @@ def score_molecule(model: MSNet, enc: dict[str, np.ndarray], cand_bits: np.ndarr
     lg, z = model(*x, torch.ones(1, n, dtype=torch.bool, device=device))
     b = t(cand_bits, torch.float32)
     p = torch.sigmoid(lg[0])
-    return {"emb": (model.embed_candidates(b) @ z[0]).cpu().numpy(),
+    gr = None
+    if model.uses_graph:
+        assert cand_graphs is not None, "модели с GNN нужны графы (или SMILES) кандидатов"
+        gr = to_batch(from_smiles(cand_graphs) if isinstance(cand_graphs, list) else cand_graphs, device)
+    return {"emb": (model.embed_candidates(b, gr) @ z[0]).cpu().numpy(),
             "ll": (b @ lg[0]).cpu().numpy(),
             "cos": ((b @ p) / (b.norm(dim=1) * p.norm()).clamp(min=1e-9)).cpu().numpy()}
