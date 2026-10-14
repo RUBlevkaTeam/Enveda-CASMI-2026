@@ -298,14 +298,18 @@ def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = Fal
     cfg = re.sub(r"^GEN = .*$", f"GEN = {gen}", cfg, flags=re.M)
     cfg = re.sub(r"^ICE = (\w+)", "ICE = False", cfg, flags=re.M)   # ICEBERG/GLACIER считает сам форк
     assert re.search(r"^ICE = False", cfg, flags=re.M) and re.search(rf"^GEN = {gen}$", cfg, flags=re.M)
-    assert "preds = ltr.rank_top(f, score)\n" in main
-    main = main.replace("preds = ltr.rank_top(f, score)\n", f"preds = ltr.rank_top(f, score, k={k})\n" + CONF_CODE)
+    m = re.search(r"^( *)preds = ltr\.rank_top\(f, score\)\n", main, flags=re.M)
+    assert m, "preds = ltr.rank_top(f, score) не найден"
+    # CONF_CODE — с отступом строки preds: в ноутбуке она внутри ветки LTR (иначе IndentationError, oursgap v1)
+    main = main[:m.start()] + f"{m.group(1)}preds = ltr.rank_top(f, score, k={k})\n" + \
+        textwrap.indent(CONF_CODE, m.group(1)) + main[m.end():]
     if gen:
         old_gen = "preds = {m: gen_preds.get(m, v) for m, v in preds.items()}"
         assert main.count(old_gen) == 1
         main = GEN_HELPER.format(k=k) + main.replace(old_gen, GEN_MERGE)
     dump = ("\nimport json as _json\n_json.dump({str(m): list(v) for m, v in preds.items()}, "
             "open(os.environ['OURS_OUT'], 'w'))\nprint('OURS: списков', len(preds))\n"
+            "_ours_conf = globals().get('_ours_conf', {})\n"
             "_json.dump(_ours_conf, open(os.environ['OURS_OUT'].replace('.json', '_conf.json'), 'w'))\n"
             "print('OURS conf:', len(_ours_conf))\n")
     body = "\n\n".join([cfg, setup, cache, main, dump])

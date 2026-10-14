@@ -1,4 +1,12 @@
-"""Форк публичного E006 (canqiang/casmi26-e006-window-40-ice-fallback-true, LB 0.440 = наш ours0) + PubChem join.
+"""Форк публичного E006 (canqiang/casmi26-e006-window-40-ice-fallback-true, LB 0.440 = наш ours0) + наши варианты,
+каждый включается своим флагом (без флагов — копия E006):
+
+--join-n N (j1, LB 0.398 при N 50 — отвергнут): PubChem join, см. ниже.
+--pairtail: третий ранкер Engine 2 — LambdaRank на megayak sim_rank_rows_fppair.npz (imranarif536 «V44 PairTail»,
+   код из shafiquatali/casmi26-pub-dreams), ранги смешиваются 0.85 / 0.15, топ-1 Engine 2 закреплён. Данные уже в E006.
+--ours-gap-beta B: наш A4P (пайплайн notebooks/casmi26_submission.ipynb в отдельном процессе, как в
+   prepare_kaggle_fusion.py) третьим голосом слияния по ключу метрики (вес B) — только у молекул без GLACIER и без
+   конечных скоров ICEBERG, где у E006 нет различения изомеров (v7c там же ставит MetFrag-lite).
 
 PubChem join (huseyinemreaksoy/casmi26-v4n-fusion-pubchem-on-public-0-421, Apache-2.0, модуль pc_join.py): лучшие
 N кандидатов PubChem-канала (структуры вне пула) входят в набор кандидатов движка v1 и получают все его признаки и место
@@ -16,15 +24,22 @@ N кандидатов PubChem-канала (структуры вне пула)
 
   python scripts/prepare_kaggle_e006.py --user kratosyan --src <E006 .ipynb> --src-meta <его kernel-metadata.json> \
       --join-src <ноутбук huseyinemreaksoy .ipynb> --join-n 50 --join-max-lib 0.7
-  kaggle kernels push -p artifacts/kaggle/e006_join_kernel --accelerator NvidiaTeslaT4
+  python scripts/prepare_kaggle_e006.py ... --pairtail --slug casmi26-e006-pairtail --out e006_pairtail_kernel
+  python scripts/prepare_kaggle_e006.py ... --ours-gap-beta 1.0 --slug casmi26-e006-oursgap --out e006_oursgap_kernel
+  kaggle kernels push -p artifacts/kaggle/<out> --accelerator NvidiaTeslaT4
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import json
+import sys
+from pathlib import Path
 
 from casmi import config
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from prepare_kaggle_fusion import OURS_CELL, ours_runner_source  # noqa: E402
 
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
 
@@ -100,6 +115,150 @@ DONE_OLD = "print('errors', n_err, '| popularity re-ranked lists', n_pp)\n"
 DONE_NEW = DONE_OLD + "print('JOIN: injected rows', n_join, 'in', n_join_mol, 'molecules, failures', n_join_err, flush=True)\n"
 
 
+ENG_WRITE_OLD = "ENG = {}\ntry:\n"
+PAIRTAIL = r'''# PAIRTAIL (kratosyan): третий ранкер Engine 2 (imranarif536 V44 PairTail через shafiquatali/casmi26-pub-dreams)
+def _pt_patch(path, pairs):
+    s = open(path).read()
+    for old, new in pairs:
+        assert s.count(old) == 1, (path, old[:70], s.count(old))
+        s = s.replace(old, new)
+    open(path, 'w').write(s)
+_pt_patch(os.path.join(ENG_DIR, 'casmi_engine.py'), [
+    ('def main(test_path, train_path, sample_path, our_rank_path, pv_rank_path, fp_model_paths, workers=4, limit=0, w_pv=0.88):',
+     """def fit_lambda_rankers(rank_train_path, priors=(0.35, 0.55)):
+    from lightgbm import LGBMRanker
+    z = np.load(rank_train_path, allow_pickle=True)
+    X, Y, S, G = z["X"], z["Y"], z["S"], z["G"]
+    _, group = np.unique(G, return_counts=True)
+    models = []
+    for i, prior in enumerate(priors):
+        model = LGBMRanker(objective="lambdarank", metric="map", eval_at=(1, 5, 25), lambdarank_truncation_level=25,
+                           n_estimators=350, learning_rate=0.035, num_leaves=31, min_child_samples=80,
+                           colsample_bytree=0.85, reg_lambda=1.0, random_state=20261003 + i, n_jobs=-1, verbosity=-1)
+        model.fit(X, Y, group=group.astype(np.int32), sample_weight=np.where(S == 0, prior, 1.0 - prior))
+        models.append(model)
+    log(f"pair LambdaRank: {len(models)} models on {X.shape[0]:,} rows x {X.shape[1]} features")
+    return models, [str(b) for b in z["blocks"]]
+
+
+def main(test_path, train_path, sample_path, our_rank_path, pv_rank_path, fp_model_paths, pair_rank_path=None, workers=4, limit=0, w_pv=0.88):"""),
+    ('out[r["mid"]] = np.mean([m.predict_proba(Xm)[:, 1] for m in rankers], axis=0)',
+     'out[r["mid"]] = np.mean([m.predict_proba(Xm)[:, 1] if hasattr(m, "predict_proba") else m.predict(Xm) for m in rankers], axis=0)'),
+    ('    del pvr\n',
+     '    del pvr\n    s_pair = None\n    if pair_rank_path:\n        pair_models, pair_blocks = fit_lambda_rankers(pair_rank_path)\n'
+     '        s_pair = score_molecules(recs, pair_models, pair_blocks, use_fp=True)\n        del pair_models\n'),
+    ('    return subs, recs, {"pv": s_pv, "ours": s_ours}', '    return subs, recs, {"pv": s_pv, "ours": s_ours, "pair_lambda": s_pair}'),
+])
+_pt_patch(os.path.join(ENG_DIR, 'eng_runner.py'), [
+    ("workers=os.cpu_count(), w_pv=0.88)", "pair_rank_path=E.find('sim_rank_rows_fppair.npz'), workers=os.cpu_count(), w_pv=0.88)"),
+    ("    res = {}\n", """    pair = S['pair_lambda']
+    def rank01(x):
+        x = np.asarray(x, dtype=float)
+        order = np.argsort(-x, kind='mergesort')
+        ranks = np.empty(len(x), dtype=float); ranks[order] = np.arange(len(x))
+        return 1.0 - ranks / max(1, len(x) - 1)
+    chosen, gate_stats = {}, {'top1_locked_pair_tail': 0, 'baseline_only': 0}
+    for r in recs:
+        mid = r['mid']
+        if mid not in bl:
+            continue
+        base = np.asarray(bl[mid], dtype=float)
+        if pair is None or mid not in pair or len(pair[mid]) != len(base) or not np.isfinite(pair[mid]).all():
+            chosen[mid] = base; gate_stats['baseline_only'] += 1
+            continue
+        score = 0.85 * rank01(base) + 0.15 * rank01(pair[mid]) + 1e-9 * base
+        top = int(np.argmax(base)); score[top] = float(np.max(score)) + 1.0
+        chosen[mid] = score; gate_stats['top1_locked_pair_tail'] += 1
+    print('PAIRTAIL lambda gate', gate_stats, flush=True)
+    bl = chosen
+    res = {}
+"""),
+])
+print('PAIRTAIL: engine and runner patched', flush=True)
+'''
+PAIRTAIL_CHECK_OLD = "    ENG = json.load(open('/kaggle/working/eng_lists.json'))\n"
+PAIRTAIL_CHECK_NEW = (PAIRTAIL_CHECK_OLD + "    assert 'PAIRTAIL lambda gate' in rr.stdout, 'PairTail не отработал'\n")
+
+GAP_FUSE3 = '''# OURS-GAP (kratosyan): слияние трёх списков по ключу метрики (как metric_fusion, третий список — наш A4P, вес beta)
+OURS_GAP_BETA = {beta}
+def ours_metric_fusion3(first, second, third, identity, alpha, beta, offset=3.0, limit=40):
+    scores, reps = {{}}, {{}}
+    for cands, weight in ((first, 1.0), (second, alpha), (third, beta)):
+        seen = set()
+        for c in cands:
+            key = identity(c)
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            scores[key] = scores.get(key, 0.0) + weight / (offset + len(seen))
+            reps.setdefault(key, c)
+    ordered = sorted(scores, key=lambda key: -scores[key])[:limit]
+    return [reps[k] for k in ordered], [scores[k] for k in ordered]
+'''
+GAP_BRANCH_OLD = '        elif ice_fallback and ice and not gl:\n'
+GAP_BRANCH_NEW = '''        elif (ice_fallback and not gl and scope.get("OURS_GAP_BETA") and scope.get("OURS", {}).get(mid)
+              and not _finite_coverage(ice, candidates, keys)):
+            # OURS-GAP (kratosyan): ни GLACIER, ни конечных ICE — наш A4P третьим голосом слияния
+            candidates, scores = scope["ours_metric_fusion3"](first, engine["smiles"], scope["OURS"][mid],
+                scope["metric_identity"], scope["ALPHA"], scope["OURS_GAP_BETA"], offset=scope["KRR"], limit=window)
+            keys = [scope["chem"].score_key(s) or s for s in candidates]
+            audit["branch"] = "ours_gap"
+''' + GAP_BRANCH_OLD
+GAP_REPORT_OLD = '            "fallback_rows": sum(a["branch"] == "ice_fallback" for a in audits),\n'
+GAP_REPORT_NEW = GAP_REPORT_OLD + '            "ours_gap_rows": sum(a["branch"] == "ours_gap" for a in audits),\n'
+
+
+PSEUDO_COMP_OLD = "COMP = os.path.dirname(find('test.parquet'))\n"
+PSEUDO_COMP_NEW = PSEUDO_COMP_OLD + """# PSEUDO (kratosyan): псевдотест MassBank (scripts/build_pseudotest.py) вместо test.parquet — тот же train
+_pt = find('pseudo_test.parquet'); _ps = os.path.join(os.path.dirname(_pt), 'pseudo_sample_submission.csv')
+_pd = '/kaggle/working/pseudo_comp'; os.makedirs(_pd, exist_ok=True)
+if not os.path.exists(os.path.join(_pd, 'train.parquet')):
+    os.symlink(os.path.join(COMP, 'train.parquet'), os.path.join(_pd, 'train.parquet'))
+import shutil; shutil.copy(_pt, os.path.join(_pd, 'test.parquet')); shutil.copy(_ps, os.path.join(_pd, 'sample_submission.csv'))
+COMP = _pd
+print('PSEUDO: COMP ->', COMP, flush=True)
+"""
+PSEUDO_ENG_FILL = """# PSEUDO (kratosyan): Engine 2 выдаёт списки не для всех молекул псевдотеста (на скрытом тесте — для всех,
+# E006 это проверяет) — недостающим пустой список: финальное слияние оставит им базовый список
+_te_ids = set(pd.read_parquet(os.path.join(COMP, 'test.parquet'), columns=['molecule_id']).molecule_id.astype(str))
+_miss = sorted(_te_ids - set(map(str, ENG)))
+for _m in _miss:
+    ENG[_m] = {'smiles': [], 'keys': []}
+print('PSEUDO: Engine 2 без списка:', len(_miss), _miss[:10], flush=True)
+"""
+PSEUDO_PRE_OLD = "    assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}\n"
+PSEUDO_PRE_NEW = "    assert comp == '/kaggle/working/pseudo_comp', comp   # PSEUDO: псевдотест\n"
+PSEUDO_DUMP = r'''# PSEUDO-DUMP (kratosyan): всё для офлайн-оценки вариантов финального слияния (scripts/pseudo_eval.py)
+import inspect
+_lists = {}
+for _name, _d in (('prefusion', PREFUSION_LISTS), ('base_tail', BASE_TAIL_CANDIDATES), ('fusion_overflow', FUSION_OVERFLOW),
+                  ('ours', globals().get('OURS', {}))):
+    _lists[_name] = {str(k): list(v) for k, v in _d.items()}
+_lists['engine'] = {str(k): v['smiles'] for k, v in ENG.items()}
+_lists['pubchem'] = {str(k): list(v.get('pc', [])) for k, v in PC.items()}
+for _f in ('submission.csv', 'submission_reference.csv', 'submission_e004_control.csv'):
+    _lists[_f] = {str(r.molecule_id): str(r.smiles).split(';') for r in pd.read_csv(_f).itertuples(index=False)}
+_all = sorted({s for _d in _lists.values() for v in _d.values() for s in v if s})
+_t0 = time.time()
+_smi = {s: dict(key=chem.score_key(s), formula=_form2(s), ident=metric_identity(s)) for s in _all}
+print('PSEUDO-DUMP: SMILES', len(_all), f'{time.time() - _t0:.0f}s', flush=True)
+_mols = sorted(set(te.molecule_id.astype(str)))
+_dump = dict(lists=_lists, smiles=_smi, ice={m: ICE_SCORES.get(m, {}) for m in _mols} if isinstance(ICE_SCORES, dict) else {},
+             gl={m: gl_of(m) for m in _mols}, lib_max={str(k): float(v[2]) for k, v in BASE.items()},
+             pc_meta={str(k): {kk: v.get(kk) for kk in ('fz_top', 'best_pool_fz', 'S', 'top_pop')} for k, v in PC.items()},
+             consts=dict(ALPHA=ALPHA, KRR=KRR, ICE_LAM=ICE_LAM, GL_LAM=GL_LAM, LIB_TAU=LIB_TAU,
+                         OURS_GAP_BETA=globals().get('OURS_GAP_BETA')),
+             sources={n: inspect.getsource(mod) for n, mod in (('gl_fuse', gl_fuse), ('ice_fuse', ice_fuse))})
+def _jd(o):
+    try:
+        return float(o)
+    except Exception:
+        return str(o)
+json.dump(_dump, open('/kaggle/working/pseudo_dump.json', 'w'), default=_jd)
+print('PSEUDO-DUMP written', os.path.getsize('/kaggle/working/pseudo_dump.json') // 1024, 'KB', flush=True)
+'''
+
+
 def embedded_module(nb: dict, name: str) -> str:
     """Исходник модуля из словаря EMBED ноутбука huseyinemreaksoy."""
     for c in nb["cells"]:
@@ -127,29 +286,65 @@ def main() -> None:
     ap.add_argument("--user", required=True)
     ap.add_argument("--src", required=True, help="скачанный .ipynb E006 (canqiang)")
     ap.add_argument("--src-meta", required=True, help="его kernel-metadata.json (датасеты)")
-    ap.add_argument("--join-src", required=True, help="скачанный .ipynb huseyinemreaksoy с pc_join.py")
-    ap.add_argument("--join-n", type=int, default=50, help="сколько PubChem-кандидатов входит в движок v1 (0 — выкл.)")
+    ap.add_argument("--join-src", default=None, help="скачанный .ipynb huseyinemreaksoy с pc_join.py (для --join-n)")
+    ap.add_argument("--join-n", type=int, default=0, help="PubChem join: сколько кандидатов входит в движок v1 (0 — выкл.)")
     ap.add_argument("--join-max-lib", type=float, default=0.7, help="инъекция только при lib_max < порога")
+    ap.add_argument("--pairtail", action="store_true", help="третий ранкер Engine 2 (PairTail, вес 0.15, топ-1 закреплён)")
+    ap.add_argument("--ours-gap-beta", type=float, default=None,
+                    help="наш A4P третьим голосом слияния у молекул без GLACIER и ICE (вес; без флага — выкл.)")
+    ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
-    ap.add_argument("--slug", default="casmi26-e006-join")
-    ap.add_argument("--out", default="e006_join_kernel")
+    ap.add_argument("--slug", required=True)
+    ap.add_argument("--out", required=True)
     args = ap.parse_args()
     nb = json.load(open(args.src))
-    join_src = embedded_module(json.load(open(args.join_src)), "pc_join.py")
-    patch_cell(nb, PC_RUN_OLD, [(PC_WRITE_OLD, PC_WRITE_NEW.format(n=args.join_n, max_lib=args.join_max_lib)),
-                                (PC_LOADED_OLD, PC_LOADED_NEW)])
-    patch_cell(nb, ENGINE_OLD, [(ENGINE_OLD, ENGINE_OLD + ENGINE_ADD.format(src=join_src))])
-    patch_cell(nb, "POOLPOP_MU = 0.15", [(LOOP_INIT_OLD, LOOP_INIT_NEW), (RUN_OLD, RUN_NEW), (APPEND_OLD, APPEND_NEW),
-                                         (DONE_OLD, DONE_NEW)])
+    notes = []
+    if args.join_n > 0:
+        assert args.join_src, "--join-n требует --join-src"
+        join_src = embedded_module(json.load(open(args.join_src)), "pc_join.py")
+        patch_cell(nb, PC_RUN_OLD, [(PC_WRITE_OLD, PC_WRITE_NEW.format(n=args.join_n, max_lib=args.join_max_lib)),
+                                    (PC_LOADED_OLD, PC_LOADED_NEW)])
+        patch_cell(nb, ENGINE_OLD, [(ENGINE_OLD, ENGINE_OLD + ENGINE_ADD.format(src=join_src))])
+        patch_cell(nb, "POOLPOP_MU = 0.15", [(LOOP_INIT_OLD, LOOP_INIT_NEW), (RUN_OLD, RUN_NEW), (APPEND_OLD, APPEND_NEW),
+                                             (DONE_OLD, DONE_NEW)])
+        notes.append(f"the PubChem join of huseyinemreaksoy/casmi26-v4n-fusion-pubchem-on-public-0-421 (Apache-2.0, "
+                     f"pc_join.py): the best {args.join_n} PubChem-only candidates of molecules with lib_max < "
+                     f"{args.join_max_lib} are ranked by the main engine together with the pool candidates")
+    if args.pairtail:
+        patch_cell(nb, "ENG_FILES = {", [(ENG_WRITE_OLD, PAIRTAIL + ENG_WRITE_OLD), (PAIRTAIL_CHECK_OLD, PAIRTAIL_CHECK_NEW)])
+        notes.append("the PairTail ranker in engine 2 (imranarif536 V44 PairTail, megayak sim_rank_rows_fppair.npz): "
+                     "LambdaRank ranks blended 0.85/0.15 with the engine-2 blend, engine-2 top-1 locked")
+    ours_ds = []
+    if args.ours_gap_beta:
+        code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+        i_eng = next(i for i in code if "ENG_FILES = {" in "".join(nb["cells"][i]["source"]))
+        src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40, model="A4P")
+        body = OURS_CELL.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(beta=args.ours_gap_beta)
+        nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                       "source": body.splitlines(keepends=True)})
+        patch_cell(nb, "def _factorial_entry(scope):", [(GAP_BRANCH_OLD, GAP_BRANCH_NEW), (GAP_REPORT_OLD, GAP_REPORT_NEW)])
+        ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
+                   f"{args.user}/rdkit-wheel"]
+        notes.append(f"our A4P list (weight {args.ours_gap_beta}) as a third metric-identity fusion vote, only for "
+                     "molecules with no GLACIER and no finite ICEBERG score")
+    pseudo_ds = []
+    if args.pseudo:
+        patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
+        patch_cell(nb, PSEUDO_PRE_OLD, [(PSEUDO_PRE_OLD, PSEUDO_PRE_NEW)])
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": PSEUDO_DUMP.splitlines(keepends=True)})
+        i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+        nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                       "source": PSEUDO_ENG_FILL.splitlines(keepends=True)})
+        pseudo_ds = [args.pseudo]
+        notes.append(f"PSEUDO run on {args.pseudo} (MassBank structures outside train) with a dump for offline evaluation")
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
-        "# CASMI26 E006 + PubChem join\n\n",
-        "Fork of canqiang/casmi26-e006-window-40-ice-fallback-true (LB 0.440; credits there). Added: the PubChem join of "
-        "huseyinemreaksoy/casmi26-v4n-fusion-pubchem-on-public-0-421 (Apache-2.0, pc_join.py): the best "
-        f"{args.join_n} PubChem-only candidates of molecules with lib_max < {args.join_max_lib} are ranked by the main "
-        "engine together with the pool candidates.\n"]})
+        f"# CASMI26 E006 fork: {args.slug}\n\n",
+        "Fork of canqiang/casmi26-e006-window-40-ice-fallback-true (LB 0.440; credits there). Added: "
+        + ("; ".join(notes) or "nothing (control copy)") + ".\n"]})
     out = config.artifacts_dir() / "kaggle" / args.out
     out.mkdir(parents=True, exist_ok=True)
     fn = f"{args.slug}.ipynb"
@@ -158,10 +353,11 @@ def main() -> None:
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
-        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d],
+        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds + pseudo_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
-    print(f"готово: {out / fn}; join N {args.join_n}, lib_max < {args.join_max_lib}; ячеек {len(nb['cells'])}")
+    print(f"готово: {out / fn}; ячеек {len(nb['cells'])}; join N {args.join_n}; PairTail {args.pairtail}; "
+          f"A4P в пробелах {args.ours_gap_beta}")
 
 
 if __name__ == "__main__":
