@@ -28,6 +28,9 @@ def test_rank_positions():
     ("CC(=O)N", "CC(O)=N"),                   # амид / имидная кислота
     ("C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O"),  # стереохимия игнорируется
     ("C[C@H](N)C(=O)O", "CC(N)C(=O)O"),
+    # стереоцентр закрепляет двойную связь енона: до версии метрики от 2026-10 (снятие стереохимии до канонизации
+    # таутомера) эти записи давали разные ключи UMCVTKGFWFSNGJ / PUSIBJUZNMNGHT
+    ("C=C(C)C1CCC2CCC(=O)C=C2C1", "C=C(C)[C@@H]1CCC2CCC(=O)C=C2C1"),
 ])
 def test_equivalent_structures_match(answer, guess):
     assert metric.metric_ik14(answer) == metric.metric_ik14(guess)

@@ -1,5 +1,6 @@
 # Дословная копия официальной метрики Kaggle (kernel metric/casmi-mean-reciprocal-rank,
-# скачан 2026-09-28). Не редактировать: casmi.metric — обёртка над этим модулем.
+# скачан 2026-10-14; с версии от 2026-09-28 добавлено снятие стереохимии до канонизации таутомера).
+# Не редактировать: casmi.metric — обёртка над этим модулем.
 
 """Kaggle scoring for CASMI: Mean Reciprocal Rank @ max_rank (MRR@25 by default).
 
@@ -16,6 +17,10 @@ rank even if `canonical_ik14s_all` is later extended to accept several indisting
 isomers, because the loop breaks on the first match. `max_rank` is a metric parameter set on
 the competition page.
 Inlines RDKit canonicalization to run standalone on Kaggle.
+
+Stereochemistry is stripped before the tautomer canonicalization -- see
+`canonicalize_smiles_to_ik14` for why comparing InChIKey14 is not on its own enough to deliver
+the "stereochemistry is free" guarantee the competition makes.
 """
 
 import importlib
@@ -113,13 +118,27 @@ def install_dependencies() -> None:
 
 
 def canonicalize_smiles_to_ik14(smiles: str) -> str:
-    """Canonicalize SMILES to InChIKey14, or None if parsing fails."""
+    """Canonicalize SMILES to InChIKey14, or None if parsing fails.
+
+    Stereochemistry is removed *before* the tautomer canonicalization, not left to fall out of
+    the InChIKey14 truncation afterwards. Truncating to InChIKey14 discards the stereo block, so
+    it looks like it should already make stereochemistry free -- but the canonicalization runs
+    first, and `TautomerEnumerator` will not move a double bond whose position a neighbouring
+    stereocentre constrains. The same skeleton drawn with and without that stereocentre can
+    therefore land on two different canonical tautomers, and different tautomers are different
+    connectivity, which is the part of the InChIKey14 that survives truncation. Stripping first
+    makes the canonical form depend only on the skeleton, which is what the competition promises.
+
+    Both the answer key and the submission go through this function, so the two sides can never
+    be treated asymmetrically.
+    """
     if not isinstance(smiles, str):
         return None
     try:
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
             return None
+        Chem.RemoveStereochemistry(mol)
         canonical_mol = _tautomer_canonicalizer.Canonicalize(mol)
         inchikey = Chem.MolToInchiKey(canonical_mol)
         return inchikey[:14]
@@ -200,6 +219,19 @@ def score(
     >>> score(
     ...     pd.DataFrame({'molecule_id': ['m_1'], 'smiles': ['C[C@H](N)C(=O)O']}),
     ...     pd.DataFrame({'molecule_id': ['m_1'], 'smiles': ['CC(N)C(=O)O']}),
+    ...     'molecule_id',
+    ... )
+    1.0
+
+    Regression test for the stereo/tautomer interaction described in
+    `canonicalize_smiles_to_ik14`. These two differ only in one stereocentre, but the
+    stereocentre pins the enone double bond, so before stereochemistry was stripped up front
+    they canonicalized to different tautomers -- UMCVTKGFWFSNGJ and PUSIBJUZNMNGHT -- and this
+    scored 0.0 rather than 1.0.
+
+    >>> score(
+    ...     pd.DataFrame({'molecule_id': ['m_1'], 'smiles': ['C=C(C)C1CCC2CCC(=O)C=C2C1']}),
+    ...     pd.DataFrame({'molecule_id': ['m_1'], 'smiles': ['C=C(C)[C@@H]1CCC2CCC(=O)C=C2C1']}),
     ...     'molecule_id',
     ... )
     1.0
