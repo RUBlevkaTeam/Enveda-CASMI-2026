@@ -23,8 +23,10 @@ from casmi import fpnet
 from casmi.msnet import MSNet, load_model
 
 
-def taut_morgan_bits(smiles: list[str]) -> tuple[np.ndarray, np.ndarray]:
-    """→ (биты [n, 2048] uint8, разобран ли SMILES [n] bool)."""
+def taut_morgan_bits(smiles: list[str], graphs: bool = False):
+    """→ (биты [n, 2048] uint8, разобран ли SMILES [n] bool[, графы каноничного таутомера — CSR molgraph.pack]).
+    Таутомер канонизируется один раз и для битов, и для графа (самая долгая часть — до ~0.5 с на пептид)."""
+    from casmi.molgraph import mol_graph, pack
     from rdkit import Chem, RDLogger
     from rdkit.Chem import rdFingerprintGenerator
     from rdkit.Chem.MolStandardize import rdMolStandardize
@@ -33,9 +35,11 @@ def taut_morgan_bits(smiles: list[str]) -> tuple[np.ndarray, np.ndarray]:
     te = rdMolStandardize.TautomerEnumerator()
     out = np.zeros((len(smiles), fpnet.N_BITS), np.uint8)
     ok = np.zeros(len(smiles), bool)
+    gs = []
     for i, s in enumerate(smiles):
         m = Chem.MolFromSmiles(s)
         if m is None:
+            gs.append({"atoms": np.zeros((0, 7), np.int8), "bonds": np.zeros((0, 2), np.int16), "bfeat": np.zeros(0, np.int8)})
             continue
         try:
             m = te.Canonicalize(m)
@@ -43,7 +47,10 @@ def taut_morgan_bits(smiles: list[str]) -> tuple[np.ndarray, np.ndarray]:
             pass
         out[i] = gen.GetFingerprintAsNumPy(m).astype(np.uint8)
         ok[i] = True
-    return out, ok
+        if graphs:
+            a, b, f = mol_graph(m)
+            gs.append({"atoms": a, "bonds": b, "bfeat": f})
+    return (out, ok, pack(gs)) if graphs else (out, ok)
 
 
 def load_models(d: Path, device="cpu") -> list[MSNet]:
@@ -77,14 +84,18 @@ def molecule_embedding(model: MSNet, enc: dict[str, np.ndarray], device="cpu") -
 def score(models: list[MSNet], test: pd.DataFrame, cands: dict[str, list[str]], device="cpu",
           bits_cache: Path | None = None) -> dict[str, dict[str, float]]:
     uniq = sorted({s for v in cands.values() for s in v if s})
-    if bits_cache is not None and Path(bits_cache).exists():
-        z = np.load(bits_cache, allow_pickle=True)
+    need_graph = any(m.uses_graph for m in models)
+    z = np.load(bits_cache, allow_pickle=True) if bits_cache is not None and Path(bits_cache).exists() else None
+    if z is not None and (not need_graph or "atom_off" in z.files):
         assert list(z["smiles"]) == uniq, "кэш битов от другого набора кандидатов"
         bits, ok = np.unpackbits(z["bits"], axis=1)[:, :fpnet.N_BITS], z["ok"]
+        csr = {k: z[k] for k in ("atom_off", "atoms", "bond_off", "bonds", "bfeat")} if need_graph else None
     else:
-        bits, ok = taut_morgan_bits(uniq)                  # канонизация таутомеров — самое долгое (до ~0.5 с на пептид)
+        bits, ok, csr = taut_morgan_bits(uniq, graphs=True)
         if bits_cache is not None:
-            np.savez(bits_cache, smiles=np.array(uniq, dtype=object), bits=np.packbits(bits, axis=1), ok=ok)
+            np.savez(bits_cache, smiles=np.array(uniq, dtype=object), bits=np.packbits(bits, axis=1), ok=ok, **csr)
+    from casmi.molgraph import GraphStore
+    store = GraphStore(csr, device) if need_graph else None
     pos = {s: i for i, s in enumerate(uniq)}
     out = {}
     groups = {str(m): g for m, g in test.groupby("molecule_id", sort=False)}
@@ -94,10 +105,13 @@ def score(models: list[MSNet], test: pd.DataFrame, cands: dict[str, list[str]], 
         if g is None or not smis:
             continue
         enc = fpnet.encode_rows(g)
-        b = torch.as_tensor(bits[[pos[s] for s in smis]], dtype=torch.float32, device=device)
+        ids = [pos[s] for s in smis]
+        b = torch.as_tensor(bits[ids], dtype=torch.float32, device=device)
+        gb = store.batch(torch.as_tensor(ids)) if store is not None else None
         sc = np.zeros(len(smis))
         for m in models:
-            sc += (m.embed_candidates(b) @ molecule_embedding(m, enc, device)).cpu().numpy() / len(models)
+            c = m.embed_candidates(b if m.uses_bits else None, gb if m.uses_graph else None)
+            sc += (c @ molecule_embedding(m, enc, device)).cpu().numpy() / len(models)
         out[str(mid)] = {s: float(v) for s, v in zip(smis, sc)}
     return out
 
