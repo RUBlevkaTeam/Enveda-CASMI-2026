@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 import zlib
 
@@ -101,6 +102,13 @@ def encode_rows(df: pd.DataFrame, k: int = K_PEAKS) -> dict[str, np.ndarray]:
         mz[i, :len(a)], it[i, :len(b)] = a, b
         ce[i] = ce_features(ev)
     adducts = df["adduct"].astype(str).str.strip()
+    # CASMI_FPNET_INSTR=other: токен прибора для всех строк (инференс). В train метка timsTOF стоит только у синтетики
+    # enveda-180, и сеть выучила «timsTOF = синтетика»; для NP-запросов timsTOF токен other даёт npx_c 0.844 → 0.882
+    # (2026-10-07, гипотеза H12). Обучающие данные собираются без этой переменной.
+    override = os.environ.get("CASMI_FPNET_INSTR")
+    if override:
+        print(f"FPNet: instrument token override -> {override} ({n} spectra)", flush=True)
+        instr = [override] * n
     return {"mz": mz, "it": it, "pmz": df["precursor_mz"].to_numpy(np.float64),
             "adduct": np.array([adduct_code(a) for a in adducts], np.int64),
             "instr": np.array([instrument_code(s) for s in instr], np.int64),
