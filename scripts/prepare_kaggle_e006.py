@@ -181,6 +181,7 @@ PAIRTAIL_CHECK_NEW = (PAIRTAIL_CHECK_OLD + "    assert 'PAIRTAIL lambda gate' in
 
 GAP_FUSE3 = '''# OURS-GAP (kratosyan): слияние трёх списков по ключу метрики (как metric_fusion, третий список — наш A4P, вес beta)
 OURS_GAP_BETA = {beta}
+OURS_ALL_BETA = {beta_all}
 def ours_metric_fusion3(first, second, third, identity, alpha, beta, offset=3.0, limit=40):
     scores, reps = {{}}, {{}}
     for cands, weight in ((first, 1.0), (second, alpha), (third, beta)):
@@ -204,8 +205,17 @@ GAP_BRANCH_NEW = '''        elif (ice_fallback and not gl and scope.get("OURS_GA
             keys = [scope["chem"].score_key(s) or s for s in candidates]
             audit["branch"] = "ours_gap"
 ''' + GAP_BRANCH_OLD
+ALL_BRANCH_OLD = '        before = list(candidates)\n'
+ALL_BRANCH_NEW = '''        if ice_fallback and scope.get("OURS_ALL_BETA") and scope.get("OURS", {}).get(mid):   # не в контроле E004
+            # OURS-ALL (kratosyan): наш A4P третьим голосом слияния у всех молекул (псевдотест: β 1.0 +0.012, β 0.39 −0.009)
+            candidates, scores = scope["ours_metric_fusion3"](first, engine["smiles"], scope["OURS"][mid],
+                scope["metric_identity"], scope["ALPHA"], scope["OURS_ALL_BETA"], offset=scope["KRR"], limit=window)
+            keys = [scope["chem"].score_key(s) or s for s in candidates]
+            audit["ours_all"] = True
+''' + ALL_BRANCH_OLD
 GAP_REPORT_OLD = '            "fallback_rows": sum(a["branch"] == "ice_fallback" for a in audits),\n'
-GAP_REPORT_NEW = GAP_REPORT_OLD + '            "ours_gap_rows": sum(a["branch"] == "ours_gap" for a in audits),\n'
+GAP_REPORT_NEW = GAP_REPORT_OLD + ('            "ours_gap_rows": sum(a["branch"] == "ours_gap" for a in audits),\n'
+                                   '            "ours_all_rows": sum(bool(a.get("ours_all")) for a in audits),\n')
 
 
 PSEUDO_COMP_OLD = "COMP = os.path.dirname(find('test.parquet'))\n"
@@ -292,6 +302,8 @@ def main() -> None:
     ap.add_argument("--pairtail", action="store_true", help="третий ранкер Engine 2 (PairTail, вес 0.15, топ-1 закреплён)")
     ap.add_argument("--ours-gap-beta", type=float, default=None,
                     help="наш A4P третьим голосом слияния у молекул без GLACIER и ICE (вес; без флага — выкл.)")
+    ap.add_argument("--ours-all-beta", type=float, default=None,
+                    help="наш A4P третьим голосом слияния у всех молекул (вес; без флага — выкл.)")
     ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
@@ -315,18 +327,20 @@ def main() -> None:
         notes.append("the PairTail ranker in engine 2 (imranarif536 V44 PairTail, megayak sim_rank_rows_fppair.npz): "
                      "LambdaRank ranks blended 0.85/0.15 with the engine-2 blend, engine-2 top-1 locked")
     ours_ds = []
-    if args.ours_gap_beta:
+    if args.ours_gap_beta or args.ours_all_beta:
         code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
         i_eng = next(i for i in code if "ENG_FILES = {" in "".join(nb["cells"][i]["source"]))
         src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40, model="A4P")
-        body = OURS_CELL.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(beta=args.ours_gap_beta)
+        body = OURS_CELL.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(beta=args.ours_gap_beta,
+                                                                                beta_all=args.ours_all_beta)
         nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                        "source": body.splitlines(keepends=True)})
-        patch_cell(nb, "def _factorial_entry(scope):", [(GAP_BRANCH_OLD, GAP_BRANCH_NEW), (GAP_REPORT_OLD, GAP_REPORT_NEW)])
+        patch_cell(nb, "def _factorial_entry(scope):", [(GAP_BRANCH_OLD, GAP_BRANCH_NEW), (GAP_REPORT_OLD, GAP_REPORT_NEW),
+                                                       (ALL_BRANCH_OLD, ALL_BRANCH_NEW)])
         ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
                    f"{args.user}/rdkit-wheel"]
-        notes.append(f"our A4P list (weight {args.ours_gap_beta}) as a third metric-identity fusion vote, only for "
-                     "molecules with no GLACIER and no finite ICEBERG score")
+        notes.append(f"our A4P list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
+                     f"molecules, {args.ours_gap_beta} only for molecules with no GLACIER and no finite ICEBERG score")
     pseudo_ds = []
     if args.pseudo:
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])

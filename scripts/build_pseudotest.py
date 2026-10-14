@@ -87,6 +87,8 @@ def main() -> None:
         if (r.get('Spectrum_type') != 'MS2' or add is None or r.get('Instrument_type') not in HIGH_RES
                 or len(r['peaks']) < args.min_peaks or not r.get('SMILES') or not r.get('PrecursorMZ')):
             continue
+        if '*' in r['SMILES'] or '|' in r['SMILES']:      # маркушевы структуры (R-группы) — не молекулы
+            continue
         try:
             prec = float(r['PrecursorMZ'].split()[0])
         except ValueError:
