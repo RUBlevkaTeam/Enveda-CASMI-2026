@@ -442,6 +442,9 @@ def main() -> None:
                     help="наш A4P третьим голосом слияния у всех молекул (вес; без флага — выкл.)")
     ap.add_argument("--ours-nogl-beta", type=float, default=None,
                     help="наш A4P третьим голосом слияния у молекул без GLACIER — пустые и только ICEBERG (вес)")
+    ap.add_argument("--ours-model", default="A4P", help="наша LTR-модель для голоса OURS (A4G3 — из выхода этапа обучения)")
+    ap.add_argument("--ours-kernel", default=None,
+                    help="выход кернела с моделью --ours-model (kernel_sources; например casmi-train-a4g3)")
     ap.add_argument("--msnet-lam", type=float, default=None,
                     help="вес MSNet рядом с GLACIER в перестановке групп одной формулы (без флага — выкл.)")
     ap.add_argument("--zoli-gap-beta", type=float, default=None,
@@ -472,8 +475,14 @@ def main() -> None:
     if args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta:
         code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
         i_eng = next(i for i in code if "ENG_FILES = {" in "".join(nb["cells"][i]["source"]))
-        src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40, model="A4P")
-        body = OURS_CELL.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(
+        src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40,
+                                 model=args.ours_model)
+        cell = OURS_CELL
+        if args.ours_kernel:                    # выход этапа обучения — ещё один вход нашего пайплайна (find по имени)
+            old = "'casmi-static', 'rdkit-wheel')"
+            assert cell.count(old) == 1
+            cell = cell.replace(old, f"'casmi-static', 'rdkit-wheel', {args.ours_kernel!r})")
+        body = cell.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(
             beta=args.ours_gap_beta, beta_all=args.ours_all_beta, beta_nogl=args.ours_nogl_beta)
         if args.zoli_gap_beta:
             body += "\n" + ZOLI_CELL.format(beta=args.zoli_gap_beta)
@@ -488,7 +497,7 @@ def main() -> None:
         if args.zoli_gap_beta:
             notes.append(f"the core retrieval of teammate zoli800's V7 (no GLACIER, no generation) for molecules without "
                          f"[M+H]+, as another fusion vote (weight {args.zoli_gap_beta}) where E006 has no GLACIER/ICE")
-        notes.append(f"our A4P list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
+        notes.append(f"our {args.ours_model} list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
                      f"molecules, {args.ours_nogl_beta} for molecules without GLACIER, {args.ours_gap_beta} only for "
                      "molecules with no GLACIER and no finite ICEBERG score")
     ms_ds = []
@@ -527,10 +536,11 @@ def main() -> None:
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
         "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds,
-        "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
+        "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
+        "kernel_sources": [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
     print(f"готово: {out / fn}; ячеек {len(nb['cells'])}; join N {args.join_n}; PairTail {args.pairtail}; "
-          f"A4P в пробелах {args.ours_gap_beta}")
+          f"{args.ours_model} в пробелах {args.ours_gap_beta}")
 
 
 if __name__ == "__main__":
