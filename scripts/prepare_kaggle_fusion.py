@@ -288,8 +288,18 @@ _s12 = _cg._s.apply(lambda x: np.sort(x.to_numpy())[::-1][:2])
 _ours_conf = {str(m): {'p1': float(_p1[m]), 'margin': float(v[0] - v[1]) if len(v) > 1 else 10.0} for m, v in _s12.items()}
 """
 
-def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = False) -> str:
-    """Скрипт из нашего ноутбука: конфиг (A4P, без проб) → библиотека → LTR (→ генерация) → топ-k в $OURS_OUT."""
+# Библиотечное сходство молекулы для BASE без Engine 1 (prepare_kaggle_e006.py --no-e1): lib_max — максимум cos_max по
+# кандидатам (как приоритет ICE в нашем ноутбуке; гейт PubChem LIB_TAU), lib_ent — то же по ent_max (для перекалибровки
+# LIB_TAU: шкала Engine 1 другая). Нет признака у всех кандидатов → 0
+EXTRA_CODE = """_lx = f.groupby('molecule_id', sort=False)[[c for c in ('cos_max', 'ent_max') if c in f.columns]].max().fillna(0.0)
+_ours_extra = {str(m): {'lib_max': float(r.get('cos_max', 0.0)), 'lib_ent': float(r.get('ent_max', 0.0))}
+               for m, r in _lx.iterrows()}
+"""
+
+
+def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = False, extra: bool = False) -> str:
+    """Скрипт из нашего ноутбука: конфиг (A4P, без проб) → библиотека → LTR (→ генерация) → топ-k в $OURS_OUT.
+    extra — ещё и библиотечное сходство молекул (EXTRA_CODE) в $OURS_OUT с суффиксом _extra.json."""
     nb = json.load(open(nb_path))
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     cfg, setup, cache, main = cells[0], cells[1], cells[2], cells[3]
@@ -302,7 +312,7 @@ def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = Fal
     assert m, "preds = ltr.rank_top(f, score) не найден"
     # CONF_CODE — с отступом строки preds: в ноутбуке она внутри ветки LTR (иначе IndentationError, oursgap v1)
     main = main[:m.start()] + f"{m.group(1)}preds = ltr.rank_top(f, score, k={k})\n" + \
-        textwrap.indent(CONF_CODE, m.group(1)) + main[m.end():]
+        textwrap.indent(CONF_CODE + (EXTRA_CODE if extra else ""), m.group(1)) + main[m.end():]
     if gen:
         old_gen = "preds = {m: gen_preds.get(m, v) for m, v in preds.items()}"
         assert main.count(old_gen) == 1
@@ -312,6 +322,10 @@ def ours_runner_source(nb_path, k: int = 40, model: str = "A4P", gen: bool = Fal
             "_ours_conf = globals().get('_ours_conf', {})\n"
             "_json.dump(_ours_conf, open(os.environ['OURS_OUT'].replace('.json', '_conf.json'), 'w'))\n"
             "print('OURS conf:', len(_ours_conf))\n")
+    if extra:
+        dump += ("_ours_extra = globals().get('_ours_extra', {})\n"
+                 "_json.dump(_ours_extra, open(os.environ['OURS_OUT'].replace('.json', '_extra.json'), 'w'))\n"
+                 "print('OURS extra (lib_max):', len(_ours_extra))\n")
     body = "\n\n".join([cfg, setup, cache, main, dump])
     # под защитой __main__: сборка кэша и фрагментация запускают процессы через spawn, а без защиты каждый дочерний
     # процесс заново выполнял бы весь скрипт (зависание; в Jupyter этого нет — у __main__ там нет файла)

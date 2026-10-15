@@ -27,12 +27,44 @@ N кандидатов PubChem-канала (структуры вне пула)
   python scripts/prepare_kaggle_e006.py ... --pairtail --slug casmi26-e006-pairtail --out e006_pairtail_kernel
   python scripts/prepare_kaggle_e006.py ... --ours-gap-beta 1.0 --slug casmi26-e006-oursgap --out e006_oursgap_kernel
   kaggle kernels push -p artifacts/kaggle/<out> --accelerator NvidiaTeslaT4
+
+Чистая сборка (docs/compliance-2026-10-15.md: WP0, WP3, WP5, WP10) — только веса с кодом обучения и разрешённые данные:
+--clean: allowlist датасетов (CLEAN_ALLOWED; всё остальное — ошибка сборки), отключены CLEAN_DROP (Engine 1 и
+   FPNet A+B ahmedberatozer, FPNet и строки pv-ранкера prvsiyan, DreaMS hengck23, колесо eveliaveldrine, zoli800),
+   PubChem-канал выключен (до --pc-ours), хвост DreaMS удалён, атрибуция всех источников — в первой ячейке.
+   Требует --no-e1 и --e2-nofp; несовместим с --join-n, --pairtail, --zoli-gap-beta.
+--no-e1 (WP5): ячейки Engine 1 (v4n) заменены: локальный chem (ключ метрики, нейтральная масса) и BASE из нашего A4P
+   (--base-src ours, по умолчанию) или RRF(OURS 1.0, ENG 0.6) (--base-src rrf) в формате (smis, keys, lib_max, scores,
+   forms); lib_max — из выгрузки ours_runner (cos_max), POOLPOP выключен; ячейка ICE без `del V, E, bank` (вход ICE, как
+   в E006, = BASE ∪ ENG ∪ PC); итоговый run_manifest без MANIFEST v4b.
+   'ours' устроен как E006 (первый список — OURS вместо v4n, ENG вливается один раз с ALPHA 0.6 в яч. 26/30/33).
+   'rrf' считает ENG дважды: внутри BASE (0.6) и снова в яч. 26/30/33 — при расхождении списков топ-1 ENG обгоняет топ-1
+   OURS (1/(3+4) + 0.6/4 = 0.293 против 0.25), хотя ENG без FP слабее A4P (0.272 против 0.313); только для сравнения.
+--e2-nofp (WP3): Engine 2 без FP-моделей prvsiyan и без pv-ранкера (rank_train.npz): только nofp-ранкер megayak,
+   PairTail выключен, датасеты casmi26-fp-models-v2 / casmi26-ranker-features отключены, хвост DreaMS удалён.
+--pc-ours (WP4): ячейка PubChem-канала — наш раннер (scripts/pc_channel_runner.py + casmi/pubchem_channel.py, встроены
+   литералами) на нашей FPNet (fpnet_f* из casmi-artifacts) в своём процессе, выход тот же pc_lists.json; отключены
+   casmi26-v3-models и casmi26-pubchem-tier (хранилище — зеркало в датасете dmitriigluzdov). Слияние E006 прежнее, кроме
+   порогов в единицах f·z: REL_TH и продвижение rel > PC_REL_PROMO — константы ячейки канала: из калибровки --pc-calib
+   (casmi.pubchem_channel calibrate на псевдотесте), из --pc-rel-th / --pc-rel или предварительные PC_OURS_REL_TH /
+   PC_OURS_REL_PROMO (c10: 600 / 150 в сырых единицах нашей FPNet — до калибровки). --pc-taut-top N — раннеру.
+   Работает и без --clean (тогда из яч. настройки убираются только пути v3).
+Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
+
+--ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
+   папка models/ (в results/ — одноимённый файл оценки, find нашего ноутбука взял бы первое совпадение).
+
+  python scripts/prepare_kaggle_e006.py ... --clean --no-e1 --e2-nofp --ours-gap-beta 1.0 --base-src ours \\
+      --ours-model A4R --ours-kernel casmi-train-a4ptrain --slug casmi26-clean-min0 --out clean_min0_kernel
+  python scripts/prepare_kaggle_e006.py ... --clean --no-e1 --e2-nofp --pc-ours --ours-gap-beta 1.0 --base-src rrf \\
+      --slug casmi26-clean-min1 --out clean_min1_kernel [--pc-calib pc_calib.json]
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -219,6 +251,19 @@ ALL_BRANCH_NEW = '''        _ob = scope.get("OURS_ALL_BETA") or (scope.get("OURS
 GAP_REPORT_OLD = '            "fallback_rows": sum(a["branch"] == "ice_fallback" for a in audits),\n'
 GAP_REPORT_NEW = GAP_REPORT_OLD + ('            "ours_gap_rows": sum(a["branch"] == "ours_gap" for a in audits),\n'
                                    '            "ours_all_rows": sum(bool(a.get("ours_all")) for a in audits),\n')
+
+# OURS-KERNEL: модель --ours-model из выхода кернела обучения. В выходе два файла <MODEL>.json — models/ (модель) и
+# results/ (оценка), а find нашего ноутбука берёт первое совпадение glob: подключается только папка models/
+OURS_KERNEL_AT = "    print('ours input:', sorted(os.listdir(_oi)), flush=True)\n"
+OURS_KERNEL_LINK = """    # OURS-KERNEL (kratosyan): из выхода {kernel} — только папка models/ с {model}.json (в results/ — одноимённая оценка)
+    _kd = [h for pat in ('/kaggle/input/{{s}}', '/kaggle/input/*/{{s}}', '/kaggle/input/*/*/{{s}}')
+           for h in glob.glob(pat.format(s={kernel!r})) if os.path.isdir(h)]
+    _km = sorted({{os.path.dirname(p) for _k in _kd
+                  for p in glob.glob(os.path.join(_k, '**', 'models', {model_json!r}), recursive=True)}}, key=len)
+    assert _km, ('OURS-KERNEL: нет models/{model}.json', {kernel!r}, _kd)
+    if not os.path.exists(os.path.join(_oi, {kernel!r})):
+        os.symlink(_km[0], os.path.join(_oi, {kernel!r}))
+"""
 
 
 PSEUDO_COMP_OLD = "COMP = os.path.dirname(find('test.parquet'))\n"
@@ -470,6 +515,621 @@ MS_GL_NEW = '''                [{}, gl] + ([scope["MS_SCORES"].get(mid, {})] if 
 '''
 
 
+# ---- чистая сборка (docs/compliance-2026-10-15.md) ----------------------------------------------------------------
+# --clean отключает: веса без опубликованного кода обучения и всё, что только на них опирается (разд. 2 документа)
+E2NOFP_DROP = ["prvsiyan/casmi26-fp-models-v2",       # E2-1: FPNet Engine 2 (подготовка данных не опубликована)
+               "prvsiyan/casmi26-ranker-features"]    # E2-2: строки pv-ранкера (сборщик make_ranker3 не опубликован)
+CLEAN_DROP = ["ahmedberatozer/casmi26-fpnet-full1",   # E1-1: банк FPNet Engine 1
+              "ahmedberatozer/casmi26-v4b-models",    # E1-2…E1-6: FPNet A/B/D, ranker_v4b, fragnet (+ код MIT)
+              "ahmedberatozer/casmi26-v3-models",     # PC-1, E1-15: FPNet A+B PubChem-канала, ranker v3.6
+              "hengck23/hengck23-dreams-enveda-casmi26",   # E2-6: хвост DreaMS (ячейка финального прохода)
+              "eveliaveldrine/rdkit-wheels",          # SIM-6: не грузится (колесо ICEBERG берётся из casmi26-iceberg)
+              ] + E2NOFP_DROP + ZOLI_DATASETS         # WP10: zoli800 из финалов исключён
+# с --pc-ours (в любой сборке): FPNet A+B не нужен, хранилище PubChem — зеркало в датасете dmitriigluzdov
+PC_OURS_DROP = ["ahmedberatozer/casmi26-v3-models",   # PC-1: FPNet A+B (+ ranker_0.pkl — только якорь пути V3MOD)
+                "ahmedberatozer/casmi26-pubchem-tier"]   # PC-3: структуры PubChem (find PC_DIR → зеркало)
+# allowlist --clean: только данные, официальные чекпойнты MassSpecGym и наш код/веса; всё прочее — ошибка сборки
+CLEAN_ALLOWED = [
+    "ahmedberatozer/casmi26-v2-pool",                 # E1-12: пул train.parquet + COCONUT, детерминированные таблицы
+    "ahmedberatozer/casmi26-iceberg",                 # SIM-1: ICEBERG msg_all (ms-pred, MIT) + колёса окружения
+    "ahmedberatozer/casmi26-glacier",                 # SIM-2: GLACIER MSG (ms-pred, MIT)
+    "ahmedberatozer/casmi26-pubchem-tier",            # PC-3: структуры PubChem (данные; без --pc-ours)
+    "dmitriigluzdov/casmi26-pubchem-popularity-prior",   # PC-4, E1-13: популярность PubChem (build_pop.py в датасете)
+    "prvsiyan/coconut-casmi26-candidates",            # E2-7: COCONUT (CC BY 4.0)
+    "prvsiyan/chebi-lipidmaps-casmi26",               # E2-8: ChEBI + LIPID MAPS
+    "megayak/casmi26-simulated-ranker-rows",          # E2-4: nofp-строки «нашего ранкера» Engine 2 (без признаков моделей)
+    "metric/rdkit-2026-3-3-wheel",                    # E1-16: RDKit скорера
+    "{user}/casmi-code", "{user}/casmi-artifacts", "{user}/casmi-static", "{user}/rdkit-wheel",   # OURS (наш код и веса)
+    "{user}/casmi-e1-code",                           # WP0: MIT-код ahmedberatozer (casmi) отдельно от его весов
+    "{user}/casmi-pseudo",                            # --pseudo: псевдотест MassBank
+]
+# код, которого в чистой сборке быть не должно (загрузка недопустимых весов); проверяется после всех патчей
+CLEAN_FORBIDDEN = ["find('casmi26-v4b-models", "find('casmi26-v3-models", "casmi26-fpnet-full1/", "import v1engine",
+                   "MAN[", "'casmi26-fp-models-v2' in p", "E.find('rank_train.npz')", "fit_pv_rankers(pv_rank_path)",
+                   "dreams_np_mass.npy", "V3MOD", "V4MOD", "_zoli_run",
+                   # megayak/casmi26-simulated-ranker-rows в allowlist ради nofp-строк, но в нём же лежат строки,
+                   # посчитанные FPNet megayak (fppair — PairTail, E2-3; fp16k), и сами веса ours_fpnet_*.pt (R9)
+                   "sim_rank_rows_fppair", "sim_rank_rows_fp16k", "ours_fpnet",
+                   "'/kaggle/working/pc_runner.py'"]   # PubChem-канал v3 (FPNet A+B, PC-1); --pc-ours — свой раннер
+
+# яч. 7 (настройка): без путей и MANIFEST v4b/v3
+C7_V_OLD = r"""V4CODE = os.path.dirname(os.path.dirname(find('casmi26-v4b-models/**/casmi/engine.py')))
+V4MOD = os.path.dirname(find('casmi26-v4b-models/**/MANIFEST.json'))
+V3CODE = os.path.dirname(os.path.dirname(find('casmi26-v3-models/**/casmi/engine.py')))
+V3MOD = os.path.dirname(find('casmi26-v3-models/**/ranker_0.pkl'))
+"""
+C7_V_NEW = ("# CLEAN (kratosyan): без ahmedberatozer v4b / v3 / fpnet-full1 — их веса без кода обучения "
+            "(docs/compliance-2026-10-15.md)\n")
+C7_MAN_OLD = r"""MAN = json.load(open(os.path.join(V4MOD, 'MANIFEST.json')))
+bad = []
+for rel, h in sorted(MAN['files'].items()):
+    p = os.path.join(V4CODE, rel[len('code/'):]) if rel.startswith('code/') else os.path.join(V4MOD, rel)
+    if not os.path.exists(p) or sha256(p) != h:
+        bad.append(rel)
+assert not bad, f'dataset files differ from MANIFEST.json: {bad}'
+print('V4CODE', V4CODE, '\nV4MOD', V4MOD, '\nV3CODE', V3CODE, '\nPOOL', POOL_DIR, '\nPC', PC_DIR, '\nCOMP', COMP)
+print(f"{len(MAN['files'])} files match MANIFEST.json; families {MAN['families']}", f'{time.time()-T0:.0f}s')
+"""
+C7_MAN_NEW = "print('CLEAN: POOL', POOL_DIR, '| PC', PC_DIR, '| COMP', COMP, f'{time.time()-T0:.0f}s')\n"
+# яч. 7: строки истории v4f…v4n описывают отключённые веса (банк fpnet_full1, FPNet A, fe_v4, ранкер) — в чистой сборке
+# вместо них одна строка о том, что не грузится
+C7_DOC_OLD = """'''CASMI26 v4n = v4i + ICE_LAM = GL_LAM = 1.0 (v4l, LB 0.380) + engine FP bank fpnet_full1 (v4m, LB 0.378)'''
+'''CASMI26 v4i = v4h + PubChem-only channel pass-1 depth N1 1000 -> 5000 (recall; gate/slots unchanged)'''
+'''CASMI26 v4h = v4g + GLACIER third re-scoring term: z(ranker) + 0.5 z(ICEBERG) + 0.5 z(GLACIER) (casmi26-glacier)'''
+'''casmi26 v28 = v17 + pool popularity re-rank of the base list (mu 0.15, mode A); v17 = Ahmed v4g + popularity prior in the PubChem list (see make_v17.py)'''
+'''CASMI26 v4f = v4b (FPNet A engine bank, LB 0.354) + ICEBERG post-ranker isomer re-scoring = the v3.6 model (v1 engine + FPNet A + moderate generation + gated PubChem channel, LB 0.358)'''
+'''+ fe_v4 feature families computed on the SAME v1 engine run (derivation evidence / class-3 priors, fragmentation 2.0,'''
+'''analog-structure relations, DreamsFP views) + a ranker retrained on the v1-engine simulation sim1x with them.'''
+'''Built by work/analysis/fe_v4/build_v4v1.py -- edit there.'''
+"""
+C7_DOC_NEW = ("'''Setup of the v4n notebook (ahmedberatozer lineage). CLEAN build (kratosyan): engine 1 (FPNet bank, feature "
+              "families, ranker) and the v3 PubChem FPNet are not loaded; only paths, the RDKit wheel and constants.'''\n")
+
+# тексты для людей (яч. 3, 5, 6, 11, 23): в чистой сборке не описывать отключённое как работающее
+SETUP_DOC_MARK = "'''## 1. Setup"
+SETUP_DOC = """'''## 1. Setup
+
+Locates every dataset and installs the competition's RDKit wheel. Clean build: the ahmedberatozer v4b / v3 model packages
+are not attached, so there is no manifest check. The popularity-prior parameters of the PubChem channel (`POP_LAM = 0.25`,
+`POP_UNION = 200`) are still set__PC_OFF__.
+'''
+"""
+ENG_DOC_OLD = [
+    ("'''## 3. Engine 2: two-ranker engine (BIO + AFIX)\n", "'''## 3. Engine 2: BIO + AFIX engine without fingerprint models\n"),
+    ("analog propagation, prvsiyan's fingerprint models and MetFrag-lite fragment matching.\n",
+     "analog propagation and MetFrag-lite fragment matching. prvsiyan's fingerprint models are off in this build (their "
+     "feature columns are zero).\n"),
+    ("- **Ranking** blends two gradient-boosted rankers.\n",
+     "- **Ranking** uses one gradient-boosted ranker, trained in the notebook on megayak's simulated rows without "
+     "fingerprint features (`sim_rank_rows_nofp.npz`); prvsiyan's ranker on `rank_train.npz` is off.\n"),
+]
+PC_MERGE_DOC = """'''## 8. Gated PubChem merge: a no-op in this clean build
+
+The PubChem-only channel is off (`PC = {}`), so every base list is kept as it is; the cell still writes `submission.csv`
+and `run_manifest.json`.
+'''
+"""
+V11_DREAMS_OLD = "and mass-compatible DreaMS candidates into vacant slots;"
+V11_DREAMS_NEW = "and mass-compatible DreaMS candidates into vacant slots (the DreaMS tail is removed in this fork);"
+CREDITS_MARK = "'''Credits & Attribution\n"
+CREDITS_E1 = ("@ahmedberatozer — engine, ranker, pool, PubChem, full FPNet and simulator packages: https://www.kaggle.com/ahmedberatozer\n",
+              "@ahmedberatozer — engine, ranker, pool, PubChem, full FPNet and simulator packages: https://www.kaggle.com/ahmedberatozer"
+              " (this fork does not run his engine 1, its ranker or its FPNet bank__PC_FP__)\n")
+CREDITS_PV = ("@prvsiyan — analog propagation, spectral matching and fingerprint models: https://www.kaggle.com/code/prvsiyan/"
+              "analog-propagation-casmi-2026-baseline\n",
+              "@prvsiyan — analog propagation, spectral matching and fingerprint models: https://www.kaggle.com/code/prvsiyan/"
+              "analog-propagation-casmi-2026-baseline (his fingerprint models and ranker rows are not used in this fork)\n")
+CREDITS_DREAMS = ("@hengck23 — inherited hengck23-dreams-enveda-casmi26 structural candidate resource: https://www.kaggle.com/hengck23\n",
+                  "@hengck23 — inherited hengck23-dreams-enveda-casmi26 structural candidate resource: https://www.kaggle.com/hengck23"
+                  " (removed in this fork)\n")
+CREDITS_MORE = ("ChEBI/LIPID MAPS and COCONUT resources remain credited in inherited code and input metadata.\n",
+                "ChEBI/LIPID MAPS and COCONUT resources remain credited in inherited code and input metadata.\n"
+                "Fork additions (kratosyan): the full attribution of this fork (ms-pred, ICEBERG, GLACIER, MassSpecGym, data "
+                "sources and reused code) is in the first cell.\n")
+
+# яч. 14–15 (PubChem-канал) при --clean без --pc-ours
+PC_OFF_DOC = """'''## 4. PubChem-only channel: off in this clean build
+
+The FPNet A+B models of this channel have no published training code, so the channel is not run (`PC = {}`): the gate keeps
+every base list, and the simulator input is the base list plus engine 2.
+'''
+"""
+PC_OFF_CELL = """# PC-OFF (kratosyan): PubChem-канал выключен — FPNet A+B (ahmedberatozer/casmi26-v3-models) без кода обучения
+# (docs/compliance-2026-10-15.md, PC-1); канал на нашей FPNet — флаг --pc-ours (WP4). Дальше E006 видит PC = {}.
+PC = {}
+print('PC-OFF: PubChem channel disabled (no reproducible FPNet A+B)', f'{time.time()-T0:.0f}s', flush=True)
+"""
+PC_OFF_SMOKE_OLD = "        assert all(eng[mid]['smiles'] and pc.get(mid, {}).get('pc') for mid in processed)\n"
+PC_OFF_SMOKE_NEW = "        assert all(eng[mid]['smiles'] for mid in processed)   # PC-OFF (kratosyan): PubChem-канала нет\n"
+
+# ---- --pc-ours (WP4): PubChem-канал на нашей FPNet вместо pc_runner с FPNet A+B ahmedberatozer (casmi26-v3-models)
+# Наш раннер (scripts/pc_channel_runner.py + src/casmi/pubchem_channel.py) встраивается литералами на момент сборки, поверх
+# пакета из kratosyan/casmi-code (ноутбук не зависит от того, обновлён ли датасет кода). Выход — тот же pc_lists.json
+# {mid: {pc, pc_fz, pc_keys, fz_top, S, top_pop, best_pool_fz, target}}: гейт и слияние E006 дальше не меняются, кроме
+# двух порогов в единицах f·z (REL_TH — агрессивные слоты, PC_REL_PROMO — продвижение топ-1 по rel; в E006 600 и 250).
+# Хранилище PubChem — зеркало casmi26-pubchem-tier/ в датасете dmitriigluzdov (данные), сам tier и v3 не подключаются.
+# Пороги без калибровки — ПРЕДВАРИТЕЛЬНЫЕ, до калибровки на псевдотесте (python -m casmi.pubchem_channel calibrate по
+# pc_lists.diag.json прогона --pseudo и дампу A+B → --pc-calib): числа c10 (REL_TH 600, продвижение rel > 150) как есть,
+# но в сырых единицах f·z нашей FPNet (Morgan-2048, одна усреднённая модель). Шкала не измерена; ожидаем её в разы мельче
+# шкалы A+B (10 226 бит), тогда агрессивные слоты и продвижение по rel почти не срабатывают и гейт сводится к мягким слотам
+# + продвижению по S и популярности (S — z-оценка, от масштаба не зависит). Число сработавших — merge stats в логе.
+PC_OURS_REL_TH, PC_OURS_REL_PROMO = 600.0, 150.0
+PC_OURS_DEADLINE, PC_OURS_WORKERS, PC_OURS_GRACE = 10800, 4, 900   # с на списки (--deadline), процессы окон, запас
+PC_OURS_V3_OLD = """V3CODE = os.path.dirname(os.path.dirname(find('casmi26-v3-models/**/casmi/engine.py')))
+V3MOD = os.path.dirname(find('casmi26-v3-models/**/ranker_0.pkl'))
+"""
+PC_OURS_V3_NEW = "# PC-OURS (kratosyan): без ahmedberatozer/casmi26-v3-models — PubChem-канал на нашей FPNet\n"
+PC_OURS_V3_PRINT = ("'\\nV3CODE', V3CODE, ", "")
+PC_OURS_TH_OLD = "LIB_TAU, REL_TH = 0.9, 600.0\n"
+PC_OURS_TH_NEW = ("LIB_TAU = 0.9   # PC-OURS (kratosyan): REL_TH — в ячейке PubChem-канала, в шкале нашей FPNet "
+                  "(E006: 600.0)\n")
+PC_OURS_PROMO_NEW = "or (rel > PC_REL_PROMO):  # PC-OURS (kratosyan): E006 250.0"   # константа — в ячейке канала
+PC_OURS_MANIFEST_AT = "               ice_n_scored=_ice_n, gl_n_scored=_gl_n,\n"
+PC_OURS_MANIFEST_ADD = "               pc_ours=PC_OURS_INFO,   # PC-OURS (kratosyan): пороги, калибровка, итог\n"
+PSEUDO_DUMP_PC_OLD = "                         OURS_GAP_BETA=globals().get('OURS_GAP_BETA')),\n"
+PSEUDO_DUMP_PC_NEW = ("                         OURS_GAP_BETA=globals().get('OURS_GAP_BETA'),\n"
+                      "                         REL_TH=REL_TH, PC_REL_PROMO=PC_REL_PROMO, PC_OURS=PC_OURS_INFO),\n")
+PC_OURS_DOC = """'''## 4. PubChem-only channel on our FPNet, with a popularity prior
+
+This channel searches the PubChem structures that are not in the main candidate pool (about 105 million; the copy of
+ahmedberatozer's `casmi26-pubchem-tier` inside dmitriigluzdov's popularity dataset). The spectrum fit f·z comes from our
+FPNet (`fpnet_f0..f3` in kratosyan/casmi-artifacts: Morgan radius 2, 2048 bits, trained with our own code); the list
+follows E006's runner: score = z(f·z) + 0.25 · (log(1 + #PubChem substances) + log(1 + #PubMed papers)) over the 5000
+best structures by f·z plus the 200 most documented ones in the mass window. The gate thresholds of the merge (`REL_TH`,
+`PC_REL_PROMO`) are set in the next cell, in this channel's scale: __STATUS__.
+'''
+"""
+PC_OURS_MERGE_DOC = """'''## 8. Gated PubChem merge
+
+E006's gate, unchanged except two thresholds. PubChem-only candidates are merged only without a strong library match
+(`lib_max < LIB_TAU`). If the best PubChem structure fits the spectrum better than the best pool candidate by more than
+`REL_TH` (rel = fz_top - best_pool_fz), they take slots 2, 4, 6, 8 and 10, otherwise slots 4, 8, 12, 16 and 20. The top
+PubChem structure leads when rel > `PC_REL_PROMO`, or when its score S > 6 and its popularity >= 5. The thresholds are set
+in the PubChem-channel cell: __STATUS__.
+'''
+"""
+PC_OURS_CELL = r"""# PC-OURS (kratosyan): PubChem-канал на нашей FPNet (WP4, docs/compliance-2026-10-15.md) вместо pc_runner
+# с FPNet A+B ahmedberatozer (casmi26-v3-models: нет кода обучения, PC-1). Раннер — scripts/pc_channel_runner.py + casmi/
+# pubchem_channel.py (встроены на момент сборки поверх пакета из kratosyan/casmi-code; алгоритм списка переписан по образцу
+# pc_runner / probe_core2 + V17 E006 — canqiang, Apache-2.0; ядро зонда — ahmedberatozer, MIT) в своём процессе. Выход тот
+# же: pc_lists.json {mid: {pc, pc_fz, pc_keys, fz_top, S, top_pop, best_pool_fz, target}} (+ pc_lists.diag.json — сырые
+# f·z для калибровки). Входы: fpnet_f*.pt из kratosyan/casmi-artifacts, хранилище PC_DIR (зеркало casmi26-pubchem-tier в
+# dmitriigluzdov), популярность CASMI_POP_DIR, пул POOL_DIR (данные).
+import shutil, signal
+PC_OURS_MODULE = __MODULE__
+PC_OURS_RUNNER = __RUNNER__
+PC_OURS_CALIB = __CALIB__   # pc_calib.json (python -m casmi.pubchem_channel calibrate); None — сырые f·z
+PC_OURS_TAUT_TOP, PC_OURS_DEADLINE, PC_OURS_WORKERS = __TAUT_TOP__, __DEADLINE__, __WORKERS__
+# пороги гейта слияния (ячейка «gated PubChem merge») в шкале этого канала: REL_TH — агрессивные слоты (E006 600),
+# PC_REL_PROMO — продвижение топ-1 PubChem по rel = fz_top − best_pool_fz (E006 250, c10 150)
+REL_TH, PC_REL_PROMO = __REL_TH__, __REL_PROMO__
+PC_OURS_INFO = dict(rel_th=REL_TH, rel_promo=PC_REL_PROMO, calibrated=PC_OURS_CALIB is not None, status=__STATUS__,
+                    taut_top=PC_OURS_TAUT_TOP, deadline=PC_OURS_DEADLINE)
+print('PC-OURS: REL_TH', REL_TH, '| PC_REL_PROMO', PC_REL_PROMO, '|', PC_OURS_INFO['status'], flush=True)
+PC = {}
+try:
+    _t0 = time.time()
+    def _pc_ds(slug):
+        _h = [h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+              for h in glob.glob(pat.format(s=slug)) if os.path.isdir(h)]
+        assert _h, ('PC-OURS: нет датасета', slug)
+        return sorted(_h, key=len)[0]
+    _pkg = sorted({os.path.dirname(p) for p in glob.glob(os.path.join(_pc_ds('casmi-code'), '**', 'pipeline.py'),
+                                                          recursive=True)
+                   if os.path.exists(os.path.join(os.path.dirname(p), 'fpnet_model.py'))}, key=len)
+    _mdl = sorted({os.path.dirname(p) for p in glob.glob(os.path.join(_pc_ds('casmi-artifacts'), '**', 'fpnet_f0.pt'),
+                                                          recursive=True)}, key=len)
+    assert _pkg and _mdl, ('PC-OURS: нет пакета casmi или fpnet_f0.pt', _pkg, _mdl)
+    assert 'popularity-prior' in PC_DIR, ('PC-OURS: хранилище PubChem не из зеркала dmitriigluzdov', PC_DIR)
+    _cd = '/kaggle/working/pc_ours_code'            # пакет casmi: ссылки на файлы casmi-code + встроенный модуль канала
+    shutil.rmtree(_cd, ignore_errors=True)
+    os.makedirs(os.path.join(_cd, 'casmi'))
+    for _f in os.listdir(_pkg[0]):
+        if _f not in ('__pycache__', 'pubchem_channel.py'):
+            os.symlink(os.path.join(_pkg[0], _f), os.path.join(_cd, 'casmi', _f))
+    open(os.path.join(_cd, 'casmi', 'pubchem_channel.py'), 'w').write(PC_OURS_MODULE)
+    open('/kaggle/working/pc_channel_runner.py', 'w').write(PC_OURS_RUNNER)
+    _cmd = [sys.executable, '/kaggle/working/pc_channel_runner.py', '--code', _cd,
+            '--test', os.path.join(COMP, 'test.parquet'), '--out', '/kaggle/working/pc_lists.json',
+            '--models', _mdl[0], '--pool-meta', os.path.join(POOL_DIR, 'pool_meta.parquet'), '--pc-dir', PC_DIR,
+            '--pop-dir', os.environ['CASMI_POP_DIR'], '--pop-lam', str(POP_LAM), '--pop-union', str(POP_UNION),
+            '--workers', str(PC_OURS_WORKERS), '--deadline', str(PC_OURS_DEADLINE), '--k', '25',
+            '--taut-top', str(PC_OURS_TAUT_TOP)]
+    if PC_OURS_CALIB is not None:                  # калибровка подобрана при других настройках — раннер падает
+        open('/kaggle/working/pc_calib.json', 'w').write(PC_OURS_CALIB)
+        _cmd += ['--calib', '/kaggle/working/pc_calib.json', '--strict-calib']
+    print('PC-OURS $', ' '.join(_cmd[1:]), flush=True)
+    with open('/kaggle/working/pc_channel.log', 'w') as _lf:   # своя группа процессов: по сроку — вместе с обработчиками
+        _p = subprocess.Popen(_cmd, stdout=_lf, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            _rc = _p.wait(timeout=PC_OURS_DEADLINE + __GRACE__)
+        except subprocess.TimeoutExpired:
+            os.killpg(_p.pid, signal.SIGKILL); _p.wait(); _rc = 'killed after timeout'
+    print(open('/kaggle/working/pc_channel.log').read()[-3000:], flush=True)
+    assert _rc == 0, ('PC-OURS: раннер', _rc)
+    PC = json.load(open('/kaggle/working/pc_lists.json'))
+    PC_OURS_INFO.update(n_lists=len(PC), n_nonempty=sum(bool(v.get('pc')) for v in PC.values()),
+                        secs=round(time.time() - _t0))
+    if not IS_RERUN:                               # коммит: у всех молекул smoke непустой список (как assert наблюдателя)
+        _sm = sorted(set(pd.read_parquet(os.path.join(COMP, 'test.parquet'),
+                                         columns=['molecule_id']).molecule_id.astype(str)))
+        assert all(PC.get(m, {}).get('pc') for m in _sm), ('PC-OURS: пустые списки на коммите',
+                                                           [m for m in _sm if not PC.get(m, {}).get('pc')])
+except Exception as e:
+    if not IS_RERUN:                               # коммит: поломка канала роняет ноутбук сразу
+        raise
+    PC = {}
+    print('PUBCHEM CHANNEL FAILED -> base lists only:', repr(e))
+print('PC-OURS:', json.dumps(PC_OURS_INFO, default=str), flush=True)
+print('pubchem lists', len(PC), f'{time.time()-T0:.0f}s')
+"""
+PC_OURS_STATUS_RAW = ("PROVISIONAL, not calibrated: raw f·z units of our FPNet (casmi.pubchem_channel calibrate on the "
+                      "pseudo-test is pending)")
+
+# яч. 16–20 (Engine 1) при --no-e1: описание, общие импорты + локальный chem, заглушка, описание, BASE
+NO_E1_DOC = """'''## 5. Engine 1: off in this build
+
+Ahmed Berat Özer's v4n engine (FPNet bank fpnet_full1, feature families, ranker_v4b) is not run: its weights have no
+published training code. This cell keeps only shared imports and a local metric key / neutral mass helper.
+'''
+"""
+NO_E1_SHIM = r"""'''NO-E1 (kratosyan): Engine 1 (ahmedberatozer v4n: банк fpnet_full1, FPNet A/B/D, fragnet, ranker_v4b) выключен —
+у весов нет опубликованного кода обучения (docs/compliance-2026-10-15.md, WP5). Вместо chem из кода ahmedberatozer —
+локальные ключ метрики и нейтральная масса (наш код: как casmi.metric и casmi.adducts.parse_adduct).'''
+import re
+import numpy as np, pandas as pd, torch
+from functools import lru_cache
+from types import SimpleNamespace
+dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+_KEY_TE = []
+@lru_cache(maxsize=None)
+def _score_key(smiles):
+    '''Ключ слияния: канонический таутомер RDKit → InChIKey → 14 символов. Та же функция, что chem.score_key E006 и
+    canon_key Engine 2 (ключи списков сравнимы); стереохимию метрика v14 снимает в metric_identity финального прохода.'''
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem.MolStandardize import rdMolStandardize
+    RDLogger.DisableLog('rdApp.*')
+    if not _KEY_TE:
+        _KEY_TE.append(rdMolStandardize.TautomerEnumerator())
+    try:
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            return None
+        ik = Chem.MolToInchiKey(_KEY_TE[0].Canonicalize(mol))
+        return ik[:14] if ik else None
+    except Exception:
+        return None
+_MONO = {'H': 1.00782503207, 'Li': 7.0160034, 'C': 12.0, 'N': 14.0030740048, 'O': 15.99491461956, 'F': 18.99840322,
+         'Na': 22.9897692809, 'P': 30.97376163, 'S': 31.97207100, 'Cl': 34.96885268, 'K': 38.96370668,
+         'Ca': 39.9625909, 'Br': 78.9183371, 'I': 126.904473}
+_ELECTRON = 0.000548579909
+_ADDUCT_RE = re.compile(r'^\[(\d*)M((?:[+-]\d*[A-Z][A-Za-z0-9]*)*)\](\d*)([+-])$')
+_GROUP_RE = re.compile(r'([+-])(\d*)([A-Z][A-Za-z0-9]*)')
+_TOKEN_RE = re.compile(r'([A-Z][a-z]?)(\d*)')
+_ALIASES = {'FA': 'CH2O2', 'HCOO': 'CHO2', 'ACN': 'C2H3N'}
+def _group_mass(group):
+    group, pos, mass = _ALIASES.get(group, group), 0, 0.0
+    for t in _TOKEN_RE.finditer(group):
+        if t.start() != pos or t.group(1) not in _MONO:
+            return None
+        mass += _MONO[t.group(1)] * int(t.group(2) or 1); pos = t.end()
+    return mass if pos and pos == len(group) else None
+@lru_cache(maxsize=None)
+def _adduct_shift(adduct):
+    '''Аддукт → (множитель, сдвиг) в смысле M = (m/z − сдвиг) / множитель; не разобран — None.'''
+    a = _ADDUCT_RE.match(str(adduct).replace(' ', ''))
+    if a is None:
+        return None
+    n, z = int(a.group(1) or 1), int(a.group(3) or 1) * (1 if a.group(4) == '+' else -1)
+    delta = 0.0
+    for sign, count, group in _GROUP_RE.findall(a.group(2)):
+        gm = _group_mass(group)
+        if gm is None:
+            return None
+        delta += (1 if sign == '+' else -1) * int(count or 1) * gm
+    return n / abs(z), (delta - z * _ELECTRON) / abs(z)
+def _neutral_mass(mz, adduct):
+    mz, out = np.asarray(mz, dtype=np.float64), np.full(len(mz), np.nan)
+    for i, a in enumerate(adduct):
+        r = _adduct_shift(a)
+        if r is not None:
+            out[i] = (mz[i] - r[1]) / r[0]
+    return out
+chem = SimpleNamespace(score_key=_score_key, neutral_mass=_neutral_mass)
+print('NO-E1: Engine 1 off; local chem (metric key, neutral mass); device', dev, f'{time.time()-T0:.0f}s', flush=True)
+"""
+NO_E1_STUB = ("# NO-E1 (kratosyan): ячейка движка v1 (банк FPNet fpnet_full1, V1FE с семействами fe_v4, ranker_v4b) "
+              "удалена\n")
+NO_E1_BASE_DOC = """'''## 6. Base lists without Engine 1
+
+The base list of each molecule (top 60) is our __MODEL__ list (`BASE_SRC = 'ours'`) or a weighted reciprocal-rank fusion
+by metric key of our __MODEL__ list (weight 1.0) and the engine-2 list (weight 0.6): score = sum of weight / (3 + rank)
+(`BASE_SRC = 'rrf'`). This build: `BASE_SRC = __BASE_SRC__`. No pool-popularity re-rank.
+'''
+"""
+NO_E1_BASE = r"""'''NO-E1 (kratosyan): базовые списки без Engine 1 — BASE[mid] = (smis, keys, lib_max, scores, forms), топ-TOPN.
+BASE_SRC 'ours' — наш список OURS (как v4n в E006: Engine 2 вливается один раз, в ячейках слияния), 'rrf' — взвешенный
+RRF по ключу метрики: OURS (1.0) и Engine 2 (BASE_ALPHA), K BASE_KRR; Engine 2 тогда голосует дважды (здесь и в слиянии).
+lib_max — библиотечное сходство нашего пайплайна (cos_max из ours_lists_extra.json): шкала не как у Engine 1, гейт LIB_TAU
+нужно перекалибровать. POOLPOP выключен: популярность привязана к строкам пула v4n, A4P и так учитывает PMID.'''
+BASE_SRC, BASE_ALPHA, BASE_KRR = __BASE_SRC__, 0.6, 3.0
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _CMFb
+from rdkit import Chem as _Chb
+@lru_cache(maxsize=None)
+def _bform(s):
+    try:
+        return _CMFb(_Chb.MolFromSmiles(s))
+    except Exception:
+        return s
+def base_fusion(lists, key, offset=3.0, limit=60):
+    '''Взвешенный RRF: lists = [(smiles, keys | None, вес)]. Один голос на ключ в списке, ранг — среди уникальных ключей
+    списка; представитель ключа — первый встреченный SMILES; равные скоры — в порядке появления.'''
+    sc, rep = {}, {}
+    for smis, keys, w in lists:
+        seen = set()
+        for i, s in enumerate(smis):
+            if not s:
+                continue
+            k = (keys[i] if keys is not None and i < len(keys) else None) or key(s)
+            if not k or k in seen:
+                continue
+            seen.add(k)
+            sc[k] = sc.get(k, 0.0) + w / (offset + len(seen))
+            rep.setdefault(k, s)
+    order = sorted(sc, key=lambda k: -sc[k])[:limit]
+    return [rep[k] for k in order], order, [sc[k] for k in order]
+te = pd.read_parquet(os.path.join(COMP, 'test.parquet'))
+te['nm'] = chem.neutral_mass(te.precursor_mz.values.astype(np.float64), te.adduct.values)
+mols = list(te.groupby('molecule_id', sort=False))
+BASE, n_err = {}, 0
+try:
+    OURS_EXTRA = json.load(open('/kaggle/working/ours_lists_extra.json'))
+except Exception as _e:
+    OURS_EXTRA = {}
+    print('NO-E1: ours_lists_extra.json missing -> lib_max 0:', repr(_e), flush=True)
+_miss = [str(m) for m, _ in mols if not OURS.get(str(m))]
+print('NO-E1: BASE from', BASE_SRC, '| molecules', len(mols), '| without OURS list', len(_miss), _miss[:10], flush=True)
+if not IS_RERUN:   # коммит: без нашего списка BASE молча стал бы списком Engine 2 (или пустым) — пусть коммит упадёт
+    assert not _miss and all(str(m) in OURS_EXTRA for m, _ in mols), ('NO-E1: OURS не покрыл smoke', _miss)
+for gi, (mid, sub) in enumerate(mols):
+    smis, keys, lib_max, scs, forms = [], [], 0.0, [], []
+    try:
+        lists = [(list(OURS.get(str(mid)) or []), None, 1.0)]
+        if BASE_SRC == 'rrf':
+            _e = ENG.get(str(mid)) or {}
+            lists.append((list(_e.get('smiles') or []), list(_e.get('keys') or []), BASE_ALPHA))
+        smis, keys, scs = base_fusion(lists, chem.score_key, offset=BASE_KRR, limit=TOPN)
+        forms = [_bform(s) for s in smis]
+        lib_max = float((OURS_EXTRA.get(str(mid)) or {}).get('lib_max') or 0.0)
+    except Exception as e:
+        print('ERROR', mid, repr(e)); n_err += 1
+    BASE[mid] = (smis, keys, lib_max, scs, forms)
+print('errors', n_err, '| empty base lists', sum(not v[0] for v in BASE.values()), '| POOLPOP off',
+      f'{time.time()-T0:.0f}s', flush=True)
+'''Keep ranked overflow for append-only final coverage.'''
+BASE_TAIL_CANDIDATES = {str(k): list(v[0]) for k, v in BASE.items()}
+"""
+# яч. 22 (ICEBERG/GLACIER): без del V, E, bank (NameError глушил ICE и GLACIER). Вход ICE не меняется: BASE ∪ ENG ∪ PC
+# у молекул со списком Engine 2; без него скоры ICE/GL нигде не используются (BASE_ICE выключен, яч. 26/30 и
+# _factorial_entry такие молекулы пропускают) — их, как в E006, не считаем (на скрытом тесте ENG покрывает всё)
+NO_E1_DEL_OLD = "    del V, E, bank; gc.collect(); torch.cuda.empty_cache()\n"
+NO_E1_DEL_NEW = "    gc.collect(); torch.cuda.empty_cache()   # NO-E1 (kratosyan): моделей Engine 1 в памяти нет\n"
+# яч. 24 (гейт PubChem → run_manifest): без MANIFEST v4b
+NO_E1_MAN_OLD = "               families=MAN['families'],\n"
+NO_E1_MAN_NEW = "               base_src=BASE_SRC,   # NO-E1 (kratosyan): без MANIFEST v4b (было семейства Engine 1)\n"
+PSEUDO_DUMP_NOE1_OLD = "             pc_meta={"
+PSEUDO_DUMP_NOE1_NEW = ("             ours_extra=globals().get('OURS_EXTRA', {}), base_src=globals().get('BASE_SRC'),\n"
+                        + PSEUDO_DUMP_NOE1_OLD)
+
+# яч. 29 (финальный проход): хвост DreaMS (hengck23) — глобальный поиск dreams_np_*.npy по всем датасетам
+DREAMS_GLOB_OLD = "_dm_paths = sorted(glob.glob('/kaggle/input/**/dreams_np_mass.npy', recursive=True))\n"
+DREAMS_GLOB_NEW = ("_dm_paths = []   # NO-DREAMS (kratosyan): хвост DreaMS (hengck23-dreams-enveda-casmi26) удалён — "
+                   "нет кода обучения\n")
+DREAMS_BLOCK_OLD = """    if len(_revised) < 25 and np.isfinite(_target) and _target > 0 and _dm_paths:
+        if _dm_mass is None:
+            _dd = Path(_dm_paths[0]).parent
+            _dm_mass = np.load(_dd / 'dreams_np_mass.npy').astype(np.float64)
+            _dm_smiles = np.load(_dd / 'dreams_np_smiles.npy', allow_pickle=True)
+            assert len(_dm_mass) == len(_dm_smiles)
+            _dm_order = np.argsort(_dm_mass, kind='stable')
+            _dm_sorted = _dm_mass[_dm_order]
+        _lo, _hi = np.searchsorted(_dm_sorted, [_target * (1 - 10e-6), _target * (1 + 10e-6)])
+        _ix = _dm_order[_lo:_hi]
+        _ix = _ix[np.argsort(np.abs(_dm_mass[_ix] - _target), kind='stable')]
+        _mass_candidates = [s.decode() if isinstance(s, bytes) else str(s) for s in _dm_smiles[_ix]]
+        _revised = safe_extend(_revised, _mass_candidates)
+        _dreams_used += len(_revised) - _after_ranked
+"""
+
+# E2-NOFP (WP3, патчи a, b): встроенные исходники Engine 2 (литералы ячейки ENG_FILES) правятся при сборке
+E2NOFP_RUNNER = [
+    ("    fp_models = sorted(p for p in glob.glob('/kaggle/input/**/fp_*.pt', recursive=True) "
+     "if 'casmi26-fp-models-v2' in p)\n",
+     "    fp_models = []   # E2-NOFP (kratosyan): без FPNet prvsiyan (casmi26-fp-models-v2) — FP-признаки нулевые\n"),
+    ("E.find('rank_train.npz'), fp_models,", "None, fp_models,"),
+    ("    bl = E.blend_scores(S['pv'], S['ours'], 0.88)\n",
+     "    bl = S['ours']   # E2-NOFP (kratosyan): только nofp-ранкер (pv-ранкер на rank_train.npz prvsiyan выключен)\n"),
+]
+E2NOFP_ENGINE = [
+    ('''    pvr, nfeat = fit_pv_rankers(pv_rank_path)
+    s_pv = score_molecules(recs, pvr, ["base"], use_fp=True)
+    del pvr
+    subs = make_submissions(mols, recs, {"blend": blend_scores(s_pv, s_ours, w_pv), "pv": s_pv, "ours": s_ours},
+                            sample_path, workers)
+''', '''    # E2-NOFP (kratosyan): без pv-ранкера prvsiyan (rank_train.npz) и без FP-моделей — только nofp-ранкер
+    assert pv_rank_path is None and not fp_model_paths, (pv_rank_path, fp_model_paths)
+    s_pv = None
+    subs = make_submissions(mols, recs, {"ours": s_ours}, sample_path, workers)
+'''),
+]
+
+ATTRIBUTION = """
+## Attribution
+
+- Base notebook: canqiang/casmi26-e006-window-40-ice-fallback-true and the public notebooks it builds on or that this fork
+  adds: flexonafft, obstacledeveloper, samanyu1808, antriksharya, seyitkaangunes, prvsiyan, megayak (code under
+  Apache-2.0; their credit cells are kept below).
+- Engine 2: prvsiyan (analog propagation, spectral matching, MetFrag-lite, COCONUT and ChEBI/LIPID MAPS candidate pools)
+  and megayak (two-ranker engine, simulated ranker rows `sim_rank_rows_nofp.npz`).
+- ahmedberatozer: candidate pool `casmi26-v2-pool` (train.parquet + COCONUT) and PubChem structure store (data); his
+  `casmi` / `fe_v4` code (engine 1) is MIT since 2026-10-13. ICEBERG/GLACIER inference packages `casmi26-iceberg` /
+  `casmi26-glacier`, repackaged by ahmedberatozer; the licence of their wrapper code (ice_runner, fuse, gl_runner, shim)
+  is not stated (being clarified).
+- ICEBERG and GLACIER models: ms-pred (coleygroup, https://github.com/coleygroup/ms-pred, commit 708148c2, MIT). The
+  checkpoints in `casmi26-iceberg` / `casmi26-glacier` are presented by ahmedberatozer as the ms-pred MassSpecGym models;
+  their tensor equality with the official ms-pred checkpoints is being verified (originals: Dropbox shares from the
+  ms-pred README, `kwm35ih8tlfnshfrcq8ot`: ICEBERG msg_all gen/inten, `ta99j0mp1w7qzek5zvy3w`: GLACIER_checkpoint.zip;
+  training recipes `configs/iceberg/msg_all`, `run_scripts/iceberg/msg_all/run_all.sh`,
+  `run_scripts/glacier/01_train_joint.sh`). ICEBERG: Goldman et al., Anal. Chem. 2024; Wang et al. 2025, bioRxiv
+  10.1101/2025.05.28.656653. GLACIER: Wang, Wang, Coley 2026, arXiv:2606.29161. MassSpecGym: Bushuiev et al.,
+  NeurIPS 2024 Datasets and Benchmarks.
+- dmitriigluzdov: PubChem popularity prior (`casmi26-pubchem-popularity-prior`).
+- Data: COCONUT (CC BY 4.0), ChEBI, LIPID MAPS, PubChem; competition train.parquet; official metric RDKit 2026.03.3 wheel.
+- kratosyan (this team): __MODEL__ learning-to-rank list (our code and weights: casmi-code, casmi-artifacts,
+  casmi-static__KERNEL__).
+"""
+ATTRIBUTION_PC_AT = "- dmitriigluzdov: PubChem popularity prior (`casmi26-pubchem-popularity-prior`).\n"
+ATTRIBUTION_PC = """- dmitriigluzdov: PubChem popularity prior (`casmi26-pubchem-popularity-prior`); in this build also the copy of
+  ahmedberatozer's PubChem structure store inside it (`casmi26-pubchem-tier/`).
+- PubChem-only channel (this build): our FPNet `fpnet_f0..f3` (casmi-artifacts, trained with our own code); the list
+  algorithm is rewritten after the runner of canqiang's E006 (pc_runner / probe core with the V17 popularity patch,
+  Apache-2.0; the probe core is by ahmedberatozer, MIT).
+"""
+
+
+def replace_cell(nb: dict, marker: str, source: str) -> None:
+    """Ячейка кода с marker (ровно одна) целиком заменяется на source."""
+    hit = [c for c in nb["cells"] if c["cell_type"] == "code" and marker in "".join(c["source"])]
+    assert len(hit) == 1, (marker, len(hit))
+    hit[0]["source"] = source.splitlines(keepends=True)
+
+
+def patch_literal(nb: dict, marker: str, anchor: str, pairs: list[tuple[str, str]]) -> None:
+    """Строковый литерал ячейки marker, содержащий anchor (встроенный исходник файла): замены pairs внутри его значения
+    (каждая — ровно одно вхождение); литерал переписывается через repr — в ноутбуке уже исправленный исходник."""
+    hit = [c for c in nb["cells"] if c["cell_type"] == "code" and marker in "".join(c["source"])]
+    assert len(hit) == 1, (marker, len(hit))
+    s = "".join(hit[0]["source"])
+    lits = [n for n in ast.walk(ast.parse(s))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and anchor in n.value]
+    assert len(lits) == 1, (anchor, len(lits))
+    seg = ast.get_source_segment(s, lits[0])
+    assert s.count(seg) == 1, anchor
+    val = lits[0].value
+    for old, new in pairs:
+        assert val.count(old) == 1, (anchor, old[:60], val.count(old))
+        val = val.replace(old, new)
+    hit[0]["source"] = s.replace(seg, repr(val)).splitlines(keepends=True)
+
+
+def drop_dreams_tail(nb: dict) -> None:
+    """Финальный проход без хвоста DreaMS: глобальный поиск dreams_np_*.npy по всем датасетам и ветка дозаполнения."""
+    patch_cell(nb, DREAMS_GLOB_OLD, [(DREAMS_GLOB_OLD, DREAMS_GLOB_NEW), (DREAMS_BLOCK_OLD, "")])
+
+
+def clean_allowed(user: str, pc_ours: bool = False) -> set[str]:
+    """Allowlist датасетов чистой сборки."""
+    allowed = {d.format(user=user) for d in CLEAN_ALLOWED}
+    return allowed - set(PC_OURS_DROP) if pc_ours else allowed
+
+
+def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False) -> None:
+    """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
+    недопустимых весов (CLEAN_FORBIDDEN)."""
+    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours)]
+    if bad:
+        raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
+    bad = [k for k in meta["kernel_sources"] if not k.startswith(f"{user}/")] + list(meta["model_sources"])
+    if bad:
+        raise ValueError(f"--clean: чужие ядра или модели: {bad}")
+    code = []
+    for c in nb["cells"]:                       # исходник ячейки + значения её строк (встроенные файлы — без экранирования)
+        if c["cell_type"] == "code":
+            s = "".join(c["source"])
+            code += [s] + [n.value for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    bad = [t for t in CLEAN_FORBIDDEN if any(t in s for s in code)]
+    if bad:
+        raise ValueError(f"--clean: в ноутбуке осталась загрузка недопустимых весов: {bad}")
+
+
+def fill(template: str, values: dict[str, str]) -> str:
+    """Подстановка меток за один проход (подставленный текст — встроенные исходники — повторно не просматривается);
+    каждая метка — ровно один раз."""
+    for tok in values:
+        assert template.count(tok) == 1, (tok, template.count(tok))
+    return re.sub("|".join(map(re.escape, values)), lambda m: values[m.group(0)], template)
+
+
+def pc_ours_calib(path: str, pop: tuple[float, int], taut_top: int) -> tuple[str, dict, dict]:
+    """--pc-calib: (текст pc_calib.json, гейт, под который она подобрана, её info). Калибровка (casmi.pubchem_channel
+    calibrate) переводит rel нашего канала в шкалу A+B под пороги info.gate (rel_th, rel_promo). Настройки прогона, на
+    котором она подобрана (info.fit_cfg), сверяются с тем, что ячейка передаст раннеру: cfg (POP_LAM/POP_UNION ячейки
+    настройки, --taut-top, прочее — по умолчанию), прибор, имя моделей, delta; модели и их sha256 сверяет сам раннер
+    (--strict-calib: на коммите — падение)."""
+    from dataclasses import asdict
+
+    from casmi import pubchem_channel as pcc
+    text = Path(path).read_text()
+    cal = pcc.Calibration(**json.loads(text))
+    fit = cal.info.get("fit_cfg")
+    if not fit:
+        raise ValueError(f"--pc-calib {path}: нет info.fit_cfg — калибровку подбирать по <out>.diag.json раннера")
+    cfg = pcc.ChannelCfg(pop_lam=pop[0], pop_union=pop[1], taut_top=taut_top)
+    cur = pcc.run_signature(dict(cfg=asdict(cfg), instr=None, name="fpnet", paths=dict(delta=False)))
+    skip = ("models", "model_sha256")
+    diff = pcc.signature_diff({k: v for k, v in fit.items() if k not in skip},
+                              {k: v for k, v in cur.items() if k not in skip})
+    if diff:
+        raise ValueError(f"--pc-calib {path} подобрана при других настройках раннера:\n  " + "\n  ".join(diff))
+    return text, {**pcc.GATE, **(cal.info.get("gate") or {})}, cal.info
+
+
+def patch_pc_ours(nb: dict, args) -> tuple[list[str], str]:
+    """--pc-ours (WP4): ячейка PubChem-канала (маркер PC_RUN_OLD) → PC_OURS_CELL: наш раннер с тем же выходом
+    pc_lists.json; REL_TH (из яч. настройки) и порог продвижения rel (литерал 250.0 ячейки слияния) — константы этой
+    ячейки: калибровка --pc-calib (гейт, под который она подобрана) или флаги --pc-rel-th / --pc-rel, иначе
+    PC_OURS_REL_TH / PC_OURS_REL_PROMO (предварительные). Остальное слияние не меняется; smoke-проверка непустых списков
+    PC наблюдателем остаётся. Без --clean из яч. настройки убираются пути v3 (V3CODE/V3MOD). → (датасеты, заметка)."""
+    setup = next("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"
+                 and PC_OURS_TH_OLD in "".join(c["source"]))
+    pm = re.search(r"^POP_LAM, POP_UNION = ([0-9.]+), ([0-9]+)", setup, re.M)
+    assert pm, "POP_LAM, POP_UNION не найдены в ячейке настройки"
+    pop = (float(pm.group(1)), int(pm.group(2)))
+    info = {}
+    if args.pc_calib:
+        calib, gate, info = pc_ours_calib(args.pc_calib, pop, args.pc_taut_top)
+        rel_th, promo = gate["rel_th"], gate["rel_promo"]
+        status = (f"calibrated on the pseudo-test ({Path(args.pc_calib).name}: our rel mapped onto the A+B scale of the "
+                  f"gate REL_TH {gate['rel_th']:g} / rel {gate['rel_promo']:g}, {info.get('n')} molecules)")
+    else:
+        calib, rel_th, promo, status = None, PC_OURS_REL_TH, PC_OURS_REL_PROMO, PC_OURS_STATUS_RAW
+    if args.pc_rel_th is not None or args.pc_rel is not None:
+        rel_th = rel_th if args.pc_rel_th is None else args.pc_rel_th
+        promo = promo if args.pc_rel is None else args.pc_rel
+        status += f"; thresholds set by flag: REL_TH {rel_th:g}, rel {promo:g}"
+    if not rel_th > promo:
+        raise ValueError(f"--pc-ours: порог продвижения rel {promo:g} должен быть ниже REL_TH {rel_th:g}")
+    cell = fill(PC_OURS_CELL, {
+        "__MODULE__": repr((config.PROJECT_ROOT / "src" / "casmi" / "pubchem_channel.py").read_text()),
+        "__RUNNER__": repr((config.PROJECT_ROOT / "scripts" / "pc_channel_runner.py").read_text()),
+        "__CALIB__": repr(calib), "__TAUT_TOP__": repr(int(args.pc_taut_top)), "__DEADLINE__": repr(PC_OURS_DEADLINE),
+        "__WORKERS__": repr(PC_OURS_WORKERS), "__GRACE__": repr(PC_OURS_GRACE), "__REL_TH__": repr(float(rel_th)),
+        "__REL_PROMO__": repr(float(promo)), "__STATUS__": repr(status)})
+    replace_cell(nb, "## 4. PubChem-only channel", PC_OURS_DOC.replace("__STATUS__", status))
+    replace_cell(nb, PC_RUN_OLD, cell)
+    patch_cell(nb, PC_OURS_TH_OLD, [(PC_OURS_TH_OLD, PC_OURS_TH_NEW)]
+               + ([] if args.clean else [(PC_OURS_V3_OLD, PC_OURS_V3_NEW), PC_OURS_V3_PRINT]))
+    patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_OURS_PROMO_NEW), (PC_OURS_MANIFEST_AT,
+                                                                  PC_OURS_MANIFEST_AT + PC_OURS_MANIFEST_ADD)])
+    replace_cell(nb, "'''## 8. Gated PubChem merge", PC_OURS_MERGE_DOC.replace("__STATUS__", status))
+    note = ("our PubChem-only channel instead of the FPNet A+B runner (WP4): our FPNet (fpnet_f0..f3, Morgan-2048) over the "
+            "PubChem store copy in dmitriigluzdov's dataset, E006's list algorithm and output (rewritten after "
+            "canqiang's pc_runner / probe core, Apache-2.0; probe core by ahmedberatozer, MIT)"
+            + (f", tautomer-canonical bits for the top {args.pc_taut_top}" if args.pc_taut_top else "")
+            + f"; gate thresholds REL_TH {rel_th:g} and promotion rel > {promo:g}: {status}")
+    return [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts"], note
+
+
 def embedded_module(nb: dict, name: str) -> str:
     """Исходник модуля из словаря EMBED ноутбука huseyinemreaksoy."""
     for c in nb["cells"]:
@@ -492,7 +1152,7 @@ def patch_cell(nb: dict, marker: str, pairs: list[tuple[str, str]]) -> None:
     hit[0]["source"] = s.splitlines(keepends=True)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
     ap.add_argument("--src", required=True, help="скачанный .ipynb E006 (canqiang)")
@@ -509,7 +1169,8 @@ def main() -> None:
                     help="наш A4P третьим голосом слияния у молекул без GLACIER — пустые и только ICEBERG (вес)")
     ap.add_argument("--ours-model", default="A4P", help="наша LTR-модель для голоса OURS (A4G3 — из выхода этапа обучения)")
     ap.add_argument("--ours-kernel", default=None,
-                    help="выход кернела с моделью --ours-model (kernel_sources; например casmi-train-a4g3)")
+                    help="выход кернела с моделью --ours-model (kernel_sources; например casmi-train-a4ptrain для A4R): "
+                         "подключается его папка models/")
     ap.add_argument("--msnet-lam", type=float, default=None,
                     help="вес MSNet рядом с GLACIER в перестановке групп одной формулы (без флага — выкл.)")
     ap.add_argument("--zoli-gap-beta", type=float, default=None,
@@ -519,10 +1180,52 @@ def main() -> None:
     ap.add_argument("--pc-rel", type=float, default=None,
                     help="порог rel в правиле продвижения PubChem (E006: 250; seyitkaangunes 0.446: 150)")
     ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
+    ap.add_argument("--clean", action="store_true",
+                    help="чистая сборка: allowlist датасетов, без весов без кода обучения (нужны --no-e1 --e2-nofp)")
+    ap.add_argument("--no-e1", action="store_true", help="без Engine 1 (v4n): BASE из нашего A4P или RRF(A4P, Engine 2)")
+    ap.add_argument("--base-src", choices=["ours", "rrf"], default=None,
+                    help="BASE при --no-e1: ours — наш список (по умолчанию; устроен как E006), rrf — RRF(OURS 1.0, "
+                         "Engine 2 0.6) по ключу метрики (Engine 2 голосует дважды — только для сравнения)")
+    ap.add_argument("--e2-nofp", action="store_true",
+                    help="Engine 2 без FP-моделей и pv-ранкера prvsiyan: только nofp-ранкер, без PairTail")
+    ap.add_argument("--pc-ours", action="store_true",
+                    help="PubChem-канал на нашей FPNet (WP4) вместо FPNet A+B; отключает casmi26-v3-models и "
+                         "casmi26-pubchem-tier (хранилище — зеркало dmitriigluzdov)")
+    ap.add_argument("--pc-calib", default=None,
+                    help="с --pc-ours: pc_calib.json (python -m casmi.pubchem_channel calibrate по псевдотесту) — "
+                         "встроить; "
+                         "пороги — гейт, под который она подобрана (без неё — предварительные PC_OURS_REL_TH/PROMO)")
+    ap.add_argument("--pc-rel-th", type=float, default=None,
+                    help="с --pc-ours: REL_TH гейта (агрессивные слоты) в шкале нашего канала (E006: 600)")
+    ap.add_argument("--pc-taut-top", type=int, default=0,
+                    help="с --pc-ours: f·z по каноничному таутомеру у N лучших (раннер --taut-top; 0 — сырые биты)")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.clean and not (args.no_e1 and args.e2_nofp):
+        ap.error("--clean требует --no-e1 и --e2-nofp: веса Engine 1 и FP-модели Engine 2 в чистой сборке отключены")
+    if args.clean and (args.join_n > 0 or args.pairtail or args.zoli_gap_beta):
+        ap.error("--clean несовместим с --join-n (Engine 1), --pairtail (строки FPNet megayak) и --zoli-gap-beta (WP10)")
+    if args.no_e1 and args.join_n > 0:
+        ap.error("--join-n встраивает PubChem в Engine 1 — с --no-e1 несовместим")
+    if args.e2_nofp and args.pairtail:
+        ap.error("--e2-nofp выключает PairTail: его строки и признаки посчитаны FP-моделями")
+    if args.base_src and not args.no_e1:
+        ap.error("--base-src — только с --no-e1")
+    if args.pc_ours and args.join_n > 0:
+        ap.error("--join-n правит ячейку PubChem-канала E006 (pc_runner) — с --pc-ours несовместим")
+    if not args.pc_ours and (args.pc_calib or args.pc_rel_th is not None or args.pc_taut_top):
+        ap.error("--pc-calib, --pc-rel-th и --pc-taut-top — только с --pc-ours")
+    if args.pc_taut_top < 0:
+        ap.error("--pc-taut-top ≥ 0")
+    if args.no_e1 and args.base_src is None:
+        args.base_src = "ours"
+    return args
+
+
+def build(args: argparse.Namespace) -> tuple[dict, dict]:
+    """Ноутбук и kernel-metadata форка E006 по флагам (без записи на диск)."""
     nb = json.load(open(args.src))
     notes = []
     if args.join_n > 0:
@@ -540,18 +1243,27 @@ def main() -> None:
         patch_cell(nb, "ENG_FILES = {", [(ENG_WRITE_OLD, PAIRTAIL + ENG_WRITE_OLD), (PAIRTAIL_CHECK_OLD, PAIRTAIL_CHECK_NEW)])
         notes.append("the PairTail ranker in engine 2 (imranarif536 V44 PairTail, megayak sim_rank_rows_fppair.npz): "
                      "LambdaRank ranks blended 0.85/0.15 with the engine-2 blend, engine-2 top-1 locked")
+    if args.e2_nofp:                            # WP3 (a, b) — исходники Engine 2; (d) — датасеты ниже; (e) — DreaMS
+        patch_literal(nb, "ENG_FILES = {", "fp_models = sorted(p for p in glob.glob(", E2NOFP_RUNNER)
+        patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2NOFP_ENGINE)
+        notes.append("engine 2 without fingerprint models: only the megayak nofp ranker (no prvsiyan FPNet, no pv ranker "
+                     "on rank_train.npz, no PairTail)")
+    if args.e2_nofp or args.clean:
+        drop_dreams_tail(nb)
+        patch_cell(nb, V11_DREAMS_OLD, [(V11_DREAMS_OLD, V11_DREAMS_NEW)])
+        notes.append("the DreaMS mass tail of the final pass removed (hengck23-dreams-enveda-casmi26)")
     ours_ds = []
-    if args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta:
+    if args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1:   # --no-e1: OURS — основа BASE
         code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
         i_eng = next(i for i in code if "ENG_FILES = {" in "".join(nb["cells"][i]["source"]))
         src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40,
-                                 model=args.ours_model)
-        cell = OURS_CELL
-        if args.ours_kernel:                    # выход этапа обучения — ещё один вход нашего пайплайна (find по имени)
-            old = "'casmi-static', 'rdkit-wheel')"
-            assert cell.count(old) == 1
-            cell = cell.replace(old, f"'casmi-static', 'rdkit-wheel', {args.ours_kernel!r})")
-        body = cell.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(
+                                 model=args.ours_model, extra=args.no_e1)
+        cell = OURS_CELL.format(src=src, user=args.user)
+        if args.ours_kernel:                    # выход этапа обучения — ещё один вход нашего пайплайна (его models/)
+            assert cell.count(OURS_KERNEL_AT) == 1
+            cell = cell.replace(OURS_KERNEL_AT, OURS_KERNEL_LINK.format(
+                kernel=args.ours_kernel, model=args.ours_model, model_json=f"{args.ours_model}.json") + OURS_KERNEL_AT)
+        body = cell + "\n" + GAP_FUSE3.format(
             beta=args.ours_gap_beta, beta_all=args.ours_all_beta, beta_nogl=args.ours_nogl_beta)
         if args.zoli_gap_beta:
             body += "\n" + ZOLI_CELL.format(beta=args.zoli_gap_beta)
@@ -566,9 +1278,53 @@ def main() -> None:
         if args.zoli_gap_beta:
             notes.append(f"the core retrieval of teammate zoli800's V7 (no GLACIER, no generation) for molecules without "
                          f"[M+H]+, as another fusion vote (weight {args.zoli_gap_beta}) where E006 has no GLACIER/ICE")
-        notes.append(f"our {args.ours_model} list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
-                     f"molecules, {args.ours_nogl_beta} for molecules without GLACIER, {args.ours_gap_beta} only for "
-                     "molecules with no GLACIER and no finite ICEBERG score")
+        if args.clean or args.no_e1 or args.e2_nofp:   # новые сборки: только заданные веса; с одним --no-e1 — без заметки
+            parts = [f"weight {b} {w}" for b, w in ((args.ours_all_beta, "for all molecules"),
+                                                    (args.ours_nogl_beta, "for molecules without GLACIER"),
+                                                    (args.ours_gap_beta, "only for molecules with no GLACIER and no "
+                                                                         "finite ICEBERG score")) if b]
+            if parts:
+                notes.append(f"our {args.ours_model} list as an extra metric-identity fusion vote: " + ", ".join(parts)
+                             + (" (the base list is the same list, so there it only gets more weight against engine 2)"
+                                if args.base_src == "ours" else ""))
+        else:                                   # прежние сборки — заметка побайтно как была
+            notes.append(f"our {args.ours_model} list as a third metric-identity fusion vote: weight {args.ours_all_beta} "
+                         f"for all molecules, {args.ours_nogl_beta} for molecules without GLACIER, {args.ours_gap_beta} "
+                         "only for molecules with no GLACIER and no finite ICEBERG score")
+    if args.no_e1:                              # WP5: ячейки Engine 1 → локальный chem + BASE из OURS / RRF(OURS, ENG)
+        replace_cell(nb, "## 5. Engine 1:", NO_E1_DOC)
+        replace_cell(nb, "from casmi.build import build_spec_cache", NO_E1_SHIM)
+        replace_cell(nb, "import v1engine", NO_E1_STUB)
+        replace_cell(nb, "## 6. Main candidate lists",
+                     NO_E1_BASE_DOC.replace("__MODEL__", args.ours_model).replace("__BASE_SRC__", repr(args.base_src)))
+        replace_cell(nb, "POOLPOP_MU = 0.15", NO_E1_BASE.replace("__BASE_SRC__", repr(args.base_src)))
+        patch_cell(nb, NO_E1_DEL_OLD, [(NO_E1_DEL_OLD, NO_E1_DEL_NEW)])
+        patch_cell(nb, NO_E1_MAN_OLD, [(NO_E1_MAN_OLD, NO_E1_MAN_NEW)])
+        notes.append(f"no engine 1 (ahmedberatozer v4n): base lists = {args.base_src!r} ('ours': our {args.ours_model} "
+                     f"list; 'rrf': metric-key RRF of our {args.ours_model} list, weight 1.0, and engine 2, weight 0.6), "
+                     "no pool-popularity re-rank, a local metric key instead of ahmedberatozer's chem module")
+    pc_ds, pc_off = [], args.clean and not args.pc_ours
+    if args.clean:                              # WP0: без путей/MANIFEST v4b и v3 и без их описаний
+        patch_cell(nb, C7_V_OLD, [(C7_DOC_OLD, C7_DOC_NEW), (C7_V_OLD, C7_V_NEW), (C7_MAN_OLD, C7_MAN_NEW)])
+        replace_cell(nb, SETUP_DOC_MARK, SETUP_DOC.replace(
+            "__PC_OFF__", ", but the PubChem channel that uses them is off" if pc_off else
+            " and passed to our PubChem-channel runner" if args.pc_ours else ""))
+    if args.e2_nofp:
+        patch_cell(nb, ENG_DOC_OLD[0][0], ENG_DOC_OLD)
+    if pc_off:                                  # FPNet A+B (v3) отключён, своего канала нет — PubChem выключен
+        replace_cell(nb, "## 4. PubChem-only channel", PC_OFF_DOC)
+        replace_cell(nb, PC_RUN_OLD, PC_OFF_CELL)
+        patch_cell(nb, PC_OFF_SMOKE_OLD, [(PC_OFF_SMOKE_OLD, PC_OFF_SMOKE_NEW)])
+        replace_cell(nb, "'''## 8. Gated PubChem merge", PC_MERGE_DOC)
+        notes.append("the PubChem-only channel is off (its FPNet A+B has no published training code)")
+    if args.pc_ours:                            # WP4: свой раннер; пороги гейта — константы его ячейки
+        pc_ds, pc_note = patch_pc_ours(nb, args)
+        pc_ds = [d for d in pc_ds if d not in ours_ds]
+        notes.append(pc_note)
+    if args.clean:
+        notes.append("CLEAN build: dataset allowlist; no third-party weights without published training code "
+                     "(ahmedberatozer fpnet-full1 / v4b / v3, prvsiyan fp-models-v2 / ranker-features, hengck23 DreaMS, "
+                     "zoli800)")
     ms_ds = []
     if args.msnet_lam:
         i_fac = next(i for i, c in enumerate(nb["cells"]) if "def _factorial_entry(scope):" in "".join(c["source"]))
@@ -578,16 +1334,23 @@ def main() -> None:
         ms_ds = [f"{args.user}/casmi-code-gnn", f"{args.user}/casmi-msnet-models"]
         notes.append(f"MSNet scores (multi-spectrum bi-encoder trained against hard isomer decoys) as an extra "
                      f"same-formula re-scorer next to GLACIER, weight {args.msnet_lam}")
-    if args.pc_rel is not None:
+    if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
                      "(seyitkaangunes/casmi26-e006-pubchem-promo-rel-150-lb-0-446)")
     pseudo_ds = []
     if args.pseudo:
+        dump = PSEUDO_DUMP
+        if args.no_e1:                          # + библиотечное сходство нашего пайплайна (калибровка LIB_TAU)
+            assert dump.count(PSEUDO_DUMP_NOE1_OLD) == 1
+            dump = dump.replace(PSEUDO_DUMP_NOE1_OLD, PSEUDO_DUMP_NOE1_NEW)
+        if args.pc_ours:                        # + пороги гейта нашего канала и итог раннера (калибровка офлайн)
+            assert dump.count(PSEUDO_DUMP_PC_OLD) == 1
+            dump = dump.replace(PSEUDO_DUMP_PC_OLD, PSEUDO_DUMP_PC_NEW)
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
         patch_cell(nb, PSEUDO_PRE_OLD, [(PSEUDO_PRE_OLD, PSEUDO_PRE_NEW)])
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-                            "source": PSEUDO_DUMP.splitlines(keepends=True)})
+                            "source": dump.splitlines(keepends=True)})
         i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
         nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                        "source": PSEUDO_ENG_FILL.splitlines(keepends=True)})
@@ -598,27 +1361,64 @@ def main() -> None:
                             "source": E2RANK2_CELL.splitlines(keepends=True)})
         notes.append("the engine-2 rank-2 insert of antriksharya/casmi26-e006-e2rank2 (engine-2 top-1 at rank 2 when it "
                      "differs from the final rank 1)")
+    attribution = []
+    if args.clean or args.no_e1 or args.e2_nofp:   # WP0: атрибуция в первой ячейке + пометки в унаследованных титрах
+        credits = [CREDITS_MORE]
+        if args.no_e1:
+            credits.append((CREDITS_E1[0], CREDITS_E1[1].replace("__PC_FP__", ", nor the FPNet A+B of the PubChem channel"
+                                                                 if args.clean or args.pc_ours else "; the PubChem "
+                                                                 "channel still uses his FPNet A+B")))
+        if args.e2_nofp:
+            credits.append(CREDITS_PV)
+        if args.e2_nofp or args.clean:
+            credits.append(CREDITS_DREAMS)
+        patch_cell(nb, CREDITS_MARK, credits)
+        attribution = [ATTRIBUTION.replace("__MODEL__", args.ours_model).replace(
+            "__KERNEL__", f", and the output of our training notebook {args.ours_kernel}" if args.ours_kernel else "")]
+        if args.pc_ours:
+            assert attribution[0].count(ATTRIBUTION_PC_AT) == 1
+            attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, ATTRIBUTION_PC)]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
     nb["cells"].insert(0, {"cell_type": "markdown", "metadata": {}, "source": [
         f"# CASMI26 E006 fork: {args.slug}\n\n",
         "Fork of canqiang/casmi26-e006-window-40-ice-fallback-true (LB 0.440; credits there). Added: "
-        + ("; ".join(notes) or "nothing (control copy)") + ".\n"]})
-    out = config.artifacts_dir() / "kaggle" / args.out
-    out.mkdir(parents=True, exist_ok=True)
-    fn = f"{args.slug}.ipynb"
-    json.dump(nb, open(out / fn, "w"), ensure_ascii=False, indent=1)
-    meta = json.load(open(args.src_meta))
-    (out / "kernel-metadata.json").write_text(json.dumps({
-        "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
+        + ("; ".join(notes) or "nothing (control copy)") + ".\n"] + attribution})
+    src_meta = json.load(open(args.src_meta))
+    datasets = [d for d in src_meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds + pc_ds
+    if args.clean:
+        drop = set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
+        datasets = [d for d in datasets if d not in drop]
+    elif args.e2_nofp or args.pc_ours:
+        drop = (set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
+        datasets = [d for d in datasets if d not in drop]
+    meta = {
+        "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
-        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds,
+        "dataset_sources": datasets,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
         "kernel_sources": [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else [], "model_sources": [],
-        "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
+        "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}
+    if args.clean:
+        check_clean(nb, meta, args.user, args.pc_ours)
+    return nb, meta
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    nb, meta = build(args)
+    out = config.artifacts_dir() / "kaggle" / args.out
+    out.mkdir(parents=True, exist_ok=True)
+    fn = meta["code_file"]
+    json.dump(nb, open(out / fn, "w"), ensure_ascii=False, indent=1)
+    (out / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
     print(f"готово: {out / fn}; ячеек {len(nb['cells'])}; join N {args.join_n}; PairTail {args.pairtail}; "
-          f"{args.ours_model} в пробелах {args.ours_gap_beta}")
+          f"{args.ours_model} в пробелах {args.ours_gap_beta}"
+          + (f"; CLEAN {args.clean}, без Engine 1 {args.no_e1} (BASE {args.base_src}), E2 без FP {args.e2_nofp}; "
+             f"датасетов {len(meta['dataset_sources'])}" if (args.clean or args.no_e1 or args.e2_nofp) else "")
+          + (f"; PubChem — наш канал, калибровка {args.pc_calib or 'нет (пороги предварительные)'}"
+             if args.pc_ours else ""))
 
 
 if __name__ == "__main__":
