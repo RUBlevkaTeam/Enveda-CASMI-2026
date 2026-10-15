@@ -582,11 +582,6 @@ def main() -> None:
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
                      "(seyitkaangunes/casmi26-e006-pubchem-promo-rel-150-lb-0-446)")
-    if args.e2rank2:
-        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-                            "source": E2RANK2_CELL.splitlines(keepends=True)})
-        notes.append("the engine-2 rank-2 insert of antriksharya/casmi26-e006-e2rank2 (engine-2 top-1 at rank 2 when it "
-                     "differs from the final rank 1)")
     pseudo_ds = []
     if args.pseudo:
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
@@ -598,6 +593,11 @@ def main() -> None:
                                        "source": PSEUDO_ENG_FILL.splitlines(keepends=True)})
         pseudo_ds = [args.pseudo]
         notes.append(f"PSEUDO run on {args.pseudo} (MassBank structures outside train) with a dump for offline evaluation")
+    if args.e2rank2:                            # после PSEUDO_DUMP: дамп — вывод слияния до хеджа (pseudo_eval)
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": E2RANK2_CELL.splitlines(keepends=True)})
+        notes.append("the engine-2 rank-2 insert of antriksharya/casmi26-e006-e2rank2 (engine-2 top-1 at rank 2 when it "
+                     "differs from the final rank 1)")
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
