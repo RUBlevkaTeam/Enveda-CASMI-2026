@@ -264,7 +264,8 @@ def load_train_lean(path, pops, drop) -> tuple[pd.DataFrame, list[str]]:
     import pyarrow.parquet as pq
     cols = pq.read_schema(path).names
     feats = feature_list(pd.DataFrame(columns=cols), drop)
-    need = list(dict.fromkeys(feats + [c for c in ("_qid", "_fold", "label", "_pop", "_mode", "pmid_log") if c in cols]))
+    need = list(dict.fromkeys(feats + [c for c in ("_qid", "_fold", "label", "_pop", "_mode", "pmid_log", "molecule_id")
+                                       if c in cols]))
     df = pd.read_parquet(path, columns=need, filters=[("_pop", "in", list(pops))])
     f64 = [c for c in feats if df[c].dtype == np.float64]
     df[f64] = df[f64].astype(np.float32)
@@ -283,6 +284,15 @@ def cmd_train(args):
         df = pd.concat([df, aug], ignore_index=True)
         print(f"контрфактические копии: {aug['_qid'].nunique()} запросов")
     weight = ltr.mixture_weights(df) if args.rec else None
+    if args.gap_weight != 1.0:   # A4G: запросы без [M+H]+ (там A4P работает в сабмите) — с весом ×gap_weight
+        qpath = next(p for p in (art / "ltr" / args.tag / "train_queries.parquet",
+                                 art / "ltr" / "rec2fp" / "train_queries.parquet") if p.exists())
+        gap = df["molecule_id"].isin(nomh_molecules(pd.read_parquet(qpath, columns=[io.C_MOL, io.C_ADDUCT]))).to_numpy()
+        w = (weight if weight is not None else np.ones(len(df))) * np.where(gap, args.gap_weight, 1.0)
+        qw = pd.Series(w).groupby(df["_qid"].to_numpy()).first()
+        weight = w / qw.mean()
+        print(f"запросы без [M+H]+: {df.loc[gap, '_qid'].nunique()} из {df['_qid'].nunique()}, вес ×{args.gap_weight}",
+              flush=True)
     if weight is not None:
         cls = ltr.query_classes(df)
         print("запросов по классам:", df.assign(_c=cls.to_numpy()).groupby("_c")["_qid"].nunique().to_dict())
@@ -331,18 +341,29 @@ def score_model(models, feats, f: pd.DataFrame) -> np.ndarray:
     return ltr.predict_ensemble(models, f, feats)
 
 
-def evaluate_model(art, name, tag, splits):
+def nomh_molecules(queries: pd.DataFrame) -> set:
+    """Молекулы без единого спектра [M+H]+ — у E006 там нет GLACIER, и наш A4P работает в сабмите именно на них (c3/c4)."""
+    has = queries[io.C_ADDUCT].astype(str).str.strip().eq("[M+H]+").groupby(queries[io.C_MOL].to_numpy()).any()
+    return set(has.index[~has.to_numpy()])
+
+
+def evaluate_model(art, name, tag, splits, subset=None):
     models, feats, own_tag = load_model(art, name)
     tag = tag or own_tag
     out, rr_scen = {}, {}
     for s in splits:
         sp = validation.Split.load(art / "splits", s)
+        keep = nomh_molecules(sp.queries) if subset == "nomh" else None
         out[s] = {}
         for mode in EVAL_MODES:
             f = pd.read_parquet(art / "ltr" / tag / f"eval_{s}_{mode}.parquet")
             rr = ltr.evaluate_scores(f, score_model(models, feats, f), sp.answers)
             if mode == "c0" and metric.mean_rr(rr) > 0:
                 raise AssertionError(f"УТЕЧКА в c0 ({s})")
+            if keep is not None:
+                rr = {m: v for m, v in rr.items() if m in keep}
+            if not rr:
+                continue
             vals = np.array(list(rr.values()))
             out[s][mode] = {"mrr": metric.mean_rr(rr), "top1": float((vals == 1).mean()),
                             "in_top25": float((vals > 0).mean()), "n_mol": len(rr), "rr": rr}
@@ -353,16 +374,24 @@ def evaluate_model(art, name, tag, splits):
 
 def cmd_evaluate(args):
     art = config.artifacts_dir()
-    res, rr_new, tag = evaluate_model(art, args.name, args.tag, args.splits)
-    print(f"признаки: {tag}\n| сплит | n | (a) | (b) | (c) | (c0) |\n|---|---|---|---|---|---|")
+    res, rr_new, tag = evaluate_model(art, args.name, args.tag, args.splits, args.subset)
+    print(f"признаки: {tag}; молекулы: {args.subset or 'все'}\n| сплит | n | (a) | (b) | (c) | (c0) |\n|---|---|---|---|---|---|")
     for s, r in res.items():
-        print(f"| {s} | {r['a']['n_mol']} | " + " | ".join(f"{r[m]['mrr']:.4f}" for m in EVAL_MODES) + " |")
+        if "a" in r:
+            print(f"| {s} | {r['a']['n_mol']} | " + " | ".join(f"{r[m]['mrr']:.4f}" if m in r else "—"
+                                                            for m in EVAL_MODES) + " |")
+    if args.base:   # Δ MRR к базе по каждому сплиту и режиму на тех же молекулах
+        res_b, _, _ = evaluate_model(art, args.base, tag, args.splits, args.subset)
+        print(f"\nΔ MRR к {args.base}:\n| сплит | (a) | (b) | (c) |\n|---|---|---|---|")
+        for s, r in res.items():
+            print(f"| {s} | " + " | ".join(f"{r[m]['mrr'] - res_b[s][m]['mrr']:+.4f}" if m in r and m in res_b[s] else "—"
+                                          for m in ("a", "b", "c")) + " |")
     sets = calib.load_weight_sets(art / "results")
     print(f"\nCALIB (точечные веса): {calib.calib_score(rr_new, sets['point']):.4f}")
     summary = {"name": args.name, "method": "ltr", "tag": tag, "splits": res,
                "calib": {k: calib.calib_score(rr_new, w) for k, w in sets.items()}}
     if args.base:
-        _, rr_base, _ = evaluate_model(art, args.base, tag, args.splits)
+        _, rr_base, _ = evaluate_model(art, args.base, tag, args.splits, args.subset)
         d, lo, hi = calib.paired_bootstrap(rr_new, rr_base, sets["point"])
         print(f"Δ CALIB к {args.base}: {d:+.4f} [{lo:+.4f}, {hi:+.4f}] (95% ДИ, парный бутстреп)")
         t = calib.robustness_table(rr_new, rr_base, sets)
@@ -370,7 +399,8 @@ def cmd_evaluate(args):
         print(t.round(4).to_string())
         summary["vs_base"] = {"base": args.base, "delta": d, "ci": [lo, hi], "min_delta": float(t["delta"].min())}
     (art / "results").mkdir(exist_ok=True)
-    (art / "results" / f"{args.name}.json").write_text(json.dumps(summary, indent=1))
+    (art / "results" / f"{args.name}{'_' + args.subset if args.subset else ''}.json").write_text(
+        json.dumps(summary, indent=1))
 
 
 def cmd_blend(args):
@@ -430,6 +460,8 @@ def main():
     t.add_argument("--seeds", nargs="+", type=int, default=[0])
     t.add_argument("--algo", choices=["lgb", "cb"], default="lgb", help="LightGBM lambdarank или CatBoost YetiRank")
     t.add_argument("--aug-frac", type=float, default=0.0, help="доля знаменитых запросов c с контрфактической копией")
+    t.add_argument("--gap-weight", type=float, default=1.0,
+                   help="A4G: множитель веса обучающих запросов без [M+H]+ (у E006 там нет GLACIER)")
     bl = sub.add_parser("blend")
     bl.add_argument("--name", required=True)
     bl.add_argument("--parts", nargs="+", required=True, help="модель:вес, например A4P:1 C4P:1")
@@ -438,6 +470,8 @@ def main():
     v.add_argument("--splits", nargs="+", default=["enveda", "npx"])
     v.add_argument("--tag", default=None, help="набор признаков (по умолчанию — тот, на котором обучена модель)")
     v.add_argument("--base", default=None, help="эталонная модель для парного сравнения на тех же признаках")
+    v.add_argument("--subset", default=None, choices=["nomh"],
+                   help="nomh — только молекулы без спектров [M+H]+ (где A4P работает в сабмите c3/c4)")
     i = sub.add_parser("importance")
     i.add_argument("--name", required=True)
     i.add_argument("--splits", nargs="+", default=["enveda", "npx"])

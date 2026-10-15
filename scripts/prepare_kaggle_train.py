@@ -55,6 +55,19 @@ STAGES = {
                            ["ltr.py", "evaluate", "--name", "A4R", "--splits", "enveda", "npx", "nph", "pcl", "npo",
                             "--base", "A4P"]],
                      products=["models", "results"], after=["base", "feat", "a4pfeat"], gpu=False),
+    # A4G: A4P с повышенным весом запросов без [M+H]+ (где A4P работает в сабмите c3/c4); оценка на разрезе nomh
+    **{f"a4g{w}": dict(cmds=[["-c", CALIB_WEIGHTS],
+                             ["ltr.py", "train", "--name", f"A4G{w}", "--tag", "rec2fpFP", "--pops", "E", "N", "P", "O",
+                              "--rec", "--seeds", "0", "1", "2", "--drop", "has_enveda", "has_public", "n_libs",
+                              "--gap-weight", str(w)],
+                             ["ltr.py", "evaluate", "--name", "A4R", "--splits", "enveda", "npx", "nph", "pcl", "npo",
+                              "--subset", "nomh", "--base", "A4P"],
+                             ["ltr.py", "evaluate", "--name", f"A4G{w}", "--splits", "enveda", "npx", "nph", "pcl", "npo",
+                              "--subset", "nomh", "--base", "A4R"],
+                             ["ltr.py", "evaluate", "--name", f"A4G{w}", "--splits", "enveda", "npx", "nph", "pcl", "npo",
+                              "--base", "A4R"]],
+                       products=["models", "results"], after=["base", "feat", "a4pfeat", "a4ptrain"], gpu=False)
+       for w in (3, 10)},
 }
 
 RUN = '''"""Этап {name} обучения LTR на Kaggle (scripts/prepare_kaggle_train.py)."""
