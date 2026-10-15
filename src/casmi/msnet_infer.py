@@ -23,10 +23,26 @@ from casmi import fpnet
 from casmi.msnet import MSNet, load_model
 
 
-def taut_morgan_bits(smiles: list[str], graphs: bool = False):
+def taut_morgan_bits(smiles: list[str], graphs: bool = False, jobs: int = 1):
     """→ (биты [n, 2048] uint8, разобран ли SMILES [n] bool[, графы каноничного таутомера — CSR molgraph.pack]).
-    Таутомер канонизируется один раз и для битов, и для графа (самая долгая часть — до ~0.5 с на пептид)."""
-    from casmi.molgraph import mol_graph, pack
+    Таутомер канонизируется один раз и для битов, и для графа (самая долгая часть — до ~0.5 с на пептид);
+    jobs > 1 — параллельно по процессам (fork)."""
+    from casmi.molgraph import pack
+    if jobs > 1 and len(smiles) > 200:
+        import multiprocessing as mp
+        step = -(-len(smiles) // (jobs * 8))
+        chunks = [smiles[i:i + step] for i in range(0, len(smiles), step)]
+        with mp.get_context("fork").Pool(jobs) as p:
+            parts = p.starmap(_featurize_chunk, [(c, graphs) for c in chunks])
+        out = np.concatenate([x[0] for x in parts]); ok = np.concatenate([x[1] for x in parts])
+        gs = [g for x in parts for g in x[2]]
+    else:
+        out, ok, gs = _featurize_chunk(smiles, graphs)
+    return (out, ok, pack(gs)) if graphs else (out, ok)
+
+
+def _featurize_chunk(smiles: list[str], graphs: bool):
+    from casmi.molgraph import mol_graph
     from rdkit import Chem, RDLogger
     from rdkit.Chem import rdFingerprintGenerator
     from rdkit.Chem.MolStandardize import rdMolStandardize
@@ -50,7 +66,7 @@ def taut_morgan_bits(smiles: list[str], graphs: bool = False):
         if graphs:
             a, b, f = mol_graph(m)
             gs.append({"atoms": a, "bonds": b, "bfeat": f})
-    return (out, ok, pack(gs)) if graphs else (out, ok)
+    return out, ok, gs
 
 
 def load_models(d: Path, device="cpu") -> list[MSNet]:
@@ -82,7 +98,7 @@ def molecule_embedding(model: MSNet, enc: dict[str, np.ndarray], device="cpu") -
 
 @torch.no_grad()
 def score(models: list[MSNet], test: pd.DataFrame, cands: dict[str, list[str]], device="cpu",
-          bits_cache: Path | None = None) -> dict[str, dict[str, float]]:
+          bits_cache: Path | None = None, jobs: int = 1) -> dict[str, dict[str, float]]:
     uniq = sorted({s for v in cands.values() for s in v if s})
     need_graph = any(m.uses_graph for m in models)
     z = np.load(bits_cache, allow_pickle=True) if bits_cache is not None and Path(bits_cache).exists() else None
@@ -91,7 +107,7 @@ def score(models: list[MSNet], test: pd.DataFrame, cands: dict[str, list[str]], 
         bits, ok = np.unpackbits(z["bits"], axis=1)[:, :fpnet.N_BITS], z["ok"]
         csr = {k: z[k] for k in ("atom_off", "atoms", "bond_off", "bonds", "bfeat")} if need_graph else None
     else:
-        bits, ok, csr = taut_morgan_bits(uniq, graphs=True)
+        bits, ok, csr = taut_morgan_bits(uniq, graphs=True, jobs=jobs)
         if bits_cache is not None:
             np.savez(bits_cache, smiles=np.array(uniq, dtype=object), bits=np.packbits(bits, axis=1), ok=ok, **csr)
     from casmi.molgraph import GraphStore
@@ -124,13 +140,14 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--device", default=None)
     ap.add_argument("--bits-cache", default=None, help="npz с битами кандидатов (создаётся, если нет)")
+    ap.add_argument("--jobs", type=int, default=1, help="процессов на канонизацию таутомеров кандидатов")
     args = ap.parse_args()
     dev = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     t0 = time.time()
     models = load_models(Path(args.models), dev)
     test = pd.read_parquet(args.test)
     cands = json.load(open(args.cands))
-    res = score(models, test, cands, dev, Path(args.bits_cache) if args.bits_cache else None)
+    res = score(models, test, cands, dev, Path(args.bits_cache) if args.bits_cache else None, args.jobs)
     json.dump(res, open(args.out, "w"))
     print(f"MSNET: моделей {len(models)}, молекул {len(res)} из {len(cands)}, "
           f"кандидатов {sum(len(v) for v in res.values())}, {time.time() - t0:.0f}s", flush=True)

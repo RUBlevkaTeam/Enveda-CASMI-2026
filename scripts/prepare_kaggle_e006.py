@@ -365,6 +365,46 @@ GAP_BRANCH_ZOLI = '''        elif (ice_fallback and not gl and not _finite_cover
 ''' + GAP_BRANCH_OLD
 
 
+# MSNET (kratosyan): скоры MSNet (спектры молекулы ↔ кандидат; модель на трудных декоях, casmi.msnet_infer — код из
+# casmi-code-gnn, модель — casmi-msnet-models) для кандидатов финального слияния (списки движков 1 и 2); слагаемое
+# MS_LAM · z(MSNet) рядом с GLACIER в перестановке групп одной формулы. Псевдотест (MLU, растительные NP): 0.836 → 0.850.
+MSNET_CELL = """# MSNET (kratosyan): скоры MSNet для кандидатов слияния → MS_SCORES {{mid: {{SMILES: скор}}}} (свой процесс)
+MS_LAM = {lam}
+MS_SCORES = {{}}
+try:
+    _t0 = time.time()
+    _mc = {{}}
+    for _m, _l in PREFUSION_LISTS.items():
+        _mc.setdefault(str(_m), []).extend(s for s in _l if s and s != 'CCO')
+    for _m, _e in ENG.items():
+        _mc.setdefault(str(_m), []).extend(_e.get('smiles', []))
+    json.dump({{m: list(dict.fromkeys(v)) for m, v in _mc.items()}}, open('/kaggle/working/ms_cands.json', 'w'))
+    _pkg = sorted({{os.path.dirname(p) for p in glob.glob('/kaggle/input/**/msnet_infer.py', recursive=True)
+                   if 'casmi-code-gnn' in p}}, key=len)
+    _mdl = sorted({{os.path.dirname(p) for p in glob.glob('/kaggle/input/**/msnet_f0.pt', recursive=True)
+                   if 'casmi-msnet-models' in p}}, key=len)
+    assert _pkg and _mdl, (_pkg, _mdl)
+    os.makedirs('/tmp/ms_code', exist_ok=True)
+    if not os.path.islink('/tmp/ms_code/casmi'):
+        os.symlink(_pkg[0], '/tmp/ms_code/casmi')
+    _r = subprocess.run([sys.executable, '-m', 'casmi.msnet_infer', '--models', _mdl[0], '--test',
+                         os.path.join(COMP, 'test.parquet'), '--cands', '/kaggle/working/ms_cands.json',
+                         '--out', '/kaggle/working/ms_scores.json', '--jobs', '4'],
+                        env=dict(os.environ, PYTHONPATH='/tmp/ms_code'), capture_output=True, text=True, timeout=5400)
+    print(_r.stdout[-1500:], _r.stderr[-1500:], flush=True)
+    MS_SCORES = json.load(open('/kaggle/working/ms_scores.json'))
+    print('ms scores', len(MS_SCORES), f'{{time.time() - _t0:.0f}}s', flush=True)
+except Exception as _e:
+    print('MSNET FAILED -> without MSNet:', repr(_e), flush=True)
+"""
+MS_GL_OLD = '''                [{}, gl],
+                [scope["ICE_LAM"], scope["GL_LAM"]],
+'''
+MS_GL_NEW = '''                [{}, gl] + ([scope["MS_SCORES"].get(mid, {})] if ice_fallback and scope.get("MS_LAM") else []),
+                [scope["ICE_LAM"], scope["GL_LAM"]] + ([scope["MS_LAM"]] if ice_fallback and scope.get("MS_LAM") else []),
+'''
+
+
 def embedded_module(nb: dict, name: str) -> str:
     """Исходник модуля из словаря EMBED ноутбука huseyinemreaksoy."""
     for c in nb["cells"]:
@@ -402,6 +442,8 @@ def main() -> None:
                     help="наш A4P третьим голосом слияния у всех молекул (вес; без флага — выкл.)")
     ap.add_argument("--ours-nogl-beta", type=float, default=None,
                     help="наш A4P третьим голосом слияния у молекул без GLACIER — пустые и только ICEBERG (вес)")
+    ap.add_argument("--msnet-lam", type=float, default=None,
+                    help="вес MSNet рядом с GLACIER в перестановке групп одной формулы (без флага — выкл.)")
     ap.add_argument("--zoli-gap-beta", type=float, default=None,
                     help="список V7 zoli800 (без GLACIER) голосом слияния у молекул без GLACIER и ICE (вес; с --ours-gap-beta)")
     ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
@@ -449,6 +491,15 @@ def main() -> None:
         notes.append(f"our A4P list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
                      f"molecules, {args.ours_nogl_beta} for molecules without GLACIER, {args.ours_gap_beta} only for "
                      "molecules with no GLACIER and no finite ICEBERG score")
+    ms_ds = []
+    if args.msnet_lam:
+        i_fac = next(i for i, c in enumerate(nb["cells"]) if "def _factorial_entry(scope):" in "".join(c["source"]))
+        nb["cells"].insert(i_fac, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                   "source": MSNET_CELL.format(lam=args.msnet_lam).splitlines(keepends=True)})
+        patch_cell(nb, "def _factorial_entry(scope):", [(MS_GL_OLD, MS_GL_NEW)])
+        ms_ds = [f"{args.user}/casmi-code-gnn", f"{args.user}/casmi-msnet-models"]
+        notes.append(f"MSNet scores (multi-spectrum bi-encoder trained against hard isomer decoys) as an extra "
+                     f"same-formula re-scorer next to GLACIER, weight {args.msnet_lam}")
     pseudo_ds = []
     if args.pseudo:
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
@@ -475,7 +526,7 @@ def main() -> None:
     (out / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": fn, "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
-        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds + pseudo_ds,
+        "dataset_sources": [d for d in meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"], "kernel_sources": [], "model_sources": [],
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}, indent=1))
     print(f"готово: {out / fn}; ячеек {len(nb['cells'])}; join N {args.join_n}; PairTail {args.pairtail}; "
