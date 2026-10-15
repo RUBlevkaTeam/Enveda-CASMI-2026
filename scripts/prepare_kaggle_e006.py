@@ -272,6 +272,99 @@ print('PSEUDO-DUMP written', os.path.getsize('/kaggle/working/pseudo_dump.json')
 '''
 
 
+# ZOLI (kratosyan): основной поиск V7 сокомандника zoli800 (свой движок: модели «спектр → фингерпринт», каталог +
+# экран PubChem, ранкеры) без GLACIER и без генерации — только для молекул без [M+H]+ (у E006 там нет GLACIER);
+# его список — ещё один голос слияния в пробелах симуляторов. Использование согласовано с автором (2026-10-15).
+# Проверка: casmi-zoli-core-check (20 молекул, 430 с).
+ZOLI_DATASETS = ["zoli800/casmi-pubchem-screen-v2", "zoli800/casmi-v3-assets", "zoli800/casmi-v4-evidence-assets",
+                 "zoli800/casmi-v4-offline-torch", "zoli800/casmi-v6-chemical-production-serial-inputs",
+                 "zoli800/casmi-v4-release"]
+ZOLI_CELL = """# ZOLI (kratosyan): основной поиск V7 zoli800 без GLACIER/генерации для молекул без [M+H]+ → ZOLI {{mid: [SMILES]}}
+ZOLI_GAP_BETA = {beta}
+ZOLI = {{}}
+def _zoli_run():
+    import json as _j, shutil as _sh, pyarrow.parquet as _pq, pyarrow as _pa
+    from pathlib import Path as _P
+    _I = _P('/kaggle/input')
+    def _u(name):
+        p = list(_I.rglob(name)); assert len(p) == 1, (name, p); return p[0]
+    SOURCE = _u('casmi_v4_release_manifest.json').parent; ORIGINAL = _u('casmi_v3_asset_manifest.json').parent
+    EVIDENCE = _u('extension_manifest.json').parent; TORCH = _u('offline_torch_manifest.json').parent
+    PUBCHEM = _u('pubchem_candidates.sqlite'); PACK = _u('chemical_production_manifest.json').parent
+    release = _j.loads((SOURCE / 'casmi_v4_release_manifest.json').read_text())
+    W = _P('/tmp/zoli'); CODE = W / 'code'; _sh.copytree(SOURCE / 'src', CODE, dirs_exist_ok=True)
+    for q in (PACK / 'baseline_runtime').glob('*.py'):
+        _sh.copy2(q, CODE / q.name)
+    ver = f'{{sys.version_info.major}}.{{sys.version_info.minor}}'; cpv = 'cp' + ver.replace('.', '')
+    sci = _j.loads((ORIGINAL / 'wheelhouse/manifest.json').read_text())
+    fw = _j.loads((TORCH / 'offline_torch_manifest.json').read_text())
+    wh = [str(ORIGINAL / 'wheelhouse' / r['wheels'][ver]) for r in sci['core'].values()]
+    wh += [str(TORCH / q) for q in fw['python'][ver]] + [str(next(EVIDENCE.rglob('ms_entropy-*' + cpv + '-*x86_64.whl')))]
+    CORE = W / 'core'
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-index', '--no-deps', '--quiet', '--target', str(CORE), *wh],
+                   check=True, timeout=900)
+    zenv = dict(os.environ, PYTHONPATH=os.pathsep.join([str(CORE), str(CODE)]), OMP_NUM_THREADS='4', POLARS_MAX_THREADS='4',
+                NUMBA_CACHE_DIR=str(W / 'numba'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', CUDA_VISIBLE_DEVICES='')
+    sys.path.insert(0, str(CODE))
+    from asset_overlay_v4 import assemble_assets
+    sys.path.remove(str(CODE))
+    A = assemble_assets(ORIGINAL, SOURCE, W / 'assets', ['solution_config.json', *release['model_files'], *release['catalog_overrides']])
+    cfg = _j.loads((A / 'solution_config.json').read_text()); cfg['glacier']['enabled'] = False
+    (A / 'solution_config.json').write_text(_j.dumps(cfg, indent=2))
+    EXT = W / 'ext'; EXT.mkdir(exist_ok=True)
+    for name in ('analog_index', 'public_fp'):
+        if not (EXT / name).exists():
+            (EXT / name).symlink_to(EVIDENCE / name, target_is_directory=True)
+    t = _pq.read_table(os.path.join(COMP, 'test.parquet'))
+    mids, adds = t['molecule_id'].to_pylist(), t['adduct'].to_pylist()
+    sel = set(mids) - {{m for m, a in zip(mids, adds) if a == '[M+H]+'}}
+    if not sel:
+        return {{}}
+    sub = W / 'test'; sub.mkdir(exist_ok=True)
+    _pq.write_table(t.filter(_pa.array([m in sel for m in mids])), sub / 'test.parquet')
+    r = subprocess.run([sys.executable, str(CODE / 'infer_fast_v6.py'), '--train', os.path.join(COMP, 'train.parquet'),
+                        '--test', str(sub / 'test.parquet'), '--assets', str(A), '--pubchem', str(PUBCHEM),
+                        '--extensions', str(EXT), '--output', str(W / 'out'), '--device', 'cpu',
+                        '--total-budget-seconds', '5400'], env=zenv, capture_output=True, text=True, timeout=6000)
+    print(r.stdout[-1500:], r.stderr[-1500:], flush=True)
+    rows = pd.read_csv(W / 'out' / 'submission.csv', dtype=str)
+    return {{str(m): str(s).split(';') for m, s in zip(rows.molecule_id, rows.smiles)}}
+try:
+    _t0 = time.time(); ZOLI = _zoli_run()
+    print('zoli lists', len(ZOLI), f'{{time.time() - _t0:.0f}}s', flush=True)
+except Exception as _e:
+    print('ZOLI FAILED -> without zoli:', repr(_e), flush=True)
+def ours_metric_fusion_n(lists, identity, offset=3.0, limit=40):
+    scores, reps = {{}}, {{}}
+    for cands, weight in lists:
+        seen = set()
+        for c in cands:
+            key = identity(c)
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            scores[key] = scores.get(key, 0.0) + weight / (offset + len(seen))
+            reps.setdefault(key, c)
+    ordered = sorted(scores, key=lambda key: -scores[key])[:limit]
+    return [reps[k] for k in ordered], [scores[k] for k in ordered]
+"""
+GAP_BRANCH_ZOLI = '''        elif (ice_fallback and not gl and not _finite_coverage(ice, candidates, keys)
+              and ((scope.get("OURS_GAP_BETA") and scope.get("OURS", {}).get(mid))
+                   or (scope.get("ZOLI_GAP_BETA") and scope.get("ZOLI", {}).get(mid)))):
+            # OURS-GAP + ZOLI (kratosyan): ни GLACIER, ни конечных ICE — наш A4P и список zoli800 голосами слияния
+            _lists = [(first, 1.0), (engine["smiles"], scope["ALPHA"])]
+            if scope.get("OURS_GAP_BETA") and scope.get("OURS", {}).get(mid):
+                _lists.append((scope["OURS"][mid], scope["OURS_GAP_BETA"]))
+            if scope.get("ZOLI_GAP_BETA") and scope.get("ZOLI", {}).get(mid):
+                _lists.append((scope["ZOLI"][mid], scope["ZOLI_GAP_BETA"]))
+                audit["zoli"] = True
+            candidates, scores = scope["ours_metric_fusion_n"](_lists, scope["metric_identity"], offset=scope["KRR"],
+                                                               limit=window)
+            keys = [scope["chem"].score_key(s) or s for s in candidates]
+            audit["branch"] = "ours_gap"
+''' + GAP_BRANCH_OLD
+
+
 def embedded_module(nb: dict, name: str) -> str:
     """Исходник модуля из словаря EMBED ноутбука huseyinemreaksoy."""
     for c in nb["cells"]:
@@ -309,6 +402,8 @@ def main() -> None:
                     help="наш A4P третьим голосом слияния у всех молекул (вес; без флага — выкл.)")
     ap.add_argument("--ours-nogl-beta", type=float, default=None,
                     help="наш A4P третьим голосом слияния у молекул без GLACIER — пустые и только ICEBERG (вес)")
+    ap.add_argument("--zoli-gap-beta", type=float, default=None,
+                    help="список V7 zoli800 (без GLACIER) голосом слияния у молекул без GLACIER и ICE (вес; с --ours-gap-beta)")
     ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
@@ -338,12 +433,19 @@ def main() -> None:
         src = ours_runner_source(config.PROJECT_ROOT / "notebooks" / "casmi26_submission.ipynb", k=40, model="A4P")
         body = OURS_CELL.format(src=src, user=args.user) + "\n" + GAP_FUSE3.format(
             beta=args.ours_gap_beta, beta_all=args.ours_all_beta, beta_nogl=args.ours_nogl_beta)
+        if args.zoli_gap_beta:
+            body += "\n" + ZOLI_CELL.format(beta=args.zoli_gap_beta)
         nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                        "source": body.splitlines(keepends=True)})
-        patch_cell(nb, "def _factorial_entry(scope):", [(GAP_BRANCH_OLD, GAP_BRANCH_NEW), (GAP_REPORT_OLD, GAP_REPORT_NEW),
-                                                       (ALL_BRANCH_OLD, ALL_BRANCH_NEW)])
+        zoli_report = '            "zoli_rows": sum(bool(a.get("zoli")) for a in audits),\n' if args.zoli_gap_beta else ""
+        patch_cell(nb, "def _factorial_entry(scope):", [
+            (GAP_BRANCH_OLD, GAP_BRANCH_ZOLI if args.zoli_gap_beta else GAP_BRANCH_NEW),
+            (GAP_REPORT_OLD, GAP_REPORT_NEW + zoli_report), (ALL_BRANCH_OLD, ALL_BRANCH_NEW)])
         ours_ds = [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts", f"{args.user}/casmi-static",
-                   f"{args.user}/rdkit-wheel"]
+                   f"{args.user}/rdkit-wheel"] + (ZOLI_DATASETS if args.zoli_gap_beta else [])
+        if args.zoli_gap_beta:
+            notes.append(f"the core retrieval of teammate zoli800's V7 (no GLACIER, no generation) for molecules without "
+                         f"[M+H]+, as another fusion vote (weight {args.zoli_gap_beta}) where E006 has no GLACIER/ICE")
         notes.append(f"our A4P list as a third metric-identity fusion vote: weight {args.ours_all_beta} for all "
                      f"molecules, {args.ours_nogl_beta} for molecules without GLACIER, {args.ours_gap_beta} only for "
                      "molecules with no GLACIER and no finite ICEBERG score")

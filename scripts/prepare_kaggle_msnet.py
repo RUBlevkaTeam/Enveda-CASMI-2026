@@ -102,6 +102,8 @@ def main() -> None:
                     help="N: CPU-кернелы жёстких декоев casmi-hard-build-{0..N-1} (python -m casmi.graph_data hard)")
     ap.add_argument("--graph-limit", type=int, default=None, help="молекул (групп формул для hard) на шард (проверка)")
     ap.add_argument("--jobs", default=None, help='JSON: [{"folds": [0], "args": "...", "out": "a1"}, …]; задание i — карта i % 2')
+    ap.add_argument("--wandb", default=None,
+                    help="проект W&B: прогоны пишутся offline в /kaggle/working/wandb (выгрузка: scripts/wandb_sync.py)")
     args = ap.parse_args()
     root = config.artifacts_dir() / "kaggle"
     if args.code:
@@ -115,7 +117,8 @@ def main() -> None:
     if args.slug:
         assert args.jobs, "--jobs обязателен"
         base = f"--hours {args.hours} --epochs {args.epochs}"
-        jobs = [{**j, "args": f"{base} {j.get('args', '')}".strip()} for j in json.loads(args.jobs)]
+        wb = lambda j: f" --wandb {args.wandb} --wandb-name {j['out']}" if args.wandb else ""  # noqa: E731
+        jobs = [{**j, "args": f"{base} {j.get('args', '')}{wb(j)}".strip()} for j in json.loads(args.jobs)]
         kernel = root / args.slug
         shutil.rmtree(kernel, ignore_errors=True)
         kernel.mkdir(parents=True)

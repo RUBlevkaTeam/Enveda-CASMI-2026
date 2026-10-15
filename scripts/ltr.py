@@ -258,12 +258,25 @@ def feature_list(df: pd.DataFrame, drop: list[str]) -> list[str]:
     return [f for f in features.feature_columns(df) if f not in set(drop)]
 
 
+def load_train_lean(path, pops, drop) -> tuple[pd.DataFrame, list[str]]:
+    """train.parquet без строковых колонок кандидатов и с признаками во float32: полная загрузка (5.3 млн строк,
+    ~150 колонок) не помещается в 30 ГБ CPU-кернела Kaggle вместе с копиями фолдов LightGBM."""
+    import pyarrow.parquet as pq
+    cols = pq.read_schema(path).names
+    feats = feature_list(pd.DataFrame(columns=cols), drop)
+    need = list(dict.fromkeys(feats + [c for c in ("_qid", "_fold", "label", "_pop", "_mode", "pmid_log") if c in cols]))
+    df = pd.read_parquet(path, columns=need, filters=[("_pop", "in", list(pops))])
+    f64 = [c for c in feats if df[c].dtype == np.float64]
+    df[f64] = df[f64].astype(np.float32)
+    return df.reset_index(drop=True), feats
+
+
 def cmd_train(args):
     art = config.artifacts_dir()
-    df = pd.read_parquet(art / "ltr" / args.tag / "train.parquet")
-    df = df[df["_pop"].isin(args.pops)].reset_index(drop=True)
     drop = list(args.drop) + (ltr.REC_DROP if args.rec else [])
-    feats = feature_list(df, drop)
+    df, feats = load_train_lean(art / "ltr" / args.tag / "train.parquet", args.pops, drop)
+    print(f"train: {len(df)} строк, {df['_qid'].nunique()} запросов, {len(feats)} признаков, "
+          f"{df.memory_usage(deep=True).sum() / 1e9:.1f} ГБ", flush=True)
     t0 = time.time()
     if args.aug_frac > 0:
         aug = ltr.obscure_copies(df, args.aug_frac, seed=0)

@@ -30,7 +30,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from casmi import fpnet
+from casmi import fpnet, tracking
 from casmi.fpnet_train import Shared, load_data, load_decoys, log
 from casmi.molgraph import GraphStore
 from casmi.msnet import MSNet, save_model
@@ -258,6 +258,10 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
         f"(публичных {len(va_np)}), params {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M, "
         f"{steps_per_epoch} шагов/эпоху, план {total}")
     t0, step, best, hist, epoch = time.time(), 0, -float("inf"), [], 0
+    run = tracking.init(args.wandb, f"{args.wandb_name or Path(args.out).name}_f{k}",
+                        {**vars(args), "fold": k, "model_cfg": model.cfg, "train_structures": dtr.n,
+                         "params_M": sum(p.numel() for p in model.parameters()) / 1e6},
+                        group=args.wandb_name or Path(args.out).name, tags=["msnet", f"fold{k}"])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     budget = args.hours * 3600
@@ -300,6 +304,8 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
                 total = min(total, fit)
             if step % args.log_every == 0:
                 log(f"fold {k} step {step}/{total} loss {loss.item():.5f} bce {bce.item():.5f} lr {lr:.2e}")
+                run.log({"train/loss": loss.item(), "train/bce": bce.item(), "train/lr": lr,
+                         "train/logit_scale": float(model.scale())}, step=step)
         epoch += 1
         ev = {}
         for pre, (m_, r_) in evsets.items():
@@ -315,12 +321,15 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
         hist.append(ev)
         log(f"fold {k} epoch {epoch}: " + ", ".join(f"{a} {v:.4f}" if isinstance(v, float) else f"{a} {v}"
                                                     for a, v in ev.items()))
+        run.log({f"val/{a}": v for a, v in ev.items()}, step=step)
         crit = ev.get(args.select, 0.0)
         if crit > best:
             best = crit
             save_model(ema, out / f"msnet_f{k}.pt", {"fold": k, "epoch": epoch, "step": step, **ev})
         (out / f"history_f{k}.json").write_text(json.dumps(hist, indent=1))
     save_model(ema, out / f"msnet_f{k}_last.pt", {"fold": k, "epoch": epoch, "step": step, **hist[-1]})
+    run.summary({"best_" + args.select: best, "best_epoch": max(hist, key=lambda e: e.get(args.select, 0))["epoch"]})
+    run.finish()
     return {"best_" + args.select: best, **hist[-1]}
 
 
@@ -351,6 +360,8 @@ def main() -> None:
                     help="негативы InfoNCE: случайные изомеры, ближайшие по Танимото (нужен --graph-data) или оба")
     ap.add_argument("--select", default="iso_mrr_emb", help="метрика выбора чекпоинта (больше — лучше)")
     ap.add_argument("--log-every", type=int, default=500)
+    ap.add_argument("--wandb", default=None, help="проект W&B (casmi.tracking; на Kaggle — offline в WANDB_DIR)")
+    ap.add_argument("--wandb-name", default=None, help="имя группы прогонов (по умолчанию — имя папки --out)")
     args = ap.parse_args()
     dev = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     device = torch.device(dev)
