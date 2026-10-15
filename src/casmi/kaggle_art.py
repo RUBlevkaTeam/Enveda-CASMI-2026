@@ -30,6 +30,11 @@ RULES = [
     (r"ltr__([^_]+(?:_[^_]+)*)__(.+)", r"ltr/\1/\2"),                   # ltr__rec2fp__train_queries.parquet
     (r"gen__(.+)", r"gen/\1"),
     (r"piece_lib\.parquet", "gen/piece_lib.parquet"),
+    # датасет casmi-msg-keys (S0a/S0b, prepare_kaggle_msgkeys.py): страты MSG для bc-build (BlockGate+, §2.2)
+    (r"(msg_keys|msg_spec_rows)\.parquet", r"external/\1.parquet"),
+    # наборы весов CALIB (scripts/calibrate_lb.py: point + LOO) — M1 BlockGate+ требует ≥ 7 (§6.4); файл кладётся в
+    # плоский датасет (casmi-msg-keys или casmi-artifacts). Точечные веса lb_calibration_weights.json пишет сам этап
+    (r"(lb_calibration_weights_sets\.json)", r"results/\1"),
 ]
 
 

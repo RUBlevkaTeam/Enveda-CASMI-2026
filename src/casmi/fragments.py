@@ -93,6 +93,32 @@ def explain(smiles: str, mz: np.ndarray, inten: np.ndarray, polarity) -> tuple[f
     return float(inten[ex].sum() / s), float(ex.mean()), float((inten * best_w).sum() / s)
 
 
+def explain_mask(smiles: str, mz: np.ndarray, inten: np.ndarray, polarity) -> tuple[np.ndarray, np.ndarray] | None:
+    """Попиковая версия explain для парных признаков изомеров (casmi.blockgate): по каждому пику — лучший вес
+    1 / (минимум разрезов) (0 — пик не объяснён) и |k| сдвига водородов у лучшего совпадения (−1 — не объяснён).
+    Тот же кэш fragment_masses и тот же допуск max(10 ppm, 3 мДа), k ∈ [−2, 2]; при равном весе — меньший |k|.
+    Сводки explain получаются из маски: frag_int = Σ I·[w > 0] / ΣI, frag_npk = доля w > 0, frag_w = Σ I·w / ΣI.
+    inten для маски не нужен (сигнатура как у explain). None — структура не разобрана."""
+    fm = fragment_masses(smiles)
+    if fm is None:
+        return None
+    frag, ncut = fm
+    mz = np.asarray(mz, float)
+    pol = np.broadcast_to(np.asarray(polarity), mz.shape).astype(float)
+    neutral = mz - pol * PROTON
+    tol = np.maximum(TOL_DA, mz * TOL_PPM * 1e-6)
+    best_w, best_k = np.zeros(len(mz)), np.full(len(mz), -1, np.int8)
+    for k in sorted(H_SHIFTS, key=abs):                           # 0, ±1, ±2: при равном весе остаётся меньший |k|
+        t = neutral - k * H
+        lo = np.searchsorted(frag, t - tol)
+        hi = np.searchsorted(frag, t + tol)
+        for i in np.flatnonzero(hi > lo):
+            w = 1.0 / ncut[lo[i]:hi[i]].min()
+            if w > best_w[i]:
+                best_w[i], best_k[i] = w, abs(int(k))
+    return best_w, best_k
+
+
 FRAG_VERSION = "f1"
 
 

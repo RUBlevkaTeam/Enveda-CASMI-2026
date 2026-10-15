@@ -18,6 +18,11 @@ form — блок формулы ответа поднят наверх (пор�
 Сводка CALIB — по точечным весам калибровки LB (EXPERIMENTS.md §7); остаток публичной смеси (~63%) —
 «ненаходимые» молекулы (нет в train/COCONUT/литслое PubChem), у этих моделей скор на них ≈ 0.
 Выход: results/error_decomp_<name>.json (сводки) и results/error_decomp_<name>_mol.parquet (по молекулам).
+
+Второй этап (--bc models/BCC.json, комбинатор изомеров BlockGate+, docs/isomer-combiner-plan.md §6.2): скор A4R
+переставляется гейтом L1 (casmi.blockgate.apply_ours, как в ноутбуке, без предохранителя на прогон), и классы
+сравниваются до и после (transitions): ISO→R1 — починки, R1→ISO — поломки, точность смен = починки / (починки +
+поломки). Выход — ключ second_stage в JSON и колонки cls_bc / rr_bc в _mol.parquet.
 """
 from __future__ import annotations
 
@@ -195,6 +200,49 @@ def decompose(f: pd.DataFrame, score: np.ndarray, answers: dict[str, str],
     return res
 
 
+def transitions(m0: pd.DataFrame, m1: pd.DataFrame) -> dict:
+    """Переходы классов исхода между двумя скорами одних молекул (decompose до и после второго этапа):
+    таблица {класс до → {класс после → число}}, fix — ISO→R1 (починки), brk — R1→ISO (поломки), fix_all / brk_all —
+    любые переходы в R1 / из R1, precision = fix / (fix + brk) (None без смен), changed — молекул со сменой класса."""
+    a = m0["cls"]
+    b = m1["cls"].reindex(m0.index)
+    tab = pd.crosstab(a, b).reindex(index=list(CLASSES), columns=list(CLASSES), fill_value=0)
+    fix, brk = int(tab.loc["ISO", "R1"]), int(tab.loc["R1", "ISO"])
+    rr0 = m0["rr"].to_numpy(np.float64)
+    rr1 = m1["rr"].reindex(m0.index).to_numpy(np.float64)
+    return {"n_mol": int(len(m0)), "table": {c: {d: int(tab.loc[c, d]) for d in CLASSES} for c in CLASSES},
+            "fix": fix, "brk": brk, "fix_all": int(((a != "R1") & (b == "R1")).sum()),
+            "brk_all": int(((a == "R1") & (b != "R1")).sum()), "changed": int((a != b).sum()),
+            "precision": fix / (fix + brk) if fix + brk else None,
+            "mrr0": float(rr0.mean()) if len(rr0) else 0.0, "mrr1": float(rr1.mean()) if len(rr1) else 0.0,
+            "d_mrr": float((rr1 - rr0).mean()) if len(rr0) else 0.0}
+
+
+def second_stage_score(f: pd.DataFrame, score: np.ndarray, model, peaks: dict, has_mh: dict,
+                       n_jobs: int = 1) -> tuple[np.ndarray, dict]:
+    """Скор второго этапа: гейт L1 BlockGate+ (blockgate.apply_ours — путь ноутбука) поверх скора A4R; скоры
+    переставляются между слотами блоков формулы. Предохранитель на прогон выключен (top1_ref = 1: на валидации
+    доля смен топ-1 — измеряемая величина). Ошибка гейта или недостающие колонки-источники признаков (bc-build строит
+    строки валидации strict) — исключение (на валидации тихий откат и молча NaN-признаки недопустимы).
+    Откат молекулы при ничьих скоров (apply_ours считает его в bc_error) — законное поведение L1 (его же эмулирует
+    bc-eval): допускается не больше молекул, у которых в блоке формулы окна есть равные скоры (bc_tie_mols)."""
+    from casmi import blockgate
+    audit: dict = {}
+    s2 = blockgate.apply_ours(f, score, model, peaks, has_mh, audit=audit, n_jobs=n_jobs, top1_ref=1.0,
+                              log=lambda *_: None)
+    if audit.get("bc_status") != "ok":
+        raise RuntimeError(f"второй этап BlockGate: {audit.get('bc_status')}, ошибок {audit.get('bc_error')}")
+    win = blockgate.select_blocks(f, score, "molecule_id")
+    n_tie = int(win.loc[win.duplicated(["_q", "_form", "_s"], keep=False), "_q"].nunique()) if len(win) else 0
+    audit["bc_tie_mols"] = n_tie
+    if audit.get("bc_error", 0) > n_tie:
+        raise RuntimeError(f"второй этап BlockGate: ошибок {audit['bc_error']} больше, чем молекул с ничьими скоров "
+                           f"в блоке формулы ({n_tie})")
+    if audit.get("bc_missing_src"):
+        raise RuntimeError(f"второй этап BlockGate: в кадре нет колонок признаков {audit['bc_missing_src']}")
+    return np.asarray(s2, np.float64), {k: v for k, v in audit.items() if k != "decisions"}
+
+
 # ---------------- сводки ----------------
 
 def _mean(x) -> float | None:
@@ -359,6 +407,17 @@ def md_calib(cs: dict, res: dict[str, dict[str, dict]]) -> str:
     return "\n".join(out)
 
 
+def md_transitions(tr: dict[str, dict[str, dict]]) -> str:
+    """Переходы классов по сплит × режим: починки ISO→R1, поломки R1→ISO, точность смен, ΔMRR."""
+    out = ["| сплит | реж | n | ISO→R1 | R1→ISO | в R1 всего | из R1 всего | точность смен | MRR | MRR 2-й этап | ΔMRR |",
+           "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for s, by in tr.items():
+        for mode, t in by.items():
+            out.append(f"| {s} | {mode} | {t['n_mol']} | {t['fix']} | {t['brk']} | {t['fix_all']} | {t['brk_all']} | "
+                       f"{_f(t['precision'], nd=2)} | {_f(t['mrr0'], nd=4)} | {_f(t['mrr1'], nd=4)} | {t['d_mrr']:+.4f} |")
+    return "\n".join(out)
+
+
 def _clean(x):
     """NaN/inf → None, numpy-скаляры → python (валидный JSON)."""
     if isinstance(x, dict):
@@ -381,20 +440,25 @@ def model_features(models, feats) -> list[str]:
     return list(feats)
 
 
-def read_eval(path: Path, feats: list[str]) -> pd.DataFrame:
-    """Только нужные колонки eval-набора: признаки модели + служебные для разложения."""
+def read_eval(path: Path, feats: list[str], extra: list[str] = ()) -> pd.DataFrame:
+    """Только нужные колонки eval-набора: признаки модели + служебные для разложения (+ extra — входы второго этапа)."""
     names = set(pq.read_schema(path).names)
-    need = list(dict.fromkeys([*BASE_COLS, *feats]))
+    need = list(dict.fromkeys([*BASE_COLS, *feats, *extra]))
     return pd.read_parquet(path, columns=[c for c in need if c in names])
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="A4R", help="модель LTR (artifacts/models/<name>.json)")
     ap.add_argument("--tag", default=None, help="набор признаков (по умолчанию — тот, на котором обучена модель)")
     ap.add_argument("--splits", nargs="+", default=["enveda", "npx", "nph", "pcl", "npo"])
     ap.add_argument("--modes", nargs="+", default=["a", "b", "c"])
-    args = ap.parse_args()
+    ap.add_argument("--bc", default=None, help="второй этап: модель BlockGate+ BC-core (имя в models/ или путь .json)")
+    ap.add_argument("--e-shift", nargs="?", const="on", default="auto", choices=["auto", "on", "off"],
+                    help="второй этап: сдвиг положительных пиков enveda-180 на массу электрона; auto — как решил "
+                         "bc-build (meta e_shift модели --bc); флаг без значения — on")
+    ap.add_argument("--jobs", type=int, default=1, help="второй этап: процессов для explain_mask")
+    args = ap.parse_args(argv)
     t_all = time.time()
     art = config.artifacts_dir()
     models, feats, own_tag = ltr_cli.load_model(art, args.name)
@@ -412,18 +476,36 @@ def main() -> None:
     print(f"модель {args.name}, признаки {tag}, веса CALIB {weights}", flush=True)
     res: dict[str, dict] = {"all": {}, "nomh": {}}
     parts = []
+    bc_model, bc_cols, tr, e_shift = None, [], {}, False
+    if args.bc:
+        from casmi import blockgate
+        bc_path = ltr_cli._model_path(art, args.bc)
+        bc_model = blockgate.BCModel.load(bc_path)
+        bc_cols = [c for c in blockgate.INPUT_COLUMNS if not c.startswith("_") or c == "_form"]
+        e_shift = bool(bc_model.meta.get("e_shift")) if args.e_shift == "auto" else args.e_shift == "on"
+        src = (f"auto: meta модели {bc_model.meta.get('e_shift')}" if args.e_shift == "auto" else "--e-shift")
+        print(f"второй этап: {bc_path.name} ({bc_model.kind}, δ {bc_model.meta.get('delta')} τ "
+              f"{bc_model.meta.get('tau')}), сдвиг пиков E: {e_shift} ({src})", flush=True)
     for s in args.splits:
         sp = validation.Split.load(art / "splits", s)
         ans_f = answer_formulas(sp, structures)
         nomh = ltr_cli.nomh_molecules(sp.queries)
+        if bc_model is not None:
+            from casmi import blockgate
+            peaks, has_mh = ltr_cli.bc_peaks(sp.queries, e_shift), blockgate.has_mh_map(sp.queries)
         for mode in args.modes:
             t0 = time.time()
-            f = read_eval(art / "ltr" / tag / f"eval_{s}_{mode}.parquet", fcols)
+            f = read_eval(art / "ltr" / tag / f"eval_{s}_{mode}.parquet", fcols, bc_cols)
             score = ltr_cli.score_model(models, feats, f)
             m = decompose(f, score, sp.answers, ans_f)
             ref = pd.Series(cltr.evaluate_scores(f, score, sp.answers)).reindex(m.index).to_numpy(np.float64)
             assert np.allclose(m["rr"].to_numpy(), ref, atol=1e-12), f"rr расходится с ltr.evaluate_scores ({s}/{mode})"
             m["nomh"] = m.index.isin(nomh)
+            if bc_model is not None and len(f):
+                s2, aud = second_stage_score(f, score, bc_model, peaks, has_mh, args.jobs)
+                m2 = decompose(f, s2, sp.answers, ans_f)
+                tr.setdefault(s, {})[mode] = {**transitions(m, m2), "audit": aud}
+                m["cls_bc"], m["rr_bc"] = m2["cls"].reindex(m.index).to_numpy(), m2["rr"].reindex(m.index).to_numpy()
             res["all"].setdefault(s, {})[mode] = summarize(m)
             res["nomh"].setdefault(s, {})[mode] = summarize(m[m["nomh"].to_numpy()])
             parts.append(m.reset_index().assign(split=s, mode=mode))
@@ -439,9 +521,13 @@ def main() -> None:
               f"### CALIB (точечные веса), {title}\n\n{md_calib(cs[sub], res[sub])}", flush=True)
     out = art / "results"
     out.mkdir(exist_ok=True)
-    (out / f"error_decomp_{args.name}.json").write_text(json.dumps(_clean(
-        {"name": args.name, "tag": tag, "k": K, "weights": weights, "classes": CLASSES,
-         "splits": res["all"], "nomh": res["nomh"], "calib": cs["all"], "calib_nomh": cs["nomh"]}), indent=1))
+    summary = {"name": args.name, "tag": tag, "k": K, "weights": weights, "classes": CLASSES,
+               "splits": res["all"], "nomh": res["nomh"], "calib": cs["all"], "calib_nomh": cs["nomh"]}
+    if bc_model is not None:
+        summary["second_stage"] = {"model": args.bc, "delta": bc_model.meta.get("delta"), "tau": bc_model.meta.get("tau"),
+                                   "e_shift": e_shift, "splits": tr}
+        print(f"\n## Второй этап {args.bc}: переходы классов\n\n{md_transitions(tr)}", flush=True)
+    (out / f"error_decomp_{args.name}.json").write_text(json.dumps(_clean(summary), indent=1))
     mol = pd.concat(parts, ignore_index=True)
     mol.to_parquet(out / f"error_decomp_{args.name}_mol.parquet")
     print(f"\nсохранено: results/error_decomp_{args.name}.json, _mol.parquet ({len(mol)} строк), "

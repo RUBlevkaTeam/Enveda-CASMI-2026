@@ -12,6 +12,11 @@ ingest_lib=enveda-180 (timsTOF) только с M-аддуктами из тес
   a — из библиотеки убраны только сами запросы, остальные спектры структуры на месте;
   b — убраны все спектры отложенных структур, сами структуры остаются в пуле кандидатов;
   c — структуры убраны из пула целиком: MRR обязан быть 0 (проверка на утечку).
+Режим bb (только оценка, docs/isomer-combiner-plan.md §2.3; в MODES не входит) — чистая замена b: в b внедрённый
+ответ — единственный кандидат окна без спектров и вне COCONUT/литслоя (pubchem_only = 1, is_lit = 0, features.py),
+то есть опознаётся по провенансу; в bb из библиотеки (и индекса аналогов — он строится по той же маске) убираются
+спектры ответа и всех структур train с его канонической формулой, и все они внедряются в пул, как в b: у ответа и
+его изомеров одно происхождение.
 """
 from __future__ import annotations
 
@@ -25,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from casmi import io, library, metric, pipeline
-from casmi.adducts import formula_mass
+from casmi.adducts import canonical_formula, formula_mass
 from casmi.config import BaselineParams
 
 TEST_ADDUCTS = ("[M+H]+", "[M-H]-", "[M+CH2O2-H]-", "[M+Na]+", "[M+NH4]+", "[M+K]+", "[M+Cl]-")
@@ -206,7 +211,8 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
       b  — убраны все спектры отложенных структур, сами структуры остаются в пуле (+ внешний пул);
       c  — отложенные структуры убраны из train; внешний пул не трогаем: «новая» молекула,
            которую можно найти, только если она есть во внешней базе;
-      c0 — убраны отовсюду, включая внешний пул: MRR обязан быть 0 (проверка утечки).
+      c0 — убраны отовсюду, включая внешний пул: MRR обязан быть 0 (проверка утечки);
+      bb — как b, но убраны и внедрены ещё все структуры train с канонической формулой отложенных (isomer_removed).
     """
     rows = cache.rows
     if mode == "a":
@@ -232,7 +238,36 @@ def mode_masks(cache: library.RowCache, keys: np.ndarray, split: Split, mode: st
                               "smiles": r[io.C_SMILES].to_numpy(), "formula": r[io.C_FORMULA].to_numpy(),
                               "mass": [formula_mass(f) for f in r[io.C_FORMULA]]})
         return ~removed, extra if external is None else pd.concat([extra, external], ignore_index=True)
+    if mode == "bb":
+        removed = isomer_removed(rows, keys, split.holdout_keys)
+        r = rows[removed]
+        form = r[io.C_FORMULA].astype(object)
+        fm = {f: formula_mass(f) for f in pd.unique(form)}
+        extra = pd.DataFrame({io.C_IK14: r[io.C_IK14].to_numpy(), "metric_key": keys[removed],
+                              "smiles": r[io.C_SMILES].to_numpy(), "formula": form.to_numpy(),
+                              "mass": form.map(fm).to_numpy(np.float64)})
+        return ~removed, extra if external is None else pd.concat([extra, external], ignore_index=True)
     raise ValueError(mode)
+
+
+def _canon(formula) -> str | None:
+    if not isinstance(formula, str):
+        return None
+    try:
+        return canonical_formula(formula)
+    except ValueError:
+        return formula
+
+
+def isomer_removed(rows: pd.DataFrame, keys: np.ndarray, holdout: set) -> np.ndarray:
+    """Режим bb: строки структур (целиком, по ключу метрики) — отложенных и всех структур train, у которых хоть одна
+    строка имеет каноническую формулу (adducts.canonical_formula, как у пула) одной из отложенных структур."""
+    form = rows[io.C_FORMULA].astype(object)
+    canon = form.map({f: _canon(f) for f in pd.unique(form)}).to_numpy(object)
+    held = pd.Series(keys).isin(holdout).to_numpy()
+    forms = {f for f in canon[held] if f is not None}
+    iso = pd.Series(canon).isin(forms).to_numpy()
+    return pd.Series(keys).isin(set(holdout) | set(keys[iso])).to_numpy()
 
 
 # Предиктор: (маска библиотеки, доп. пул, запросы) → {molecule_id: [SMILES...]}
