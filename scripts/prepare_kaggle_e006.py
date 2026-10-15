@@ -368,6 +368,71 @@ GAP_BRANCH_ZOLI = '''        elif (ice_fallback and not gl and not _finite_cover
 # MSNET (kratosyan): скоры MSNet (спектры молекулы ↔ кандидат; модель на трудных декоях, casmi.msnet_infer — код из
 # casmi-code-gnn, модель — casmi-msnet-models) для кандидатов финального слияния (списки движков 1 и 2); слагаемое
 # MS_LAM · z(MSNet) рядом с GLACIER в перестановке групп одной формулы. Псевдотест (MLU, растительные NP): 0.836 → 0.850.
+# E2RANK2 (antriksharya/casmi26-e006-e2rank2, LB 0.442 на E006; ячейка дословно из seyitkaangunes/casmi26-e006-pubchem-
+# promo-rel-150-lb-0-446): если топ-1 Engine 2 (ENG) по ключу метрики не совпадает с итоговым первым — он вставляется вторым.
+# Последней ячейкой, после _factorial_entry; с --pairtail топ-1 Engine 2 тот же (PairTail его закрепляет).
+E2RANK2_CELL = '''# E2RANK2 (kratosyan fork): ячейка antriksharya/casmi26-e006-e2rank2 (через seyitkaangunes LB 0.446) без изменений
+# ---- E006 + engine-2 cell, MODE = 'rank2' ----
+# probe : x1 where it differs from E006 r1, else CCO          | r1probe: E006 r1 where x1 differs, else CCO
+# swap  : on disagreement [x1] + E006 list (metric-key dedup)  | rank2  : on disagreement r1, x1, rest of E006 list
+MODE = 'rank2'
+import shutil as _shp
+from rdkit import Chem as _Chp
+_shp.copyfile('submission.csv', 'submission_e006.csv')
+_sub = pd.read_csv('submission_e006.csv')
+def _keyp(s):
+    if not isinstance(s, str) or not s or s == 'CCO':
+        return None
+    try:
+        return (chem.score_key(s) or None) if _Chp.MolFromSmiles(s) is not None else None
+    except Exception:
+        return None
+_st = dict(rows=0, x1_missing=0, x1_invalid=0, same_as_r1=0, guess=0)
+_rows = []
+for m, s in zip(_sub.molecule_id, _sub.smiles):
+    _st['rows'] += 1
+    toks = [t for t in str(s).split(';') if t]
+    r1 = toks[0] if toks else 'CCO'
+    e = ENG.get(str(m)) if isinstance(ENG, dict) else None
+    l = [x for x in (e.get('smiles') or []) if x and x != 'CCO'] if e else []
+    out = 'CCO'
+    if not l:
+        _st['x1_missing'] += 1
+    else:
+        kx = _keyp(l[0])
+        if kx is None:
+            _st['x1_invalid'] += 1
+        elif kx == _keyp(r1):
+            _st['same_as_r1'] += 1
+        else:
+            _st['guess'] += 1
+            if MODE == 'probe':
+                out = l[0]
+            elif MODE == 'r1probe':
+                out = r1
+            else:
+                x1 = l[0]
+                new = [x1] + toks if MODE == 'swap' else toks[:1] + [x1] + toks[1:]
+                seen, out_l = set(), []
+                for t in new:
+                    k = _keyp(t) or t
+                    if k not in seen:
+                        seen.add(k); out_l.append(t)
+                out = ';'.join(out_l[:25])
+    if MODE in ('swap', 'rank2') and out == 'CCO':
+        out = str(s)
+    _rows.append((m, out))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_sub) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+_fs.to_csv('submission.csv', index=False)
+open('probe_applied.txt', 'w').write(json.dumps(_st))
+print(f'E006 ENGINE-2 CELL APPLIED mode={MODE}:', json.dumps(_st), flush=True)
+'''
+# порог продвижения топ-1 PubChem по структурному отрыву (seyitkaangunes: 250 → 150 даёт 0.442 → 0.446)
+PC_REL_OLD = "or (rel > 250.0):"
+
 MSNET_CELL = """# MSNET (kratosyan): скоры MSNet для кандидатов слияния → MS_SCORES {{mid: {{SMILES: скор}}}} (свой процесс)
 MS_LAM = {lam}
 MS_SCORES = {{}}
@@ -449,6 +514,10 @@ def main() -> None:
                     help="вес MSNet рядом с GLACIER в перестановке групп одной формулы (без флага — выкл.)")
     ap.add_argument("--zoli-gap-beta", type=float, default=None,
                     help="список V7 zoli800 (без GLACIER) голосом слияния у молекул без GLACIER и ICE (вес; с --ours-gap-beta)")
+    ap.add_argument("--e2rank2", action="store_true",
+                    help="топ-1 Engine 2 вторым, если он не совпадает с итоговым первым (antriksharya e006-e2rank2)")
+    ap.add_argument("--pc-rel", type=float, default=None,
+                    help="порог rel в правиле продвижения PubChem (E006: 250; seyitkaangunes 0.446: 150)")
     ap.add_argument("--pseudo", default=None, help="датасет с pseudo_test.parquet (псевдотест H9): прогон на нём + дамп")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
@@ -509,6 +578,15 @@ def main() -> None:
         ms_ds = [f"{args.user}/casmi-code-gnn", f"{args.user}/casmi-msnet-models"]
         notes.append(f"MSNet scores (multi-spectrum bi-encoder trained against hard isomer decoys) as an extra "
                      f"same-formula re-scorer next to GLACIER, weight {args.msnet_lam}")
+    if args.pc_rel is not None:
+        patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
+        notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
+                     "(seyitkaangunes/casmi26-e006-pubchem-promo-rel-150-lb-0-446)")
+    if args.e2rank2:
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": E2RANK2_CELL.splitlines(keepends=True)})
+        notes.append("the engine-2 rank-2 insert of antriksharya/casmi26-e006-e2rank2 (engine-2 top-1 at rank 2 when it "
+                     "differs from the final rank 1)")
     pseudo_ds = []
     if args.pseudo:
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
