@@ -26,8 +26,9 @@ ANALOG_INDEX = ("from casmi import analogs, config, library; a = config.artifact
 
 # веса калибровки CALIB по 7 точкам LB (EXPERIMENTS.md §7: известные ~13% — npx_a 3.6%, pcl_a 9.3%; новые NP ~24% —
 # nph_c 12.8%, npo_c 11.1%); исходный results/ остался на Mac
+# (файл мог прийти ссылкой из выхода прошлого этапа — только для чтения: ссылка удаляется)
 CALIB_WEIGHTS = ("import json; from casmi import config; r = config.artifacts_dir() / 'results'; r.mkdir(exist_ok=True); "
-                 "(r / 'lb_calibration_weights.json').write_text(json.dumps("
+                 "p = r / 'lb_calibration_weights.json'; p.unlink(missing_ok=True); p.write_text(json.dumps("
                  "{'npx_a': 0.036, 'pcl_a': 0.093, 'nph_c': 0.128, 'npo_c': 0.111}))")
 
 STAGES = {
