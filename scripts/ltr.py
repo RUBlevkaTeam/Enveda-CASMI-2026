@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 
 import lightgbm as lgb
@@ -401,6 +402,12 @@ def cmd_evaluate(args):
     (art / "results").mkdir(exist_ok=True)
     (art / "results" / f"{args.name}{'_' + args.subset if args.subset else ''}.json").write_text(
         json.dumps(summary, indent=1))
+    from casmi import tracking
+    run = tracking.init(args.wandb or os.environ.get("CASMI_WANDB"), f"{args.name}{'_' + args.subset if args.subset else ''}",
+                        {"model": args.name, "tag": tag, "base": args.base, "subset": args.subset, "splits": args.splits},
+                        group="ltr", tags=["ltr"] + ([args.subset] if args.subset else []))
+    run.summary(tracking.flatten_ltr(summary))
+    run.finish()
 
 
 def cmd_blend(args):
@@ -470,6 +477,7 @@ def main():
     v.add_argument("--splits", nargs="+", default=["enveda", "npx"])
     v.add_argument("--tag", default=None, help="набор признаков (по умолчанию — тот, на котором обучена модель)")
     v.add_argument("--base", default=None, help="эталонная модель для парного сравнения на тех же признаках")
+    v.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
     v.add_argument("--subset", default=None, choices=["nomh"],
                    help="nomh — только молекулы без спектров [M+H]+ (где A4P работает в сабмите c3/c4)")
     i = sub.add_parser("importance")

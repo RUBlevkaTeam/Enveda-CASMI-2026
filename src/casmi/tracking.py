@@ -43,3 +43,20 @@ def init(project: str | None, name: str, config: dict, group: str | None = None,
     run = wandb.init(project=project, name=name, group=group, tags=tags, config=config, mode=mode,
                      dir=os.environ.get("WANDB_DIR"), reinit=True)
     return Run(run)
+
+
+def flatten_ltr(summary: dict) -> dict[str, float]:
+    """Итог ltr.py evaluate (results/<model>.json) → плоские метрики для W&B."""
+    out = {}
+    for s, modes in summary.get("splits", {}).items():
+        for m, r in modes.items():
+            for k in ("mrr", "top1", "in_top25", "n_mol"):
+                if k in r:
+                    out[f"{s}/{m}_{k}"] = r[k]
+    for k, v in summary.get("calib", {}).items():
+        out[f"calib/{k}"] = v
+    vb = summary.get("vs_base")
+    if vb:
+        out.update({"vs_base/delta": vb["delta"], "vs_base/ci_lo": vb["ci"][0], "vs_base/ci_hi": vb["ci"][1],
+                    "vs_base/min_delta": vb["min_delta"]})
+    return out

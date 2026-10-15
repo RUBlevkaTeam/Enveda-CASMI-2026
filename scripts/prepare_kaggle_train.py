@@ -95,7 +95,8 @@ if not os.path.islink(f"{{code}}/casmi"):
 sys.path.insert(0, code)
 from casmi import kaggle_art
 ART = Path("/tmp/art")
-env = dict(os.environ, PYTHONPATH=code, CASMI_ARTIFACTS=str(ART), CASMI_DATA=os.path.dirname(train[0]))
+env = dict(os.environ, PYTHONPATH=code, CASMI_ARTIFACTS=str(ART), CASMI_DATA=os.path.dirname(train[0]),
+           CASMI_WANDB="casmi26", WANDB_MODE="offline", WANDB_DIR="/kaggle/working", WANDB_SILENT="true")
 print("входы:", kaggle_art.assemble(ART), flush=True)
 for c in CMDS:
     argv = [sys.executable, *c] if c[0] == "-c" else [sys.executable, os.path.join(scripts[0], c[0]), *c[1:]]
