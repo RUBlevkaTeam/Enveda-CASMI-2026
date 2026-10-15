@@ -69,6 +69,12 @@ STAGES = {
                               "--base", "A4R"]],
                        products=["models", "results"], after=["base", "feat", "a4pfeat", "a4ptrain"], gpu=False)
        for w in (3, 10)},
+    # разложение ошибки A4R (scripts/error_decomp.py): R1/ISO/FORM/DEEP/ABSENT по сплитам × режимам a/b/c,
+    # оракулы изомеров/формулы/полноты, сводка CALIB и разрез nomh → results/error_decomp_A4R.json
+    "diag": dict(cmds=[["-c", CALIB_WEIGHTS],
+                       ["error_decomp.py", "--name", "A4R", "--tag", "rec2fpFP", "--splits", "enveda", "npx", "nph", "pcl",
+                        "npo", "--modes", "a", "b", "c"]],
+                 products=["results"], after=["base", "feat", "a4pfeat", "a4ptrain"], gpu=False),
 }
 
 RUN = '''"""Этап {name} обучения LTR на Kaggle (scripts/prepare_kaggle_train.py)."""
