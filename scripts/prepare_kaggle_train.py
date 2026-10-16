@@ -313,7 +313,8 @@ def main(argv: list[str] | None = None) -> None:
             "dataset_sources": [f"{args.user}/casmi-train-code"]
                                + [f"{args.user}/{d}" for d in DATASETS + st.get("datasets", [])],
             "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
-            "kernel_sources": [f"{args.user}/casmi-train-{a}" for a in st["after"]], "model_sources": [],
+            # «owner/slug» — кернел другого аккаунта команды (например, шард GL на квоте сокомандника)
+            "kernel_sources": [a if "/" in a else f"{args.user}/casmi-train-{a}" for a in st["after"]], "model_sources": [],
             "docker_image": IMAGE}, indent=1))
         print(f"этап {args.stage}: {k}")
 
