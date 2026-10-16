@@ -49,6 +49,14 @@ N кандидатов PubChem-канала (структуры вне пула)
    (casmi.pubchem_channel calibrate на псевдотесте), из --pc-rel-th / --pc-rel или предварительные PC_OURS_REL_TH /
    PC_OURS_REL_PROMO (c10: 600 / 150 в сырых единицах нашей FPNet — до калибровки). --pc-taut-top N — раннеру.
    Работает и без --clean (тогда из яч. настройки убираются только пути v3).
+Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8; оба флага по умолчанию выключены, разрешены и с --clean):
+--gl-covered-only final: в финальном слиянии (ячейка оверлея metric_identity_fusion и rerank_row E005–E007 — оба места,
+   иначе восстановление контроля E004 в rerank_row падает) перестановка групп одной формулы по GLACIER и запасному
+   ICEBERG двигает только членов со скором симулятора, между их слотами (_rerank_covered — своя ячейка перед оверлеем;
+   при полном покрытии ≡ gl_fuse.rerank_multi). 'all' (ещё перестановки уровня BASE) не реализован.
+--fill-empty-ours: строка без Engine 2 и без настоящих кандидатов (только 'CCO') при непустом OURS[mid] получает
+   OURS[mid][:25] — в ветке no_engine rerank_row (только вариант) и последней ячейкой (после rank2);
+   аудит fill_ours_rows.
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
@@ -58,6 +66,8 @@ N кандидатов PubChem-канала (структуры вне пула)
       --ours-model A4R --ours-kernel casmi-train-a4ptrain --slug casmi26-clean-min0 --out clean_min0_kernel
   python scripts/prepare_kaggle_e006.py ... --clean --no-e1 --e2-nofp --pc-ours --ours-gap-beta 1.0 --base-src rrf \\
       --slug casmi26-clean-min1 --out clean_min1_kernel [--pc-calib pc_calib.json]
+  python scripts/prepare_kaggle_e006.py ... <флаги clean_min0> --e2rank2 --gl-covered-only final --fill-empty-ours \\
+      --slug casmi26-clean-m2 --out clean_m2_kernel                        # Ч-мин + шаг 0 (контроль: без двух флагов)
 """
 from __future__ import annotations
 
@@ -963,6 +973,175 @@ E2NOFP_ENGINE = [
 '''),
 ]
 
+# ---- шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8) --------------------------------------------------
+# GL-COVERED (L0a, --gl-covered-only final): перестановка групп одной формулы в финальном слиянии двигает только членов
+# со скором симулятора. Два места финального слияния E006 переставляют группы: ячейка оверлея metric_identity_fusion
+# (её выход — контроль E004) и rerank_row оверлея E005–E007, который этот контроль восстанавливает (ice_fallback=False,
+# assert на совпадение) и строит вариант. Правятся оба, иначе восстановление контроля падает. Функция — своя ячейка
+# перед оверлеем (gl_fuse там может быть не импортирован: GLACIER упал → GL пуст, ветка не вызывается).
+GL_COVERED_CELL = r'''# GL-COVERED (kratosyan, docs/isomer-combiner-plan.md §8a): перестановка групп одной формулы в финальном слиянии
+# (оверлей metric_identity_fusion и rerank_row E005–E007) двигает только членов группы со скором симулятора. В группе
+# с >= 2 покрытыми членами скор = z(слитый скор по ВСЕМ членам группы в окне) + lam * z(скор симулятора по покрытым);
+# покрытые переставляются между своими слотами, непокрытые стоят на месте (в E006 им ставился z = 0 и они уступали
+# слоты покрытым изомерам). При полном покрытии — ровно gl_fuse.rerank_multi(..., [{}, sim], [ICE_LAM, lam]) и
+# ice_fuse.rerank(..., sim, lam=lam): та же арифметика z, при равенстве — порядок слотов.
+import math as _gc_math
+GL_COVERED_ONLY = 'final'
+GL_COVERED_STATS = {}
+def _gc_z(vals):
+    """= gl_fuse._z / ice_fuse._z: (x - mean) / std(ddof=1) по конечным значениям; прочие, n < 2, std 0 -> 0."""
+    ok = [v is not None and isinstance(v, (int, float)) and _gc_math.isfinite(v) for v in vals]
+    xs = [float(v) for v, o in zip(vals, ok) if o]
+    n = len(xs)
+    if n < 2:
+        return [0.0] * len(vals)
+    mu = sum(xs) / n
+    sd = _gc_math.sqrt(sum((x - mu) ** 2 for x in xs) / (n - 1))
+    if not sd > 0:
+        return [0.0] * len(vals)
+    return [((float(v) - mu) / sd) if o else 0.0 for v, o in zip(vals, ok)]
+def _rerank_covered(candidates, keys, scores, forms, sim, lam, top_n=None, tag='final'):
+    """Новый порядок (индексы candidates). candidates / keys / scores / forms — вдоль текущего порядка; sim —
+    {SMILES | ключ: скор | None} (как у gl_fuse: сначала SMILES, потом ключ) или список вдоль candidates."""
+    n = len(candidates)
+    order = list(range(n))
+    if n == 0 or not sim:
+        return order
+    def _of(i):
+        if isinstance(sim, dict):
+            v = sim.get(candidates[i])
+            if v is None and keys is not None:
+                v = sim.get(keys[i])
+        else:
+            v = sim[i] if i < len(sim) else None
+        try:
+            return float(v) if v is not None and _gc_math.isfinite(float(v)) else None
+        except (TypeError, ValueError):
+            return None
+    st = GL_COVERED_STATS.setdefault(tag, dict(calls=0, groups=0, partial_groups=0, uncovered_kept=0))
+    st['calls'] += 1
+    groups = {}
+    for i in range(n if top_n is None else min(int(top_n), n)):
+        groups.setdefault(forms[i], []).append(i)
+    for idx in groups.values():
+        if len(idx) < 2:
+            continue
+        v = [_of(i) for i in idx]
+        cov = [k for k, x in enumerate(v) if x is not None]
+        if len(cov) < 2:
+            continue
+        fused = [a + float(lam) * b for a, b in zip(_gc_z([scores[i] for i in idx]), _gc_z(v))]
+        for k, src in zip(cov, sorted(cov, key=lambda k: (-fused[k], k))):   # cov по возрастанию — слоты покрытых
+            order[idx[k]] = idx[src]
+        st['groups'] += 1
+        if len(cov) < len(idx):
+            st['partial_groups'] += 1
+            st['uncovered_kept'] += len(idx) - len(cov)
+    return order
+print('GL-COVERED-ONLY:', GL_COVERED_ONLY, '(final fusion: overlay + rerank_row)', flush=True)
+'''
+GLC_OVERLAY_OLD = ("            _order = gl_fuse.rerank_multi(_candidates, _keys, _scores,\n"
+                   "                [_form2(s) for s in _candidates], [{}, _gl], [ICE_LAM, GL_LAM], "
+                   "top_n=len(_candidates))\n")
+GLC_OVERLAY_NEW = ("            _order = _rerank_covered(_candidates, _keys, _scores,   "
+                   "# GL-COVERED (kratosyan): только покрытые\n"
+                   "                [_form2(s) for s in _candidates], _gl, GL_LAM, tag='overlay')\n")
+GLC_GL_OLD = '''            order = scope["gl_fuse"].rerank_multi(
+                candidates,
+                keys,
+                scores,
+                [scope["_form2"](s) for s in candidates],
+                [{}, gl],
+                [scope["ICE_LAM"], scope["GL_LAM"]],
+                top_n=len(candidates),
+            )
+'''
+GLC_GL_NEW = '''            # GL-COVERED (kratosyan): двигаются только члены группы со скором GLACIER (контроль — как оверлей)
+            order = scope["_rerank_covered"](
+                candidates,
+                keys,
+                scores,
+                [scope["_form2"](s) for s in candidates],
+                gl,
+                scope["GL_LAM"],
+                tag="final" if ice_fallback else "control",
+            )
+'''
+GLC_ICE_OLD = '''            order = scope["ice_fuse"].rerank(
+                candidates,
+                keys,
+                scores,
+                [scope["_form2"](s) for s in candidates],
+                ice,
+                lam=scope["ICE_LAM"],
+                top_n=len(candidates),
+            )
+'''
+GLC_ICE_NEW = '''            # GL-COVERED (kratosyan): запасной ICEBERG — тоже только покрытые члены группы
+            order = scope["_rerank_covered"](
+                candidates,
+                keys,
+                scores,
+                [scope["_form2"](s) for s in candidates],
+                ice,
+                scope["ICE_LAM"],
+                tag="ice_final",
+            )
+'''
+FACTORIAL_CALL = "FACTORIAL_REPORT = _factorial_entry(globals())\n"
+GLC_STATS_PRINT = ("print('GL-COVERED-ONLY stats (overlay = control):', GL_COVERED_STATS, flush=True)   "
+                   "# GL-COVERED (kratosyan)\n")
+# FILL-EMPTY-OURS (L0b, --fill-empty-ours): строка без Engine 2 и без настоящих кандидатов (только заглушка 'CCO') при
+# непустом OURS[mid] → OURS[mid][:25] (safe_extend: дедупликация по ключу метрики). В ветке no_engine rerank_row (только
+# вариант, ice_fallback=True: контроль E004 восстанавливается как был) и последней ячейкой — после rank2, перед итоговым
+# submission.csv. На псевдотесте E006 это p_630d20 (ENG пуст, у OURS 2 кандидата): +0.0071.
+FILL_CONST = ("FILL_EMPTY_OURS = True   # FILL-EMPTY-OURS (kratosyan, docs/isomer-combiner-plan.md §8b): "
+              "ветка no_engine в rerank_row\n\n\n")
+FILL_NOENG_OLD = '''        if mid not in scope["PREFUSION_LISTS"] or not engine or not engine.get("smiles"):
+            return original, audit
+'''
+FILL_NOENG_NEW = '''        if mid not in scope["PREFUSION_LISTS"] or not engine or not engine.get("smiles"):
+            if (ice_fallback and scope.get("FILL_EMPTY_OURS")
+                    and not [s for s in original if s.strip() and s.strip() != "CCO"]):
+                # FILL-EMPTY-OURS (kratosyan): ни Engine 2, ни настоящих кандидатов (только заглушка 'CCO') — наш
+                # список OURS[:25] (дедупликация по ключу метрики); не в контроле E004 (ice_fallback=False)
+                _fill = scope["safe_extend"](list(scope.get("OURS", {}).get(mid) or [])[:25], [])
+                if _fill:
+                    original = _fill
+                    audit["fill_ours"] = True
+            return original, audit
+'''
+FILL_REPORT = '            "fill_ours_rows": sum(bool(a.get("fill_ours")) for a in audits),\n'
+FILL_GUARD_CELL = r"""# FILL-EMPTY-OURS (kratosyan, docs/isomer-combiner-plan.md §8b): предохранитель перед итоговым submission.csv
+# (после хеджа rank2, если он есть). Строка активной молекулы без настоящих кандидатов (только заглушка 'CCO') при
+# непустом нашем списке OURS[mid] получает OURS[mid][:25] (safe_extend финального прохода: дедупликация по ключу
+# метрики). Идемпотентно: строки, заполненные в ветке no_engine финального слияния, здесь уже не пустые.
+_fe = pd.read_csv('submission.csv', dtype=str, keep_default_na=False)
+_fe_act = set(te.molecule_id.astype(str))
+_fe_out, fill_ours_rows = [], 0
+for _m, _s in zip(_fe.molecule_id, _fe.smiles):
+    _ours = OURS.get(str(_m)) if str(_m) in _fe_act else None
+    if _ours and not [t for t in str(_s).split(';') if t.strip() and t.strip() != 'CCO']:
+        _f = safe_extend(list(_ours)[:25], [])
+        if _f:
+            _s, fill_ours_rows = ';'.join(_f), fill_ours_rows + 1
+    _fe_out.append((_m, _s))
+if fill_ours_rows:
+    _fe2 = pd.DataFrame(_fe_out, columns=['molecule_id', 'smiles'])
+    assert list(_fe2.molecule_id) == list(_fe.molecule_id) and _fe2.molecule_id.is_unique
+    assert _fe2.smiles.map(lambda v: 1 <= len(v.split(';')) <= 25).all()
+    _fe2.to_csv('submission.csv', index=False)
+print('FILL-EMPTY-OURS: fill_ours_rows', fill_ours_rows, '(final guard) |',
+      (globals().get('FACTORIAL_REPORT') or {}).get('fill_ours_rows'), 'in the final fusion (no_engine)', flush=True)
+"""
+PSEUDO_DUMP_L0_OLD = "             consts=dict(ALPHA=ALPHA, KRR=KRR, ICE_LAM=ICE_LAM, GL_LAM=GL_LAM, LIB_TAU=LIB_TAU,\n"
+PSEUDO_DUMP_L0_NEW = PSEUDO_DUMP_L0_OLD + ("                         GL_COVERED_ONLY=globals().get('GL_COVERED_ONLY'), "
+                                          "FILL_EMPTY_OURS=globals().get('FILL_EMPTY_OURS'),\n")
+GLC_ALL_ERR = ("--gl-covered-only all не реализован: перестановки уровня BASE в E006 не сводятся к одному скору "
+               "симулятора — gl_rerank (яч. ICEBERG/GLACIER) слагает [ice, gl] (покрытие по двум скорам в плане не "
+               "определено), BASE_ICE = False (ветка BASE мертва), список PubChem переставляется только при PC ≠ {} "
+               "(в чистой сборке без --pc-ours его нет). Измерено только 'final'.")
+
 ATTRIBUTION = """
 ## Attribution
 
@@ -1152,6 +1331,34 @@ def patch_cell(nb: dict, marker: str, pairs: list[tuple[str, str]]) -> None:
     hit[0]["source"] = s.splitlines(keepends=True)
 
 
+def patch_l0(nb: dict, args) -> list[str]:
+    """Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only final и --fill-empty-ours.
+    Каждая замена — ровно одно вхождение (patch_cell). → заметки для первой ячейки."""
+    notes = []
+    if args.gl_covered_only == "all":
+        raise NotImplementedError(GLC_ALL_ERR)
+    if args.gl_covered_only:
+        patch_cell(nb, GLC_OVERLAY_OLD, [(GLC_OVERLAY_OLD, GLC_OVERLAY_NEW)])
+        patch_cell(nb, "def _factorial_entry(scope):", [(GLC_GL_OLD, GLC_GL_NEW), (GLC_ICE_OLD, GLC_ICE_NEW),
+                                                         (FACTORIAL_CALL, FACTORIAL_CALL + GLC_STATS_PRINT)])
+        i_ov = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"
+                    and GLC_OVERLAY_NEW in "".join(c["source"]))
+        nb["cells"].insert(i_ov, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                  "source": GL_COVERED_CELL.splitlines(keepends=True)})
+        notes.append("isomer-combiner step 0 (covered-only): in the final fusion (the metric-identity overlay and the "
+                     "E005-E007 rerank_row) the same-formula GLACIER re-rank and the ICEBERG fallback move only the "
+                     "members that have a simulator score, between their own slots; members without a score keep the "
+                     "slot of the fused score (E006 gave them z = 0)")
+    if args.fill_empty_ours:
+        patch_cell(nb, "def _factorial_entry(scope):", [
+            ("def _factorial_entry(scope):\n", FILL_CONST + "def _factorial_entry(scope):\n"),
+            (FILL_NOENG_OLD, FILL_NOENG_NEW), (GAP_REPORT_OLD, GAP_REPORT_OLD + FILL_REPORT)])
+        notes.append(f"isomer-combiner step 0 (fill-empty-ours): a molecule without an engine-2 list and without real "
+                     f"candidates (only the 'CCO' placeholder) gets our {args.ours_model} list (top 25), in the final "
+                     f"fusion and as a last guard before submission.csv")
+    return notes
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
@@ -1199,10 +1406,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="с --pc-ours: REL_TH гейта (агрессивные слоты) в шкале нашего канала (E006: 600)")
     ap.add_argument("--pc-taut-top", type=int, default=0,
                     help="с --pc-ours: f·z по каноничному таутомеру у N лучших (раннер --taut-top; 0 — сырые биты)")
+    ap.add_argument("--gl-covered-only", choices=["final", "all"], default=None,
+                    help="шаг 0 комбинатора изомеров: перестановка групп формулы по GLACIER / запасному ICEBERG "
+                         "двигает только членов со скором (final — финальное слияние; all — ещё уровень BASE, "
+                         "не реализован)")
+    ap.add_argument("--fill-empty-ours", action="store_true",
+                    help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    if args.fill_empty_ours and not (args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1):
+        ap.error("--fill-empty-ours берёт наш список OURS: нужен --ours-gap-beta / --ours-all-beta / --ours-nogl-beta "
+                 "или --no-e1")
+    if args.gl_covered_only and args.msnet_lam:
+        ap.error("--gl-covered-only и --msnet-lam правят один и тот же вызов rerank_multi в rerank_row")
     if args.clean and not (args.no_e1 and args.e2_nofp):
         ap.error("--clean требует --no-e1 и --e2-nofp: веса Engine 1 и FP-модели Engine 2 в чистой сборке отключены")
     if args.clean and (args.join_n > 0 or args.pairtail or args.zoli_gap_beta):
@@ -1334,6 +1552,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         ms_ds = [f"{args.user}/casmi-code-gnn", f"{args.user}/casmi-msnet-models"]
         notes.append(f"MSNet scores (multi-spectrum bi-encoder trained against hard isomer decoys) as an extra "
                      f"same-formula re-scorer next to GLACIER, weight {args.msnet_lam}")
+    notes += patch_l0(nb, args)                 # шаг 0 комбинатора изомеров; без флагов — ничего
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -1347,6 +1566,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.pc_ours:                        # + пороги гейта нашего канала и итог раннера (калибровка офлайн)
             assert dump.count(PSEUDO_DUMP_PC_OLD) == 1
             dump = dump.replace(PSEUDO_DUMP_PC_OLD, PSEUDO_DUMP_PC_NEW)
+        if args.gl_covered_only or args.fill_empty_ours:   # + флаги шага 0: pseudo_eval сверяет с ними контроль
+            assert dump.count(PSEUDO_DUMP_L0_OLD) == 1
+            dump = dump.replace(PSEUDO_DUMP_L0_OLD, PSEUDO_DUMP_L0_NEW)
         patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
         patch_cell(nb, PSEUDO_PRE_OLD, [(PSEUDO_PRE_OLD, PSEUDO_PRE_NEW)])
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
@@ -1361,6 +1583,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                             "source": E2RANK2_CELL.splitlines(keepends=True)})
         notes.append("the engine-2 rank-2 insert of antriksharya/casmi26-e006-e2rank2 (engine-2 top-1 at rank 2 when it "
                      "differs from the final rank 1)")
+    if args.fill_empty_ours:                    # последней ячейкой: после rank2 (если есть), перед итоговым сабмитом
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": FILL_GUARD_CELL.splitlines(keepends=True)})
     attribution = []
     if args.clean or args.no_e1 or args.e2_nofp:   # WP0: атрибуция в первой ячейке + пометки в унаследованных титрах
         credits = [CREDITS_MORE]
@@ -1418,7 +1643,9 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; CLEAN {args.clean}, без Engine 1 {args.no_e1} (BASE {args.base_src}), E2 без FP {args.e2_nofp}; "
              f"датасетов {len(meta['dataset_sources'])}" if (args.clean or args.no_e1 or args.e2_nofp) else "")
           + (f"; PubChem — наш канал, калибровка {args.pc_calib or 'нет (пороги предварительные)'}"
-             if args.pc_ours else ""))
+             if args.pc_ours else "")
+          + (f"; шаг 0: covered-only {args.gl_covered_only}, fill-empty-ours {args.fill_empty_ours}"
+             if (args.gl_covered_only or args.fill_empty_ours) else ""))
 
 
 if __name__ == "__main__":

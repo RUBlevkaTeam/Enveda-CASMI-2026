@@ -6,6 +6,9 @@
 перестановки gl_fuse / ice_fuse — их исходники из дампа (те же, что работают на Kaggle). Сначала сверка: контроль
 и вариант кернела должны совпасть с сабмитами прогона побайтно; дальше — сетка вариантов, MRR@25 официальной метрикой
 по всем молекулам и по вкладчикам MassBank (страты псевдотеста неравноценны).
+Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): covered-only — перестановка групп формулы двигает только
+членов со скором симулятора (_rerank_covered — исходник ячейки ноутбука prepare_kaggle_e006.GL_COVERED_CELL), fill —
+пустая строка без Engine 2 получает OURS[:25]; отдельная таблица — относительно варианта кернела.
 
   python scripts/pseudo_eval.py --dump pseudo_dump.json --answers answers.csv
 """
@@ -23,6 +26,18 @@ import numpy as np
 import pandas as pd
 
 from casmi.metric import reciprocal_ranks
+
+
+def covered_rerank():
+    """_rerank_covered из ячейки, которую встраивает prepare_kaggle_e006 (--gl-covered-only): тот же код, что
+    на Kaggle."""
+    scripts = str(Path(__file__).resolve().parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from prepare_kaggle_e006 import GL_COVERED_CELL
+    g = {"print": lambda *a, **k: None}
+    exec(compile(GL_COVERED_CELL, "gl_covered_cell", "exec"), g)
+    return g["_rerank_covered"]
 
 
 def load_module(name: str, src: str):
@@ -46,6 +61,7 @@ class Replay:
         self.gl_fuse = load_module("gl_fuse", dump["sources"]["gl_fuse"])
         self.ms = {}
         self.ice_fuse = load_module("ice_fuse", dump["sources"]["ice_fuse"])
+        self.covered = covered_rerank()
 
     def ident(self, s):
         v = self.S.get(s, {}).get("ident")
@@ -93,20 +109,25 @@ class Replay:
         return n
 
     def row(self, mid, *, window=40, ice_fallback=True, alpha=None, gl_lam=None, ice_lam_final=0.0,
-            ours_beta=0.0, ours_scope="none", ms_lam=0.0, ms_scope="none"):
+            ours_beta=0.0, ours_scope="none", ms_lam=0.0, ms_scope="none", covered=None, fill_ours=False):
         """Финальный список молекулы. ours_scope: 'none' | 'gap' (только без GLACIER и конечных ICE) | 'all'.
         ms_scope (скоры MSNet, вес ms_lam в перестановке групп одной формулы): 'none' | 'glacier' (слагаемым к GLACIER)
-        | 'gap' (единственным пересчётом у молекул без GLACIER и ICE) | 'all' (везде)."""
+        | 'gap' (единственным пересчётом у молекул без GLACIER и ICE) | 'all' (везде).
+        Шаг 0: covered — None | 'gl' (covered-only только у GLACIER) | 'final' (и у запасного ICE, как
+        --gl-covered-only final; контроль ice_fallback=False — тоже covered, как ячейка оверлея); fill_ours — молекула
+        без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25] (только вариант, как ноутбук)."""
         alpha = self.c["ALPHA"] if alpha is None else alpha
         gl_lam = self.c["GL_LAM"] if gl_lam is None else gl_lam
         original = self.L["submission_reference.csv"][mid]
         first = [s for s in self.L["prefusion"].get(mid, []) if s and s != "CCO"]
         eng = self.L["engine"].get(mid, [])
+        ours = self.L["ours"].get(mid, [])
         if not eng:
+            if fill_ours and ice_fallback and ours and not [s for s in original if s.strip() and s.strip() != "CCO"]:
+                return self.safe_extend(list(ours)[:25], []) or original
             return original
         ice = self.d["ice"].get(mid, {}) or {}
         gl = self.d["gl"].get(mid, {}) or {}
-        ours = self.L["ours"].get(mid, [])
         base = [(first, 1.0), (eng, alpha)]
         cands, scores = self.fuse(base, window)
         gap = not gl and not self.finite(ice, cands)
@@ -116,20 +137,57 @@ class Replay:
         ms = self.ms.get(mid, {}) if ms_lam > 0 else {}
         if ice and gl:
             extra = [ms] if ms and ms_scope in ("glacier", "all") else []
-            o = self.gl_fuse.rerank_multi(cands, keys, scores, forms, [ice if ice_lam_final else {}, gl] + extra,
-                                          [ice_lam_final or self.c["ICE_LAM"], gl_lam] + [ms_lam] * len(extra),
-                                          top_n=len(cands))
+            if covered:
+                if extra or ice_lam_final:
+                    raise ValueError("covered-only — один скор симулятора (без MSNet и ICE в финале)")
+                o = self.covered(cands, keys, scores, forms, gl, gl_lam, tag="replay")
+            else:
+                o = self.gl_fuse.rerank_multi(cands, keys, scores, forms, [ice if ice_lam_final else {}, gl] + extra,
+                                              [ice_lam_final or self.c["ICE_LAM"], gl_lam] + [ms_lam] * len(extra),
+                                              top_n=len(cands))
             cands = [cands[i] for i in o]
         elif ms and not gl and ms_scope in ("gap", "all") and not self.finite(ice, cands):
             o = self.gl_fuse.rerank_multi(cands, keys, scores, forms, [ms], [ms_lam], top_n=len(cands))
             cands = [cands[i] for i in o]
         elif ice_fallback and ice and not gl and not (ours_scope == "gap" and gap and ours and ours_beta > 0):
-            o = self.ice_fuse.rerank(cands, keys, scores, forms, ice, lam=self.c["ICE_LAM"], top_n=len(cands))
+            if covered == "final":
+                o = self.covered(cands, keys, scores, forms, ice, self.c["ICE_LAM"], tag="replay_ice")
+            else:
+                o = self.ice_fuse.rerank(cands, keys, scores, forms, ice, lam=self.c["ICE_LAM"], top_n=len(cands))
             cands = [cands[i] for i in o]
         return self.safe_extend(cands[:25], cands[25:] + original) if cands else original
 
     def run(self, **kw):
         return {m: self.row(m, **kw) for m in self.L["submission_reference.csv"]}
+
+
+def check_covered_identity(R: Replay) -> tuple[int, int]:
+    """Тождество _rerank_covered при полном покрытии на реальных окнах дампа: окно слияния молекулы, сужённое до
+    кандидатов со скором GLACIER (ICE), переставляется ровно как gl_fuse.rerank_multi(..., [{}, gl]) (ice_fuse.rerank).
+    → (окон, сдвинутых позиций)."""
+    n_win = n_moved = 0
+    for mid in R.L["submission_reference.csv"]:
+        first = [s for s in R.L["prefusion"].get(mid, []) if s and s != "CCO"]
+        eng = R.L["engine"].get(mid, [])
+        if not eng:
+            continue
+        cands, scores = R.fuse([(first, 1.0), (eng, R.c["ALPHA"])], 40)
+        for sim, ref in ((R.d["gl"].get(mid) or {}, "gl"), (R.d["ice"].get(mid) or {}, "ice")):
+            idx = [i for i, s in enumerate(cands) if R.finite(sim, [s])]
+            if len(idx) < 2:
+                continue
+            c = [cands[i] for i in idx]
+            k, sc, f = [R.key(s) for s in c], [scores[i] for i in idx], [R.form(s) for s in c]
+            if ref == "gl":
+                want = R.gl_fuse.rerank_multi(c, k, sc, f, [{}, sim], [R.c["ICE_LAM"], R.c["GL_LAM"]], top_n=len(c))
+                got = R.covered(c, k, sc, f, sim, R.c["GL_LAM"], tag="identity")
+            else:
+                want = R.ice_fuse.rerank(c, k, sc, f, sim, lam=R.c["ICE_LAM"], top_n=len(c))
+                got = R.covered(c, k, sc, f, sim, R.c["ICE_LAM"], tag="identity")
+            assert got == want, f"covered-only при полном покрытии ≠ {ref} rerank: {mid}"
+            n_win += 1
+            n_moved += sum(a != b for a, b in enumerate(got))
+    return n_win, n_moved
 
 
 def e006_key(smiles: str):
@@ -171,14 +229,21 @@ def main() -> None:
     if args.ms_scores:
         R.ms = json.load(open(args.ms_scores))
 
-    # сверка: контроль E004 (= ours0, окно 40, без запасного ICE) и вариант кернела должны совпасть побайтно
-    ctrl = R.run(ice_fallback=False)
+    # сверка: контроль E004 (= ours0, окно 40, без запасного ICE) и вариант кернела должны совпасть побайтно; в дампе
+    # сборки с шагом 0 (флаги — в consts) контроль идёт с covered-only (ячейка оверлея), вариант — ещё и с fill
+    cov, fill = dump["consts"].get("GL_COVERED_ONLY"), bool(dump["consts"].get("FILL_EMPTY_OURS"))
+    ctrl = R.run(ice_fallback=False, covered=cov)
     assert ctrl == {m: v for m, v in dump["lists"]["submission_e004_control.csv"].items()}, "контроль не воспроизведён"
     beta = dump["consts"].get("OURS_GAP_BETA") or 0.0
-    kern = R.run(ours_beta=beta, ours_scope="gap" if beta else "none")
+    kern0 = dict(ours_beta=beta, ours_scope="gap" if beta else "none")
+    kern = R.run(**kern0, covered=cov, fill_ours=fill)
     mism = [m for m, v in kern.items() if v != dump["lists"]["submission.csv"][m]]
     assert not mism, f"вариант кернела не воспроизведён: {len(mism)} молекул, напр. {mism[:3]}"
-    print("сверка: контроль и вариант кернела воспроизведены побайтно")
+    print("сверка: контроль и вариант кернела воспроизведены побайтно"
+          + (f" (шаг 0 в дампе: covered-only {cov}, fill {fill})" if cov or fill else ""))
+    n_win, n_moved = check_covered_identity(R)
+    print(f"сверка covered-only: покрытая часть {n_win} окон (сдвинуто позиций {n_moved}) ≡ gl_fuse.rerank_multi / "
+          "ice_fuse.rerank")
 
     strata = answers.contributor.where(answers.contributor.isin(["EAWAG", "MLU"]), "other")
     variants = {"E006 (ours0)": dict(), "E004 (без запасного ICE)": dict(ice_fallback=False),
@@ -192,6 +257,10 @@ def main() -> None:
     for g in (0.5, 2.0):
         variants[f"GL λ {g}"] = dict(gl_lam=g)
     variants["ICE+GL в финале"] = dict(ice_lam_final=1.0)
+    variants["covered-only: GLACIER"] = dict(covered="gl")
+    variants["covered-only: GLACIER + запасной ICE"] = dict(covered="final")
+    variants["fill-empty OURS"] = dict(fill_ours=True)
+    variants["covered-only + fill"] = dict(covered="final", fill_ours=True)
     if R.ms:
         for lam in (0.5, 1.0, 2.0):
             variants[f"MSNet к GLACIER λ {lam}"] = dict(ms_lam=lam, ms_scope="glacier")
@@ -214,6 +283,23 @@ def main() -> None:
     gap = sum(1 for m in answers.molecule_id
               if not dump["gl"].get(m) and not R.finite(dump["ice"].get(m, {}) or {}, R.L["submission_reference.csv"][m]))
     print(f"молекул без GLACIER и конечных ICE: {gap}")
+    # шаг 0 относительно варианта кернела (без флагов шага 0): Δ, лучше/хуже, у скольких молекул сменился список / топ-1
+    k_lists = R.run(**kern0)
+    k_rr = score(k_lists, answers)
+    rows = []
+    l0 = {"covered-only (final)": dict(covered="final"), "covered-only (только GLACIER)": dict(covered="gl"),
+          "fill-empty OURS": dict(fill_ours=True),
+          "L0 = covered-only (final) + fill": dict(covered="final", fill_ours=True)}
+    for name, kw in l0.items():
+        lists = R.run(**kern0, **kw)
+        rr = score(lists, answers)
+        d = rr - k_rr
+        rows.append(dict(variant=name, mrr=rr.mean(), delta=rr.mean() - k_rr.mean(), better=int((d > 1e-9).sum()),
+                         worse=int((d < -1e-9).sum()), changed=sum(lists[m] != k_lists[m] for m in lists),
+                         changed_top1=sum(lists[m][:1] != k_lists[m][:1] for m in lists),
+                         who=", ".join(f"{m} {x:+.3f}" for m, x in zip(answers.molecule_id, d) if abs(x) > 1e-9)))
+    print(f"шаг 0 относительно варианта кернела {kern0} (MRR {k_rr.mean():.4f}):")
+    print(pd.DataFrame(rows).round(4).to_string(index=False))
     for src in ("prefusion", "engine", "pubchem", "ours"):
         ans = dict(zip(answers.molecule_id, answers.smiles))
         rr = reciprocal_ranks({m: R.L[src].get(m, []) or ["C"] for m in ans}, ans, max_rank=100, key_cache=KEY_CACHE)

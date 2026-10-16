@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import ast
 import builtins
+import copy
 import hashlib
 import json
+import math
 import os
 import pathlib
 import symtable
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -431,6 +434,8 @@ def test_clean_pseudo_and_ours_kernel():
     ["--no-e1", "--join-n", "50"], ["--e2-nofp", "--pairtail"], ["--base-src", "ours"],
     ["--pc-ours", "--join-n", "50"], ["--pc-rel-th", "80"], ["--pc-calib", "c.json"], ["--pc-taut-top", "200"],
     ["--pc-ours", "--pc-taut-top", "-1"],
+    ["--fill-empty-ours"], ["--pairtail", "--fill-empty-ours"], ["--gl-covered-only", "x"],
+    ["--ours-gap-beta", "1.0", "--gl-covered-only", "final", "--msnet-lam", "0.5"],
 ])
 def test_bad_flag_combinations(flags):
     with pytest.raises(SystemExit):
@@ -801,6 +806,10 @@ def test_ours_runner_extra():
     C10, CLEAN_MIN, CLEAN_MIN[:-1] + ["ours"], CLEAN_MIN + ["--pseudo", "kratosyan/casmi-pseudo", "--e2rank2"],
     MIN0, MIN0 + ["--pseudo", "kratosyan/casmi-pseudo"], ["--no-e1"], ["--e2-nofp", "--ours-gap-beta", "1.0"],
     MIN1, MIN1 + PSEUDO, MIN1 + PSEUDO + ["--e2rank2"], C10 + ["--pc-ours"], ["--no-e1", "--pc-ours"],
+    MIN0 + ["--e2rank2"] + ["--gl-covered-only", "final", "--fill-empty-ours"],
+    MIN0 + PSEUDO + ["--e2rank2", "--gl-covered-only", "final", "--fill-empty-ours"],
+    ["--pairtail", "--ours-gap-beta", "1.0", "--gl-covered-only", "final", "--fill-empty-ours"],
+    ["--gl-covered-only", "final"], ["--no-e1", "--fill-empty-ours"], MIN1 + ["--gl-covered-only", "final"],
 ])
 def test_no_name_errors(flags):
     nb, _ = _build(flags)
@@ -815,3 +824,411 @@ def test_name_check_catches_engine1_leftovers():
     assert any(set(m) == {"E", "V", "bank"} for _, m in _name_errors(code))
     code = [s for s in _code(nb) if "chem = SimpleNamespace(" not in s]
     assert any("chem" in m for _, m in _name_errors(code))
+
+
+# ---- шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only, --fill-empty-ours ------------
+# Эталон перестановки E006 — дословно функции gl_fuse.py (casmi26-glacier) и fuse.py (casmi26-iceberg) из пакетов
+# ahmedberatozer (исходники сохранены в дампе псевдотеста, PSEUDO_DUMP['sources']); только для сравнения в тестах.
+GL_FUSE_REF = r'''def _z(vals):
+    """= fuse._z: pandas groupby-transform z: (x - mean) / std(ddof=1) over non-missing; missing / std 0 / n < 2 -> 0."""
+    ok = [v is not None and isinstance(v, (int, float)) and math.isfinite(v) for v in vals]
+    xs = [float(v) for v, o in zip(vals, ok) if o]
+    n = len(xs)
+    if n < 2:
+        return [0.0] * len(vals)
+    mu = sum(xs) / n
+    sd = math.sqrt(sum((x - mu) ** 2 for x in xs) / (n - 1))
+    if not sd > 0:
+        return [0.0] * len(vals)
+    return [((float(v) - mu) / sd) if o else 0.0 for v, o in zip(vals, ok)]
+
+
+def _getter(smis, keys, sc):
+    if isinstance(sc, dict):
+        def of(i):
+            v = sc.get(smis[i])
+            if v is None and keys is not None:
+                v = sc.get(keys[i])
+            return v
+    else:
+        def of(i):
+            return sc[i] if sc is not None and i < len(sc) else None
+    return of
+
+
+def _clean(v):
+    try:
+        return float(v) if v is not None and math.isfinite(float(v)) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def rerank_multi(smis, keys, scores, formulas, score_dicts, lams, top_n=60, min_covered=2, tie_eps=1e-9):
+    """New order (list of indices into smis) after re-scoring same-formula groups inside the top_n with several
+    re-scorers. smis / keys / scores / formulas: aligned lists in the CURRENT ranked order (index 0 = best); scores =
+    ranker score (higher = better). score_dicts: list of {smiles: score | None} (a key from `keys` is also accepted)
+    or lists aligned with smis (None / {} = re-scorer absent); lams: one weight per re-scorer. For each formula group
+    among the first top_n positions with >= 2 members of which >= min_covered are covered by at least ONE re-scorer,
+    the members are re-sorted by z(score) + sum_k lam_k * z(score_k) (all z within the group; uncovered -> z 0;
+    stable on ties) and put back into the SAME positions. Everything else stays put.
+    Ties: when >= 2 re-scorers contribute to a group, fused values are compared on a tie_eps grid, so exact-arithmetic
+    ties that float rounding would break at random (e.g. a 2-member group where ice and gl both oppose the ranker:
+    +-0.7071 * (1 - 0.5 - 0.5) = 0 for both) keep the current order ("stable on ties"); tie_eps=0 disables this.
+    One contributing re-scorer -> identical arithmetic to fuse.rerank, so with a single score dict the result is
+    exactly fuse.rerank(smis, keys, scores, formulas, score_dicts[0], lams[0], top_n, min_covered)."""
+    n = len(smis)
+    order = list(range(n))
+    if len(score_dicts) != len(lams):
+        raise ValueError('one lam per score dict')
+    use = [(_getter(smis, keys, sc), float(l)) for sc, l in zip(score_dicts, lams) if sc]
+    if n == 0 or not use:
+        return order
+    m = min(int(top_n), n)
+    groups = {}
+    for i in range(m):
+        groups.setdefault(formulas[i], []).append(i)
+    for f, idx in groups.items():
+        if len(idx) < 2:
+            continue
+        cols = []
+        for of, lam in use:
+            v = [_clean(of(i)) for i in idx]
+            cols.append((v, lam, sum(x is not None for x in v)))
+        if not any(c >= max(2, min_covered) for _, _, c in cols):
+            continue
+        fused = _z([scores[i] for i in idx])
+        n_act = 0
+        for v, lam, c in cols:
+            if c >= 2:                                   # n < 2 -> z 0 (fuse._z); skip the no-op addition
+                zi = _z(v)
+                fused = [a + lam * b for a, b in zip(fused, zi)]
+                n_act += 1
+        if n_act >= 2 and tie_eps > 0:
+            fused = [round(x / tie_eps) for x in fused]  # monotone: never reverses an order, only merges float noise
+        new = [idx[k] for k in sorted(range(len(idx)), key=lambda k: (-fused[k], k))]
+        for slot, src in zip(idx, new):                  # idx is ascending = the group's slots
+            order[slot] = src
+    return order
+'''
+ICE_RERANK_REF = r'''def rerank(smis, keys, scores, formulas, ice_scores, lam=0.5, top_n=60, min_covered=2):
+    """New order (list of indices into smis) after ICEBERG re-scoring of same-formula groups inside the top_n.
+
+    smis / keys / scores / formulas: aligned lists in the CURRENT ranked order (index 0 = best); scores = ranker
+    score (higher = better). ice_scores: {smiles: score | None} (runner output for this molecule; a key from `keys`
+    is also accepted) or a list aligned with smis. For each formula group among the first top_n positions with
+    >= min_covered covered members, the group's members are re-sorted by z(score) + lam * z(ice) (both z within the
+    group; uncovered -> z 0; stable on ties) and put back into the SAME positions. Everything else stays put."""
+    n = len(smis)
+    order = list(range(n))
+    if n == 0 or not ice_scores:
+        return order
+    m = min(int(top_n), n)
+    if isinstance(ice_scores, dict):
+        def ice_of(i):
+            v = ice_scores.get(smis[i])
+            if v is None and keys is not None:
+                v = ice_scores.get(keys[i])
+            return v
+    else:
+        def ice_of(i):
+            return ice_scores[i] if i < len(ice_scores) else None
+    groups = {}
+    for i in range(m):
+        groups.setdefault(formulas[i], []).append(i)
+    for f, idx in groups.items():
+        if len(idx) < 2:
+            continue
+        ice = [ice_of(i) for i in idx]
+        ice = [float(v) if v is not None and math.isfinite(float(v)) else None for v in ice]
+        if sum(v is not None for v in ice) < max(2, min_covered):
+            continue
+        zs = _z([scores[i] for i in idx]); zi = _z(ice)
+        fused = [a + lam * b for a, b in zip(zs, zi)]
+        new = [idx[k] for k in sorted(range(len(idx)), key=lambda k: (-fused[k], k))]
+        for slot, src in zip(idx, new):                      # idx is ascending = the group's slots
+            order[slot] = src
+    return order
+'''
+
+
+L0 = ["--gl-covered-only", "final", "--fill-empty-ours"]
+M1 = MIN0 + ["--e2rank2"]                              # Ч-мин + rank2 (artifacts/kaggle/clean_m1_kernel)
+C4 = ["--pairtail", "--ours-gap-beta", "1.0"]
+L0_TAGS = ["GL-COVERED", "_rerank_covered", "FILL-EMPTY-OURS", "FILL_EMPTY_OURS", "fill_ours", "GL_COVERED_ONLY",
+           "isomer-combiner step 0"]
+
+
+def _ref_fuse():
+    g = {"math": math}
+    exec(compile(GL_FUSE_REF + "\n\n" + ICE_RERANK_REF, "e006_rerank_ref", "exec"), g)
+    return g
+
+
+def _covered_cell():
+    g = {}
+    exec(compile(pk.GL_COVERED_CELL, "gl_covered", "exec"), g)
+    return g
+
+
+@pytest.mark.skipif(not os.environ.get("CASMI_PSEUDO_DUMP"), reason="нет дампа псевдотеста ($CASMI_PSEUDO_DUMP)")
+def test_rerank_reference_is_verbatim():
+    """Эталон в тесте — дословно функции модулей, которые работают на Kaggle (исходники из дампа прогона --pseudo)."""
+    src = json.load(open(os.environ["CASMI_PSEUDO_DUMP"]))["sources"]
+    assert GL_FUSE_REF in src["gl_fuse"] and ICE_RERANK_REF in src["ice_fuse"]
+
+
+def test_rerank_covered_full_coverage_is_rerank_multi():
+    """При полном покрытии _rerank_covered ≡ gl_fuse.rerank_multi(..., [{}, sim], [ICE_LAM, lam]) ≡ ice_fuse.rerank
+    (совпадения скоров, NaN в слитом скоре, поиск скора по SMILES и по ключу, список вместо словаря, top_n)."""
+    ref, cov = _ref_fuse(), _covered_cell()["_rerank_covered"]
+    rng = np.random.default_rng(20261016)
+    moved = 0
+    for t in range(600):
+        n = int(rng.integers(0, 30))
+        smis, keys = [f"s{i}" for i in range(n)], [f"k{i}" for i in range(n)]
+        forms = [f"F{x}" for x in rng.integers(0, 4, n)]
+        scores = [float(x) for x in np.round(rng.normal(size=n), int(rng.integers(0, 3)))]
+        if n and t % 7 == 0:
+            scores[int(rng.integers(0, n))] = float("nan")
+        vals = [float(x) for x in np.round(rng.normal(size=n), int(rng.integers(0, 3)))]
+        sim = vals if t % 5 == 0 else {(smis[i] if i % 2 else keys[i]): vals[i] for i in range(n)}
+        lam = float(rng.choice([0.5, 1.0, 2.0]))
+        top = n if t % 3 else int(rng.integers(0, n + 1))
+        want = ref["rerank_multi"](smis, keys, scores, forms, [{}, sim], [1.0, lam], top_n=top)
+        assert ref["rerank"](smis, keys, scores, forms, sim, lam=lam, top_n=top) == want
+        assert cov(smis, keys, scores, forms, sim, lam, top_n=top) == want, t
+        if top == n:
+            assert cov(smis, keys, scores, forms, sim, lam) == want
+        moved += want != list(range(n))
+    assert moved > 200
+
+
+def test_rerank_covered_partial_coverage():
+    """Неполное покрытие: двигаются только покрытые члены группы (≥ 2 покрытых), между своими слотами, по
+    z(слитый скор по всей группе) + lam · z(скор симулятора по покрытым); непокрытые стоят на месте."""
+    ref, g = _ref_fuse(), _covered_cell()
+    cov = g["_rerank_covered"]
+    forms = ["F"] * 3
+    sim = {"A": 0.0, "B": None, "C": 1.0}
+    # B без скора: в E006 у него z = 0 при z(A) = z(C) − 1.41 — B выходит на первое место; covered-only его не трогает
+    assert ref["rerank_multi"](["A", "B", "C"], None, [3.0, 2.9, 1.0], forms, [{}, sim], [1.0, 1.0]) == [1, 0, 2]
+    assert cov(["A", "B", "C"], None, [3.0, 2.9, 1.0], forms, sim, 1.0) == [0, 1, 2]
+    # покрытые A и C меняются слотами 0 и 2, B стоит на слоте 1
+    assert cov(["A", "B", "C"], None, [3.0, 2.9, 2.8], forms, sim, 3.0) == [2, 1, 0]
+    assert g["GL_COVERED_STATS"]["final"] == dict(calls=2, groups=2, partial_groups=2, uncovered_kept=2)
+    rng = np.random.default_rng(7)
+    for t in range(400):
+        n = int(rng.integers(1, 25))
+        smis = [f"s{i}" for i in range(n)]
+        forms = [f"F{x}" for x in rng.integers(0, 3, n)]
+        scores = [float(x) for x in np.round(rng.normal(size=n), 1)]
+        mask = rng.random(n) < 0.6
+        sim = {smis[i]: (float(np.round(rng.normal(), 1)) if mask[i] else [None, float("nan"), "x"][i % 3])
+               for i in range(n)}
+        lam = float(rng.choice([0.5, 1.0, 2.0]))
+        o = cov(smis, None, scores, forms, sim, lam)
+        assert sorted(o) == list(range(n))
+        for f in set(forms):
+            idx = [i for i in range(n) if forms[i] == f]
+            c = [i for i in idx if mask[i]]
+            if len(idx) < 2 or len(c) < 2:
+                assert all(o[i] == i for i in idx)
+                continue
+            assert all(o[i] == i for i in idx if not mask[i])      # непокрытые — на месте
+            assert sorted(o[i] for i in c) == c                    # покрытые — только на слотах покрытых
+            zf = ref["_z"]([scores[i] for i in idx])
+            zs = ref["_z"]([sim[smis[i]] if mask[i] else None for i in idx])
+            fused = {i: zf[k] + lam * zs[k] for k, i in enumerate(idx)}
+            assert [o[i] for i in c] == sorted(c, key=lambda i: (-fused[i], i))
+        if mask.all():
+            assert o == ref["rerank_multi"](smis, None, scores, forms, [{}, sim], [1.0, lam], top_n=n)
+
+
+@needs_src
+@pytest.mark.parametrize("flags", [M1, C4, MIN1, M1 + PSEUDO])
+def test_l0_patch_applied_once(flags):
+    """С флагами шага 0 каждое место правится ровно один раз: функция — одна ячейка перед оверлеем, в оверлее и в
+    rerank_row не остаётся вызовов rerank_multi / ice_fuse.rerank финального слияния; предохранитель — последняя ячейка
+    (после rank2); чистая сборка остаётся чистой, датасеты те же."""
+    nb, meta = _build(flags + L0)
+    nb0, meta0 = _build(flags)
+    assert meta["dataset_sources"] == meta0["dataset_sources"] and meta["kernel_sources"] == meta0["kernel_sources"]
+    code = _code(nb)
+    text = "\n".join(code)
+    assert text.count("def _rerank_covered(") == 1 and text.count("GL_COVERED_ONLY = 'final'") == 1
+    i_gl, i_ov = _index(nb, "def _rerank_covered("), _index(nb, "EXPERIMENT = 'metric_identity_fusion'")
+    assert i_ov == i_gl + 1
+    ov = _cell(nb, "EXPERIMENT = 'metric_identity_fusion'")
+    assert ov.count(pk.GLC_OVERLAY_NEW) == 1 and "rerank_multi(" not in ov
+    fac = _cell(nb, "def _factorial_entry(scope):")
+    assert fac.count('scope["_rerank_covered"](') == 2 and fac.count(pk.GLC_GL_NEW) == fac.count(pk.GLC_ICE_NEW) == 1
+    assert 'scope["gl_fuse"].rerank_multi(' not in fac and 'scope["ice_fuse"].rerank(' not in fac
+    assert fac.count(pk.GLC_STATS_PRINT) == 1 and fac.startswith(pk.FILL_CONST)
+    assert fac.count(pk.FILL_NOENG_NEW) == fac.count(pk.FILL_REPORT) == 1
+    assert text.count("FILL_EMPTY_OURS = True") == 1
+    assert "".join(nb["cells"][-1]["source"]) == pk.FILL_GUARD_CELL
+    if "--e2rank2" in flags:
+        assert _index(nb, "E2RANK2 (kratosyan fork)") == len(nb["cells"]) - 2
+    if "--pseudo" in flags:
+        assert pk.PSEUDO_DUMP_L0_NEW in _cell(nb, "PSEUDO-DUMP (kratosyan)")
+        assert _index(nb, "PSEUDO-DUMP (kratosyan)") < len(nb["cells"]) - 1
+    if "--clean" in flags:
+        pk.check_clean(nb, meta, "kratosyan", "--pc-ours" in flags)
+    first = "".join(nb["cells"][0]["source"])
+    assert "isomer-combiner step 0 (covered-only)" in first and "isomer-combiner step 0 (fill-empty-ours)" in first
+    with pytest.raises(NotImplementedError, match="all"):
+        _build(flags + ["--gl-covered-only", "all"])
+
+
+def _strip_l0(nb):
+    """Сборка с флагами шага 0 минус его ячейки и обратные замены (без первой ячейки — заметок); источник — строкой."""
+    nb = copy.deepcopy(nb)
+    back = [(pk.GLC_OVERLAY_NEW, pk.GLC_OVERLAY_OLD), (pk.GLC_GL_NEW, pk.GLC_GL_OLD), (pk.GLC_ICE_NEW, pk.GLC_ICE_OLD),
+            (pk.GLC_STATS_PRINT, ""), (pk.FILL_CONST, ""), (pk.FILL_NOENG_NEW, pk.FILL_NOENG_OLD), (pk.FILL_REPORT, ""),
+            (pk.PSEUDO_DUMP_L0_NEW, pk.PSEUDO_DUMP_L0_OLD)]
+    cells = []
+    for c in nb["cells"][1:]:
+        s = "".join(c["source"])
+        if s in (pk.GL_COVERED_CELL, pk.FILL_GUARD_CELL):
+            continue
+        for new, old in back:
+            s = s.replace(new, old)
+        cells.append(dict(c, source=s))
+    return cells
+
+
+def _joined(nb):
+    return [dict(c, source="".join(c["source"])) for c in nb["cells"][1:]]
+
+
+@needs_src
+@pytest.mark.parametrize("flags", [[], C4, C4 + ["--zoli-gap-beta", "1.0"], C10, CLEAN_MIN, M1, MIN1, M1 + PSEUDO])
+def test_l0_flags_off_byte_identity(flags):
+    """Без флагов шага 0 в сборке нет ни строчки от него (побайтность прежних сборок — test_default_builds_golden,
+    test_c10_matches_reference, test_min0_candidate, test_min1_artifacts_match_build); с флагами меняются только
+    перечисленные места: после обратных замен — ровно сборка без флагов."""
+    nb0, meta0 = _build(flags)
+    text0 = "".join("".join(c["source"]) for c in nb0["cells"])
+    for tag in L0_TAGS:
+        assert tag not in text0, tag
+    l0 = L0 if flags else ["--gl-covered-only", "final"]          # без OURS fill недоступен
+    nb1, meta1 = _build(flags + l0)
+    assert meta1 == meta0
+    assert _strip_l0(nb1) == _joined(nb0)
+
+
+@needs_src
+@pytest.mark.parametrize("out,slug,flags", [("clean_m1_kernel", "casmi26-clean-m1", M1),
+                                            ("clean_m2_kernel", "casmi26-clean-m2", M1 + L0)])
+def test_l0_artifacts_match_build(out, slug, flags, tmp_path, monkeypatch):
+    """Собранные artifacts/kaggle/clean_m1_kernel (Ч-мин + rank2) и clean_m2_kernel (+ шаг 0) совпадают со свежей
+    сборкой побайтно (прежние сборки c10 / clean_min0 / clean_min1 стерегут test_c10_matches_reference,
+    test_min0_candidate и test_min1_artifacts_match_build)."""
+    ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
+    if not (ref / f"{slug}.ipynb").is_file():
+        pytest.skip(f"нет собранного {out}")
+    monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
+    pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
+             "--slug", slug, "--out", "m"] + flags)
+    new = tmp_path / "kaggle" / "m"
+    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
+    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+
+
+# игрушечное финальное слияние: формулы, ключи метрики (X2 — другая запись X), списки движков и скоры симуляторов
+_TOY_FORMS = {"A": "F1", "B": "F1", "C": "F1", "D": "F2", "E": "F2", "P": "F4", "Q": "F4", "R": "F4", "S": "F5",
+              "X": "F6", "X2": "F6", "Y": "F6", "CCO": "C2H6O"}
+_TOY_IDENT = {"X2": "X"}
+
+
+def _toy_scope():
+    """Глобальные имена ноутбука, нужные ячейкам финального слияния: m1 — GLACIER покрывает A и C из группы F1
+    (A, B, C), m2 — без Engine 2, в выходе только 'CCO', m3 — запасной ICE покрывает P и Q из группы F4 (R, Q, P)."""
+    def metric_identity(s):
+        return (_TOY_IDENT.get(s, s),) if s in _TOY_FORMS else None
+
+    def safe_extend(original, extra, limit=25):            # = safe_extend финального прохода E006
+        out, seen = [], set()
+        for smi in list(original) + list(extra):
+            smi = str(smi).strip()
+            identity = metric_identity(smi)
+            if identity is not None and identity not in seen:
+                seen.add(identity)
+                out.append(smi)
+                if len(out) == limit:
+                    break
+        return out
+    ref = _ref_fuse()
+    gl = {"m1": {"A": 0.0, "C": 1.0, "B": None}}
+    g = {"pd": pd, "json": json, "sha256": lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest(),
+         "te": pd.DataFrame({"molecule_id": ["m1", "m2", "m3"]}),
+         "ENG": {"m1": {"smiles": ["A", "B", "E"]}, "m2": {"smiles": [], "keys": []}, "m3": {"smiles": ["R"]}},
+         "PREFUSION_LISTS": {"m1": ["A", "B", "C", "D"], "m2": ["CCO"], "m3": ["Q", "S", "P", "R"]},
+         "ICE_SCORES": {"m1": {"A": 0.5}, "m3": {"P": 0.0, "Q": 1.0}}, "gl_of": lambda m: gl.get(str(m), {}),
+         "OURS": {"m1": ["C", "A"], "m2": ["X", "X2", "Y"], "m3": ["P"]},
+         "ALPHA": 0.6, "KRR": 3.0, "ICE_LAM": 1.0, "GL_LAM": 1.0, "chem": SimpleNamespace(score_key=lambda s: s),
+         "metric_identity": metric_identity, "safe_extend": safe_extend, "_form2": lambda s: _TOY_FORMS.get(s, s),
+         "gl_fuse": SimpleNamespace(rerank_multi=ref["rerank_multi"]),
+         "ice_fuse": SimpleNamespace(rerank=ref["rerank"])}
+    exec(pk.GAP_FUSE3.format(beta=1.0, beta_all=None, beta_nogl=None), g)   # как в ячейке OURS при --ours-gap-beta 1.0
+    return g
+
+
+def _run_final_fusion(cells, g):
+    """Выход финального прохода (яч. 27) → [GL-COVERED] → оверлей → e004_verification.json (наблюдатель) → E005–E007."""
+    pd.DataFrame({"molecule_id": ["m1", "m2", "m3"], "smiles": ["A;B;C;D;E", "CCO", "R;Q;S;P"]}).to_csv(
+        "submission.csv", index=False)
+    if "gl" in cells:
+        exec(compile(cells["gl"], "gl_covered", "exec"), g)
+    exec(compile(cells["overlay"], "overlay", "exec"), g)
+    pathlib.Path("e004_verification.json").write_text(json.dumps(dict(
+        experiment="E004", hashes={"submission.csv": g["sha256"]("submission.csv")}, processed_ids=["m1", "m2", "m3"])))
+    exec(compile(cells["factorial"], "factorial", "exec"), g)
+    return ({r.molecule_id: r.smiles for r in pd.read_csv(f, dtype=str).itertuples()}
+            for f in ("submission_e004_control.csv", "submission.csv"))
+
+
+def _final_cells(nb):
+    out = {"overlay": _cell(nb, "EXPERIMENT = 'metric_identity_fusion'"),
+           "factorial": _cell(nb, "def _factorial_entry(")}
+    if any("def _rerank_covered(" in s for s in _code(nb)):
+        out["gl"] = _cell(nb, "def _rerank_covered(")
+    return out
+
+
+@needs_src
+def test_l0_final_fusion_runs_on_toy_inputs(tmp_path, monkeypatch):
+    """Ячейки финального слияния Ч-мин с шагом 0 и без него на игрушечных входах: восстановление контроля E004 в
+    rerank_row проходит (оба места перестановки правятся вместе); covered-only оставляет непокрытый B (GLACIER) и R
+    (запасной ICE) на слотах, которые E006 у них отнимал; молекула без Engine 2 с выходом 'CCO' получает OURS[:25] без
+    дубля ключа — только в варианте; правка одного rerank_row без оверлея роняет восстановление контроля; предохранитель
+    после rank2 идемпотентен и не трогает неактивные молекулы."""
+    monkeypatch.chdir(tmp_path)
+    nb0, nb1 = _build(M1)[0], _build(M1 + L0)[0]
+    ctrl, sub = _run_final_fusion(_final_cells(nb0), _toy_scope())
+    assert ctrl == {"m1": "B;A;C;D;E", "m2": "CCO", "m3": "R;Q;S;P"}
+    assert sub == {"m1": "B;A;C;D;E", "m2": "CCO", "m3": "Q;R;S;P"}
+    g = _toy_scope()
+    ctrl, sub = _run_final_fusion(_final_cells(nb1), g)
+    assert ctrl == {"m1": "A;B;C;D;E", "m2": "CCO", "m3": "R;Q;S;P"}
+    assert sub == {"m1": "A;B;C;D;E", "m2": "X;Y", "m3": "R;Q;S;P"}
+    rep = g["FACTORIAL_REPORT"]
+    assert rep["fill_ours_rows"] == 1 and rep["ours_gap_rows"] == 0 and rep["changed_rows"] == 1
+    st = g["GL_COVERED_STATS"]
+    assert st["overlay"] == st["control"] == dict(calls=1, groups=1, partial_groups=1, uncovered_kept=1)
+    assert st["final"]["calls"] == 1 and st["ice_final"] == dict(calls=1, groups=1, partial_groups=1, uncovered_kept=1)
+    # только rerank_row с covered-only, оверлей прежний — контроль E004 не восстанавливается
+    with pytest.raises(AssertionError, match="E004 control reconstruction mismatch"):
+        _run_final_fusion(dict(_final_cells(nb1), overlay=_final_cells(nb0)["overlay"]), _toy_scope())
+    # предохранитель (последняя ячейка, после rank2): после финального слияния заполнять нечего
+    guard = _cell(nb1, "_fe_act = set(")
+    pathlib.Path("submission.csv").write_text("molecule_id,smiles\nm1,A;B;C;D;E\nm2,X;Y\nm3,R;Q;S;P\n")
+    before = pathlib.Path("submission.csv").read_bytes()
+    exec(compile(guard, "guard", "exec"), g)
+    assert g["fill_ours_rows"] == 0 and pathlib.Path("submission.csv").read_bytes() == before
+    # пустая строка активной молекулы заполняется, неактивная (m9 — не в te) и строка с кандидатами — нет
+    g["OURS"]["m9"] = ["Y"]
+    pathlib.Path("submission.csv").write_text("molecule_id,smiles\nm1,A;B;C;D;E\nm2,CCO\nm3,CCO;R\nm9,CCO\n")
+    exec(compile(guard, "guard", "exec"), g)
+    out = dict(pd.read_csv("submission.csv", dtype=str).itertuples(index=False))
+    assert g["fill_ours_rows"] == 1 and out == {"m1": "A;B;C;D;E", "m2": "X;Y", "m3": "CCO;R", "m9": "CCO"}
