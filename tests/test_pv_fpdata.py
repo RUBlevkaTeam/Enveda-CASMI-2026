@@ -21,7 +21,7 @@ import build_pv_fpdata as B  # noqa: E402
 import prepare_kaggle_pvfp as K  # noqa: E402
 from rdkit import Chem  # noqa: E402
 
-from casmi import fpnet  # noqa: E402
+from casmi import fpnet, tracking  # noqa: E402
 from casmi import pv_fpmodel as pvm  # noqa: E402
 
 TINY = ["--steps", "6", "--bs", "4", "--d", "32", "--layers", "1", "--K", "3", "--warm", "2", "--val_every", "3"]
@@ -192,7 +192,23 @@ def test_spawn_jobs_match_serial(world, tmp_path):
     np.testing.assert_array_equal(np.load(tmp_path / "a" / "pool_fp.npy"), np.load(tmp_path / "b" / "pool_fp.npy"))
 
 
-def test_data_loads_and_trains(world, tmp_path):
+class RecRun:
+    """casmi.tracking.Run-запись (W&B в тестах)."""
+    def __init__(self, project, name, config, group=None, tags=None):
+        self.project, self.name, self.config, self.group = project, name, config, group
+        self.logs, self.summ, self.finished = [], {}, False
+
+    def log(self, m, step=None):
+        self.logs.append((step, dict(m)))
+
+    def summary(self, m):
+        self.summ.update(m)
+
+    def finish(self):
+        self.finished = True
+
+
+def test_data_loads_and_trains(world, tmp_path, monkeypatch):
     out = tmp_path / "pvfp"
     z, meta = _build(world, out)
     D = pvm.Data(str(out / "ds" / "spec.npz"), str(out / "up_train"), str(out), device="cpu")
@@ -204,9 +220,27 @@ def test_data_loads_and_trains(world, tmp_path):
     Dh = pvm.Data(str(out / "ds" / "spec.npz"), str(out / "up_train"), str(out), val_key="is_val_f1")
     assert len(Dh.va) >= len(D.va)
     ck = tmp_path / "raw.pt"
+    torch.manual_seed(0)                       # init модели — до сида main (как в оригинале): для сравнения с W&B
     pvm.main(["--spec", str(out / "ds" / "spec.npz"), "--fpdir", str(out / "up_train"), "--pooldir", str(out),
               "--out", str(ck), "--merge_p", "0.6", *TINY])
     raw = torch.load(ck, map_location="cpu", weights_only=False)
+    # W&B ($CASMI_WANDB) — только запись: тот же чекпойнт; шаги, контроль hardneg-top1 и итог — в прогоне группы pvfp
+    runs = []
+    monkeypatch.setattr(tracking, "init", lambda *a, **k: runs.append(RecRun(*a, **k)) or runs[-1])
+    monkeypatch.setenv("CASMI_WANDB", "p")
+    torch.manual_seed(0)
+    pvm.main(["--spec", str(out / "ds" / "spec.npz"), "--fpdir", str(out / "up_train"), "--pooldir", str(out),
+              "--out", str(tmp_path / "raw_wb.pt"), "--merge_p", "0.6", *TINY])
+    wb = torch.load(tmp_path / "raw_wb.pt", map_location="cpu", weights_only=False)
+    assert wb["step"] == raw["step"] and all(torch.equal(wb["model"][k], raw["model"][k]) for k in raw["model"])
+    (r,) = runs
+    assert (r.project, r.name, r.group, r.finished) == ("p", "raw_wb", "pvfp", True) and r.config["merge_p"] == 0.6
+    assert [s for s, m in r.logs if "train/bce" in m] == [0]
+    assert {"train/ctr", "train/top1", "train/lr", "train/elapsed_s", "train/spec_per_s"} <= set(r.logs[0][1])
+    val = [(s, m) for s, m in r.logs if "val/hardneg_top1" in m]
+    assert [s for s, _ in val] == [3, 6] and r.summ["best_step"] == raw["step"]      # шаг чекпойнта, как wandb_backfill
+    assert raw["step"] in [s for s, m in val if m["val/best"] == 1]
+    assert r.summ["best_hardneg_top1"] == max(m["val/hardneg_top1"] for _, m in val) and r.summ["nbits"] == D.nbits
     assert "opt" in raw and raw["nbits"] == D.nbits
     dst = tmp_path / "fp_merged_ours.pt"
     pvm.export_checkpoint(ck, dst, best_hardneg_top1=0.5)
@@ -242,6 +276,9 @@ def test_kernel_builders(tmp_path):
     assert mt["enable_gpu"] and mt["machine_shape"] == "NvidiaTeslaT4" and mt["kernel_sources"] == ["u/casmi-pvfp-data"]
     for k in ("pvfp_data", "pvfp_train", "pvfp_hold2"):
         compile((tmp_path / k / "run.py").read_text(), k, "exec")
+    tr, da = (tmp_path / "pvfp_train" / "run.py").read_text(), (tmp_path / "pvfp_data" / "run.py").read_text()
+    assert "'wandb': 'casmi26'" in tr and "'wandb_group': 'pvfp'" in tr and "WANDB_DIR=WORK" in tr   # W&B обучения
+    assert "'casmi/tracking.py'" in tr and "'casmi/tracking.py'" not in da
     jobs = K.train_jobs(["single", "merged"], 110, None, "")
     assert [j["name"] for j in jobs] == ["fp_single_ours", "fp_merged_ours"] and jobs[1]["crit"] == 0.47
     assert jobs[0]["args"][:2] == ["--merge_p", "0.0"] and jobs[1]["args"][:2] == ["--merge_p", "0.6"]
@@ -263,10 +300,11 @@ def test_kernels_end_to_end_cpu(world, tmp_path):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert (tmp_path / "w1" / "pvfp" / "ds" / "spec.npz").exists()
     env = dict(os.environ, PVFP_INPUT=str(tmp_path / "w1"), PVFP_WORKING=str(tmp_path / "w2"),
-               PVFP_TMP=str(tmp_path / "t2"), PVFP_CPU_OK="1")
+               PVFP_TMP=str(tmp_path / "t2"), PVFP_CPU_OK="1", WANDB_MODE="disabled")   # код W&B без файлов прогона
     r = subprocess.run([sys.executable, str(kroot / "pvfp_train" / "run.py")], env=env, capture_output=True, text=True,
                        cwd=tmp_path)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "W&B: проект casmi26" in r.stdout and "режим disabled" in r.stdout and "W&B выключен" not in r.stdout
     summ = json.loads((tmp_path / "w2" / "pvfp_summary.json").read_text())
     assert set(summ) == {"fp_single_ours", "fp_merged_ours"}
     for name, s in summ.items():

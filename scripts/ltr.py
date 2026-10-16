@@ -508,6 +508,69 @@ def _write_text(p, text: str) -> None:
     os.replace(tmp, p)
 
 
+def flat_metrics(d: dict, prefix: str = "") -> dict:
+    """Вложенный итог → плоские скаляры W&B «a/b/c»: числа, строки, bool; ci [lo, hi] → ci_lo / ci_hi; списки чисел — по
+    индексу, списки словарей — по name / set / индексу; «/» внутри имён → «|»; None, NaN и прочее пропускаются."""
+    out = {}
+    for k, v in d.items():
+        key = f"{prefix}{str(k).replace('/', '|')}"
+        if k == "ci" and isinstance(v, (list, tuple)) and len(v) == 2:
+            out.update(flat_metrics({"ci_lo": v[0], "ci_hi": v[1]}, prefix))
+        elif isinstance(v, dict):
+            out.update(flat_metrics(v, f"{key}/"))
+        elif isinstance(v, (list, tuple)):
+            for i, x in enumerate(v):
+                if isinstance(x, dict):
+                    name = str(x.get("name", x.get("set", i))).replace("/", "|")
+                    out.update(flat_metrics({a: b for a, b in x.items() if a not in ("name", "set")}, f"{key}/{name}/"))
+                elif isinstance(x, (bool, int, float, np.integer, np.floating)):
+                    out[f"{key}/{i}"] = _py(x)
+        elif isinstance(v, (bool, int, float, str, np.bool_, np.integer, np.floating)):
+            out[key] = _py(v)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def bc_train_metrics(mm: dict) -> dict:
+    """meta модели bc-train → итог W&B в ключах scripts/wandb_backfill.py (bc_specs): скаляры модели (delta, tau,
+    model_kind, …), oof/<вариант>/<k> — selected (выбранная точка δ/τ), кандидаты LGB, clogit, prov; seed_gains/<i>."""
+    var = {c["name"]: {k: v for k, v in c.items() if k != "name"} for c in mm.get("candidates") or []
+           if isinstance(c, dict) and c.get("name")}
+    var.update({k: mm[k] for k in ("clogit", "prov") if isinstance(mm.get(k), dict)})
+    if isinstance(mm.get("oof"), dict):
+        var["selected"] = mm["oof"]
+    drop = ("candidates", "clogit", "prov", "oof", "thresholds", "booster_folds")
+    rest = {k: v for k, v in mm.items() if k not in drop}
+    return flat_metrics({**rest, "oof": var})
+
+
+def bc_eval_metrics(ev: dict) -> dict:
+    """Итог bc-eval → W&B в ключах bc_specs: m1/<сплит_режим>/<k> (n, mrr0, mrr1, delta, ci_lo, ci_hi, fix, brk, …),
+    strata/*, calib/{delta, ci_lo, ci_hi, robustness/<набор>/*}, criteria/*, flip/*, m1_go, m1_verdict,
+    eval_delta / eval_tau (точка δ/τ ядра), oof/selected/* (OOF ядра)."""
+    drop = ("scenarios", "delta", "tau", "missing", "oof", "calib", "weight_sets")
+    rest = {k: v for k, v in ev.items() if k not in drop}
+    return flat_metrics({**rest, "m1": ev.get("scenarios") or {}, "eval_delta": ev.get("delta"),
+                         "eval_tau": ev.get("tau"),
+                         "calib": {k: v for k, v in (ev.get("calib") or {}).items() if k != "weights"},
+                         "oof": {"selected": ev.get("oof") or {}}})
+
+
+def bc_wandb(args, name: str, metrics: dict, tags: list[str]) -> None:
+    """Итог bc-train / bc-eval → W&B: группа blockgate, прогон <ядро>_train / <ядро>_eval (scripts/wandb_backfill.py
+    сливает оба в прогон <ядро>); проект --wandb или $CASMI_WANDB (без них — ничего; на Kaggle — offline в WANDB_DIR).
+    Только запись: модели и отчёты уже на диске, сбой W&B команду не роняет."""
+    from casmi import tracking
+    cfg = {k: v for k, v in vars(args).items()
+           if k != "wandb" and isinstance(v, (str, int, float, bool, list, type(None)))}
+    try:
+        run = tracking.init(args.wandb or os.environ.get("CASMI_WANDB"), name, cfg, group="blockgate",
+                            tags=["blockgate", "bc", *tags])
+        run.summary(metrics)
+        run.finish()
+    except Exception as e:  # noqa: BLE001 — W&B необязателен
+        print(f"W&B: {name} не записан ({e!r})", flush=True)
+
+
 def rho_target(rho: float, target: dict = ltr.TARGET_MIX) -> dict:
     """TARGET_MIX, где E — доля rho итоговой смеси (mixture_weights нормирует цель на сумму классов)."""
     rest = sum(v for k, v in target.items() if k != "E")
@@ -1246,6 +1309,9 @@ def cmd_bc_train(args):
         {k: v for k, v in mm.items() if k != "thresholds"} | {"seconds": round(time.time() - t0)}), indent=1))
     print(f"{name}: {res['model'].kind}, δ {mm['delta']} τ {mm['tau']}, OOF ΔRR {mm['oof']['gain']:+.5f}, "
           f"смена топ-1 {mm['top1_rate_oof']:.3f} ({time.time() - t0:.0f}s)", flush=True)
+    # W&B: OOF ΔRR и выбранные δ/τ (oof/*), кандидаты, сиды, clogit, «только провенанс»; сетка порогов — только в модели
+    bc_wandb(args, f"{name}_train", bc_train_metrics({"model_kind": res["model"].kind, **mm,
+                                                       "seconds": round(time.time() - t0)}), ["bc-train", args.kind])
 
 
 # ---------------- bc-eval (M1) ----------------
@@ -1553,6 +1619,8 @@ def cmd_bc_eval(args):
         d["meta"]["top1_rate_valid_src"] = f"bc-eval {args.bc_tag} {sorted(present) or ac} (решения гейта)"
         _write_text(core_path, json.dumps(d))
     print(md_bc_eval(summary))
+    # W&B: таблица M1 (m1/<сплит_режим>/*, strata/*), CALIB, точность смен, критерии и вердикт
+    bc_wandb(args, f"{name}_eval", bc_eval_metrics(summary), ["bc-eval"])
 
 
 def _fx(x, nd: int = 4, sign: bool = True) -> str:
@@ -1660,6 +1728,7 @@ def add_bc_parsers(sub) -> None:
                    help="sim: обучать без списка MSG (все запросы NA — IN-SPEC с весом 1)")
     t.add_argument("--allow-msg-libs", action="store_true",
                    help="sim: IN-SPEC без S0b — по библиотекам MSG_LIBS (приближение)")
+    t.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
     v = sub.add_parser("bc-eval", help="M1: A4R против A4R + BC-core на валидации")
     v.add_argument("--bc-tag", default="bc1")
     v.add_argument("--core", default="BCC")
@@ -1669,6 +1738,7 @@ def add_bc_parsers(sub) -> None:
                    help="режимы сплитов (b исключён; bb оценивается, если собран bc-build --bb-tag)")
     v.add_argument("--n-boot", type=int, default=1000)
     v.add_argument("--no-write-ref", action="store_true", help="не писать top1_rate_valid в модель")
+    v.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
 
 
 def main(argv: list[str] | None = None):

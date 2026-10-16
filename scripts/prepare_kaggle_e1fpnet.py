@@ -21,6 +21,11 @@ window_mrr / fmrr, sha256, cut / stopped_early), H/ckpt_H_last.pt, H/val_H.parqu
 split_holdout, val_H} — какие структуры H не видел и на каких выбирался (для WP7); e1_parity.json; e1_run.json.
 Модели (одинаковый рецепт и --steps; шаги не урезаются, --hours — аварийная остановка): H — без фолда 0 и сплитов,
 S0 и S1 — весь train, сиды 0 и 1. Сессия GPU — до 12 ч: сборщик проверяет, что задания карты влезают.
+W&B: процессы fit и parity получают CASMI_WANDB=<--wandb>, CASMI_WANDB_GROUP=e1fpnet-<x> (слаг casmi-e1fpnet-<x>, как у
+scripts/wandb_backfill.py), WANDB_MODE=offline, WANDB_DIR=/kaggle/working (casmi.e1.train: шаги, контроль wmrr / fmrr,
+итог; прогоны e1fpnet_<x>_<name>, e1fpnet_<x>_parity;
+без пакета wandb в образе — не логируется, обучение то же); выгрузка: scripts/wandb_sync.py <user>/<slug>. В датасете
+кода для этого casmi/tracking.py. --wandb '' — без W&B.
 
   python scripts/prepare_kaggle_e1fpnet.py --user kratosyan --code
   kaggle datasets create -p artifacts/kaggle/e1fpnet_code --dir-mode zip          # далее datasets version
@@ -80,6 +85,8 @@ import torch
 
 JOBS = __JOBS__
 PREPARE_ARGS = __PREPARE_ARGS__
+WANDB = __WANDB__               # проект W&B (None — без него) и группа прогонов кернела
+WANDB_GROUP = __WANDB_GROUP__
 SPLITS = __SPLITS__             # сплиты, чьих структур не видят задания с @splits
 PARITY = __PARITY__             # критерий WP6 на псевдотесте после обучения
 ANSWER_COLS = __ANSWER_COLS__
@@ -109,10 +116,20 @@ os.makedirs(CODE, exist_ok=True)
 if not os.path.islink(f"{CODE}/casmi"):
     os.symlink(os.path.dirname(os.path.dirname(code[0])), f"{CODE}/casmi")
 env = dict(os.environ, PYTHONPATH=CODE)
+if WANDB:   # W&B процессов fit / parity (casmi.e1.train → casmi.tracking): offline в OUT/wandb
+    env.update(CASMI_WANDB=WANDB, CASMI_WANDB_GROUP=WANDB_GROUP, WANDB_DIR=OUT, WANDB_SILENT="true",
+               WANDB_MODE=os.environ.get("WANDB_MODE", "offline"))
+try:        # без пакета wandb (или casmi/tracking.py в датасете кода) логирование выключено, обучение то же
+    from importlib.metadata import version as _version
+    wandb_v = _version("wandb")
+except Exception:
+    wandb_v = None
 E1 = [sys.executable, "-m", "casmi.e1.train"]
 ngpu = max(torch.cuda.device_count(), 1)
 log("gpu:", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())], "| code:", code[0],
     "| pool:", pool[0], "| train:", train[:1], "| jobs:", JOBS)
+log(f"W&B: проект {WANDB}, группа {WANDB_GROUP}, wandb {wandb_v}, режим {env.get('WANDB_MODE') if WANDB else None}, "
+    f"tracking.py {os.path.exists(os.path.join(os.path.dirname(os.path.dirname(code[0])), 'tracking.py'))}")
 
 # входы проверяются до обучения: сплиты для @splits, псевдотест и RDKit 2026.3.3 для parity
 hkeys = set()
@@ -294,12 +311,13 @@ def session_hours(jobs: list[dict], n_gpu: int = N_GPU) -> float:
 
 
 def write_code(root: Path, user: str, slug: str) -> Path:
-    """Датасет кода обучения: casmi/__init__.py, casmi/fpnet.py (fold_of), casmi/e1 — и ничего больше."""
+    """Датасет кода обучения: casmi/__init__.py, casmi/fpnet.py (fold_of), casmi/tracking.py (W&B), casmi/e1 — и
+    ничего больше."""
     src = config.PROJECT_ROOT / "src" / "casmi"
     code = root / "e1fpnet_code"
     shutil.rmtree(code, ignore_errors=True)
     (code / "casmi").mkdir(parents=True)
-    for f in ("__init__.py", "fpnet.py"):
+    for f in ("__init__.py", "fpnet.py", "tracking.py"):
         shutil.copy2(src / f, code / "casmi" / f)
     shutil.copytree(src / "e1", code / "casmi" / "e1", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     assert (code / "casmi" / "e1" / "LICENSE-MIT-ahmedberatozer.txt").exists()
@@ -324,17 +342,24 @@ def load_answers(path: str | None) -> list[tuple]:
     return [tuple(r) for r in a.itertuples(index=False, name=None)]
 
 
+def wandb_group(slug: str) -> str:
+    """Группа W&B кернела: casmi-e1fpnet-<x> → e1fpnet-<x> (как e1_specs в scripts/wandb_backfill.py)."""
+    return "e1fpnet-" + (slug.removeprefix("casmi-").removeprefix("e1fpnet-") or slug)
+
+
 def write_kernel(root: Path, user: str, slug: str, code_slug: str, jobs: list[dict], prepare_args: list[str],
                  docker_image: str | None, pool_dataset: str = POOL_DATASET, splits: list[str] = SPLITS,
                  split_kernel: str = SPLIT_KERNEL, answers: list[tuple] | None = None,
-                 with_kernels: tuple[str, ...] = ()) -> Path:
+                 with_kernels: tuple[str, ...] = (), wandb: str | None = None) -> Path:
     kernel = root / slug
     shutil.rmtree(kernel, ignore_errors=True)
     kernel.mkdir(parents=True)
     parity = answers is not None
     run = RUN
     for tok, val in [("__JOBS__", repr(jobs)), ("__PREPARE_ARGS__", repr(prepare_args)), ("__SPLITS__", repr(splits)),
-                     ("__PARITY__", repr(parity)), ("__ANSWER_COLS__", repr(ANSWER_COLS)), ("__ANSWERS__", repr(answers or []))]:
+                     ("__PARITY__", repr(parity)), ("__ANSWER_COLS__", repr(ANSWER_COLS)),
+                     ("__ANSWERS__", repr(answers or [])), ("__WANDB__", repr(wandb or None)),
+                     ("__WANDB_GROUP__", repr(wandb_group(slug)))]:
         assert run.count(tok) == 1, tok
         run = run.replace(tok, val)
     compile(run, "run.py", "exec")
@@ -386,6 +411,8 @@ def main(argv=None) -> None:
                     help="answers.csv псевдотеста; по умолчанию $CASMI_PSEUDO_ANSWERS, затем artifacts/pseudo/answers.csv")
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ Kaggle ('' — образ по умолчанию)")
     ap.add_argument("--root", default=None, help="куда писать папки (по умолчанию artifacts/kaggle)")
+    ap.add_argument("--wandb", default="casmi26",
+                    help="проект W&B процессов fit / parity (offline в /kaggle/working/wandb; '' — без W&B)")
     args = ap.parse_args(argv)
     root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
     if args.code:
@@ -413,7 +440,7 @@ def main(argv=None) -> None:
         answers = None if args.no_parity else load_answers(args.answers)
         kernel = write_kernel(root, args.user, args.slug, args.code_slug, jobs, DEV_PREPARE if args.dev else [],
                               args.docker_image or None, args.pool_dataset, args.splits, args.split_kernel, answers,
-                              tuple(args.with_kernel))
+                              tuple(args.with_kernel), args.wandb)
         print(f"кернел: {kernel}; задания {jobs}; сессия до {hours:.1f} ч"
               f"{'' if answers is None else f'; parity: {len(answers)} ответов псевдотеста'}"
               f"  →  kaggle kernels push -p {kernel}")

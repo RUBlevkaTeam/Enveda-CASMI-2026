@@ -25,6 +25,9 @@
   kaggle kernels output <user>/casmi-pvfp-train -p <папка>           # fp_*_ours.pt ~150 МБ каждая
 Проверка кода без GPU: tests/test_pv_fpdata.py запускает оба run.py на синтетике (PVFP_INPUT/PVFP_WORKING/PVFP_TMP,
 PVFP_CPU_OK=1).
+W&B: процессы обучения получают CASMI_WANDB=<--wandb>, CASMI_WANDB_GROUP=pvfp, WANDB_MODE=offline, WANDB_DIR=/kaggle/working
+(casmi.pv_fpmodel пишет шаги, контроль hardneg-top1 и итог; без пакета wandb в образе — ничего); прогоны — в
+/kaggle/working/wandb, выгрузка: scripts/wandb_sync.py <user>/<slug>. --wandb '' — без W&B.
 """
 from __future__ import annotations
 
@@ -119,6 +122,15 @@ root = os.path.dirname(os.path.dirname(spec))
 ipath = os.path.join(root, "info.json")
 info = json.load(open(ipath)) if os.path.exists(ipath) else {}
 log(f"данные {root}: {info}")
+try:   # W&B у процессов обучения (casmi.pv_fpmodel → casmi.tracking): без пакета wandb — логирование выключено
+    from importlib.metadata import version as _version
+    WANDB_V = _version("wandb")
+except Exception:
+    WANDB_V = None
+WANDB_ENV = {} if not CFG.get("wandb") else dict(
+    CASMI_WANDB=CFG["wandb"], CASMI_WANDB_GROUP=CFG.get("wandb_group") or "pvfp", WANDB_DIR=WORK, WANDB_SILENT="true",
+    WANDB_MODE=os.environ.get("WANDB_MODE", "offline"))
+log(f"W&B: проект {CFG.get('wandb')}, wandb {WANDB_V}, режим {WANDB_ENV.get('WANDB_MODE')}")
 init_lock = threading.Lock()
 rcs = {}
 
@@ -128,7 +140,7 @@ def run_job(g, job):
     lp, raw = os.path.join(WORK, f"{name}.log"), os.path.join(RAW, f"{name}.pt")
     cmd = [sys.executable, "-m", "casmi.pv_fpmodel", "--spec", spec, "--fpdir", os.path.join(root, "up_train"),
            "--pooldir", root, "--out", raw, *job["args"]]
-    env = dict(os.environ, PYTHONPATH=CODE, OMP_NUM_THREADS=str(max(1, (os.cpu_count() or 2) // n)))
+    env = dict(os.environ, PYTHONPATH=CODE, OMP_NUM_THREADS=str(max(1, (os.cpu_count() or 2) // n)), **WANDB_ENV)
     if ngpu:
         env["CUDA_VISIBLE_DEVICES"] = str(g)
     # загрузка пула: распаковка битов ~10 ГБ ОЗУ на пике — процессы стартуют по очереди (до строки «params»)
@@ -204,7 +216,9 @@ assert all(s["file"] for s in summary.values()), "нет сохранённог�
 def _sources(train: bool) -> dict[str, str]:
     root = config.PROJECT_ROOT
     src = {"casmi/__init__.py": "", "casmi/pv_fpmodel.py": (root / "src" / "casmi" / "pv_fpmodel.py").read_text()}
-    if not train:
+    if train:   # W&B процессов обучения (без файла pv_fpmodel не логирует, но обучается)
+        src["casmi/tracking.py"] = (root / "src" / "casmi" / "tracking.py").read_text()
+    else:
         src["build_pv_fpdata.py"] = (root / "scripts" / "build_pv_fpdata.py").read_text()
     return src
 
@@ -248,6 +262,8 @@ def main(argv=None) -> None:
     ap.add_argument("--minutes", type=float, default=110.0, help="train: бюджет обучения модели (--max_minutes)")
     ap.add_argument("--extra", default="", help='train: доп. аргументы pv_fpmodel, напр. "--steps 40000"')
     ap.add_argument("--tail-every", type=int, default=60, help="train: период вывода логов, с")
+    ap.add_argument("--wandb", default="casmi26",
+                    help="train: проект W&B (offline в /kaggle/working/wandb; '' — без W&B)")
     args = ap.parse_args(argv)
     root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
     u = args.user
@@ -269,7 +285,7 @@ def main(argv=None) -> None:
     hf = args.holdout_fold
     slug = args.slug or ("casmi-pvfp-train" if hf is None else f"casmi-pvfp-hold{hf}")
     jobs = train_jobs(args.models, args.minutes, hf, args.extra)
-    cfg = dict(recipe=RECIPE, tail_every=args.tail_every)
+    cfg = dict(recipe=RECIPE, tail_every=args.tail_every, wandb=args.wandb or None, wandb_group="pvfp")
     doc = ("Обучение FPNet prvsiyan (WP8a) на Kaggle T4: опубликованный TRAIN_SCRIPT_SRC (casmi.pv_fpmodel, "
            "Apache-2.0, встроен) на наших данных; модели по картам, файлы без оптимизатора. "
            "Собран scripts/prepare_kaggle_pvfp.py --stage train.")

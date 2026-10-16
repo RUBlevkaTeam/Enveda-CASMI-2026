@@ -24,6 +24,7 @@ torch = pytest.importorskip("torch")
 pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
 
+from casmi import tracking  # noqa: E402
 from casmi.e1 import chem, fpnet, parity, spectra, traindata, train  # noqa: E402
 from casmi.fpnet import fold_of  # noqa: E402
 
@@ -318,6 +319,52 @@ def test_fit_presets_and_checkpoint_format(world, tmp_path):
     assert res_s["best_step"] == res_s["step"] == 4 and res_s["complete"]
 
 
+class RecRun:
+    """casmi.tracking.Run-запись (W&B в тестах): вызовы log / summary / finish."""
+    def __init__(self, project, name, config, group=None, tags=None):
+        self.project, self.name, self.config, self.group, self.tags = project, name, config, group, tags
+        self.logs, self.summ, self.finished = [], {}, False
+
+    def log(self, m, step=None):
+        self.logs.append((step, dict(m)))
+
+    def summary(self, m):
+        self.summ.update(m)
+
+    def finish(self):
+        self.finished = True
+
+
+def test_fit_wandb_only_records(world, tmp_path, monkeypatch):
+    """W&B — только запись: продукт и история те же, что без него; каждые --log-every шагов — потери, gnorm, lr, мс/шаг;
+    контроль — wmrr / fmrr; итог — лучший wmrr, sha256; ключей W&B нет в рецепте."""
+    off = _fit(world, "H", tmp_path / "off")
+    runs = []
+    monkeypatch.setattr(tracking, "init", lambda *a, **k: runs.append(RecRun(*a, **k)) or runs[-1])
+    on = _fit(world, "H", tmp_path / "on", ["--wandb", "p", "--wandb-group", "e1fpnet-dev"])
+    a, b = (torch.load(tmp_path / d / "holdout_H.pt", map_location="cpu", weights_only=False) for d in ("off", "on"))
+    assert a["step"] == b["step"] and all(torch.equal(a["model"][k], b["model"][k]) for k in a["model"])
+    strip = lambda h: [{k: v for k, v in e.items() if k != "minutes"} for e in h]  # noqa: E731
+    assert strip(on["history"]) == strip(off["history"]) and on["best_step"] == off["best_step"]
+    assert {k: v for k, v in on["recipe"].items() if k != "out"} == {k: v for k, v in off["recipe"].items() if k != "out"}
+    assert "wandb" not in on["recipe"] and "wandb_group" not in on["recipe"]
+    (r,) = runs
+    assert (r.project, r.group, r.name, r.finished) == ("p", "e1fpnet-dev", "e1fpnet_dev_H", True)   # как wandb_backfill
+    assert r.config["holdout_folds"] == [0] and r.config["select"] == "wmrr" and "wandb" not in r.config
+    tr = [(s, m) for s, m in r.logs if "train/ce" in m]
+    assert [s for s, _ in tr] == [2, 4] and all({"train/ce", "train/mse", "train/top1", "train/bce", "train/gnorm",
+                                                 "train/lr", "train/queue", "train/ms_per_step"} <= set(m) for _, m in tr)
+    assert tr[0][1]["train/steps_total"] == 4
+    va = [(s, m) for s, m in r.logs if "val/wmrr" in m]
+    assert [s for s, _ in va] == [2, 4] and [m["val/wmrr"] for _, m in va] == [h["wmrr"] for h in on["history"]]
+    assert all("val/fmrr" in m and "val/best_wmrr" in m for _, m in va)
+    assert r.summ["best_wmrr"] == on["best_wmrr"] and r.summ["sha256"] == on["sha256"] and r.summ["step"] == 4
+    assert r.summ["final/fmrr"] == on["final"]["fmrr"]
+    monkeypatch.setattr(tracking, "init", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("wandb сломан")))
+    res = _fit(world, "S0", tmp_path / "broken", ["--wandb", "p"])            # сбой W&B не роняет обучение
+    assert res["complete"] and (tmp_path / "broken" / "fpnet_S0.pt").exists()
+
+
 def test_fit_time_budget_stops_but_does_not_cut(world, tmp_path):
     # бюджет ~7 с: без --allow-cut план не урезается (одинаковые шаги у H/S0/S1) — аварийная остановка, stopped_early
     args = ["--steps", "100000", "--hours", "0.002", "--probe-steps", "25", "--log-every", "1000", "--eval-every", "100000"]
@@ -474,6 +521,8 @@ def test_kaggle_kernel_builder(tmp_path):
     run = (tmp_path / "k-hs0" / "run.py").read_text()
     jobs = _jobs(run)
     assert [j["name"] for j in jobs] == ["H", "S0"] and all("--steps 1000" in j["args"] for j in jobs)
+    assert "WANDB = 'casmi26'" in run and "WANDB_GROUP = 'e1fpnet-k-hs0'" in run   # W&B fit / parity: env процессов
+    assert mod.wandb_group("casmi-e1fpnet-hs0") == "e1fpnet-hs0"                  # группа как у wandb_backfill
     assert "--exclude-keys @splits" in jobs[0]["args"] and "@splits" not in jobs[1]["args"]   # сплиты не видит только H
     assert "PARITY = True" in run and "'p1'" in run and "STRICT = True" in run
     for j in jobs:   # аргументы заданий разбираются парсером fit
@@ -483,7 +532,8 @@ def test_kaggle_kernel_builder(tmp_path):
     # сессия 12 ч: H + S1 на одной карте по 10.5 ч не влезают; S1 отдельно — да
     with pytest.raises(AssertionError, match="сессии"):
         mod.main(["--user", "u", "--slug", "k3", "--models", "H", "S0", "S1", "--root", str(tmp_path), "--no-parity"])
-    mod.main(["--user", "u", "--slug", "k-s1", "--models", "S1", "--root", str(tmp_path), "--no-parity"])
+    mod.main(["--user", "u", "--slug", "k-s1", "--models", "S1", "--root", str(tmp_path), "--no-parity", "--wandb", ""])
+    assert "WANDB = None" in (tmp_path / "k-s1" / "run.py").read_text()
     meta = json.loads((tmp_path / "k-s1" / "kernel-metadata.json").read_text())
     assert meta["dataset_sources"] == ["u/casmi-e1fpnet-code", "ahmedberatozer/casmi26-v2-pool"] and not meta["kernel_sources"]
     # перебор рецептов: 4 варианта H по 1.25 ч (по 2 на карту), план урезается, сплиты исключены
@@ -511,8 +561,8 @@ def test_code_dataset_is_minimal(tmp_path):
     code = _builder().write_code(tmp_path, "u", "casmi-e1fpnet-code")
     files = sorted(str(p.relative_to(code)) for p in code.rglob("*") if p.is_file())
     e1 = sorted(f"casmi/e1/{p.name}" for p in (ROOT / "src" / "casmi" / "e1").iterdir() if p.is_file())
-    assert files == sorted(["dataset-metadata.json", "casmi/__init__.py", "casmi/fpnet.py", *e1])
-    assert not any(f.endswith("pipeline.py") or f.endswith("library.py") for f in files)
+    assert files == sorted(["dataset-metadata.json", "casmi/__init__.py", "casmi/fpnet.py", "casmi/tracking.py", *e1])
+    assert not {"casmi/pipeline.py", "casmi/library.py"} & set(files)          # casmi/e1/library.py — порт E1, можно
 
 
 def test_kernel_run_py_end_to_end(world, tmp_path):
@@ -548,10 +598,14 @@ def test_kernel_run_py_end_to_end(world, tmp_path):
               "--hours", "0.1", "--splits", "enveda", "npx", "--extra", tiny, "--models", "H", "S0", "S1"])
     run = (tmp_path / "k" / "run.py").read_text().replace("STRICT = True", "STRICT = False")
     (tmp_path / "k" / "run.py").write_text(run)
-    env = dict(os.environ, E1_INPUT=str(inp), E1_OUT=str(out), E1_TMP=str(tmp), CUDA_VISIBLE_DEVICES="")
+    # W&B (проект casmi26 по умолчанию) — режим disabled: код логирования fit / parity проходится, файлов прогона нет
+    env = dict(os.environ, E1_INPUT=str(inp), E1_OUT=str(out), E1_TMP=str(tmp), CUDA_VISIBLE_DEVICES="",
+               WANDB_MODE="disabled")
     r = subprocess.run([sys.executable, str(tmp_path / "k" / "run.py")], env=env, cwd=tmp_path, capture_output=True,
                        text=True, timeout=600)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "W&B: проект casmi26, группа e1fpnet-k," in r.stdout and "tracking.py True" in r.stdout
+    assert not any("W&B" in (out / f"train_{n}.log").read_text() for n in ("H", "S0", "S1"))   # init без сбоя
     summary = json.loads((out / "e1_run.json").read_text())
     assert summary["rcs"] == {"H": 0, "S0": 0, "S1": 0} and summary["check_rc"] == 0 and summary["parity_rc"] == 0
     assert summary["n_split_holdout_keys"] == 3

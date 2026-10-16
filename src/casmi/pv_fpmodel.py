@@ -9,7 +9,11 @@ prep_peaks, что в pv_fp.py движка Engine 2 E006, так что чек�
   - fpmodel и TRAIN_SCRIPT_SRC объединены в один модуль (fpmodel.X → X), main принимает argv;
   - Data(val_key=…) / --val_key: маска контроля берётся из spec.npz по имени (is_val_f<k> — holdout-модели WP8b);
   - добавлены export_checkpoint (лучший чекпойнт без состояния оптимизатора — файл для инференса), val_history и best_from_log
-    (разбор строк контроля hardneg-top1 из лога).
+    (разбор строк контроля hardneg-top1 из лога);
+  - main пишет в W&B (casmi.tracking, только запись; без $CASMI_WANDB, без wandb или без casmi/tracking.py — ничего):
+    шаги train/{bce, ctr, top1, lr, elapsed_s, spec_per_s}, контроль val/{bce, hardneg_top1, best} на шаге чекпойнта
+    (VAL step N → N + 1), итог (лучший hardneg-top1 и его шаг, размеры); группа $CASMI_WANDB_GROUP (по умолчанию pvfp),
+    прогон — имя файла --out без расширения; ключи — как у scripts/wandb_backfill.py (pvfp_specs).
 Архитектура, предобработка пиков, батчи и merge-аугментация, потери (BCE + контраст f·z против 63 изомеров ±10 ppm),
 расписание и выбор чекпойнта по hardneg-top1 — без изменений.
 
@@ -264,6 +268,7 @@ def main(argv=None):   # изм.: argv
     ap.add_argument('--spec',default='ds/spec.npz'); ap.add_argument('--fpdir',default='up_train'); ap.add_argument('--pooldir',default='.')
     ap.add_argument('--val_key',default='is_val')   # изм.: маска контроля из spec.npz
     a=ap.parse_args(argv)   # изм.: argv
+    wb=Track.from_env(a)   # изм.: W&B — до данных и сидов (их генераторы не трогает)
     dev=dev_of(); print('device',dev,flush=True)
     D=Data(a.spec,a.fpdir,a.pooldir,device=dev,val_key=a.val_key)   # изм.: val_key
     model=FPNet(D.nbits,d=a.d,layers=a.layers).to(dev)   # изм.: fpmodel.FPNet
@@ -316,6 +321,8 @@ def main(argv=None):   # изм.: argv
         if step%200==0:
             el=time.time()-t0
             print(f'step {step} bce {rb/max(nr,1):.4f} ctr {rc/max(nr,1):.4f} top1 {racc/max(nr,1):.3f} lr {lr_at(step):.2e} {el:.0f}s {(step-start+1)*a.bs/max(el,1):.0f} spec/s',flush=True)
+            wb.log({'train/bce':rb/max(nr,1),'train/ctr':rc/max(nr,1),'train/top1':racc/max(nr,1),'train/lr':lr_at(step),
+                    'train/elapsed_s':el,'train/spec_per_s':(step-start+1)*a.bs/max(el,1)},step=step)   # изм.: W&B
             rb=rc=racc=0.0; nr=0
         if (step+1)%a.val_every==0:
             model.eval(); vb=[];vacc=[]
@@ -336,18 +343,66 @@ def main(argv=None):   # изм.: argv
             va=float(np.mean(vacc))
             print(f'  VAL step {step} bce {np.mean(vb):.4f} hardneg-top1 {va:.3f}'
                   + ('  <- best' if va>best_val else ''),flush=True)
+            if va>best_val: wb.best=(step+1,va)   # изм.: W&B (шаг чекпойнта, как в save)
+            wb.log({'val/bce':float(np.mean(vb)),'val/hardneg_top1':va,'val/best':int(va>best_val)},
+                   step=step+1)   # изм.: W&B (контроль после step+1 шагов)
             model.train()
             if va>best_val:
                 best_val=va; save(step+1)          # only overwrite when validation improves
         if (time.time()-t0)/60>a.max_minutes:
             print('time budget reached; keeping best-val checkpoint',flush=True); break
     print('done. best hardneg-top1 = %.3f'%best_val,flush=True)
+    wb.done(D, model)   # изм.: W&B
 
 
 # ---------------------------------------------------------------------------------------------
 # добавлено (WP8a): файл для инференса
 # ---------------------------------------------------------------------------------------------
 CKPT_KEYS = ("model", "step", "nbits", "d", "layers")
+
+
+class Track:
+    """W&B-прогон main (casmi.tracking: offline в WANDB_DIR). Без $CASMI_WANDB, без wandb или без casmi/tracking.py
+    (кернел данных встраивает только этот модуль) — пустой; сбой W&B выключает логирование, а не обучение."""
+
+    def __init__(self, project=None, name="", config=None, group="pvfp"):
+        self.run, self.best = None, None
+        if not project:
+            return
+        try:
+            from casmi import tracking
+            self.run = tracking.init(project, name, config or {}, group=group, tags=["pvfp"])
+        except Exception as e:  # noqa: BLE001 — W&B необязателен
+            print(f"W&B выключен: {e!r}", flush=True)
+
+    @classmethod
+    def from_env(cls, a):
+        """Проект $CASMI_WANDB, группа $CASMI_WANDB_GROUP (pvfp), прогон — имя файла --out (fp_merged_ours и т. п.)."""
+        return cls(os.environ.get("CASMI_WANDB"), os.path.splitext(os.path.basename(a.out))[0], dict(vars(a)),
+                   os.environ.get("CASMI_WANDB_GROUP") or "pvfp")
+
+    def _call(self, method, *args, **kw):
+        if self.run is not None:
+            try:
+                getattr(self.run, method)(*args, **kw)
+            except Exception as e:  # noqa: BLE001
+                print(f"W&B {method}: {e!r} — логирование выключено", flush=True)
+                self.run = None
+
+    def log(self, metrics, step=None):
+        self._call("log", metrics, step=step)
+
+    def done(self, D, model):
+        """Итог: лучший hardneg-top1 и шаг его чекпойнта, размеры данных и модели."""
+        s = {"nbits": D.nbits, "pool": len(D.pmass), "train": len(D.tr), "val": len(D.va),
+             "params_m": sum(p.numel() for p in model.parameters()) / 1e6}
+        if self.best is not None:
+            s.update(best_step=self.best[0], best_hardneg_top1=self.best[1])
+        self._call("summary", s)
+        self._call("finish")
+        self.run = None
+
+
 _VAL_RE = re.compile(r"VAL step (\d+) bce ([-\d.naif]+) hardneg-top1 ([-\d.naif]+)([^\n]*<- best)?")
 
 

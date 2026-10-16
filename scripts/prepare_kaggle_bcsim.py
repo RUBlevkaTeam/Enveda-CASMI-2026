@@ -27,6 +27,10 @@ MIT; допуск условный — WP2, SIM-2), вход — fuse.build_ice_
            (доля пар, которые раннер обработал: ok или none; missing / todo — недосчитано).
 
 Оценка (§5): ~70–90 тыс. пар обучения + ~25 тыс. валидации при ~12 кандидатов/с → ~2.5 T4-ч на двух шардах.
+W&B (--wandb, по умолчанию casmi26; '' — без него): кернел шарда пишет прогон <слаг> группы blockgate offline в
+/kaggle/working/wandb — по чанку пары, секунды, пар/с, статусы ok / none / missing, остаток todo; итог — вердикт,
+покрытие, статусы. Пакета casmi в кернеле нет — wandb напрямую; без wandb в образе или при сбое W&B — ничего (скоринг и
+вердикт те же). Выгрузка: scripts/wandb_sync.py <user>/<слаг>.
 
   python scripts/prepare_kaggle_bcsim.py --selftest                                  # кернел на заглушках GL
   # смоук настоящего GLACIER на одном чанке (вход fuse.build_ice_input проверен только на заглушках) — до полного прогона:
@@ -305,6 +309,35 @@ def scores_of(gl, mol, smis):
     return out
 
 
+def wandb_run():
+    """W&B-прогон шарда (offline в OUT/wandb, группа blockgate): без проекта в CFG, без пакета wandb или при сбое —
+    None."""
+    if not CFG.get("wandb"):
+        return None
+    try:
+        os.environ.setdefault("WANDB_SILENT", "true")
+        import wandb
+        return wandb.init(project=CFG["wandb"], name=CFG.get("wandb_name"), group="blockgate",
+                          tags=["blockgate", "bcsim"],
+                          config={k: v for k, v in CFG.items() if not k.startswith("wandb")},
+                          mode=os.environ.get("WANDB_MODE", "offline"), dir=OUT)
+    except Exception as e:
+        log("W&B выключен:", repr(e))
+        return None
+
+
+def wb_do(wb, fn):
+    """fn(прогон W&B); сбой W&B выключает логирование (→ None), а не скоринг."""
+    if wb is None:
+        return None
+    try:
+        fn(wb)
+        return wb
+    except Exception as e:
+        log("W&B:", repr(e), "— логирование выключено")
+        return None
+
+
 def write_out(df, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -325,6 +358,7 @@ def main():
             json.dump(res, f, ensure_ascii=False, indent=1, default=str)
 
     dump()
+    wb = wandb_run()
     try:
         cpath = find(f"art/bc/{tag}/gl_cands.parquet")
         bdir = os.path.dirname(cpath)
@@ -429,6 +463,14 @@ def main():
                     f"GL meta {rec.get('gl_meta')}")
                 write_out(cands, out_path)
                 dump()
+                st_c = rec.get("status") or {}
+                wb = wb_do(wb, lambda r: r.log({
+                    "chunk/n_mols": rec["n_mols"], "chunk/n_pairs": rec["n_pairs"], "chunk/seconds": rec["seconds"],
+                    "chunk/pairs_per_s": rec["n_pairs"] / max(rec["seconds"], 0.1), "chunk/error": int("error" in rec),
+                    **{f"chunk/{x}": int(st_c.get(x, 0)) for x in ("ok", "none", "missing")},
+                    **{f"chunk/gl_{x}": v for x, v in (rec.get("gl_meta") or {}).items()
+                       if isinstance(v, (int, float))},
+                    "todo_left": int((cands["status"] == "todo").sum())}, step=ci))
                 if fails >= int(CFG["max_fail_chunks"]):
                     res["stopped"] = f"{fails} чанков подряд с ошибкой (последний {ci} из {len(chunks)})"
                     log(res["stopped"])
@@ -461,6 +503,10 @@ def main():
         log("ОШИБКА:", repr(e))
     finally:
         dump()
+        summ = {"verdict": res["verdict"], "seconds": res.get("seconds"), "stopped": res.get("stopped"),
+                **{x: res.get(x) for x in ("n_pairs", "n_mols", "cached", "cached_none", "missing_new")},
+                **{f"{x}/{a}": b for x in ("status", "coverage", "attempted") for a, b in (res.get(x) or {}).items()}}
+        wb_do(wb, lambda r: (r.summary.update({a: b for a, b in summ.items() if b is not None}), r.finish()))
     log(f"BCSIM VERDICT: {res['verdict']} (покрытие {res.get('coverage')}, статусы {res.get('status')}) → {out_path}")
     return res
 
@@ -474,19 +520,21 @@ def kernel_config(bc_tag: str = "bc1", shard: int = 0, n_shards: int = 2, hours:
                   reserve_s: float = 600.0, min_budget_s: float = 300.0, chunk_budget_s: float | None = None,
                   device: str | None = None, preseed: bool = True, max_chunks: int | None = None,
                   fail_min: int = 100, max_fail_chunks: int = 2, miss_tol: float = 0.05,
-                  retry_none: bool = False) -> dict:
+                  retry_none: bool = False, wandb: str | None = None, wandb_name: str | None = None) -> dict:
     """Конфигурация кернела шарда: бюджет — часы на весь кернел (чанк получает остаток минус reserve_s: run_gl
     добивает раннер через budget_s + 300 с), чанк — ~chunk_pairs пар (молекулы целиком); max_chunks — смоук / отладка;
     fail_min — столько попыток без единого скора — FAIL (раннер сломан); max_fail_chunks — столько упавших чанков
     подряд — стоп; miss_tol — доля новых пар без ответа раннера (missing), выше — PARTIAL; retry_none — не брать из
-    кэша «вечные» None раннера."""
+    кэша «вечные» None раннера; wandb — проект W&B (None — без него), wandb_name — имя прогона (слаг кернела)."""
     if not 0 <= shard < n_shards:
         raise ValueError(f"шард {shard} из {n_shards}")
     return {"bc_tag": bc_tag, "shard": int(shard), "n_shards": int(n_shards), "hours": float(hours),
             "chunk_pairs": int(chunk_pairs), "reserve_s": float(reserve_s), "min_budget_s": float(min_budget_s),
             "chunk_budget_s": chunk_budget_s, "device": device, "preseed": bool(preseed), "max_chunks": max_chunks,
             "fail_min": int(fail_min), "max_fail_chunks": int(max_fail_chunks), "miss_tol": float(miss_tol),
-            "retry_none": bool(retry_none), "built": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())}
+            "retry_none": bool(retry_none), "wandb": wandb or None,
+            "wandb_name": wandb_name or f"bcsim{shard}of{n_shards}",
+            "built": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())}
 
 
 def kernel_source(cfg: dict) -> str:
@@ -520,7 +568,8 @@ def build_kernels(user: str, n_shards: int = 2, only: list[int] | None = None, o
         d = root / f"train_bcsim{k}{suffix}"
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
-        (d / "run.py").write_text(kernel_source(kernel_config(shard=k, n_shards=n_shards, **cfg_kw)))
+        (d / "run.py").write_text(kernel_source(kernel_config(shard=k, n_shards=n_shards,
+                                                              **{"wandb_name": f"{SLUG}{k}{suffix}", **cfg_kw})))
         (d / "kernel-metadata.json").write_text(json.dumps(
             kernel_metadata(user, k, list(cache_from), suffix, image), indent=1))
         done.append(d)
@@ -866,7 +915,8 @@ def run_rendered(root: Path, cfg: dict, input_dir: Path, timeout: float = 300) -
     run = root / "run.py"
     run.write_text(kernel_source(cfg))
     out, work = root / "out", root / "work"
-    env = dict(os.environ, BCSIM_INPUT=str(input_dir), BCSIM_WORK=str(work), BCSIM_OUT=str(out))
+    env = dict(os.environ, BCSIM_INPUT=str(input_dir), BCSIM_WORK=str(work), BCSIM_OUT=str(out),
+               WANDB_MODE="disabled")   # код W&B кернела проходится, файлов прогона нет
     env.pop("PYTHONPATH", None)          # кернел — без пакета casmi
     r = subprocess.run([sys.executable, str(run)], capture_output=True, text=True, env=env, timeout=timeout,
                        cwd=str(root))
@@ -884,7 +934,7 @@ def selftest() -> None:
         cands = fake_bc(inp / BCCORE / "art" / "bc" / "bc1")
         outs = []
         for k in range(2):
-            cfg = kernel_config(shard=k, n_shards=2, preseed=False, device="cpu", chunk_pairs=5)
+            cfg = kernel_config(shard=k, n_shards=2, preseed=False, device="cpu", chunk_pairs=5, wandb="selftest")
             rc, logs, res, d = run_rendered(tmp / f"s{k}", cfg, inp)
             assert rc == 0 and res["verdict"] == "OK", (rc, res.get("verdict"), logs[-2000:])
             assert len(d) == int(shard_mask(cands, k, 2).sum()) and (d["src"] == "gl").all()
@@ -934,6 +984,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--suffix", default="", help="суффикс слага/папки (перезапуск шарда: bcsim1r с --cache-from)")
     ap.add_argument("--docker-image", default=None, help="образ (по умолчанию GOOD_IMAGE из prepare_kaggle_fusion.py)")
     ap.add_argument("--selftest", action="store_true", help="кернел на заглушках GL локально")
+    ap.add_argument("--wandb", default="casmi26",
+                    help="проект W&B кернела (offline в /kaggle/working/wandb, группа blockgate; '' — без W&B)")
     sub = ap.add_subparsers(dest="cmd")
     i = sub.add_parser("inputs", help="этап bccore: gl_cands / gl_queries для кернелов bcsim")
     i.add_argument("--bc-tag", dest="bc_tag_sub", default="bc1")
@@ -965,7 +1017,7 @@ def main() -> None:
         return
     dirs = build_kernels(args.user, args.shards, args.only, suffix=args.suffix, cache_from=args.cache_from,
                          image=args.docker_image, bc_tag=args.bc_tag, hours=args.hours, chunk_pairs=args.chunk_pairs,
-                         max_chunks=args.max_chunks, retry_none=args.retry_none)
+                         max_chunks=args.max_chunks, retry_none=args.retry_none, wandb=args.wandb or None)
     for d in dirs:
         print(f"кернел: {d}  →  kaggle kernels push -p {d} --accelerator NvidiaTeslaT4")
     after = [f"bcsim{k}{args.suffix if args.only is None or k in args.only else ''}" for k in range(args.shards)]

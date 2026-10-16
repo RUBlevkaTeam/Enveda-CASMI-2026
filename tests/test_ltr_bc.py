@@ -15,6 +15,7 @@ import error_decomp as ed  # noqa: E402
 import ltr as lcli  # noqa: E402  scripts/ltr.py
 
 from casmi import blockgate as bg  # noqa: E402
+from casmi import tracking  # noqa: E402
 from casmi import features, fragments, io, validation  # noqa: E402
 from casmi import ltr as cltr  # noqa: E402
 from casmi.adducts import PROTON, formula_mass  # noqa: E402
@@ -142,8 +143,23 @@ TRAIN = ["--seeds", "0", "1", "--rounds", "30", "--threads", "1",
 
 # ---------------- bc-build / bc-train / bc-eval ----------------
 
-def test_bc_pipeline_end_to_end(world, capsys):
+class RecRun:
+    """casmi.tracking.Run-запись (W&B в тестах)."""
+    def __init__(self, project, name, config, group=None, tags=None):
+        self.project, self.name, self.config, self.group, self.tags = project, name, config, group, tags
+        self.summ, self.finished = {}, False
+
+    def summary(self, m):
+        self.summ.update(m)
+
+    def finish(self):
+        self.finished = True
+
+
+def test_bc_pipeline_end_to_end(world, capsys, monkeypatch):
     art, f = world["art"], world["train"]
+    runs = []   # W&B (casmi.tracking): итоги bc-train / bc-eval в группе blockgate
+    monkeypatch.setattr(tracking, "init", lambda *a, **k: runs.append(RecRun(*a, **k)) or runs[-1])
     bdir = build(world)
     meta = json.loads((bdir / "meta.json").read_text())
     assert meta["bg_version"] == bg.BG_VERSION and meta["train"]["queries_src"].endswith("train_queries.parquet")
@@ -203,6 +219,12 @@ def test_bc_pipeline_end_to_end(world, capsys):
     d, t, _ = lcli.select_thresholds_l1(win, p_cf, qtab["qw_mix"])
     assert (d, t) == (m.meta["delta"], m.meta["tau"]) and len(tab) == len(bg.DELTA_GRID) * len(bg.TAU_GRID)
     assert "tie_rollback" in tab.columns and "tie_rollback" in m.meta["oof"]
+    r = runs[-1]   # ключи как у scripts/wandb_backfill.py (bc_specs): oof/<вариант>/<k>, selected — выбранная точка
+    assert (r.name, r.group, r.finished, r.config["kind"]) == ("BCC_train", "blockgate", True, "core")
+    assert (r.summ["delta"], r.summ["tau"]) == (m.meta["delta"], m.meta["tau"]) and r.summ["model_kind"] == m.kind
+    assert r.summ["oof/selected/gain"] == m.meta["oof"]["gain"] and r.summ["oof/prov/gain"] == m.meta["prov"]["gain"]
+    assert all(r.summ[f"oof/{c['name']}/gain"] == c["gain"] for c in m.meta["candidates"])
+    assert not any(k.startswith(("thresholds", "booster_folds")) for k in r.summ)
 
     gl = rows.loc[rows["has_mh"] == 1, ["molecule_id", "cand_smiles", "label"]].drop_duplicates(["molecule_id", "cand_smiles"])
     gl = gl.assign(gl=gl["label"] + np.random.default_rng(1).normal(0, 0.5, len(gl))).drop(columns="label")
@@ -250,6 +272,14 @@ def test_bc_pipeline_end_to_end(world, capsys):
         [pd.read_parquet(bdir / f"eval_sv_{x}_mol.parquet") for x in "ac"]).query("no_annot")["molecule_id"].nunique())
     m2 = bg.BCModel.load(art / "models" / "BCC.json")
     assert m2.meta["top1_rate_valid"] == pytest.approx(res["top1_rate_valid"])
+    r = runs[-1]
+    assert (r.name, r.group, r.finished) == ("BCC_eval", "blockgate", True) and r.summ["m1_verdict"] == res["m1_verdict"]
+    sa = res["scenarios"]["sv_a"]
+    assert (r.summ["m1/sv_a/delta"], r.summ["m1/sv_a/ci_lo"], r.summ["m1/sv_a/ci_hi"]) == (sa["delta"], *sa["ci"])
+    assert r.summ["calib/delta"] == res["calib"]["delta"] and r.summ["calib/ci_lo"] == res["calib"]["ci"][0]
+    assert r.summ["flip/fix"] == res["flip"]["fix"] and r.summ["eval_delta"] == res["delta"]
+    assert {f"criteria/{k}" for k, v in res["criteria"].items() if v is not None} <= set(r.summ)
+    assert [x.name for x in runs[:2]] == ["BCC_train", "BCS_train"] and runs[1].summ["n_queries"] > 0
 
     # входы прошлого этапа Kaggle — символические ссылки в read-only /kaggle/input: запись снимает ссылку
     ro = world["art"].parent / "ro"

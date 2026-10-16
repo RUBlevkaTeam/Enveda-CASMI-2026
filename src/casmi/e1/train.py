@@ -35,6 +35,12 @@ AdamW (без затухания весов у норм, смещений и э�
 (пара H + S0 не соберётся случайно). Рядом <prefix>_<name>.json — рецепт, история window_mrr, sha256, cut/stopped_early;
 у моделей с выбором по wmrr ещё ckpt_<name>_last.pt и val_<name>.parquet {sid} (структуры выбора чекпойнта).
 Потребители берут продукт явным путём (S0/fpnet_S0.pt, S1/fpnet_S1.pt), а не рекурсивным glob.
+
+W&B (casmi.tracking, только запись — продукты те же, что без него): проект --wandb или $CASMI_WANDB (без них — ничего),
+группа --wandb-group или $CASMI_WANDB_GROUP (кернел casmi-e1fpnet-<x>: e1fpnet-<x>), прогон e1fpnet_<x>_<name> — имена
+и ключи как у scripts/wandb_backfill.py (e1_specs); fit — каждые --log-every шагов train/{ce, mse, top1, bce, gnorm, lr,
+queue, ms_per_step, steps_total}, контроль val/{wmrr, fmrr, single, …}, итог (best_wmrr, шаги, final/*, sha256); parity —
+прогон e1fpnet_<x>_parity: метрики банков и вердикты. На Kaggle — offline в WANDB_DIR, выгрузка scripts/wandb_sync.py.
 """
 from __future__ import annotations
 
@@ -90,6 +96,47 @@ def load_keys(path: str | None) -> set:
         col = "key" if "key" in df.columns else "metric_key"
         return set(df[col].dropna().astype(str))
     return {s.strip() for s in p.read_text().splitlines() if s.strip()}
+
+
+class Track:
+    """W&B-прогон (casmi.tracking: offline в WANDB_DIR). Без проекта, без wandb или без casmi/tracking.py в датасете
+    кода — пустой; сбой W&B (импорт, init, log) выключает логирование, а не обучение. Числа обучения от него не зависят."""
+
+    def __init__(self, project: str | None, name: str, config: dict, group: str, tags: list[str]):
+        self.run = None
+        if not project:
+            return
+        try:
+            from casmi import tracking
+            self.run = tracking.init(project, name, config, group=group, tags=tags)
+        except Exception as e:  # noqa: BLE001 — W&B необязателен
+            log(f"W&B выключен: {e!r}")
+
+    def _call(self, method: str, *a, **k) -> None:
+        if self.run is not None:
+            try:
+                getattr(self.run, method)(*a, **k)
+            except Exception as e:  # noqa: BLE001
+                log(f"W&B {method}: {e!r} — логирование выключено")
+                self.run = None
+
+    def log(self, metrics: dict, step: int | None = None) -> None:
+        self._call("log", metrics, step=step)
+
+    def summary(self, metrics: dict) -> None:
+        self._call("summary", metrics)
+
+    def finish(self) -> None:
+        self._call("finish")
+        self.run = None
+
+
+def wandb_ids(args, job: str) -> tuple[str | None, str, str]:
+    """(проект, группа, имя прогона) W&B: --wandb / $CASMI_WANDB; --wandb-group / $CASMI_WANDB_GROUP / e1fpnet; имя —
+    e1fpnet_<x>_<job> для группы e1fpnet-<x> (как у scripts/wandb_backfill.py), e1fpnet_<job> без кернела."""
+    group = getattr(args, "wandb_group", None) or os.environ.get("CASMI_WANDB_GROUP") or "e1fpnet"
+    return (getattr(args, "wandb", None) or os.environ.get("CASMI_WANDB") or None, group,
+            f"{group.replace('-', '_', 1)}_{job}")
 
 
 def code_hashes() -> dict:
@@ -288,6 +335,13 @@ def fit(args) -> dict:
     seed = args.seed if args.seed is not None else preset.get("seed", 0)
     select = args.select or preset.get("select", "last")
     assert select == "last" or holdout, "--select wmrr требует отложенных фолдов"
+    # W&B — до сидов и данных: init не трогает их генераторы, числа обучения те же, что без логирования
+    project, group, wname = wandb_ids(args, args.name)
+    wb = Track(project, wname,
+               {**{k: (list(v) if isinstance(v, tuple) else v) for k, v in vars(args).items()
+                   if k not in ("func", "wandb", "wandb_group")},
+                "holdout_folds": list(holdout), "seed": seed, "select": select, "torch": torch.__version__},
+               group, ["e1fpnet", args.name])
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     if device.type == "cuda":
         torch.cuda.set_device(device)
@@ -319,7 +373,8 @@ def fit(args) -> dict:
     amp_dtype = fpnet.autocast_dtype(device.type) if device.type == "cuda" else torch.float32
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda" and amp_dtype == torch.float16)
     n_par = sum(p.numel() for p in model.parameters())
-    recipe = {k: (list(v) if isinstance(v, tuple) else v) for k, v in vars(args).items() if k != "func"}
+    recipe = {k: (list(v) if isinstance(v, tuple) else v) for k, v in vars(args).items()
+              if k not in ("func", "wandb", "wandb_group")}
     recipe.update(holdout_folds=list(holdout), seed=seed, select=select, tau=tau, amp=str(amp_dtype))
     log(f"{args.name}: train спектров {len(D.tr):,}, групп {len(D.tr_groups):,}, пул {len(D.pmass):,}, nbits {D.nbits}, "
         f"отложено фолдов {list(holdout)}, контроль {len(vids)} спектров / {len(np.unique(D.sid[vids]))} структур, "
@@ -377,11 +432,16 @@ def fit(args) -> dict:
                     log(f"{args.name}: {per * 1000:.0f} мс/шаг, план {total} шагов ≈ {total * per / 3600:.2f} ч")
                 if device.type == "cuda":
                     log(f"{args.name}: память карты (пик) {torch.cuda.max_memory_allocated(device) / 2**30:.1f} ГБ")
+                wb.summary({"probe_ms_per_step": per * 1000, "fit_steps": fit_steps})
             if step % args.log_every == 0 or step == total:
                 vals = torch.stack([v.float() for v in run.values()]).cpu().tolist() if run else []
                 msg = " ".join(f"{k} {v / n_run:.4f}" for k, v in zip(run, vals))
+                ms = (time.time() - t_train) / step * 1000
                 log(f"{args.name} step {step}/{total} {msg} gnorm {float(gn):.2f} lr {lr:.2e} "
-                    f"очередь {pf.q.qsize()} {(time.time() - t_train) / step * 1000:.0f} мс/шаг")
+                    f"очередь {pf.q.qsize()} {ms:.0f} мс/шаг")
+                wb.log({**{f"train/{k}": v / n_run for k, v in zip(run, vals)}, "train/gnorm": float(gn),
+                        "train/lr": lr, "train/queue": pf.q.qsize(), "train/ms_per_step": ms,
+                        "train/steps_total": total}, step=step)
                 run, n_run = {}, 0
             stop = time.time() - t0 > budget
             if step % args.eval_every == 0 or step == total or stop:
@@ -395,9 +455,15 @@ def fit(args) -> dict:
                     sha = save_ckpt(product, model, step)
                     log(f"{args.name}: лучший wmrr {best:.4f} на шаге {step} → {product.name}")
                 save_ckpt(last, model, step)
+                wb.log({**{f"val/{k}": v for k, v in ev.items() if k != "step"},
+                        **({"val/best_wmrr": best} if select == "wmrr" else {})}, step=step)
             if stop:
                 log(f"{args.name}: бюджет времени {args.hours} ч исчерпан на шаге {step}")
                 break
+    except BaseException as e:
+        wb.summary({"error": repr(e)[:500], "step": step})
+        wb.finish()
+        raise
     finally:
         pf.close()
     if select == "last" or sha is None:
@@ -419,6 +485,10 @@ def fit(args) -> dict:
            "torch": torch.__version__, "recipe": recipe, "history": hist}
     (out / f"{stem}.json").write_text(json.dumps(res, indent=1))
     log(f"{args.name}: готово, {product} (шаг {best_step}, sha256 {sha[:16]}…), {res['hours']} ч")
+    wb.summary({**{k: v for k, v in res.items() if k not in ("recipe", "history", "final", "best_wmrr")},
+                **({"best_wmrr": best} if select == "wmrr" else {}),
+                **{f"final/{k}": v for k, v in (res["final"] or {}).items()}})
+    wb.finish()
     return res
 
 
@@ -486,6 +556,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--n-val", type=int, default=1000, help="структур в контроле window_mrr (до 8 спектров у каждой)")
     f.add_argument("--log-every", type=int, default=500)
     f.add_argument("--threads", type=int, default=2, help="потоки torch на CPU (на машине 2×T4 — 4 ядра на 2 процесса)")
+    f.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
+    f.add_argument("--wandb-group", default=None, help="группа W&B (иначе $CASMI_WANDB_GROUP, затем e1fpnet)")
     f.set_defaults(func=fit)
 
     c = sub.add_parser("check", help="проверка формата и загрузки продуктов (как fpnet_full1.pt в ModelBank)")
@@ -503,13 +575,30 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--device", default=None)
     q.add_argument("--out", default=None, help="json с метриками и вердиктом")
     q.add_argument("--strict", action="store_true", help="код возврата ≠ 0 при FAIL")
+    q.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
+    q.add_argument("--wandb-group", default=None, help="группа W&B (иначе $CASMI_WANDB_GROUP, затем e1fpnet)")
     q.set_defaults(func=parity_cmd)
     return ap
 
 
 def parity_cmd(args) -> dict:
     from casmi.e1 import parity
-    return parity.run(args)
+    t0, res = time.time(), None
+    try:
+        res = parity.run(args)
+        return res
+    finally:   # --strict при FAIL выходит через SystemExit — итог тогда берётся из свежего --out
+        if res is None and args.out and Path(args.out).exists() and Path(args.out).stat().st_mtime >= t0:
+            res = json.loads(Path(args.out).read_text())
+        project, group, wname = wandb_ids(args, "parity")
+        if res is not None and project:
+            wb = Track(project, wname, {"bank": args.bank, "gate": args.gate, "delta": args.delta,
+                                        **res.get("info", {})}, group, ["e1fpnet", "parity"])
+            wb.summary({**{f"{b}/{k}": v for b, r in res.get("results", {}).items() for k, v in r.items()
+                           if k != "paths"},
+                        **{f"gate/{g}": {True: "PASS", False: "FAIL"}.get(r["ok"], "нет эталонов")
+                           for g, r in res.get("gate", {}).items()}})
+            wb.finish()
 
 
 def main(argv=None) -> int:

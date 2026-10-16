@@ -399,6 +399,8 @@ def test_bcsim_kernel_folders(tmp_path):
         exec(compile(src, "run.py", "exec"), ns)
         assert ns["CFG"]["shard"] == k and ns["CFG"]["n_shards"] == 2 and ns["CFG"]["bc_tag"] == "bc1"
         assert ns["CFG"]["preseed"] and ns["CFG"]["device"] is None
+        assert ns["CFG"]["wandb"] is None and ns["CFG"]["wandb_name"] == f"casmi-train-bcsim{k}"   # W&B: прогон = слаг
+        assert "dir=OUT" in src and 'group="blockgate"' in src
         meta = json.loads((d / "kernel-metadata.json").read_text())
         assert meta["id"] == f"kratosyan/casmi-train-bcsim{k}" and meta["enable_gpu"] and not meta["enable_internet"]
         assert meta["machine_shape"] == "NvidiaTeslaT4" and meta["docker_image"] == GOOD_IMAGE
@@ -427,6 +429,7 @@ def test_bcsim_cli_smoke_and_push_hint(tmp_path, monkeypatch, capsys):
     exec(compile((d / "run.py").read_text(), "run.py", "exec"), ns)
     c = ns["CFG"]
     assert (c["max_chunks"], c["chunk_pairs"], c["hours"], c["retry_none"]) == (1, 300, 1.0, True)
+    assert (c["wandb"], c["wandb_name"]) == ("casmi26", "casmi-train-bcsim0s")    # W&B по умолчанию, offline в OUT
     assert "--accelerator NvidiaTeslaT4" in pb.__doc__
     # перезапуск шарда 1 с суффиксом: bcsimtrain подключает bcsim0 и bcsim1r
     monkeypatch.setattr(sys, "argv", ["prepare_kaggle_bcsim.py", "--user", "kratosyan", "--only", "1", "--suffix", "r",
