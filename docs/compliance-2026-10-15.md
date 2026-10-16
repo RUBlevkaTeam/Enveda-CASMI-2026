@@ -107,7 +107,7 @@
 | E2-5 | megayak / `ours_fpnet_*.pt`, `sim_rank_rows_fp16k.npz` | FPNet megayak и строки | не грузится | нет | НЕ ГРУЗИТСЯ | Датасет нужен ради E2-4. Допустимо ли держать подключёнными неиспользуемые веса — открытый вопрос | — |
 | E2-6 | `hengck23/hengck23-dreams-enveda-casmi26` (весь) | Веса DreaMS (дообучены или нет — не задокументировано), эмбеддинги, демо-код | не грузится. Но яч. 29 ищет `dreams_np_*.npy` по **всем** датасетам | нет | **НЕ ГРУЗИТСЯ, РИСК** | Отключить датасет и удалить ветку в яч. 29 | малая |
 | E2-7 | `prvsiyan/coconut-casmi26-candidates`: `coco_fp/mass/meta`, `fp_bits.npy` (6 930) | COCONUT, 436 389 структур (в логе 499 133 — это вместе с bio), 6 930-битные фингерпринты RDKit. Правило отбора битов задокументировано: частота от 0.5% до 99.5% | яч. 12 `build_pool` | n/a | ДОПУСК | — | — |
-| E2-8 | `prvsiyan/chebi-lipidmaps-casmi26`: `bio_*` | +62 744 структуры ChEBI и LIPID MAPS | яч. 12 | n/a | ДОПУСК | — | — |
+| E2-8 | `prvsiyan/chebi-lipidmaps-casmi26`: `bio_*` | +62 744 структуры ChEBI и LIPID MAPS | яч. 12 | n/a | **РИСК** (16.10: лицензия CC BY-NC-SA 4.0 — share-alike; со слов prvsiyan) | собрать `bio_*` самим из ChEBI и LMSD (`scripts/build_external.py`) или `sergiomalv/casmi-chebi-lmsd-structures` (CC BY 4.0, не проверено) | малая |
 | E2-9 | код `pv.py`, `pv_fp.py`, `casmi_engine.py`, `eng_runner`, патч PairTail, ячейка rank2 | Engine 2, обучение ранкеров в рантайме, смесь, rank2 | яч. 12, 34 | n/a, Apache-2.0 | ДОПУСК | Патч для чистого варианта (WP3) | малая |
 
 ### 2.4 Симуляторы ICEBERG и GLACIER (яч. 7, 22, 26, 29, 30, 31, 33)
@@ -612,6 +612,7 @@ flowchart LR
 5. Укажите sha256 и URL исходного чекпойнта ICEBERG msg_all (gen и inten) и подтвердите, что это не NIST-версия.
 
 **prvsiyan:**
+0. (16.10) Откройте, пожалуйста, кернел `prvsiyan/casmi-fp-trainer-merged-spectra` и датасеты `casmi26-full-fingerprint-inputs`, `casmi26-spec-fp` — вероятно, там подготовка данных для FPNet Engine 2; и укажите лицензию `chebi-lipidmaps-casmi26` (сейчас CC BY-NC-SA 4.0).
 1. Подтвердите, что `fp_single_s2` и `fp_merged_m1` обучены `TRAIN_SCRIPT_SRC` из ноутбука `analog-propagation-casmi-2026-baseline`, и сообщите точные CLI для каждого чекпойнта (шаги 20 000 и 24 000, merge_p, сид).
 2. Опубликуйте подготовку данных: `ds/spec.npz`, `up_train/fp_meta.pkl`, файлы пула, сплит `is_val`.
 3. Опубликуйте `make_ranker3.py` (сборщик `rank_train.npz`) и уточните, какая версия FPNet посчитала его FP-колонки.
