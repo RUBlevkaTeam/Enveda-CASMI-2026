@@ -57,6 +57,20 @@ N кандидатов PubChem-канала (структуры вне пула)
 --fill-empty-ours: строка без Engine 2 и без настоящих кандидатов (только 'CCO') при непустом OURS[mid] получает
    OURS[mid][:25] — в ветке no_engine rerank_row (только вариант) и последней ячейкой (после rank2);
    аудит fill_ours_rows.
+--pc-e1 [S0_KERNEL S1_KERNEL] (план B WP4): PubChem-канал E006 без изменений (его ячейка, pc_runner, probe_core2, V17_PATCH,
+   пороги REL_TH 600 и rel 250 / --pc-rel) на нашей паре FPNet той же архитектуры: ячейка PC-E1 перед ним задаёт V3MOD —
+   ровно две ссылки fpnet_0.pt → S0/fpnet_S0.pt (выход первого кернела, по умолчанию casmi-e1fpnet-hs0) и fpnet_1.pt →
+   S1/fpnet_S1.pt (второго, casmi-e1fpnet-s1) — и V3CODE — пакет casmi из ссылок на fpnet / chem / spectra нашего MIT-порта
+   (kratosyan/casmi-e1fpnet-code, casmi/e1); громкие assert (вне try). casmi26-v3-models отключён в любой сборке, хранилище
+   PubChem — как в E006 (данные). Работает с --clean и --no-e1 (BASE: формат (smis, keys, lib_max) даёт ячейка ICE, как
+   с --pc-ours); несовместим с --pc-ours и --join-n.
+--bio-src prvsiyan|sergiomalv|none: ChEBI / LIPID MAPS пула Engine 2 (docs/public-notebooks-2026-10-16.md, п. 1): датасет
+   заменяется на месте в списке из src_meta (оба сразу — никогда: find() берёт самый короткий путь); sergiomalv — ещё
+   ячейка проверки имён файлов перед Engine 2, none — блок BIO в casmi_engine.py убран. Без флага — prvsiyan, как было;
+   с --clean явно — только sergiomalv или none.
+--robust: PYTHONHASHSEED=0 первой ячейкой кода (подпроцессы воспроизводимы), ячейка rank2 в try/except (сбой — выход
+   E006, как E2R2 omerfarukmerey; коммит после этого падает), max(set(adducts), key=adducts.count) → max(adducts, …) во
+   встроенном коде, если такое есть (в E006 — нет).
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
@@ -68,6 +82,8 @@ N кандидатов PubChem-канала (структуры вне пула)
       --slug casmi26-clean-min1 --out clean_min1_kernel [--pc-calib pc_calib.json]
   python scripts/prepare_kaggle_e006.py ... <флаги clean_min0> --e2rank2 --gl-covered-only final --fill-empty-ours \\
       --slug casmi26-clean-m2 --out clean_m2_kernel                        # Ч-мин + шаг 0 (контроль: без двух флагов)
+  python scripts/prepare_kaggle_e006.py ... <флаги clean_min0> --e2rank2 --pc-e1 casmi-e1fpnet-hs0 casmi-e1fpnet-s1 \\
+      --bio-src sergiomalv --robust --slug casmi26-clean-m3 --out clean_m3_kernel   # m1 + PubChem план B [+ --pseudo]
 """
 from __future__ import annotations
 
@@ -76,6 +92,7 @@ import ast
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 from casmi import config
@@ -551,10 +568,13 @@ CLEAN_ALLOWED = [
     "metric/rdkit-2026-3-3-wheel",                    # E1-16: RDKit скорера
     "{user}/casmi-code", "{user}/casmi-artifacts", "{user}/casmi-static", "{user}/rdkit-wheel",   # OURS (наш код и веса)
     "{user}/casmi-e1-code",                           # WP0: MIT-код ahmedberatozer (casmi) отдельно от его весов
+    "{user}/casmi-e1fpnet-code",                      # --pc-e1: MIT-порт casmi/e1 (fpnet, chem, spectra) + наш цикл
     "{user}/casmi-pseudo",                            # --pseudo: псевдотест MassBank
+    "sergiomalv/casmi-chebi-lmsd-structures",         # E2-8 (--bio-src sergiomalv): ChEBI + LIPID MAPS вместо prvsiyan
 ]
 # код, которого в чистой сборке быть не должно (загрузка недопустимых весов); проверяется после всех патчей
 CLEAN_FORBIDDEN = ["find('casmi26-v4b-models", "find('casmi26-v3-models", "casmi26-fpnet-full1/", "import v1engine",
+                   "casmi26-v4b-models/", "casmi26-v3-models/",   # пути внутрь датасетов весов (glob, find, join)
                    "MAN[", "'casmi26-fp-models-v2' in p", "E.find('rank_train.npz')", "fit_pv_rankers(pv_rank_path)",
                    "dreams_np_mass.npy", "V3MOD", "V4MOD", "_zoli_run",
                    # megayak/casmi26-simulated-ranker-rows в allowlist ради nofp-строк, но в нём же лежат строки,
@@ -775,6 +795,99 @@ print('pubchem lists', len(PC), f'{time.time()-T0:.0f}s')
 """
 PC_OURS_STATUS_RAW = ("PROVISIONAL, not calibrated: raw f·z units of our FPNet (casmi.pubchem_channel calibrate on the "
                       "pseudo-test is pending)")
+
+# ---- --pc-e1 (план B WP4): PubChem-канал E006 как есть (pc_runner + probe_core2 + V17_PATCH — публичный код: ядро зонда
+# и раннер — ahmedberatozer, MIT; V17 и ячейка — canqiang E006, Apache-2.0) на нашей паре FPNet архитектуры v3/full1
+# (WP6: S0 и S1, наш цикл casmi.e1.train, только train.parquet) вместо FPNet A+B ahmedberatozer (casmi26-v3-models, PC-1).
+# Раннер грузит casmi (fpnet.ModelBank, chem, spectra.merge_spectra) из V3CODE и ровно два fpnet_*.pt из V3MOD — обе
+# переменные задаёт ячейка PC-E1 перед ячейкой канала: V3CODE — пакет casmi из ссылок на модули MIT-порта
+# (kratosyan/casmi-e1fpnet-code, там они — casmi/e1/*.py; fpnet делает `from . import chem` — та же раскладка, что в v3),
+# V3MOD — две ссылки на модели из выходов кернелов. Пороги гейта — E006: та же архитектура и те же 10 226 бит.
+PC_E1_KERNELS = ("casmi-e1fpnet-hs0", "casmi-e1fpnet-s1")    # по умолчанию: слот i ← выход кернела i
+PC_E1_MODELS = ("S0/fpnet_S0.pt", "S1/fpnet_S1.pt")          # слот i (fpnet_i.pt) ← этот файл выхода кернела i
+PC_E1_CODE = "casmi-e1fpnet-code"                            # MIT-порт (prepare_kaggle_e1fpnet.py --code)
+PC_E1_DROP = ["ahmedberatozer/casmi26-v3-models"]            # PC-1: FPNet A+B (+ код v3; ranker_0.pkl — якорь V3MOD)
+PC_E1_TOKENS = ("V3MOD", "'/kaggle/working/pc_runner.py'")   # из CLEAN_FORBIDDEN, законные при --pc-e1 (V3MOD — наш)
+PC_E1_MARK = "# PC-E1 (kratosyan): план B WP4"
+PC_E1_CELL = r"""# PC-E1 (kratosyan): план B WP4 (docs/compliance-2026-10-15.md) — PubChem-канал E006 как есть (следующая ячейка:
+# pc_runner, probe_core2 и V17_PATCH дословно) на нашей паре FPNet той же архитектуры вместо FPNet A+B ahmedberatozer
+# (casmi26-v3-models: кода обучения нет, PC-1; не подключён). fpnet_0.pt / fpnet_1.pt — модели S0 / S1 из выходов наших
+# кернелов обучения (casmi.e1.train: наш цикл, только train.parquet); пакет casmi раннера (fpnet.ModelBank, chem,
+# spectra.merge_spectra) — наш MIT-порт кода ahmedberatozer (kratosyan/casmi-e1fpnet-code: casmi/e1 +
+# LICENSE-MIT-ahmedberatozer.txt); там модули лежат под casmi.e1, здесь — ссылки на них в каталоге-пакете casmi.
+# Ячейка задаёт те же аргументы раннера, что E006: V3CODE (каталог с пакетом casmi) и V3MOD (ровно два fpnet_*.pt).
+# assert вне try: нет модели, лишний fpnet_*.pt или casmi не из порта — ноутбук падает (на скрытом прогоне входы те же,
+# что на коммите). Пороги гейта — E006 (REL_TH — ячейка настройки, продвижение по rel — ячейка слияния): та же
+# архитектура и те же 10 226 бит — та же шкала f·z.
+import shutil
+PC_E1_KERNELS, PC_E1_MODELS, PC_E1_CODE = __KERNELS__, __MODELS__, __CODE__
+PC_E1_DIR = '/kaggle/working/pc_e1'
+def _pc_e1_input(slug):
+    '''Каталог датасета / выхода кернела slug в /kaggle/input (обе раскладки путей Kaggle); нет — assert.'''
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=slug)) if os.path.isdir(h)}, key=len)
+    assert _h, ('PC-E1: не подключён', slug)
+    return _h[0]
+_v3 = [h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+       for h in glob.glob(pat.format(s='casmi26-v3-models'))]
+assert not _v3, ('PC-E1: подключён casmi26-v3-models (FPNet A+B без кода обучения)', _v3)
+_e1 = sorted({os.path.dirname(p) for p in glob.glob(os.path.join(_pc_e1_input(PC_E1_CODE), '**', 'e1', 'fpnet.py'),
+                                                     recursive=True)
+              if all(os.path.isfile(os.path.join(os.path.dirname(p), f))
+                     for f in ('chem.py', 'spectra.py', 'LICENSE-MIT-ahmedberatozer.txt'))})
+assert len(_e1) == 1, ('PC-E1: MIT-порт casmi/e1 не найден или найден не один', _e1)
+_e1 = _e1[0]
+shutil.rmtree(PC_E1_DIR, ignore_errors=True)        # заново: в V3MOD не должно остаться чужих fpnet_*.pt
+V3CODE, V3MOD = os.path.join(PC_E1_DIR, 'code'), os.path.join(PC_E1_DIR, 'models')
+os.makedirs(os.path.join(V3CODE, 'casmi'))
+os.makedirs(V3MOD)
+with open(os.path.join(V3CODE, 'casmi', '__init__.py'), 'w') as _f:
+    _f.write('# PC-E1 (kratosyan): fpnet / chem / spectra — ссылки на MIT-порт (kratosyan/casmi-e1fpnet-code)\n')
+for _m in ('fpnet.py', 'chem.py', 'spectra.py'):
+    os.symlink(os.path.join(_e1, _m), os.path.join(V3CODE, 'casmi', _m))
+PC_E1_INFO = dict(code=_e1, rel_th=REL_TH, rel_promo=__REL_PROMO__, models={})
+for _i, (_slug, _rel) in enumerate(zip(PC_E1_KERNELS, PC_E1_MODELS)):
+    _hits = glob.glob(os.path.join(_pc_e1_input(_slug), '**', _rel), recursive=True)
+    assert len(_hits) == 1 and os.path.isfile(_hits[0]), ('PC-E1: модель', _slug, _rel, _hits)
+    os.symlink(_hits[0], os.path.join(V3MOD, f'fpnet_{_i}.pt'))
+    PC_E1_INFO['models'][f'fpnet_{_i}.pt'] = dict(kernel=_slug, file=_rel, sha256=sha256(_hits[0]))
+_vis = sorted(glob.glob(os.path.join(V3MOD, 'fpnet_*.pt')))   # ровно то, что увидит glob раннера
+assert sorted(os.listdir(V3MOD)) == ['fpnet_0.pt', 'fpnet_1.pt'] == [os.path.basename(p) for p in _vis], \
+    ('PC-E1: в V3MOD не ровно две модели', os.listdir(V3MOD))
+assert all(os.path.islink(p) and os.path.isfile(p) for p in _vis), ('PC-E1: битая ссылка', _vis)
+assert len({m['sha256'] for m in PC_E1_INFO['models'].values()}) == 2, ('PC-E1: fpnet_0 и fpnet_1 — один файл', PC_E1_INFO)
+_bad = {}                                            # find() E006 берёт самый короткий путь — не в наших входах (§3.3 п. 4)
+for _n, _d in (('POOL_DIR', POOL_DIR), ('PC_DIR', PC_DIR), ('CASMI_POP_DIR', os.environ.get('CASMI_POP_DIR', ''))):
+    for _s in (PC_E1_CODE,) + tuple(PC_E1_KERNELS):
+        _r = os.path.realpath(_pc_e1_input(_s))
+        if os.path.realpath(_d) == _r or os.path.realpath(_d).startswith(_r + os.sep):
+            _bad[_n] = _d
+assert not _bad, ('PC-E1: find() взял данные из наших входов e1fpnet', _bad)
+_PC_E1_CHECK = '''import os, sys
+sys.path[:0] = [sys.argv[2], sys.argv[1]]          # как в pc_runner: каталог скрипта (/kaggle/working), затем V3CODE
+from casmi import chem, fpnet
+from casmi.spectra import merge_spectra
+assert callable(fpnet.ModelBank) and callable(fpnet.prep_peaks) and callable(chem.score_key) and callable(merge_spectra)
+print(*[os.path.realpath(m.__file__) for m in (fpnet, chem, sys.modules[merge_spectra.__module__])], sep='\\n')
+'''
+_r = subprocess.run([sys.executable, '-c', _PC_E1_CHECK, V3CODE, '/kaggle/working'], capture_output=True, text=True,
+                    cwd='/kaggle/working', timeout=900)
+_want = [os.path.realpath(os.path.join(_e1, _m)) for _m in ('fpnet.py', 'chem.py', 'spectra.py')]
+assert _r.returncode == 0 and _r.stdout.splitlines()[-3:] == _want, \
+    ('PC-E1: casmi раннера не из порта', _r.stdout[-1500:], _r.stderr[-1500:])
+PC_E1_INFO['code_sha256'] = {os.path.basename(p): sha256(p) for p in _want}
+print('PC-E1: V3CODE', V3CODE, '->', _e1, '| V3MOD', V3MOD, json.dumps(PC_E1_INFO['models']), f'{time.time()-T0:.0f}s',
+      flush=True)
+"""
+PC_E1_DOC_OLD = ("'''PubChem-only channel in its own process (S1 code snapshot + FPNet A+B of casmi26-v3-models) -- "
+                 "identical to v3.6'''\n")
+PC_E1_DOC_NEW = ("'''PubChem-only channel in its own process -- E006 code, unchanged; PC-E1 (kratosyan): V3CODE / V3MOD = "
+                 "our MIT port of the casmi modules and our FPNet pair S0 + S1 (previous cell)'''\n")
+# без --clean (там это делает C7_V_OLD): пути v3 из ячейки настройки — их задаёт ячейка PC-E1
+PC_E1_V3_NEW = "# PC-E1 (kratosyan): без ahmedberatozer/casmi26-v3-models — V3CODE / V3MOD задаёт ячейка PubChem-канала\n"
+PC_E1_MANIFEST_ADD = "               pc_e1=PC_E1_INFO,   # PC-E1 (kratosyan): модели S0 / S1 (sha256), MIT-порт, пороги\n"
+PSEUDO_DUMP_PC_E1_NEW = ("                         OURS_GAP_BETA=globals().get('OURS_GAP_BETA'),\n"
+                         "                         REL_TH=REL_TH, PC_E1=PC_E1_INFO),\n")
 
 # яч. 16–20 (Engine 1) при --no-e1: описание, общие импорты + локальный chem, заглушка, описание, BASE
 NO_E1_DOC = """'''## 5. Engine 1: off in this build
@@ -1142,6 +1255,85 @@ GLC_ALL_ERR = ("--gl-covered-only all не реализован: переста�
                "определено), BASE_ICE = False (ветка BASE мертва), список PubChem переставляется только при PC ≠ {} "
                "(в чистой сборке без --pc-ours его нет). Измерено только 'final'.")
 
+# ---- --bio-src: ChEBI / LIPID MAPS пула Engine 2 (docs/public-notebooks-2026-10-16.md, п. 1; compliance E2-8) ---------
+# Engine 2 (casmi_engine.build_pool) берёт bio_fp / bio_mass / bio_meta через find('bio_fp.npy') — самый короткий путь по
+# всем датасетам, поэтому датасет заменяется на месте и двух сразу не бывает.
+BIO_DATASETS = {"prvsiyan": "prvsiyan/chebi-lipidmaps-casmi26",           # CC BY-NC-SA 4.0 (share-alike — РИСК E2-8)
+                "sergiomalv": "sergiomalv/casmi-chebi-lmsd-structures"}   # CC BY 4.0 со слов omerfarukmerey (не проверено)
+BIO_BLOCK_OLD = '''    # ADDED: ChEBI + LIPID MAPS (prvsiyan/chebi-lipidmaps-casmi26), same 6,930-bit packed fingerprints
+    bd = os.path.dirname(find("bio_fp.npy")); bm = pickle.load(open(os.path.join(bd, "bio_meta.pkl"), "rb"))
+    bkeys = np.asarray(bm["keys"], dtype=object); bnew = ~pd.Series(bkeys).isin(set(co_keys)).values
+    co_fp = np.vstack([co_fp, np.load(os.path.join(bd, "bio_fp.npy"))[bnew]])
+    co_mass = np.concatenate([co_mass, np.load(os.path.join(bd, "bio_mass.npy"))[bnew]])
+    co_keys = np.concatenate([co_keys, bkeys[bnew]])
+    co_smi = np.concatenate([co_smi, np.asarray(bm["smiles"], dtype=object)[bnew]])
+    log(f"+ ChEBI/LIPID MAPS {int(bnew.sum()):,} new structures")
+'''
+BIO_BLOCK_NONE = '''    # BIO-NONE (kratosyan, --bio-src none): без ChEBI / LIPID MAPS — пул Engine 2 = COCONUT + структуры train
+    log("+ ChEBI/LIPID MAPS off (--bio-src none)")
+'''
+BIO_DOC_OLD = "- **Candidates** come from COCONUT, ChEBI/LIPID MAPS (BIO) and the training structures.\n"
+BIO_DOC_NEW = {"sergiomalv": "- **Candidates** come from COCONUT, ChEBI/LIPID MAPS (BIO; in this fork from sergiomalv's "
+                             "`casmi-chebi-lmsd-structures`) and the training structures.\n",
+               "none": "- **Candidates** come from COCONUT and the training structures (ChEBI/LIPID MAPS, BIO, is off in "
+                       "this fork).\n"}
+BIO_ATTR_OLD = ("- Engine 2: prvsiyan (analog propagation, spectral matching, MetFrag-lite, COCONUT and ChEBI/LIPID MAPS "
+                "candidate pools)\n  and megayak")
+BIO_ATTR_NEW = {"sergiomalv": "- Engine 2: prvsiyan (analog propagation, spectral matching, MetFrag-lite, COCONUT candidate "
+                              "pool),\n  sergiomalv (ChEBI/LIPID MAPS structures `casmi-chebi-lmsd-structures`, instead of "
+                              "prvsiyan's)\n  and megayak",
+                "none": "- Engine 2: prvsiyan (analog propagation, spectral matching, MetFrag-lite, COCONUT candidate pool; "
+                        "ChEBI/LIPID MAPS\n  off in this build) and megayak"}
+# имена, которые find() E006 / Engine 2 ищут по всем датасетам (самый короткий путь): в датасете sergiomalv их быть не должно
+BIO_FIND_NAMES = ("MANIFEST.json", "coco_fp.npy", "coco_mass.npy", "coco_meta.pkl", "fp_bits.npy", "pc_lpmid.npy",
+                  "pc_lsid.npy", "pc_mass.npy", "pc_off.npy", "pc_smiles.npy", "pool_fp.npy", "pool_lpmid.npy",
+                  "pool_lsid.npy", "pool_meta.parquet", "ranker_0.pkl", "sample_submission.csv", "sim_rank_rows_nofp.npz",
+                  "test.parquet", "train.parquet")
+BIO_CHECK_CELL = r"""# BIO-SRC (kratosyan): ChEBI / LIPID MAPS пула Engine 2 — sergiomalv/casmi-chebi-lmsd-structures вместо
+# prvsiyan/chebi-lipidmaps-casmi26 (CC BY-NC-SA 4.0; docs/public-notebooks-2026-10-16.md, п. 1); код Engine 2 тот же.
+# Его find('bio_fp.npy'), как и прочие find() E006 / Engine 2, берёт самый короткий путь по всем датасетам: здесь должны
+# быть bio_fp / bio_mass / bio_meta, не должно быть файлов с другими искомыми именами и второго датасета ChEBI / LIPID MAPS.
+def _bio_dirs(slug):
+    return sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                   for h in glob.glob(pat.format(s=slug)) if os.path.isdir(h)}, key=len)
+_bio_h = _bio_dirs('casmi-chebi-lmsd-structures')
+assert _bio_h, 'BIO-SRC: sergiomalv/casmi-chebi-lmsd-structures не подключён'
+assert not _bio_dirs('chebi-lipidmaps-casmi26'), ('BIO-SRC: подключены оба датасета ChEBI / LIPID MAPS',
+                                                  _bio_dirs('chebi-lipidmaps-casmi26'))
+_bio_names = {os.path.basename(p) for p in glob.glob(os.path.join(_bio_h[0], '**', '*'), recursive=True)}
+assert {'bio_fp.npy', 'bio_mass.npy', 'bio_meta.pkl'} <= _bio_names, ('BIO-SRC: нет bio_*', sorted(_bio_names))
+_bio_clash = sorted(_bio_names & set(__FIND_NAMES__))
+assert not _bio_clash, ('BIO-SRC: имена, которые find() ищет по всем датасетам', _bio_clash)
+print('BIO-SRC: ChEBI/LIPID MAPS from', _bio_h[0], sorted(_bio_names), flush=True)
+"""
+
+# ---- --robust: воспроизводимость и надёжность без влияния на LB (docs/public-notebooks-2026-10-16.md, разд. 2) ---------
+ROBUST_SEED_CELL = """# ROBUST (kratosyan): PYTHONHASHSEED=0 для всех подпроцессов ноутбука (Engine 2, OURS, PubChem-канал, ICEBERG /
+# GLACIER): порядок обхода множеств строк в них один и тот же от прогона к прогону (как dmitriigluzdov, яч. 94). На сам
+# процесс ядра не действует: его хеш-сид задан при запуске.
+import os
+os.environ['PYTHONHASHSEED'] = '0'
+print('ROBUST: PYTHONHASHSEED =', os.environ['PYTHONHASHSEED'], flush=True)
+"""
+E2RANK2_ROBUST_HEAD = """# ROBUST (kratosyan): ячейка rank2 — в try/except (как E2R2 omerfarukmerey): при сбое submission.csv возвращается к
+# выходу E006 (те же байты, что submission_e006.csv; копия в памяти — недописанный файл не подхватим); коммит после этого
+# падает (баг виден сразу), скрытый прогон идёт дальше без rank2.
+_e2r_prev = None
+try:
+    with open('submission.csv', 'rb') as _e2r_f:
+        _e2r_prev = _e2r_f.read()
+"""
+E2RANK2_ROBUST_TAIL = """except Exception as _e2r_err:
+    if _e2r_prev is not None:
+        with open('submission.csv', 'wb') as _e2r_f:
+            _e2r_f.write(_e2r_prev)
+    print('E2RANK2 FAILED -> E006 submission.csv restored:', repr(_e2r_err), flush=True)
+    if not IS_RERUN:
+        raise
+"""
+# аддукт объединённого спектра: max(set(...)) при равенстве частот зависит от хеш-сида (dmitriigluzdov, engine.py)
+ADDUCT_TIE_RE = re.compile(r"max\(set\(adducts\),(\s*)key=adducts\.count\)")
+
 ATTRIBUTION = """
 ## Attribution
 
@@ -1173,6 +1365,13 @@ ATTRIBUTION_PC = """- dmitriigluzdov: PubChem popularity prior (`casmi26-pubchem
 - PubChem-only channel (this build): our FPNet `fpnet_f0..f3` (casmi-artifacts, trained with our own code); the list
   algorithm is rewritten after the runner of canqiang's E006 (pc_runner / probe core with the V17 popularity patch,
   Apache-2.0; the probe core is by ahmedberatozer, MIT).
+"""
+ATTRIBUTION_PC_E1 = """- dmitriigluzdov: PubChem popularity prior (`casmi26-pubchem-popularity-prior`).
+- PubChem-only channel (this build): E006's channel unchanged (pc_runner and probe core by ahmedberatozer, MIT; the V17
+  popularity patch and the cell from canqiang's E006, Apache-2.0) on our FPNet pair of the same architecture: fpnet_0 =
+  S0 and fpnet_1 = S1 from the outputs of our training notebooks
+  __KERNELS__ (our training loop, train.parquet only);
+  the casmi modules fpnet / chem / spectra are our MIT port of ahmedberatozer's code (`casmi-e1fpnet-code`).
 """
 
 
@@ -1206,29 +1405,52 @@ def drop_dreams_tail(nb: dict) -> None:
     patch_cell(nb, DREAMS_GLOB_OLD, [(DREAMS_GLOB_OLD, DREAMS_GLOB_NEW), (DREAMS_BLOCK_OLD, "")])
 
 
-def clean_allowed(user: str, pc_ours: bool = False) -> set[str]:
-    """Allowlist датасетов чистой сборки."""
+def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None) -> set[str]:
+    """Allowlist датасетов чистой сборки. С явным --bio-src (sergiomalv / none) ChEBI / LIPID MAPS prvsiyan
+    (CC BY-NC-SA) вне списка; без флага — прежние сборки, как были."""
     allowed = {d.format(user=user) for d in CLEAN_ALLOWED}
-    return allowed - set(PC_OURS_DROP) if pc_ours else allowed
+    if pc_ours:
+        allowed -= set(PC_OURS_DROP)
+    if bio_src is not None:
+        allowed.discard(BIO_DATASETS["prvsiyan"])
+    return allowed
 
 
-def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False) -> None:
+def _stored_names(src: str) -> set[str]:
+    """Имена, которым ячейка присваивает значение (на любом уровне вложенности)."""
+    return {n.id for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+
+
+def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: bool = False,
+                bio_src: str | None = None) -> None:
     """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
-    недопустимых весов (CLEAN_FORBIDDEN)."""
-    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours)]
+    недопустимых весов (CLEAN_FORBIDDEN). --pc-e1: раннер E006 и V3MOD законны, но V3MOD / V3CODE задаёт только
+    ячейка PC-E1 (наши модели и MIT-порт; casmi26-v3-models не подключён — allowlist). ChEBI / LIPID MAPS — не больше
+    одного датасета."""
+    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours, bio_src)]
     if bad:
         raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
+    bio = [d for d in meta["dataset_sources"] if d in BIO_DATASETS.values()]
+    if len(bio) > 1:
+        raise ValueError(f"--clean: два датасета ChEBI / LIPID MAPS (find() возьмёт короткий путь): {bio}")
     bad = [k for k in meta["kernel_sources"] if not k.startswith(f"{user}/")] + list(meta["model_sources"])
     if bad:
         raise ValueError(f"--clean: чужие ядра или модели: {bad}")
-    code = []
+    code, cells = [], []
     for c in nb["cells"]:                       # исходник ячейки + значения её строк (встроенные файлы — без экранирования)
         if c["cell_type"] == "code":
             s = "".join(c["source"])
+            cells.append(s)
             code += [s] + [n.value for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    bad = [t for t in CLEAN_FORBIDDEN if any(t in s for s in code)]
+    bad = [t for t in CLEAN_FORBIDDEN if not (pc_e1 and t in PC_E1_TOKENS) and any(t in s for s in code)]
     if bad:
         raise ValueError(f"--clean: в ноутбуке осталась загрузка недопустимых весов: {bad}")
+    if pc_e1:
+        hosts = [i for i, s in enumerate(cells) if s.startswith(PC_E1_MARK)]
+        setters = [i for i, s in enumerate(cells) if {"V3MOD", "V3CODE"} & _stored_names(s)]
+        if len(hosts) != 1 or setters != hosts:
+            raise ValueError(f"--clean --pc-e1: V3MOD / V3CODE задаёт не только ячейка PC-E1 (ячейки {setters}, PC-E1 "
+                             f"{hosts})")
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -1307,6 +1529,78 @@ def patch_pc_ours(nb: dict, args) -> tuple[list[str], str]:
             + (f", tautomer-canonical bits for the top {args.pc_taut_top}" if args.pc_taut_top else "")
             + f"; gate thresholds REL_TH {rel_th:g} and promotion rel > {promo:g}: {status}")
     return [f"{args.user}/casmi-code", f"{args.user}/casmi-artifacts"], note
+
+
+def patch_pc_e1(nb: dict, args) -> tuple[list[str], str]:
+    """--pc-e1 (план B WP4): перед ячейкой PubChem-канала E006 (маркер PC_RUN_OLD) — ячейка PC-E1 (V3CODE: MIT-порт,
+    V3MOD: две наши модели, громкие assert); в самой ячейке канала меняется только строка-описание. Без --clean из ячейки
+    настройки убираются пути v3 (с --clean это делает C7_V_OLD). Пороги — E006 (REL_TH 600; rel 250 или --pc-rel), в
+    run_manifest — PC_E1_INFO. → (датасеты, заметка)."""
+    kernels = tuple(args.pc_e1)
+    i_pc = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and PC_RUN_OLD in "".join(c["source"]))
+    cell = fill(PC_E1_CELL, {"__KERNELS__": repr(kernels), "__MODELS__": repr(PC_E1_MODELS), "__CODE__": repr(PC_E1_CODE),
+                             "__REL_PROMO__": repr(float(250.0 if args.pc_rel is None else args.pc_rel))})
+    assert cell.startswith(PC_E1_MARK)
+    nb["cells"].insert(i_pc, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                              "source": cell.splitlines(keepends=True)})
+    patch_cell(nb, PC_RUN_OLD, [(PC_E1_DOC_OLD, PC_E1_DOC_NEW)])
+    if not args.clean:
+        patch_cell(nb, PC_OURS_TH_OLD, [(PC_OURS_V3_OLD, PC_E1_V3_NEW), PC_OURS_V3_PRINT])
+    patch_cell(nb, PC_REL_OLD, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + PC_E1_MANIFEST_ADD)])
+    note = (f"E006's PubChem-only channel unchanged (pc_runner, probe core, V17 popularity patch) on our FPNet pair of the "
+            f"same architecture instead of ahmedberatozer's FPNet A+B: fpnet_0 = {PC_E1_MODELS[0]} ({kernels[0]}), "
+            f"fpnet_1 = {PC_E1_MODELS[1]} ({kernels[1]}), trained with our own loop on train.parquet; its casmi modules "
+            f"come from our MIT port {args.user}/{PC_E1_CODE}; gate thresholds as in E006 (REL_TH 600, promotion "
+            f"rel > {250.0 if args.pc_rel is None else args.pc_rel:g})")
+    return [f"{args.user}/{PC_E1_CODE}"], note
+
+
+def patch_bio(nb: dict, args) -> str:
+    """--bio-src sergiomalv / none: Engine 2 без ChEBI / LIPID MAPS prvsiyan. sergiomalv — ячейка проверки датасета перед
+    ячейкой Engine 2 (код Engine 2 тот же); none — блок BIO вырезан из встроенного casmi_engine.py. Датасеты — в build().
+    → заметка."""
+    patch_cell(nb, BIO_DOC_OLD, [(BIO_DOC_OLD, BIO_DOC_NEW[args.bio_src])])
+    if args.bio_src == "none":
+        patch_literal(nb, "ENG_FILES = {", "def build_pool(", [(BIO_BLOCK_OLD, BIO_BLOCK_NONE)])
+        return "engine 2 without the ChEBI/LIPID MAPS structures (pool: COCONUT and the training structures)"
+    i_eng = next(i for i, c in enumerate(nb["cells"])
+                 if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+    nb["cells"].insert(i_eng, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                               "source": fill(BIO_CHECK_CELL, {"__FIND_NAMES__": repr(BIO_FIND_NAMES)})
+                               .splitlines(keepends=True)})
+    return (f"engine 2's ChEBI/LIPID MAPS structures from {BIO_DATASETS['sergiomalv']} instead of "
+            f"{BIO_DATASETS['prvsiyan']} (engine code unchanged)")
+
+
+def fix_adduct_ties(nb: dict) -> int:
+    """max(set(adducts), key=adducts.count) → max(adducts, key=adducts.count) во всех ячейках кода, включая встроенные
+    исходники (в шаблоне нет кавычек и обратных косых — во встроенном литерале он записан так же). → число замен."""
+    n = 0
+    for c in nb["cells"]:
+        if c["cell_type"] == "code":
+            s, k = ADDUCT_TIE_RE.subn(r"max(adducts,\1key=adducts.count)", "".join(c["source"]))
+            if k:
+                c["source"], n = s.splitlines(keepends=True), n + k
+    return n
+
+
+def patch_robust(nb: dict) -> list[str]:
+    """--robust: PYTHONHASHSEED=0 первой ячейкой кода; ячейка rank2 (если есть) — в try/except с возвратом выхода E006;
+    детерминированный аддукт объединённого спектра во встроенном коде (если шаблон есть). → заметки."""
+    notes = ["robustness: PYTHONHASHSEED=0 for all subprocesses"]
+    hit = [c for c in nb["cells"] if c["cell_type"] == "code" and "".join(c["source"]) == E2RANK2_CELL]
+    assert len(hit) <= 1
+    if hit:
+        hit[0]["source"] = (E2RANK2_ROBUST_HEAD + textwrap.indent(E2RANK2_CELL, "    ")
+                            + E2RANK2_ROBUST_TAIL).splitlines(keepends=True)
+        notes.append("the rank-2 cell falls back to E006's submission.csv if it fails")
+    n = fix_adduct_ties(nb)
+    if n:
+        notes.append(f"deterministic adduct of merged spectra (max over the list, not over a set; {n} places)")
+    i0 = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code")
+    nb["cells"].insert(i0, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": ROBUST_SEED_CELL.splitlines(keepends=True)})
+    return ["; ".join(notes)]
 
 
 def embedded_module(nb: dict, name: str) -> str:
@@ -1412,6 +1706,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "не реализован)")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
+    ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
+                    help="PubChem-канал E006 как есть на нашей паре FPNet (план B WP4): два кернела — выход первого даёт "
+                         f"{PC_E1_MODELS[0]}, второго — {PC_E1_MODELS[1]} (без значений: {' '.join(PC_E1_KERNELS)}); "
+                         "код casmi — MIT-порт <user>/casmi-e1fpnet-code; casmi26-v3-models отключается")
+    ap.add_argument("--bio-src", choices=sorted(BIO_DATASETS) + ["none"], default=None,
+                    help="ChEBI / LIPID MAPS для пула Engine 2 (без флага — prvsiyan, как в E006; с --clean явно — только "
+                         "sergiomalv или none)")
+    ap.add_argument("--robust", action="store_true",
+                    help="PYTHONHASHSEED=0, rank2 в try/except с возвратом выхода E006, детерминированный аддукт "
+                         "объединённого спектра во встроенном коде")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
@@ -1437,6 +1741,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--pc-calib, --pc-rel-th и --pc-taut-top — только с --pc-ours")
     if args.pc_taut_top < 0:
         ap.error("--pc-taut-top ≥ 0")
+    if args.pc_e1 is not None:
+        if not args.pc_e1:
+            args.pc_e1 = list(PC_E1_KERNELS)
+        if len(args.pc_e1) != 2 or any("/" in k or not k for k in args.pc_e1):
+            ap.error("--pc-e1: два слага наших кернелов без '<user>/' (выходы с S0 и S1) или ничего — "
+                     + " ".join(PC_E1_KERNELS))
+        if args.pc_ours:
+            ap.error("--pc-e1 и --pc-ours — два разных PubChem-канала")
+        if args.join_n > 0:
+            ap.error("--join-n с --pc-e1 не проверялся (join встраивает PubChem в Engine 1)")
+    if args.clean and args.bio_src == "prvsiyan":
+        ap.error("--clean --bio-src prvsiyan: ChEBI/LIPID MAPS prvsiyan — CC BY-NC-SA (E2-8); чистая сборка — sergiomalv "
+                 "или none")
     if args.no_e1 and args.base_src is None:
         args.base_src = "ours"
     return args
@@ -1521,15 +1838,18 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(f"no engine 1 (ahmedberatozer v4n): base lists = {args.base_src!r} ('ours': our {args.ours_model} "
                      f"list; 'rrf': metric-key RRF of our {args.ours_model} list, weight 1.0, and engine 2, weight 0.6), "
                      "no pool-popularity re-rank, a local metric key instead of ahmedberatozer's chem module")
-    pc_ds, pc_off = [], args.clean and not args.pc_ours
+    pc_ds, pc_off = [], args.clean and not (args.pc_ours or args.pc_e1)
     if args.clean:                              # WP0: без путей/MANIFEST v4b и v3 и без их описаний
         patch_cell(nb, C7_V_OLD, [(C7_DOC_OLD, C7_DOC_NEW), (C7_V_OLD, C7_V_NEW), (C7_MAN_OLD, C7_MAN_NEW)])
         replace_cell(nb, SETUP_DOC_MARK, SETUP_DOC.replace(
             "__PC_OFF__", ", but the PubChem channel that uses them is off" if pc_off else
-            " and passed to our PubChem-channel runner" if args.pc_ours else ""))
+            " and passed to our PubChem-channel runner" if args.pc_ours else
+            " and passed to E006's PubChem-channel runner (on our FPNet pair)" if args.pc_e1 else ""))
     if args.e2_nofp:
         patch_cell(nb, ENG_DOC_OLD[0][0], ENG_DOC_OLD)
-    if pc_off:                                  # FPNet A+B (v3) отключён, своего канала нет — PubChem выключен
+    if args.bio_src in ("sergiomalv", "none"):  # ChEBI / LIPID MAPS не prvsiyan (датасеты — ниже)
+        notes.append(patch_bio(nb, args))
+    if pc_off:                               # FPNet A+B (v3) отключён, своего канала нет — PubChem выключен
         replace_cell(nb, "## 4. PubChem-only channel", PC_OFF_DOC)
         replace_cell(nb, PC_RUN_OLD, PC_OFF_CELL)
         patch_cell(nb, PC_OFF_SMOKE_OLD, [(PC_OFF_SMOKE_OLD, PC_OFF_SMOKE_NEW)])
@@ -1538,6 +1858,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.pc_ours:                            # WP4: свой раннер; пороги гейта — константы его ячейки
         pc_ds, pc_note = patch_pc_ours(nb, args)
         pc_ds = [d for d in pc_ds if d not in ours_ds]
+        notes.append(pc_note)
+    if args.pc_e1:                              # план B WP4: канал E006 как есть на нашей паре FPNet S0 + S1
+        pc_ds, pc_note = patch_pc_e1(nb, args)
         notes.append(pc_note)
     if args.clean:
         notes.append("CLEAN build: dataset allowlist; no third-party weights without published training code "
@@ -1566,6 +1889,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.pc_ours:                        # + пороги гейта нашего канала и итог раннера (калибровка офлайн)
             assert dump.count(PSEUDO_DUMP_PC_OLD) == 1
             dump = dump.replace(PSEUDO_DUMP_PC_OLD, PSEUDO_DUMP_PC_NEW)
+        if args.pc_e1:                          # + REL_TH и модели / порог продвижения канала план B
+            assert dump.count(PSEUDO_DUMP_PC_OLD) == 1
+            dump = dump.replace(PSEUDO_DUMP_PC_OLD, PSEUDO_DUMP_PC_E1_NEW)
         if args.gl_covered_only or args.fill_empty_ours:   # + флаги шага 0: pseudo_eval сверяет с ними контроль
             assert dump.count(PSEUDO_DUMP_L0_OLD) == 1
             dump = dump.replace(PSEUDO_DUMP_L0_OLD, PSEUDO_DUMP_L0_NEW)
@@ -1586,13 +1912,15 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.fill_empty_ours:                    # последней ячейкой: после rank2 (если есть), перед итоговым сабмитом
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": FILL_GUARD_CELL.splitlines(keepends=True)})
+    if args.robust:                             # после всех ячеек: rank2 уже на месте, встроенный код окончательный
+        notes += patch_robust(nb)
     attribution = []
     if args.clean or args.no_e1 or args.e2_nofp:   # WP0: атрибуция в первой ячейке + пометки в унаследованных титрах
         credits = [CREDITS_MORE]
         if args.no_e1:
             credits.append((CREDITS_E1[0], CREDITS_E1[1].replace("__PC_FP__", ", nor the FPNet A+B of the PubChem channel"
-                                                                 if args.clean or args.pc_ours else "; the PubChem "
-                                                                 "channel still uses his FPNet A+B")))
+                                                                 if args.clean or args.pc_ours or args.pc_e1 else
+                                                                 "; the PubChem channel still uses his FPNet A+B")))
         if args.e2_nofp:
             credits.append(CREDITS_PV)
         if args.e2_nofp or args.clean:
@@ -1603,6 +1931,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.pc_ours:
             assert attribution[0].count(ATTRIBUTION_PC_AT) == 1
             attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, ATTRIBUTION_PC)]
+        if args.pc_e1:
+            assert attribution[0].count(ATTRIBUTION_PC_AT) == 1
+            attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, ATTRIBUTION_PC_E1.replace(
+                "__KERNELS__", " and ".join(f"`{k}`" for k in dict.fromkeys(args.pc_e1))))]
+        if args.bio_src in BIO_ATTR_NEW:
+            assert attribution[0].count(BIO_ATTR_OLD) == 1
+            attribution = [attribution[0].replace(BIO_ATTR_OLD, BIO_ATTR_NEW[args.bio_src])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -1612,21 +1947,34 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         + ("; ".join(notes) or "nothing (control copy)") + ".\n"] + attribution})
     src_meta = json.load(open(args.src_meta))
     datasets = [d for d in src_meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds + pc_ds
+    if args.bio_src in ("sergiomalv", "none"):  # на месте датасета prvsiyan (find() возьмёт короткий путь — не оба)
+        old = BIO_DATASETS["prvsiyan"]
+        datasets = [BIO_DATASETS["sergiomalv"] if d == old else d for d in datasets
+                    if not (d == old and args.bio_src == "none")]
+        if args.bio_src == "sergiomalv" and BIO_DATASETS["sergiomalv"] not in datasets:
+            raise ValueError(f"--bio-src sergiomalv: в списке датасетов src_meta нет {old} — заменять нечего")
     if args.clean:
         drop = set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
         datasets = [d for d in datasets if d not in drop]
-    elif args.e2_nofp or args.pc_ours:
-        drop = (set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
+    elif args.e2_nofp or args.pc_ours or args.pc_e1:
+        drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
+                | (set(PC_E1_DROP) if args.pc_e1 else set()))
         datasets = [d for d in datasets if d not in drop]
+    bio = [d for d in datasets if d in BIO_DATASETS.values()]
+    if len(bio) > 1:
+        raise ValueError(f"два датасета ChEBI / LIPID MAPS: {bio} — find() Engine 2 возьмёт один из них по длине пути")
+    kernels = [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else []
+    if args.pc_e1:                              # выходы кернелов обучения S0 / S1 (наши веса)
+        kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.pc_e1) if f"{args.user}/{k}" not in kernels]
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
         "dataset_sources": datasets,
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
-        "kernel_sources": [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else [], "model_sources": [],
+        "kernel_sources": kernels, "model_sources": [],
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}
     if args.clean:
-        check_clean(nb, meta, args.user, args.pc_ours)
+        check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src)
     return nb, meta
 
 
@@ -1645,7 +1993,10 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; PubChem — наш канал, калибровка {args.pc_calib or 'нет (пороги предварительные)'}"
              if args.pc_ours else "")
           + (f"; шаг 0: covered-only {args.gl_covered_only}, fill-empty-ours {args.fill_empty_ours}"
-             if (args.gl_covered_only or args.fill_empty_ours) else ""))
+             if (args.gl_covered_only or args.fill_empty_ours) else "")
+          + (f"; PubChem — канал E006 на наших FPNet ({', '.join(args.pc_e1)})" if args.pc_e1 else "")
+          + (f"; ChEBI/LIPID MAPS: {args.bio_src}" if args.bio_src else "")
+          + ("; robust" if args.robust else ""))
 
 
 if __name__ == "__main__":

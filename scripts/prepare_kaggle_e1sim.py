@@ -1,0 +1,300 @@
+"""Kaggle-кернелы WP7 (docs/compliance-2026-10-15.md): шарды симуляции строк ранкера E1-lite и обучение ранкера, CPU.
+
+Публикация (dataset / kernel push) — только по согласию пользователя.
+Шард k (папка и slug <prefix>-s<k>, по умолчанию casmi-e1sim-s<k>), входы:
+  - <user>/casmi-e1fpnet-code — код: casmi/e1 (перенесённый MIT-код Engine 1: engine, speclib, pool, search, frag,
+    derive, ranker; наш casmi.e1.sim и casmi.e1.rank). Датасет собирает prepare_kaggle_e1fpnet.py --code (копирует весь
+    src/casmi/e1): после добавления модулей WP7 его версию нужно обновить (kaggle datasets version);
+  - ahmedberatozer/casmi26-v2-pool — только данные (пул train ∪ COCONUT, фингерпринты RDKit, массы фрагментов);
+  - соревнование (train.parquet — библиотека и сырые пики запросов); <user>/rdkit-wheel (RDKit 2026.3.3, если в образе
+    другой: ключи и фингерпринты сгенерированных кандидатов должны совпасть с pool_fp);
+  - выход кернела <user>/casmi-e1fpnet-hs0: H/holdout_H.pt (банк — наш FPNet без фолда 0 и наших сплитов),
+    H/holdout_H.json (рецепт: сверяется, что фолды симуляции отложены), e1_split.parquet (fold, split_holdout, val_H);
+  - для повторного исключения наших сплитов — <user>/casmi-gen-data и выход <user>/casmi-train-base (как у hs0;
+    --no-splits — без них, тогда только split_holdout из e1_split.parquet). Ключи псевдотеста (answers.csv) встраиваются.
+Шаги: `casmi.e1.sim prepare` (ссылки на пул + кэш спектров, ~15–20 мин) → `casmi.e1.sim run` шарда (работники по числу
+ядер, --hours — бюджет: новые запросы не выдаются после него) → проверка sim_s<k>.json. Продукты: rows_s<k>_p*.parquet,
+groups_s<k>.parquet, sim_s<k>.json. Рабочая папка — в /tmp: имена pool_meta.parquet и т.п. не попадают в вывод
+(find() E006 берёт самый короткий путь).
+Ранкер (--ranker / --ranker-only, slug <prefix>-rank → casmi-e1rank): входы — код и выходы всех шардов;
+`casmi.e1.rank train` → ranker_e1lite.pkl (+ .json: CV по структурам, ориентиры) → `check`. Образ — GOOD_IMAGE, как у
+ноутбука E006: строки моделей LightGBM пишет та же версия, что их читает.
+
+  python scripts/prepare_kaggle_e1fpnet.py --user kratosyan --code          # → kaggle datasets version -p … --dir-mode zip
+  python scripts/prepare_kaggle_e1sim.py --user kratosyan --dev             # 1 кернел, 60 запросов: с/запрос → план шардов
+  python scripts/prepare_kaggle_e1sim.py --user kratosyan --shards 8 --n-queries 2500
+  for k in 0 1 2 3 4 5 6 7; do kaggle kernels push -p artifacts/kaggle/casmi-e1sim-s$k; done
+  python scripts/prepare_kaggle_e1sim.py --user kratosyan --shards 8 --ranker-only   # после всех шардов
+  kaggle kernels push -p artifacts/kaggle/casmi-e1rank
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from casmi import config
+
+COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
+POOL_DATASET = "ahmedberatozer/casmi26-v2-pool"
+# образ ноутбука E006 (GOOD_IMAGE в prepare_kaggle_e006.py / prepare_kaggle_fusion.py): Python 3.12, numba, torch, LightGBM
+GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
+SPLITS = ["enveda", "npx", "nph", "pcl", "npo"]
+SPLIT_DATASET, SPLIT_KERNEL = "casmi-gen-data", "casmi-train-base"
+SESSION_H, OVERHEAD_H = 11.8, 0.8           # сессия Kaggle 12 ч; prepare (кэш спектров) + загрузка пула ≤ 0.8 ч
+DEV_QUERIES, DEV_HOURS = 60, 1.0
+
+RUN_SIM = '''"""Симуляция строк ранкера E1-lite (WP7), шард SHARD из N_SHARDS: prepare → casmi.e1.sim run → проверка.
+Правится при копировании (scripts/prepare_kaggle_e1sim.py)."""
+import glob, json, os, subprocess, sys, time
+
+SHARD = __SHARD__
+N_SHARDS = __N_SHARDS__
+RUN_ARGS = __RUN_ARGS__
+PREPARE_ARGS = __PREPARE_ARGS__
+EXCL_KEYS = __EXCL_KEYS__       # ключи метрики псевдотеста (answers.csv): их структуры не берутся в запросы
+SPLITS = __SPLITS__             # наши сплиты: их ключи исключаются ещё раз (кроме split_holdout в e1_split.parquet)
+MAX_ERR_FRAC = 0.02
+# пути переопределяются переменными окружения только в локальной проверке (tests/test_e1_sim.py)
+INPUT = os.environ.get("E1_INPUT", "/kaggle/input")
+OUT = os.environ.get("E1_OUT", "/kaggle/working")
+TMP = os.environ.get("E1_TMP", "/tmp")
+WORK = f"{TMP}/e1sim"            # не в /kaggle/working: pool_meta.parquet и т.п. не должны попасть в вывод
+T0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - T0:.0f}s]", *a, flush=True)
+
+
+def one(pattern, pred=None):
+    hits = [h for h in sorted(glob.glob(f"{INPUT}/**/{pattern}", recursive=True), key=len) if pred is None or pred(h)]
+    assert hits, f"нет {pattern} во входах {INPUT}"
+    return hits[0]
+
+
+up2 = lambda p: os.path.dirname(os.path.dirname(p))
+code = up2(one("e1/sim.py", lambda p: os.path.exists(os.path.join(up2(p), "fpnet.py"))))
+pool = os.path.dirname(one("pool_meta.parquet",
+                           lambda p: os.path.exists(os.path.join(os.path.dirname(p), "pool_frag_off.npy"))))
+# данные соревнования — рядом test.parquet (у выходов наших этапов бывают свои train.parquet с более коротким путём)
+train = one("train.parquet", lambda p: os.path.exists(os.path.join(os.path.dirname(p), "test.parquet")))
+bank = one("H/holdout_H.pt")
+split = one("e1_split.parquet")
+CODE = f"{TMP}/casmi_code"
+os.makedirs(CODE, exist_ok=True)
+if not os.path.islink(f"{CODE}/casmi"):
+    os.symlink(code, f"{CODE}/casmi")
+env = dict(os.environ, PYTHONPATH=CODE, NUMBA_CACHE_DIR=f"{TMP}/numba_cache", NUMBA_NUM_THREADS="1",
+           OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+log("code:", code, "| pool:", pool, "| train:", train, "| bank:", bank, "| split:", split, "| cpu:", os.cpu_count())
+
+try:
+    import rdkit
+    rdv = rdkit.__version__
+except ImportError:
+    rdv = None
+if rdv != "2026.03.3":
+    tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+    whl = [w for w in glob.glob(f"{INPUT}/**/rdkit-2026.3.3-*.whl", recursive=True) if tag in w]
+    assert whl, f"нет колеса RDKit 2026.3.3 ({tag}); в образе {rdv}"
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-index", "--no-deps", whl[0]], check=True)
+    rdv = "2026.03.3 (колесо)"
+log("rdkit:", rdv)
+
+keys = set(EXCL_KEYS)
+if SPLITS:
+    import pandas as pd
+    files = {}
+    for p in sorted(glob.glob(f"{INPUT}/**/splits/*.parquet", recursive=True)
+                    + glob.glob(f"{INPUT}/**/splits__*.parquet", recursive=True), key=len):
+        files.setdefault(os.path.basename(p).replace("splits__", "").removesuffix(".parquet"), p)
+    miss = [s for s in SPLITS if s not in files]
+    assert not miss, f"нет сплитов {miss} во входах: {files}"
+    for s in SPLITS:
+        keys |= set(pd.read_parquet(files[s], columns=["metric_key"])["metric_key"].dropna().astype(str))
+EXCL = f"{TMP}/e1sim_exclude_keys.txt"
+with open(EXCL, "w") as f:
+    f.write("\\n".join(sorted(keys)))
+log(f"ключей исключения: {len(keys)} (псевдотест {len(EXCL_KEYS)}, сплиты {SPLITS})")
+
+subprocess.run([sys.executable, "-m", "casmi.e1.sim", "prepare", "--train", train, "--pool", pool, "--work", WORK,
+                *PREPARE_ARGS], env=env, check=True)
+log("prepare готов")
+cmd = [sys.executable, "-m", "casmi.e1.sim", "run", "--work", WORK, "--out", OUT, "--train", train, "--bank", bank,
+       "--split", split, "--exclude-keys", EXCL, "--shard", str(SHARD), "--n-shards", str(N_SHARDS), *RUN_ARGS]
+log("run:", " ".join(cmd))
+rc = subprocess.call(cmd, env=env)
+s = json.load(open(f"{OUT}/sim_s{SHARD}.json"))
+n_err = sum(s.get("errors", {}).values())
+log("итог:", json.dumps({k: s.get(k) for k in ("universe", "planned", "done", "errors", "err_examples", "n_rows",
+                                                "sec_per_query", "queries_per_hour", "by_cls", "pool_key_check",
+                                                "stopped_by_budget", "versions")}, ensure_ascii=False, default=str))
+assert rc == 0, f"casmi.e1.sim run: код {rc}"
+assert s["done"] > 0, "ни одного запроса"
+assert n_err <= MAX_ERR_FRAC * max(1, s["planned"]), f"ошибок {n_err} из {s['planned']}: {s.get('err_examples')}"
+log("готово")
+'''
+
+RUN_RANK = '''"""Ранкер E1-lite (WP7): строки шардов casmi-e1sim-s* → casmi.e1.rank train → check (образ ноутбука E006)."""
+import glob, json, os, subprocess, sys, time
+
+N_SHARDS = __N_SHARDS__
+TRAIN_ARGS = __TRAIN_ARGS__
+INPUT = os.environ.get("E1_INPUT", "/kaggle/input")
+OUT = os.environ.get("E1_OUT", "/kaggle/working")
+TMP = os.environ.get("E1_TMP", "/tmp")
+T0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - T0:.0f}s]", *a, flush=True)
+
+
+up2 = lambda p: os.path.dirname(os.path.dirname(p))
+code = [up2(p) for p in sorted(glob.glob(f"{INPUT}/**/e1/rank.py", recursive=True), key=len)
+        if os.path.exists(os.path.join(up2(p), "fpnet.py"))]
+assert code, "нет кода casmi/e1/rank.py во входах"
+CODE = f"{TMP}/casmi_code"
+os.makedirs(CODE, exist_ok=True)
+if not os.path.islink(f"{CODE}/casmi"):
+    os.symlink(code[0], f"{CODE}/casmi")
+env = dict(os.environ, PYTHONPATH=CODE)
+sims = sorted(glob.glob(f"{INPUT}/**/sim_s*.json", recursive=True))
+shards = sorted({os.path.basename(p)[len("sim_s"):-len(".json")] for p in sims})
+log("шарды:", shards, "| cpu:", os.cpu_count())
+assert len(shards) == N_SHARDS, f"шардов {len(shards)} ≠ {N_SHARDS}: {sims}"
+summ = {os.path.basename(p): {k: v for k, v in json.load(open(p)).items() if k in
+        ("planned", "done", "errors", "n_rows", "sec_per_query", "by_cls", "stopped_by_budget", "versions")} for p in sims}
+json.dump(summ, open(f"{OUT}/e1rank_inputs.json", "w"), indent=1, ensure_ascii=False, default=str)
+pkl = f"{OUT}/ranker_e1lite.pkl"
+cmd = [sys.executable, "-m", "casmi.e1.rank", "train", "--rows", f"{INPUT}/**/rows_s*_p*.parquet",
+       "--groups", f"{INPUT}/**/groups_s*.parquet", "--out", pkl, "--oof", f"{OUT}/e1rank_oof.parquet", *TRAIN_ARGS]
+log("train:", " ".join(cmd))
+subprocess.run(cmd, env=env, check=True)
+subprocess.run([sys.executable, "-m", "casmi.e1.rank", "check", pkl], env=env, check=True)
+rep = json.load(open(pkl + ".json"))
+log("CV:", json.dumps(rep.get("cv"), ensure_ascii=False), "| fz:", json.dumps(rep["baselines"]["fz"]["all"]))
+log("готово")
+'''
+
+
+def fill(tpl: str, **kw) -> str:
+    for k, v in kw.items():
+        tok = f"__{k}__"
+        assert tpl.count(tok) == 1, tok
+        tpl = tpl.replace(tok, repr(v))
+    compile(tpl, "run.py", "exec")
+    return tpl
+
+
+def load_pseudo_keys(path: str | None) -> list[str]:
+    p = Path(path) if path else config.artifacts_dir() / "pseudo" / "answers.csv"
+    if not p.exists():
+        raise SystemExit(f"нет {p}: передай --answers (answers.csv псевдотеста) или --no-pseudo")
+    a = pd.read_csv(p)
+    assert "metric_key" in a.columns, f"в {p} нет metric_key"
+    return sorted(set(a["metric_key"].dropna().astype(str)))
+
+
+def run_args(args, n_queries: int, hours: float) -> list[str]:
+    from casmi.e1.sim import build_parser
+
+    out = ["--n-queries", str(n_queries), "--hours", str(hours), "--seed", str(args.seed), "--class-mix", args.class_mix,
+           "--w-np", str(args.w_np)]
+    if args.workers:
+        out += ["--workers", str(args.workers)]
+    out += shlex.split(args.extra)
+    build_parser().parse_args(["run", "--work", "w", "--out", "o", *out])        # проверка аргументов при сборке
+    return out
+
+
+def kernel_meta(user: str, slug: str, datasets: list[str], kernels: list[str], image: str | None, competition=True) -> dict:
+    meta = {"id": f"{user}/{slug}", "title": slug, "code_file": "run.py", "language": "python", "kernel_type": "script",
+            "is_private": True, "enable_gpu": False, "enable_tpu": False, "enable_internet": False,
+            "dataset_sources": datasets, "competition_sources": [COMPETITION] if competition else [],
+            "kernel_sources": kernels, "model_sources": []}
+    if image:
+        meta["docker_image"] = image
+    return meta
+
+
+def write(root: Path, slug: str, run: str, meta: dict) -> Path:
+    d = root / slug
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    (d / "run.py").write_text(run)
+    (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
+    return d
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--user", required=True)
+    ap.add_argument("--root", default=None, help="куда писать папки (по умолчанию artifacts/kaggle)")
+    ap.add_argument("--prefix", default="casmi-e1sim", help="slug шардов <prefix>-s<k>, ранкера <prefix> → casmi-e1rank")
+    ap.add_argument("--rank-slug", default="casmi-e1rank")
+    ap.add_argument("--code-slug", default="casmi-e1fpnet-code")
+    ap.add_argument("--pool-dataset", default=POOL_DATASET)
+    ap.add_argument("--rdkit-dataset", default="rdkit-wheel")
+    ap.add_argument("--fpnet-kernel", default="casmi-e1fpnet-hs0", help="выход с H/holdout_H.pt и e1_split.parquet")
+    ap.add_argument("--shards", type=int, default=8)
+    ap.add_argument("--n-queries", type=int, default=2500, help="запросов на шард")
+    ap.add_argument("--hours", type=float, default=10.5, help="бюджет run шарда (без prepare)")
+    ap.add_argument("--workers", type=int, default=0, help="работников (0 — по числу ядер кернела)")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--class-mix", default="0.3,0.35,0.35")
+    ap.add_argument("--w-np", type=float, default=2.0)
+    ap.add_argument("--extra", default="", help="доп. аргументы casmi.e1.sim run (строкой)")
+    ap.add_argument("--prepare-args", default="", help="доп. аргументы casmi.e1.sim prepare (строкой)")
+    ap.add_argument("--dev", action="store_true", help=f"один кернел <prefix>-dev: {DEV_QUERIES} запросов, {DEV_HOURS} ч")
+    ap.add_argument("--no-splits", action="store_true", help="без casmi-gen-data / casmi-train-base")
+    ap.add_argument("--answers", default=None, help="answers.csv псевдотеста (metric_key)")
+    ap.add_argument("--no-pseudo", action="store_true", help="без ключей псевдотеста")
+    ap.add_argument("--ranker", action="store_true", help="ещё кернел ранкера")
+    ap.add_argument("--ranker-only", action="store_true", help="только кернел ранкера")
+    ap.add_argument("--rank-args", default="--rounds 500 --seeds 0 1 2 3 --folds 4",
+                    help="аргументы casmi.e1.rank train (строкой)")
+    ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ ('' — по умолчанию Kaggle)")
+    args = ap.parse_args(argv)
+    root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
+    image = args.docker_image or None
+    shard_slugs = [f"{args.prefix}-s{k}" for k in range(args.shards)]
+    if not args.ranker_only:
+        n_q, hours, n_sh = ((DEV_QUERIES, min(args.hours, DEV_HOURS), 1) if args.dev
+                            else (args.n_queries, args.hours, args.shards))
+        assert hours + OVERHEAD_H <= SESSION_H, f"{hours} ч + {OVERHEAD_H} ч подготовки > сессии {SESSION_H} ч"
+        excl = [] if args.no_pseudo else load_pseudo_keys(args.answers)
+        splits = [] if args.no_splits else SPLITS
+        ra = run_args(args, n_q, hours)
+        datasets = [f"{args.user}/{args.code_slug}", args.pool_dataset, f"{args.user}/{args.rdkit_dataset}"]
+        kernels = [f"{args.user}/{args.fpnet_kernel}"]
+        if splits:
+            datasets.append(f"{args.user}/{SPLIT_DATASET}")
+            kernels.append(f"{args.user}/{SPLIT_KERNEL}")
+        slugs = [f"{args.prefix}-dev"] if args.dev else shard_slugs
+        for k, slug in enumerate(slugs):
+            run = fill(RUN_SIM, SHARD=k, N_SHARDS=n_sh, RUN_ARGS=ra, PREPARE_ARGS=shlex.split(args.prepare_args),
+                       EXCL_KEYS=excl, SPLITS=splits)
+            d = write(root, slug, run, kernel_meta(args.user, slug, datasets, kernels, image))
+            print(f"шард {k}/{n_sh}: {d}  →  kaggle kernels push -p {d}")
+        print(f"запросов {n_q} × {len(slugs)}, бюджет run {hours} ч; ключей псевдотеста {len(excl)}; сплиты {splits}")
+    if args.ranker or args.ranker_only:
+        from casmi.e1.rank import build_parser as rank_parser
+
+        ta = shlex.split(args.rank_args)
+        rank_parser().parse_args(["train", "--rows", "r", "--groups", "g", "--out", "o", *ta])
+        run = fill(RUN_RANK, N_SHARDS=args.shards, TRAIN_ARGS=ta)
+        meta = kernel_meta(args.user, args.rank_slug, [f"{args.user}/{args.code_slug}"],
+                           [f"{args.user}/{s}" for s in shard_slugs], image, competition=False)
+        d = write(root, args.rank_slug, run, meta)
+        print(f"ранкер: {d}  →  kaggle kernels push -p {d}  (после шардов {shard_slugs[0]}…{shard_slugs[-1]})")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
