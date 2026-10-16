@@ -1,7 +1,8 @@
-Files chem.py, fpnet.py, spectra.py, build.py and traindata.py in this directory are adapted from the
+Files chem.py, fpnet.py, spectra.py, build.py, traindata.py, engine.py, speclib.py (library.py), pool.py,
+frag.py, derive.py, ranker.py and search.py (kernels from spectra.py) in this directory are adapted from the
 `casmi` package by Ahmed Berat Özer (Kaggle datasets ahmedberatozer/casmi26-v3-models and
 ahmedberatozer/casmi26-v4b-models, code/casmi/*.py), released under the MIT License on 2026-10-13.
-Changes against the original are listed in the header of each file. train.py is our own code.
+Changes against the original are listed in the header of each file. train.py, parity.py, sim.py and rank.py are our own code.
 
 MIT License
 
