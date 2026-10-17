@@ -604,6 +604,8 @@ flowchart LR
 
 ### 6.2 Вопросы авторам (тексты отправляет пользователь)
 
+> **17.10:** запросы отправлены пользователем ahmedberatozer (датасет casmi26-v4b-models / ноутбук v11), prvsiyan (ноутбук analog-propagation-casmi-2026-baseline) и megayak (датасет casmi26-simulated-ranker-rows). Ждём ответа 5–7 дней.
+
 **ahmedberatozer** (самый ценный адресат: 13 октября он уже обновил лицензии в ответ на тред о правилах):
 1. Опубликуйте, пожалуйста, скрипт обучения FPNet, из которого получены `fpnet_a.pt` и `fpnet_b.pt` (это v3 `fpnet_0/1` и v4b `fe_A/fe_B`) и `fpnet_full1.pt`: цикл, функция потерь, гиперпараметры, шаги, сиды, сборщик `split.parquet`.
 2. Опубликуйте сборщики строк ранкеров (`simulate_v1ctx.py`, `replay_ctx.py`, `build_v4v1.py`, `casmi.pipeline`), а также `res_fragnet.py` (sets, countA, fitB), `res_derivation.py` и `class3_v2/priors.py`.
