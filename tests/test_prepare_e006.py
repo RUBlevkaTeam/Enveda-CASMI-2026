@@ -2149,15 +2149,11 @@ def test_e1_own_modules_come_from_port(tmp_path):
     assert r.returncode != 0 and "casmi не из MIT-порта" in r.stderr, r.stderr[-2000:]
 
 
-@needs_src
-def test_e1_own_cells_end_to_end(tmp_path):
-    """Ячейки E1-OWN, кода движка, движка и BASE (E006 с правками --e1-own) в своём процессе на игрушечном мире
-    tests/test_e1_sim.py: порт — ссылки на src/casmi/e1, S0 — крошечная FPNet в формате чекпойнта, ранкер — настоящий
-    pickle casmi.e1.rank train, пул / популярность / train.parquet — в раскладке Kaggle. BASE у каждой молекулы —
-    (smis, keys, lib_max, scores, forms), ошибок нет, POOLPOP сработал, истинная в списке, E1_OWN_INFO — наши модели."""
-    pytest.importorskip("torch")
-    pytest.importorskip("lightgbm")
-    pytest.importorskip("rdkit")
+def _e1own_world(tmp_path, flags, nbits=None, between=""):
+    """Ячейки E1-OWN, кода движка, движка и BASE сборки flags в своём процессе на игрушечном мире tests/test_e1_sim.py:
+    порт — ссылки на src/casmi/e1, S0 / H / S1 — крошечные FPNet в формате чекпойнта (nbits — {имя: число бит} вместо
+    пула), ранкер — настоящий pickle casmi.e1.rank train, пул / популярность / train.parquet — в раскладке Kaggle;
+    between — код между ячейкой E1-OWN и ячейкой кода движка. → (результат процесса, выход e2e.json или None, t, w)."""
     import shutil
 
     import test_e1_sim as ts
@@ -2166,11 +2162,13 @@ def test_e1_own_cells_end_to_end(tmp_path):
     from casmi.e1 import rank as e1rank
     (tmp_path / "world").mkdir()
     w = ts.make_world(tmp_path / "world")
-    t = _e1own_inputs(tmp_path, port=config.PROJECT_ROOT / "src" / "casmi" / "e1")
+    t = _bank_inputs(tmp_path, port=config.PROJECT_ROOT / "src" / "casmi" / "e1")
     import torch
     torch.manual_seed(0)
-    (t["k0"] / "S0" / "fpnet_S0.pt").unlink()
-    e1fpnet.save_ckpt(str(t["k0"] / "S0" / "fpnet_S0.pt"), e1fpnet.FPNet(len(w["bits"]), d=32, layers=1, heads=2), 1)
+    for name, path in (("S0", t["k0"] / "S0" / "fpnet_S0.pt"), ("H", t["k0"] / "H" / "holdout_H.pt"),
+                       ("S1", t["k2"] / "S1" / "fpnet_S1.pt")):
+        path.unlink()
+        e1fpnet.save_ckpt(str(path), e1fpnet.FPNet((nbits or {}).get(name, len(w["bits"])), d=32, layers=1, heads=2), 1)
     rows = tmp_path / "rows"
     rows.mkdir()
     ts._synthetic_rows(rows, n_groups=30)
@@ -2194,19 +2192,33 @@ def test_e1_own_cells_end_to_end(tmp_path):
     q["molecule_id"] = ["m%d" % st.loc[k, "sid"] for k in q.inchikey14]
     q["spectrum_id"] = [f"s{i}" for i in range(len(q))]
     q.drop(columns=["inchikey14"]).to_parquet(comp / "test.parquet", index=False)
-    nb = _build(M4)[0]
+    nb = _build(flags)[0]
     epi = '''
 json.dump(dict(n_err=n_err, n_pp=n_pp, info=E1_OWN_INFO, mods=_e1_own_check(),
+               leaked=[n for n in ('_bv', '_bm') if n in globals()],
                base={str(k): [list(v[0]), list(v[1]), float(v[2]), [float(x) for x in v[3]], list(v[4])]
                      for k, v in BASE.items()}, tail=BASE_TAIL_CANDIDATES), open('e2e.json', 'w'), default=str)
 '''
     body = ("POOL_DIR = os.path.dirname(find('pool_meta.parquet'))\nCOMP = os.path.dirname(find('test.parquet'))\n"
-            + "\n".join(_cell(nb, m) for m in (pk.E1_OWN_MARK, "from casmi.e1.build import build_spec_cache",
-                                                E1_ENGINE_HEAD, "POOLPOP_MU = 0.15")) + epi)
+            + _cell(nb, pk.E1_OWN_MARK) + "\n" + between + "\n"
+            + "\n".join(_cell(nb, m) for m in ("from casmi.e1.build import build_spec_cache", E1_ENGINE_HEAD,
+                                                "POOLPOP_MU = 0.15")) + epi)
     work = tmp_path / "working"
     r = _run_e1own_script(body, t, work, tmp_path)
+    out = json.load(open(work / "e2e.json")) if r.returncode == 0 else None
+    return r, out, t, w
+
+
+@needs_src
+def test_e1_own_cells_end_to_end(tmp_path):
+    """Ячейки E1-OWN, кода движка, движка и BASE (E006 с правками --e1-own) в своём процессе на игрушечном мире
+    (_e1own_world). BASE у каждой молекулы — (smis, keys, lib_max, scores, forms), ошибок нет, POOLPOP сработал, истинная
+    в списке, E1_OWN_INFO — наши модели."""
+    pytest.importorskip("torch")
+    pytest.importorskip("lightgbm")
+    pytest.importorskip("rdkit")
+    r, out, t, w = _e1own_world(tmp_path, M4)
     assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
-    out = json.load(open(work / "e2e.json"))
     assert out["n_err"] == 0 and out["n_pp"] == 2 and sorted(out["base"]) == ["m2", "m7"]
     for sid in (2, 7):
         smis, keys, lib_max, scs, forms = out["base"][f"m{sid}"]
@@ -2220,6 +2232,7 @@ json.dump(dict(n_err=n_err, n_pp=n_pp, info=E1_OWN_INFO, mods=_e1_own_check(),
     assert set(info["modules"]) <= set(out["mods"]) and all(m == "casmi" or m.startswith("casmi.e1") for m in out["mods"])
     assert list(info["patched"]) == ["engine.py"] and info["patched"]["engine.py"]["n"] == 1   # --robust (M4)
     assert "engine FP bank: our S0" in r.stdout and "engine ready; ranker features 94 boosters 2" in r.stdout
+    assert "mean |logit|" not in r.stdout and "without BCE" not in r.stdout and out["leaked"] == []
 
 
 @needs_src
@@ -2227,6 +2240,476 @@ json.dump(dict(n_err=n_err, n_pp=n_pp, info=E1_OWN_INFO, mods=_e1_own_check(),
                                             (M4 + PSEUDO, "casmi26-clean-m4-pseudo", "clean_m4_pseudo")])
 def test_m4_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     """Собранные artifacts/kaggle/clean_m4_* совпадают со свежей сборкой побайтно."""
+    ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
+    if not (ref / f"{slug}.ipynb").is_file():
+        pytest.skip(f"нет собранного {out}")
+    monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
+    pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
+             "--slug", slug, "--out", "m"] + flags)
+    new = tmp_path / "kaggle" / "m"
+    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
+    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+
+
+# ---- --e1-bank / --e1-rank-kernel / --e2-depth (m5) ------------------------------------------------------------------
+BANK3 = ["--e1-bank", "S0,S1,H"]
+DEPTH7 = ["--e2-depth", "7"]
+M5 = M4 + BANK3 + DEPTH7                                         # clean_m5_kernel: m4 + банк S0+S1+H + глубина 7 у E2
+M5A = M4 + DEPTH7                                                # clean_m5a_kernel: m4 + только глубина 7
+M5B = M4 + BANK3                                                 # clean_m5b_kernel (+ pseudo): m4 + только банк
+SWEEP = ["--e1-rank-kernel", "casmi-e1rank-sweep"]
+BANK_LABEL = "S0 + S1 + H"
+
+
+def _bank_inputs(root, port=None, ranker=None):
+    """_e1own_inputs + выход casmi-e1fpnet-s1 (раскладка /kaggle/input/<slug>: S1 и лог) и casmi-e1rank-sweep
+    (notebooks/<user>/<slug>: ranker_e1lite_v2.pkl, рядом приманка ranker_e1lite.pkl и отчёт)."""
+    t = _e1own_inputs(root, port=port, ranker=ranker)
+    k2 = t["inp"] / "casmi-e1fpnet-s1"
+    (k2 / "S1").mkdir(parents=True)
+    (k2 / "S1" / "fpnet_S1.pt").write_bytes(b"s1")
+    (k2 / "train_S1.log").write_bytes(b"log")
+    ks = t["inp"] / "notebooks" / "kratosyan" / "casmi-e1rank-sweep"
+    ks.mkdir(parents=True)
+    rk = dict(features=[f"f{i}" for i in range(94)], boosters=["t0", "t1", "t2"], kind="e1lite", lightgbm="4.6.0",
+              rounds=800, cv={"all": {"mrr": 0.651}})
+    with open(ks / "ranker_e1lite_v2.pkl", "wb") as f:
+        pickle.dump(rk, f)
+    with open(ks / "ranker_e1lite.pkl", "wb") as f:                     # приманка: не то имя
+        pickle.dump(dict(rk, cv={"all": {"mrr": 0.1}}), f)
+    (ks / "ranker_e1lite_v2.pkl.json").write_text("{}")
+    return dict(t, k2=k2, ks=ks)
+
+
+def _hash(nb, meta):
+    return (hashlib.sha256(json.dumps(nb, ensure_ascii=False, indent=1).encode()).hexdigest(),
+            hashlib.sha256(json.dumps(meta, indent=1).encode()).hexdigest())
+
+
+@needs_src
+@pytest.mark.parametrize("extra", [["--e1-bank", "S0"], ["--e1-bank", " S0 "], ["--e1-rank-kernel", "casmi-e1rank"],
+                                   ["--e1-rank-kernel", "casmi-e1rank", "ranker_e1lite.pkl"],
+                                   ["--e1-bank", "S0", "--e1-rank-kernel", "casmi-e1rank"]])
+def test_e1_bank_rank_defaults_byte_identical(extra):
+    """Банк из одного S0 и ранкер casmi-e1rank / ranker_e1lite.pkl, заданные явно, — побайтно та же сборка (m4, m4-pseudo,
+    без --clean)."""
+    for base in (M4, M4 + PSEUDO, C10 + ["--e1-own"]):
+        assert _hash(*_build(base + extra)) == _hash(*_build(base)), (base, extra)
+
+
+@pytest.mark.parametrize("flags,match", [
+    (["--e1-bank", "S0,S1"], "только с --e1-own"), (["--e1-rank-kernel", "casmi-e1rank-sweep"], "только с --e1-own"),
+    (["--no-e1", "--e1-bank", "S0,H"], "только с --e1-own"),
+    (["--e1-own", "--e1-bank", "S1,S0"], "S0 первой"), (["--e1-own", "--e1-bank", "S0,S1,S1"], "S0 первой"),
+    (["--e1-own", "--e1-bank", "S0,B"], "S0 первой"), (["--e1-own", "--e1-bank", ""], "S0 первой"),
+    (["--e1-own", "--e1-rank-kernel", "casmi-x"], "неизвестно"),
+    (["--e1-own", "--e1-rank-kernel", "kratosyan/casmi-e1rank-sweep"], "без '<user>/'"),
+    (["--e1-own", "--e1-rank-kernel", "k", "r.json"], r"\*\.pkl"), (["--e1-own", "--e1-rank-kernel", "k", "../r.pkl"], "pkl"),
+    (["--e1-own", "--e1-rank-kernel", "k", "/r.pkl"], "pkl"), (["--e1-own", "--e1-rank-kernel", "k", "*.pkl"], "шаблон"),
+    (["--e1-own", "--e1-rank-kernel", "k", "a.pkl", "b"], r"KERNEL \[FILE\]"),
+    (["--e1-own", "s0k", "casmi-e1rank", "--e1-rank-kernel", "casmi-e1rank-sweep"], "задаёт кернел ранкера"),
+    (["--e2-depth", "6"], "не 6"), (["--e2-depth", "1"], "2…16"), (["--e2-depth", "17"], "2…16"),
+])
+def test_bank_depth_bad_flags(flags, match, capsys):
+    with pytest.raises(SystemExit):
+        pk.parse_args(["--user", "u", "--src", "x", "--src-meta", "y", "--slug", "s", "--out", "o"] + flags)
+    assert re.search(match, capsys.readouterr().err), flags
+
+
+def test_bank_spec_and_rank_args():
+    """Имя → (кернел, файл): S0 и H — кернел слота S0 --e1-own, S1 — второй кернел --pc-e1 (без него — casmi-e1fpnet-s1);
+    --e1-rank-kernel — второй кернел --e1-own и имя pickle (известное или явное); тот же кернел в --e1-own — можно."""
+    def a(*flags):
+        return pk.parse_args(["--user", "u", "--src", "x", "--src-meta", "y", "--slug", "s", "--out", "o"] + list(flags))
+    x = a("--e1-own", *BANK3)
+    assert x.e1_bank == ["S0", "S1", "H"] and pk.e1_bank_label(x) == BANK_LABEL
+    assert pk.e1_bank_spec(x) == (("S0", "casmi-e1fpnet-hs0", "S0/fpnet_S0.pt"), ("S1", "casmi-e1fpnet-s1", "S1/fpnet_S1.pt"),
+                                  ("H", "casmi-e1fpnet-hs0", "H/holdout_H.pt"))
+    assert pk.e1_bank_kernels(x) == ["casmi-e1fpnet-hs0", "casmi-e1fpnet-s1"]
+    x = a("--e1-own", "a", "b", "--pc-e1", "p0", "p1", "--e1-bank", "S0,H,S1")
+    assert pk.e1_bank_spec(x) == (("S0", "a", "S0/fpnet_S0.pt"), ("H", "a", "H/holdout_H.pt"), ("S1", "p1", "S1/fpnet_S1.pt"))
+    x = a("--e1-own")
+    assert pk.e1_bank_spec(x) == (("S0", "casmi-e1fpnet-hs0", "S0/fpnet_S0.pt"),) and pk.e1_bank_label(x) is None
+    assert x.e1_rank_file == "ranker_e1lite.pkl" and x.e2_depth is None
+    x = a("--e1-own", *SWEEP)
+    assert x.e1_own == ["casmi-e1fpnet-hs0", "casmi-e1rank-sweep"] and x.e1_rank_file == "ranker_e1lite_v2.pkl"
+    x = a("--e1-own", "s0k", "casmi-e1rank-sweep", "--e1-rank-kernel", "casmi-e1rank-sweep", "v2/ranker_x.pkl")
+    assert x.e1_own == ["s0k", "casmi-e1rank-sweep"] and x.e1_rank_file == "v2/ranker_x.pkl"
+    assert pk.E1_BANK_FILES["S0"] == pk.E1_OWN_FILES[0] and pk.E1_BANK_FILES["S1"] == pk.PC_E1_MODELS[1]
+    assert pk.E1_RANK_FILES[pk.E1_OWN_KERNELS[1]] == pk.E1_OWN_FILES[1]
+
+
+def _cell_diff(a, b):
+    """(удалённые, добавленные) строки ячейки a → b."""
+    import difflib
+    d = list(difflib.ndiff(a.splitlines(), b.splitlines()))
+    return [ln[2:] for ln in d if ln.startswith("- ")], [ln[2:] for ln in d if ln.startswith("+ ")]
+
+
+@needs_src
+def test_m5_build():
+    """m5 = m4 + банк S0+S1+H + глубина 7: датасеты и ядра — как у m4 (S1 уже подключён каналом PC-E1), чистота
+    (allowlist, CLEAN_FORBIDDEN, check_e1_own), имена; банк меняет ровно ячейки E1-OWN / движка / описаний / титров,
+    глубина — ровно ячейку Engine 2; тексты называют банк и источник глубины."""
+    nb, meta = _build(M5)
+    nb4, meta4 = _build(M4)
+    nbb, metab = _build(M4 + BANK3)
+    nbd, metad = _build(M4 + DEPTH7)
+    assert meta == meta4 == metab == metad
+    assert meta["kernel_sources"] == ["kratosyan/casmi-train-a4ptrain"] + E1K + ["kratosyan/casmi-e1rank"]
+    pk.check_clean(nb, meta, "kratosyan", pc_e1=True, bio_src="sergiomalv", e1_own=True)
+    pk.check_e1_own(nb)
+    code, code4, codeb, coded = _code(nb), _code(nb4), _code(nbb), _code(nbd)
+    assert _name_errors(code) == [] and len(code) == len(code4) == len(codeb) == len(coded)
+    eng = _index(nb, "ENG_FILES = {")
+    bank_cells = {_index(nb, m) for m in (pk.CREDITS_MARK, "## 5. Engine 1:", pk.E1_OWN_MARK, E1_ENGINE_HEAD,
+                                          "## 6. Main candidate lists")}
+    cells = [c for c in nb["cells"]]
+    diff = lambda x, y: {i for i, (p, q) in enumerate(zip(x["cells"], y["cells"])) if p != q}   # noqa: E731
+    assert diff(nb, nbd) == bank_cells | {0} and diff(nb, nbb) == {eng, 0} and diff(nbb, nb4) == bank_cells | {0}
+    assert diff(nbd, nb4) == {eng, 0} and len(cells) == len(nb4["cells"])
+    # ячейка движка: ровно блок банка и строка описания
+    e5, e4 = _cell(nb, E1_ENGINE_HEAD), _cell(nb4, E1_ENGINE_HEAD)
+    assert e5.replace(pk.E1_BANK_ENGINE_NEW, pk.E1_BANK_ENGINE_OLD).replace(
+        f"= our {BANK_LABEL} (logits averaged; no fallback)", "= our S0 only (no fallback)") == e4 == pk.E1_OWN_ENGINE
+    # ячейка E1-OWN: убраны только строка проверки find-имён и печать, добавлен банк
+    rm, add = _cell_diff(_cell(nb4, pk.E1_OWN_MARK), _cell(nb, pk.E1_OWN_MARK))
+    assert len(rm) == 2 and rm[0].startswith("_clash = sorted({(_s, os.path.relpath(p, _e1_input(_s))) for _s in ") \
+        and rm[1].startswith("print('E1-OWN: E1CODE'")
+    assert _assign(_cell(nb, pk.E1_OWN_MARK), "E1_OWN_BANK") == (
+        ("S0", "casmi-e1fpnet-hs0", "S0/fpnet_S0.pt"), ("S1", "casmi-e1fpnet-s1", "S1/fpnet_S1.pt"),
+        ("H", "casmi-e1fpnet-hs0", "H/holdout_H.pt"))
+    assert "for _n, _slug, _rel in E1_OWN_BANK:" in "\n".join(add) and "tuple(_b[1] for _b in E1_OWN_BANK)" in "\n".join(add)
+    # Engine 2: глубина 7 в обоих GBM, остальное — m4
+    s5, s4 = _eng_sources(nb), _eng_sources(nb4)
+    for f in ("casmi_engine.py", "pv.py"):
+        assert s5[f] == s4[f].replace(pk.E2_DEPTH_GBM, pk.E2_DEPTH_GBM.replace("max_depth=6", "max_depth=7")) != s4[f]
+    assert s5["pv_fp.py"] == s4["pv_fp.py"]
+    first = "".join(nb["cells"][0]["source"])
+    for tx in ("FPNet bank = our S0/fpnet_S0.pt (casmi-e1fpnet-hs0) + S1/fpnet_S1.pt (casmi-e1fpnet-s1) + H/holdout_H.pt "
+               "(casmi-e1fpnet-hs0), logits averaged: FPNet inference x3", "with our FPNets S0 + S1 + H\n  "
+               "(`casmi-e1fpnet-hs0`, `casmi-e1fpnet-s1`; our training loop", "max_depth 7 instead of 6",
+               "dmitriigluzdov/casmi-26-from-spectra-to-structures v51", "only the nofp ranker runs"):
+        assert tx in first, tx
+    assert "on our FPNets S0 + S1 + H and our ranker" in _cell(nb, pk.CREDITS_MARK)
+    nobce = "(S1 trained without the BCE term, --w-bce 0: its raw logits are not anchored as probability logits"
+    attr = pk.E2_DEPTH_ATTR.format(n=7)
+    firstb, firstd = ("".join(x["cells"][0]["source"]) for x in (nbb, nbd))
+    assert nobce in first and nobce in firstb and nobce not in firstd
+    assert first.count(attr) == firstd.count(attr) == 1 and attr not in firstb
+    assert first.index(attr) < first.index(pk.E2_DEPTH_ATTR_AT) and "ghazarosbarseghyan91 / evgendvorkin v14" in attr
+    assert "Its FPNet bank averages our models S0 + S1 + H (`casmi-e1fpnet-hs0`, `casmi-e1fpnet-s1`;" in _cell(
+        nb, "## 5. Engine 1:")
+    assert f"our FPNets {BANK_LABEL} with averaged logits" in _cell(nb, "## 6. Main candidate lists")
+
+
+@needs_src
+def test_e1_bank_without_pc_e1_adds_s1_kernel():
+    """Без --pc-e1 кернел S1 банка подключается сам (после ядер --e1-own); H — того же кернела, что S0."""
+    nb, meta = _build(["--clean", "--e1-own", "--e2-nofp", "--e1-bank", "S0,S1"])
+    assert meta["kernel_sources"] == ["kratosyan/casmi-e1fpnet-hs0", "kratosyan/casmi-e1rank", "kratosyan/casmi-e1fpnet-s1"]
+    pk.check_clean(nb, meta, "kratosyan", e1_own=True)
+    assert _name_errors(_code(nb)) == []
+    nb, meta = _build(["--clean", "--e1-own", "--e2-nofp", "--e1-bank", "S0,H"])
+    assert meta["kernel_sources"] == ["kratosyan/casmi-e1fpnet-hs0", "kratosyan/casmi-e1rank"]
+    assert _assign(_cell(nb, pk.E1_OWN_MARK), "E1_OWN_BANK") == (("S0", "casmi-e1fpnet-hs0", "S0/fpnet_S0.pt"),
+                                                                  ("H", "casmi-e1fpnet-hs0", "H/holdout_H.pt"))
+    pk.check_e1_own(nb)
+
+
+@needs_src
+def test_e1_bank_no_bce_note():
+    """Пометка о моделях без BCE (E1_BANK_NO_BCE: S1, --w-bce 0) — в заметке первой ячейки только у банка с S1; печать в
+    ячейке движка — по именам банка во время работы (одна и та же для любого банка, сверяется AST-проверкой целиком)."""
+    assert pk.E1_BANK_NO_BCE == ("S1",)
+    for bank, has in (("S0,H", False), ("S0,S1", True), ("S0,S1,H", True)):
+        nb = _build(M4 + ["--e1-bank", bank])[0]
+        first = "".join(nb["cells"][0]["source"])
+        assert ("(S1 trained without the BCE term, --w-bce 0:" in first) == has, bank
+        assert "without the BCE term" not in first.replace("(S1 trained without the BCE term", ""), bank
+        assert "_bnb = [_bnm for _bnm in E1_OWN_INFO['bank'] if _bnm in ('S1',)]" in _cell(nb, E1_ENGINE_HEAD)
+    assert "BCE" not in "".join(_build(M4)[0]["cells"][0]["source"])
+
+
+@needs_src
+def test_e1_own_doc_names_custom_kernels():
+    """Описание раздела 5 называет кернелы --e1-own как есть: со слагами по умолчанию — ровно E1_OWN_DOC, с другими
+    (S0 foo-s0, ранкер foo-rank) — их слаги вместо casmi-e1fpnet-hs0 / casmi-e1rank; с банком — кернелы банка."""
+    assert _cell(_build(M4)[0], "## 5. Engine 1:") == pk.E1_OWN_DOC
+    custom = pk.E1_OWN_DOC.replace("(`casmi-e1fpnet-hs0`, our training", "(`foo-s0`, our training").replace(
+        "(`casmi-e1rank`, trained", "(`foo-rank`, trained")
+    assert custom.count("`foo-s0`") == custom.count("`foo-rank`") == 1
+    for flags in (["--e1-own", "foo-s0", "foo-rank"], ["--e1-own", "foo-s0", "foo-rank", "--e1-rank-kernel", "foo-rank",
+                                                       "r/ranker.pkl"]):
+        doc = _cell(_build(flags)[0], "## 5. Engine 1:")
+        assert doc == custom and "casmi-e1fpnet-hs0" not in doc and "casmi-e1rank" not in doc, flags
+    doc = _cell(_build(["--e1-own", "foo-s0", "foo-rank", "--e1-bank", "S0,H"])[0], "## 5. Engine 1:")
+    assert "Its FPNet bank averages our models S0 + H (`foo-s0`;\nour training loop" in doc
+    assert "(`foo-rank`, trained" in doc
+    assert "casmi-e1fpnet-hs0" not in doc and "casmi-e1rank" not in doc
+
+
+@needs_src
+@pytest.mark.parametrize("flags", [M5, M5 + PSEUDO, M5 + SWEEP, C10 + ["--e1-own"] + BANK3 + DEPTH7, C10 + DEPTH7,
+                                   ["--e1-own", "--e1-bank", "S0,H"], M4 + ["--e1-bank", "S0,S1", "--fill-empty-ours"]])
+def test_bank_depth_no_name_errors(flags):
+    nb, meta = _build(flags)
+    assert _name_errors(_code(nb)) == []
+    if "--e1-own" in flags:
+        pk.check_e1_own(nb)
+    if "--clean" in flags:
+        pk.check_clean(nb, meta, "kratosyan", pc_e1=True, bio_src="sergiomalv", e1_own=True)
+
+
+@needs_src
+@pytest.mark.parametrize("cell,old,new", [
+    ("engine", pk.E1_BANK_ASSIGN, "_bank = [_s0, '/kaggle/input/x/fpnet_0.pt']"),
+    ("engine", pk.E1_BANK_CALL, "fpnet.ModelBank(_bank + ['/kaggle/input/x/fpnet_full1.pt'], device=dev)"),
+    ("engine", pk.E1_BANK_CALL, "fpnet.ModelBank([_s0], device=dev)"),
+    ("engine", "_tb = time.time()\n", "_bank = _bank[:1]\n_tb = time.time()\n"),
+    ("engine", "for _p, (_n, _k, _f) in zip(_bank, E1_OWN_BANK)), \\", "for _p, (_n, _k, _f) in zip(_bank, E1_OWN_BANK)) or 1, \\"),
+    ("engine", "_bv.models = [_bm]\n", "_bv.models = [_bm]; bank = _bv\n"),
+    ("ice", "del E, bank;", "_bank = []; del E, bank;"),
+    ("merge", "def merge(base,", "E1_OWN_BANK = ()\ndef merge(base,"),
+])
+def test_e1_bank_check_rejects(cell, old, new):
+    """check_e1_own на банке: ModelBank — только (_bank) и только в ячейке движка, _bank — ровно E1_BANK_ASSIGN (пути из
+    E1_OWN_INFO['bank']) рядом с проверками, E1_OWN_BANK — только в ячейке E1-OWN (значение сверяет сама ячейка:
+    test_e1_bank_cell_asserts, test_e1_bank_engine_asserts)."""
+    nb, meta = _build(M5)
+    pk.check_e1_own(nb)
+    marker = {"engine": E1_ENGINE_HEAD, "ice": "ICE_SCORES, ice_stats = {}", "merge": "def promote(base, base_keys"}[cell]
+    c = next(c for c in nb["cells"] if c["cell_type"] == "code" and marker in "".join(c["source"]))
+    s = "".join(c["source"])
+    assert s.count(old) == 1, old
+    c["source"] = s.replace(old, new).splitlines(keepends=True)
+    with pytest.raises(ValueError, match="--e1-own"):
+        pk.check_e1_own(nb)
+    with pytest.raises(ValueError):
+        pk.check_clean(nb, meta, "kratosyan", pc_e1=True, bio_src="sergiomalv", e1_own=True)
+
+
+@needs_src
+def test_e1_own_default_rejects_bank_names():
+    """Сборка с банком из одного S0: _bank / E1_OWN_BANK в коде ячеек — ошибка (их не должно быть)."""
+    nb = _build(M4)[0]
+    c = next(c for c in nb["cells"] if c["cell_type"] == "code" and "def promote(base, base_keys" in "".join(c["source"]))
+    c["source"] = ["_bank = []\n"] + c["source"]
+    with pytest.raises(ValueError, match="--e1-own"):
+        pk.check_e1_own(nb)
+
+
+@needs_src
+def test_e1_bank_cell_on_fake_dir(tmp_path):
+    """Ячейка E1-OWN с банком S0+S1+H: каждая модель — ровно свой файл выхода нашего кернела (H — не S0 и не ckpt_H_last,
+    S1 — из casmi-e1fpnet-s1), sha256 в E1_OWN_INFO['bank'] (S0 — тот же, что E1_OWN_INFO['s0']); уходит в run_manifest."""
+    nb = _build(M5)[0]
+    t = _bank_inputs(tmp_path)
+    g = _run_e1own_cell(nb, t, tmp_path / "working")
+    info = g["E1_OWN_INFO"]
+    sha = lambda b: hashlib.sha256(b).hexdigest()                       # noqa: E731
+    assert info["bank"] == {
+        "S0": dict(kernel="casmi-e1fpnet-hs0", file="S0/fpnet_S0.pt", path=str(t["k0"] / "S0" / "fpnet_S0.pt"), sha256=sha(b"s0")),
+        "S1": dict(kernel="casmi-e1fpnet-s1", file="S1/fpnet_S1.pt", path=str(t["k2"] / "S1" / "fpnet_S1.pt"), sha256=sha(b"s1")),
+        "H": dict(kernel="casmi-e1fpnet-hs0", file="H/holdout_H.pt", path=str(t["k0"] / "H" / "holdout_H.pt"), sha256=sha(b"h"))}
+    assert info["s0"] == info["bank"]["S0"] and list(info["bank"]) == ["S0", "S1", "H"]
+    assert info["ranker"]["kernel"] == "casmi-e1rank" and info["ranker"]["cv_mrr"] == 0.635
+    json.dumps(info)
+
+
+@needs_src
+@pytest.mark.parametrize("breakage,match", [
+    ("no_h", "модель банка"), ("dup_s1", "модель банка"), ("same_file", "без повторов"), ("no_s1_kernel", "не подключён"),
+    ("clash_s1", "find"), ("whl_s1", "find"), ("full1_in_s1", "файлы весов"),
+])
+def test_e1_bank_cell_asserts(breakage, match, tmp_path):
+    """Громкие assert ячейки E1-OWN на банке (вне try): нет модели, две, один файл дважды, кернел не подключён,
+    find-имена или колесо во выходе кернела банка, чужие веса во входах."""
+    import shutil
+    nb = _build(M5)[0]
+    t = _bank_inputs(tmp_path)
+    if breakage == "no_h":
+        (t["k0"] / "H" / "holdout_H.pt").unlink()
+    elif breakage == "dup_s1":
+        (t["k2"] / "old" / "S1").mkdir(parents=True)
+        (t["k2"] / "old" / "S1" / "fpnet_S1.pt").write_bytes(b"s1-old")
+    elif breakage == "same_file":
+        (t["k2"] / "S1" / "fpnet_S1.pt").write_bytes(b"s0")
+    elif breakage == "no_s1_kernel":
+        shutil.rmtree(t["k2"])
+    elif breakage == "clash_s1":
+        (t["k2"] / "pool_lsid.npy").write_bytes(b"x")
+    elif breakage == "whl_s1":
+        (t["k2"] / "rdkit-2026.3.3-cp312-x.whl").write_bytes(b"x")
+    elif breakage == "full1_in_s1":
+        (t["k2"] / "fpnet_full1.pt").write_bytes(b"w")
+    with pytest.raises(AssertionError, match=match):
+        _run_e1own_cell(nb, t, tmp_path / "working")
+
+
+@needs_src
+def test_e1_bank_cells_end_to_end(tmp_path):
+    """Ячейки E1-OWN, кода движка, движка и BASE сборки m5 на игрушечном мире: банк — три крошечные FPNet (S0, S1, H),
+    ModelBank из трёх моделей, замер цены банка в логе и E1_OWN_INFO['bank_timing'], BASE как у m4."""
+    pytest.importorskip("torch")
+    pytest.importorskip("lightgbm")
+    pytest.importorskip("rdkit")
+    r, out, t, w = _e1own_world(tmp_path, M5)
+    assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
+    assert out["n_err"] == 0 and out["n_pp"] == 2 and sorted(out["base"]) == ["m2", "m7"]
+    for sid in (2, 7):
+        smis, keys, lib_max, scs, forms = out["base"][f"m{sid}"]
+        assert smis and len(smis) == len(keys) == len(scs) == len(forms) <= 60 and w["st"].loc[sid, "key"] in keys
+        assert all(np.isfinite(scs))
+    info = out["info"]
+    assert list(info["bank"]) == ["S0", "S1", "H"] and info["bank"]["S1"]["path"] == str(t["k2"] / "S1" / "fpnet_S1.pt")
+    assert info["bank"]["H"]["path"] == str(t["k0"] / "H" / "holdout_H.pt") and info["nbits"] == len(w["bits"])
+    bt = info["bank_timing"]
+    assert bt["n_models"] == 3 and bt["load_s"] >= 0 and bt["molecule_s"] > 0
+    assert "engine FP bank: our S0 + S1 + H" in r.stdout and "E1-OWN: FPNet bank of 3 models on cpu (inference x3" in r.stdout
+    za = bt["mean_abs_logit"]                                          # шкала логитов: каждая модель и их среднее
+    assert list(za) == ["S0", "S1", "H", "mean"] and all(np.isfinite(v) and v > 0 for v in za.values())
+    assert len({za["S0"], za["S1"], za["H"]}) == 3 and za["mean"] <= (za["S0"] + za["S1"] + za["H"]) / 3 + 1e-3
+    assert f"E1-OWN: mean |logit| per bank model and of their average (synthetic molecule): {za}" in r.stdout
+    assert "E1-OWN: note: bank models trained without BCE (--w-bce 0): ['S1'] - their raw logits" in r.stdout
+    assert out["leaked"] == []                                         # копий банка нет: del E, bank освобождает GPU
+    assert "| bank S0 + S1 + H | ranker" in r.stdout
+
+
+@needs_src
+@pytest.mark.parametrize("case,match", [("nbits", "банк не под пул"), ("foreign", "не из наших кернелов")])
+def test_e1_bank_engine_asserts(case, match, tmp_path):
+    """Ячейка движка с банком: модель другой ширины, чем пул, — assert до первой молекулы (а не torch.stack внутри
+    Engine.run); путь модели не из её кернела (подменён после ячейки E1-OWN) — assert."""
+    pytest.importorskip("torch")
+    pytest.importorskip("lightgbm")
+    pytest.importorskip("rdkit")
+    if case == "nbits":
+        r, out, t, w = _e1own_world(tmp_path, M5, nbits={"H": 5})
+    else:
+        between = ("import shutil as _sh\n_x = os.path.join(POOL_DIR, 'holdout_H.pt')\n"
+                   "_sh.copy(E1_OWN_INFO['bank']['H']['path'], _x)\nE1_OWN_INFO['bank']['H']['path'] = _x\n")
+        r, out, t, w = _e1own_world(tmp_path, M5, between=between)
+    assert r.returncode != 0 and match in r.stderr, (r.stdout[-2000:], r.stderr[-3000:])
+
+
+@needs_src
+def test_e1_rank_kernel_sweep(tmp_path):
+    """--e1-rank-kernel casmi-e1rank-sweep: ядро вместо casmi-e1rank, ячейка ищет ровно ranker_e1lite_v2.pkl (приманка
+    ranker_e1lite.pkl рядом не берётся; два v2 — assert), тексты называют кернел и файл; остальное — m4."""
+    nb, meta = _build(M4 + SWEEP)
+    nb4, meta4 = _build(M4)
+    assert meta["kernel_sources"] == ["kratosyan/casmi-train-a4ptrain"] + E1K + ["kratosyan/casmi-e1rank-sweep"]
+    assert dict(meta, kernel_sources=None) == dict(meta4, kernel_sources=None)
+    pk.check_clean(nb, meta, "kratosyan", pc_e1=True, bio_src="sergiomalv", e1_own=True)
+    cell = _cell(nb, pk.E1_OWN_MARK)
+    assert _assign(cell, "E1_OWN_KERNELS, E1_OWN_FILES, E1_OWN_CODE") == (
+        ("casmi-e1fpnet-hs0", "casmi-e1rank-sweep"), ("S0/fpnet_S0.pt", "ranker_e1lite_v2.pkl"), pk.PC_E1_CODE)
+    rm, add = _cell_diff(_cell(nb4, pk.E1_OWN_MARK), cell)
+    assert len(rm) == len(add) == 1 and rm[0].startswith("E1_OWN_KERNELS, E1_OWN_FILES, E1_OWN_CODE = ")
+    diff = {i for i, (p, q) in enumerate(zip(nb["cells"], nb4["cells"])) if p != q}
+    assert diff == {0, _index(nb, "## 5. Engine 1:"), _index(nb, pk.E1_OWN_MARK)}
+    assert "(`casmi-e1rank-sweep`, trained" in _cell(nb, "## 5. Engine 1:") and "`casmi-e1rank`" not in _cell(nb, "## 5. Engine 1:")
+    first = "".join(nb["cells"][0]["source"])
+    assert "(ranker_e1lite_v2.pkl, casmi-e1rank-sweep)" in first and "(`casmi-e1rank-sweep`, trained" in first
+    assert "casmi-e1rank)" not in first and "`casmi-e1rank`" not in first
+    t = _bank_inputs(tmp_path / "a")
+    g = _run_e1own_cell(nb, t, tmp_path / "a" / "working")
+    assert g["E1_OWN_INFO"]["ranker"] == dict(
+        kernel="casmi-e1rank-sweep", file="ranker_e1lite_v2.pkl", path=str(t["ks"] / "ranker_e1lite_v2.pkl"),
+        sha256=hashlib.sha256((t["ks"] / "ranker_e1lite_v2.pkl").read_bytes()).hexdigest(), n_boosters=3, rounds=800,
+        lightgbm="4.6.0", cv_mrr=0.651)
+    t = _bank_inputs(tmp_path / "b")
+    (t["ks"] / "v2b").mkdir()
+    (t["ks"] / "v2b" / "ranker_e1lite_v2.pkl").write_bytes((t["ks"] / "ranker_e1lite_v2.pkl").read_bytes())
+    with pytest.raises(AssertionError, match="файл"):
+        _run_e1own_cell(nb, t, tmp_path / "b" / "working")
+    nb2 = _build(M4 + ["--e1-rank-kernel", "casmi-e1rank-sweep", "v2/ranker_e1lite_v2.pkl"])[0]
+    assert _assign(_cell(nb2, pk.E1_OWN_MARK), "E1_OWN_KERNELS, E1_OWN_FILES, E1_OWN_CODE")[1] == (
+        "S0/fpnet_S0.pt", "v2/ranker_e1lite_v2.pkl")
+    t = _bank_inputs(tmp_path / "c")
+    with pytest.raises(AssertionError, match="файл"):                 # v2 лежит в корне выхода, а не в v2/
+        _run_e1own_cell(nb2, t, tmp_path / "c" / "working")
+
+
+def _class_value(src, cls, attr):
+    """Значение литерала атрибута класса cls верхнего уровня исходника src."""
+    for n in ast.parse(src).body:
+        if isinstance(n, ast.ClassDef) and n.name == cls:
+            for b in n.body:
+                if isinstance(b, ast.Assign) and ast.unparse(b.targets[0]) == attr:
+                    return eval(compile(ast.Expression(b.value), "<gbm>", "eval"))
+    raise KeyError((cls, attr))
+
+
+@needs_src
+@pytest.mark.parametrize("base", [M4, C10, M3R])
+def test_e2_depth_literals(base):
+    """--e2-depth 7: max_depth 7 в RANK.GBM (casmi_engine.py) и CFG.GBM (pv.py), прочие параметры GBM и все остальные
+    исходники Engine 2 — как без флага; в eng_runner — assert и печать; меняются только ячейка Engine 2 и заметка."""
+    nb, meta = _build(base + DEPTH7)
+    nb0, meta0 = _build(base)
+    assert meta == meta0
+    s, s0 = _eng_sources(nb), _eng_sources(nb0)
+    for f, cls in (("casmi_engine.py", "RANK"), ("pv.py", "CFG")):
+        g, g0 = _class_value(s[f], cls, "GBM"), _class_value(s0[f], cls, "GBM")
+        assert g0["max_depth"] == 6 and g == dict(g0, max_depth=7)
+        assert s[f] == s0[f].replace(pk.E2_DEPTH_GBM, pk.E2_DEPTH_GBM.replace("max_depth=6", "max_depth=7"))
+    assert s["pv_fp.py"] == s0["pv_fp.py"]
+    rm, add = _cell_diff(s0["eng_runner.py"], s["eng_runner.py"])
+    assert rm == [] and add == [pk.E2_DEPTH_RUNNER_CHECK.format(n=7).rstrip("\n")] + pk.E2_DEPTH_DONE_PRINT.rstrip(
+        "\n").split("\n")
+    for v in s.values():
+        compile(v, "<eng>", "exec")
+    diff = {i for i, (p, q) in enumerate(zip(nb["cells"], nb0["cells"])) if p != q}
+    assert diff == {0, _index(nb, "ENG_FILES = {")} and len(nb["cells"]) == len(nb0["cells"])
+    assert "max_depth 7 instead of 6" in "".join(nb["cells"][0]["source"])
+    has_attr = "## Attribution" in "".join(nb0["cells"][0]["source"])
+    assert has_attr == ("--clean" in base)
+    assert "".join(nb["cells"][0]["source"]).count(pk.E2_DEPTH_ATTR.format(n=7)) == has_attr
+    assert ("only the nofp ranker runs" in "".join(nb["cells"][0]["source"])) == ("--e2-nofp" in base)
+    assert _name_errors(_code(nb)) == []
+
+
+@needs_src
+@pytest.mark.parametrize("patched", [True, False])
+def test_e2_depth_runner_check(patched, tmp_path):
+    """eng_runner сборки m5 на заглушке casmi_engine (классы RANK / CFG — из встроенных исходников): с глубиной 7 —
+    отрабатывает и печатает глубину в конце stdout; с классами E006 (6) — assert до E.main."""
+    nb = _build(M4 + DEPTH7)[0]
+    s = _eng_sources(nb)
+    src0 = _eng_sources(_build(M4)[0]) if not patched else s
+    tree_e, tree_p = ast.parse(src0["casmi_engine.py"]), ast.parse(src0["pv.py"])
+    rank = next(ast.get_source_segment(src0["casmi_engine.py"], n) for n in tree_e.body
+                if isinstance(n, ast.ClassDef) and n.name == "RANK")
+    cfg = next(ast.get_source_segment(src0["pv.py"], n) for n in tree_p.body if isinstance(n, ast.ClassDef) and n.name == "CFG")
+    d = tmp_path / "eng"
+    d.mkdir()
+    (d / "casmi_engine.py").write_text(
+        rank + "\n" + cfg + "\nPOOL = {'smiles': []}\ndef find(n):\n    return n\ndef canon_key(s):\n    return s\n"
+        "def main(*a, **k):\n    print('MAIN', RANK.GBM['max_depth'], CFG.GBM['max_depth'])\n    return {}, [], {'ours': {}}\n")
+    (d / "eng_runner.py").write_text(s["eng_runner.py"])
+    out = tmp_path / "lists.json"
+    r = subprocess.run([sys.executable, str(d / "eng_runner.py"), "t", "tr", "ss", str(out)], capture_output=True, text=True,
+                       timeout=120, cwd=str(d))
+    if patched:
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert r.stdout.rstrip().splitlines()[-1] == ("E2-DEPTH (kratosyan): HGB max_depth 7 (RANK.GBM, nofp ranker) / 7 "
+                                                      "(CFG.GBM, pv ranker); E006: 6")
+        assert "MAIN 7 7" in r.stdout and json.load(open(out)) == {}
+    else:
+        assert r.returncode != 0 and "E2-DEPTH" in r.stderr and "MAIN" not in r.stdout and not out.exists()
+
+
+@needs_src
+@pytest.mark.parametrize("flags,slug,out", [(M5, "casmi26-clean-m5", "clean_m5_kernel"),
+                                            (M5 + PSEUDO, "casmi26-clean-m5-pseudo", "clean_m5_pseudo"),
+                                            (M5A, "casmi26-clean-m5a", "clean_m5a_kernel"),
+                                            (M5B, "casmi26-clean-m5b", "clean_m5b_kernel"),
+                                            (M5B + PSEUDO, "casmi26-clean-m5b-pseudo", "clean_m5b_pseudo")])
+def test_m5_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
+    """Собранные artifacts/kaggle/clean_m5* (m5, m5a — только глубина, m5b — только банк; с псевдо) совпадают со свежей
+    сборкой побайтно."""
     ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
     if not (ref / f"{slug}.ipynb").is_file():
         pytest.skip(f"нет собранного {out}")

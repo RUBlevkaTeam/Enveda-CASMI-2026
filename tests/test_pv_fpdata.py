@@ -1,7 +1,9 @@
 """WP8a: подготовка данных FPNet prvsiyan (scripts/build_pv_fpdata.py) на синтетическом train, совместимость с
 перенесённым кодом обучения (casmi.pv_fpmodel) и прогон обоих run.py кернелов (scripts/prepare_kaggle_pvfp.py) на CPU."""
+import hashlib
 import json
 import os
+import re
 import pathlib
 import pickle
 import subprocess
@@ -284,6 +286,232 @@ def test_kernel_builders(tmp_path):
     assert jobs[0]["args"][:2] == ["--merge_p", "0.0"] and jobs[1]["args"][:2] == ["--merge_p", "0.6"]
     h = K.train_jobs(["merged"], 50, 2, "--steps 9")
     assert h[0]["name"] == "fp_merged_ours_h2" and "is_val_f2" in h[0]["args"] and h[0]["args"][-2:] == ["--steps", "9"]
+    assert "--steps" not in jobs[0]["args"] and _consts(tmp_path / "pvfp_train")["CFG"]["interim"] is False
+    assert _consts(tmp_path / "pvfp_train")["CFG"]["min_gpus"] == 0      # 2 × 110 мин друг за другом укладываются
+
+
+# Сборки по умолчанию (casmi-pvfp-train, -hold0): задания — ровно как у сборщика HEAD (обучение прежнее), байты run.py
+# без строки SOURCES (исходники pv_fpmodel/tracking меняются независимо) и kernel-metadata.json закреплены sha256 — правка
+# общего TRAIN_BODY должна быть осознанной (пересчитать эталон и скопировать docs/team-gpu/*_run.py заново).
+HEAD_JOBS = {
+    "pvfp_train": [{"name": "fp_single_ours", "args": ["--merge_p", "0.0", "--max_minutes", "110.0"], "crit": 0.43},
+                   {"name": "fp_merged_ours", "args": ["--merge_p", "0.6", "--max_minutes", "110.0"], "crit": 0.47}],
+    "pvfp_hold0": [{"name": "fp_single_ours_h0", "args": ["--merge_p", "0.0", "--max_minutes", "110.0", "--val_key",
+                                                          "is_val_f0"], "crit": 0.43},
+                   {"name": "fp_merged_ours_h0", "args": ["--merge_p", "0.6", "--max_minutes", "110.0", "--val_key",
+                                                          "is_val_f0"], "crit": 0.47}]}
+GOLDEN = {   # (run.py без строки SOURCES, kernel-metadata.json); метаданные — как у HEAD
+    "pvfp_train": ("bfa347870d89e782abe6f739991f5a557b8819a4e05397adcd46636f3a91539d",
+                   "25b8e3e28bdad8d01800fbe2107c6977e3e8f4bf48d66f9ab817e53d21a6966d"),
+    "pvfp_hold0": ("f80ecf69fffa0cca26ed88d4146bfad6af39657064dfb64badf487704e272166",
+                   "ba6fd4d3923f522abe9fcafff61e27d058d833d155815e93b81b6743672f3714")}
+
+
+def _run_sha(kdir):
+    text = (pathlib.Path(kdir) / "run.py").read_text()
+    return hashlib.sha256(re.sub(r"(?m)^SOURCES = .*\n", "", text).encode()).hexdigest()
+
+
+def test_default_train_builds_golden(tmp_path, capsys):
+    K.main(["--user", "u", "--stage", "train", "--root", str(tmp_path)])
+    K.main(["--user", "u", "--stage", "train", "--holdout-fold", "0", "--root", str(tmp_path)])
+    for kd, (run_sha, meta_sha) in GOLDEN.items():
+        c = _consts(tmp_path / kd)
+        assert c["JOBS"] == HEAD_JOBS[kd]
+        assert not c["CFG"]["interim"] and c["CFG"]["min_gpus"] == 0 and c["CFG"]["plan"]["steps"] == K.DEFAULT_STEPS
+        assert _run_sha(tmp_path / kd) == run_sha, kd
+        assert hashlib.sha256((tmp_path / kd / "kernel-metadata.json").read_bytes()).hexdigest() == meta_sha, kd
+    assert "ВНИМАНИЕ: расписание длиннее стопа" in capsys.readouterr().out   # 80 тыс. шагов не влезают в 110 мин
+
+
+def _consts(kdir):
+    """JOBS и CFG из run.py кернела (литералы в начале файла; сам run.py не исполняем)."""
+    import ast
+    tree = ast.parse((pathlib.Path(kdir) / "run.py").read_text())
+    return {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) in ("JOBS", "CFG")}
+
+
+def _pv_log(sec_per_step, val_sec, last=10000, val_every=2000):
+    """Лог модели pv_fpmodel: строки шагов раз в 200 (время — целые секунды), контроль после шагов val_every - 1, …"""
+    out = []
+    for s in range(0, last + 1, 200):
+        t = 2.0 + s * sec_per_step + (s // val_every) * val_sec
+        out.append(f"step {s} bce 0.3500 ctr 1.0000 top1 0.700 lr 3.00e-04 {t:.0f}s 640 spec/s")
+        if (s + 200) % val_every == 0 and s + 200 <= last:
+            out.append(f"  VAL step {s + 199} bce 0.3700 hardneg-top1 0.450  <- best")
+    return "device cuda\nparams 36.0M\n" + "\n".join(out) + "\ntime budget reached; keeping best-val checkpoint\n"
+
+
+def test_speed_and_plan():
+    sp = K.speed_from_log(_pv_log(0.4, 5.0))
+    assert sp["sec_per_step"] == pytest.approx(0.4, abs=2e-3) and sp["val_sec"] == pytest.approx(5.0, abs=1.0)
+    assert sp["last_step"] == 10000 and sp["n_val"] == 5
+    # строки лога кернела с префиксом модели (другой скорости) замер не трогают; без окон — ошибка
+    mixed = _pv_log(0.4, 5.0) + "".join(f"fp_x {ln}\n" for ln in _pv_log(0.9, 1.0).splitlines())
+    assert K.speed_from_log(mixed)["sec_per_step"] == pytest.approx(0.4, abs=2e-3)
+    with pytest.raises(ValueError):
+        K.speed_from_log("step 0 bce 0.69 ctr 4.1 top1 0.03 lr 0.00e+00 2s 158 spec/s\n")
+    # план: кратно val_every, укладывается в бюджет, следующий кратный — уже нет
+    assert K.plan_steps(1.0, 0.5, 0.0, 2000) == 6000 and K.plan_steps(0.0001, 0.5, 0.0) == K.VAL_EVERY
+    steps = K.plan_steps(K.LONG_HOURS)
+    assert steps % K.VAL_EVERY == 0 and steps > K.DEFAULT_STEPS
+    assert K.plan_hours(steps) <= K.LONG_HOURS < K.plan_hours(steps + K.VAL_EVERY)
+    # стоп по времени: машина на 5% медленнее худшего замера ещё проходит расписание; сессия Kaggle — 12 ч
+    assert K.plan_hours(steps, 1.05 * K.SEC_PER_STEP) * 60 < K.LONG_MINUTES <= K.KAGGLE_MAX_MINUTES < 720 - 20
+
+
+def test_kernel_builders_long(tmp_path, capsys):
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path)])
+    K.main(["--user", "u", "--stage", "train", "--long", "--holdout-fold", "0", "--root", str(tmp_path)])
+    steps = str(K.plan_steps(K.LONG_HOURS))
+    for kd, slug, sfx in (("pvfp_long", "casmi-pvfp-long", ""), ("pvfp_long_hold0", "casmi-pvfp-long-hold0", "_h0")):
+        md = json.loads((tmp_path / kd / "kernel-metadata.json").read_text())
+        assert md["id"] == f"u/{slug}" and md["enable_gpu"] and md["machine_shape"] == "NvidiaTeslaT4"
+        assert md["kernel_sources"] == ["u/casmi-pvfp-data"] and not md["enable_internet"]
+        compile((tmp_path / kd / "run.py").read_text(), kd, "exec")
+        c = _consts(tmp_path / kd)
+        assert [j["name"] for j in c["JOBS"]] == [f"fp_single_long{sfx}", f"fp_merged_long{sfx}"]
+        for j, mp in zip(c["JOBS"], ("0.0", "0.6")):
+            a = j["args"]
+            assert a[:2] == ["--merge_p", mp] and a[a.index("--steps") + 1] == steps
+            assert a[a.index("--max_minutes") + 1] == str(K.LONG_MINUTES)
+            assert ("--val_key" in a) == bool(sfx) and (not sfx or a[a.index("--val_key") + 1] == "is_val_f0")
+        assert c["CFG"]["interim"] is True and c["CFG"]["plan"]["steps"] == int(steps)
+        assert c["CFG"]["plan"]["expected_hours"] <= K.LONG_HOURS
+        assert c["CFG"]["min_gpus"] == 2              # по карте на модель: друг за другом не уложатся в 12 ч
+    # e2rows ищет holdout-пару по fp_*_h<K>.pt и узнаёт merged по имени
+    import fnmatch
+    names = [j["name"] + ".pt" for j in _consts(tmp_path / "pvfp_long_hold0")["JOBS"]]
+    assert all(fnmatch.fnmatch(n, "fp_*_h0.pt") for n in names) and ["merged" in n for n in names] == [False, True]
+    assert "ВНИМАНИЕ" not in capsys.readouterr().out
+    # --extra перекрывает план; --minutes сверх 12-часовой сессии — отказ; --no-interim
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path), "--slug", "casmi-x", "--extra",
+            "--steps 9", "--no-interim"])
+    c = _consts(tmp_path / "x")
+    assert c["JOBS"][0]["args"][-2:] == ["--steps", "9"] and c["CFG"]["plan"]["steps"] == 9 and not c["CFG"]["interim"]
+    assert c["CFG"]["min_gpus"] == 0                  # 9 шагов уложатся и на одной карте
+    # --key=value → два токена (план и итог видят --steps); сокращение --steps — отказ (план бы его не увидел)
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path), "--slug", "casmi-y", "--extra",
+            "--steps=91000 --val_key=is_val_f1 --val_every=1000"])
+    c = _consts(tmp_path / "y")
+    assert c["JOBS"][1]["args"][-6:] == ["--steps", "91000", "--val_key", "is_val_f1", "--val_every", "1000"]
+    assert c["CFG"]["plan"]["steps"] == 91000 and c["CFG"]["min_gpus"] == 2 and c["CFG"]["plan"]["val_every"] == 1000
+    assert c["CFG"]["plan"]["expected_hours"] == round(K.plan_hours(91000, val_every=1000), 2)
+    for bad in ("--step 9", "--ste=9"):
+        with pytest.raises(SystemExit):
+            K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path), "--slug", "casmi-z",
+                    "--extra", bad])
+    # одна модель — одна карта; длинное расписание без --long (--hours) тоже требует по карте на модель
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path), "--slug", "casmi-s", "--models",
+            "single"])
+    assert _consts(tmp_path / "s")["CFG"]["min_gpus"] == 0
+    K.main(["--user", "u", "--stage", "train", "--hours", "8", "--minutes", "600", "--root", str(tmp_path), "--slug",
+            "casmi-h"])
+    assert _consts(tmp_path / "h")["CFG"]["min_gpus"] == 2
+    with pytest.raises(SystemExit):
+        K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path), "--minutes", "700"])
+
+
+def test_long_kernel_refuses_one_gpu(tmp_path):
+    """--long на одной карте (Kaggle P100 / T4 ×1): run.py падает сразу, до данных и обучения — иначе модели пошли бы
+    друг за другом, вторую оборвал бы 12-часовой лимит сессии без итоговых файлов."""
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(tmp_path / "k")])
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    (fake / "sitecustomize.py").write_text("import torch\ntorch.cuda.device_count = lambda: 1\n"
+                                           "torch.cuda.get_device_name = lambda i=0: 'Tesla P100-PCIE-16GB'\n")
+    (tmp_path / "in").mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "PVFP_CPU_OK"}
+    env.update(PYTHONPATH=str(fake), PVFP_INPUT=str(tmp_path / "in"), PVFP_WORKING=str(tmp_path / "w"),
+               PVFP_TMP=str(tmp_path / "t"))
+    r = subprocess.run([sys.executable, str(tmp_path / "k" / "pvfp_long" / "run.py")], env=env, capture_output=True,
+                       text=True, cwd=tmp_path)
+    assert r.returncode != 0 and "Tesla P100" in r.stdout, r.stdout[-2000:] + r.stderr[-2000:]
+    assert "GPU 1 < 2: нужен Accelerator GPU T4 ×2" in r.stderr and "нет ds/spec.npz" not in r.stderr
+    assert not (tmp_path / "w" / "pvfp_summary.json").exists()
+
+
+def _loop_log(steps, upto=None, val_every=2000):
+    """Строки цикла pv_fpmodel до шага upto (не включая): «step N» раз в 200, «VAL step N» после шагов val_every - 1, …"""
+    out = []
+    for s in range(min(steps, upto or steps)):
+        if s % 200 == 0:
+            out.append(f"step {s} bce 0.3 ctr 1.0 top1 0.7 lr 1e-05 {s}s 640 spec/s")
+        if (s + 1) % val_every == 0:
+            out.append(f"  VAL step {s} bce 0.3 hardneg-top1 0.5")
+    return "device cuda\nparams 36.0M\n" + "".join(x + "\n" for x in out)
+
+
+def test_schedule_from_log():
+    """SCHEDULE_SRC (часть run.py обучения): «пройдено целиком» — по самому логу, а не по кратности строк шагов."""
+    ns = {"re": re}
+    exec(K.SCHEDULE_SRC, ns)
+    schedule, arg_of = ns["schedule"], ns["arg_of"]
+    stop, done = "time budget reached; keeping best-val checkpoint\n", "done. best hardneg-top1 = 0.500\n"
+    # --steps 91000 не кратно ни 200, ни val_every: последние строки — step 90800 / VAL 89999, но цикл дошёл до конца
+    assert schedule(_loop_log(91000) + done, 91000) == (91000, True, False)
+    # стоп по времени (как у коротких прогонов 16.10: «time budget reached», затем «done.»)
+    assert schedule(_loop_log(91000, upto=40100) + stop + done, 91000) == (40001, False, True)
+    # стоп по времени ровно на последнем шаге — расписание всё же пройдено (VAL после шага steps - 1)
+    assert schedule(_loop_log(92000) + stop + done, 92000) == (92000, True, True)
+    # процесс упал (нет «done.»): пройдено — по последней строке
+    assert schedule(_loop_log(91000, upto=49990), 91000) == (49801, False, False)
+    assert schedule("", 92000) == (0, False, False)
+    assert arg_of(["--steps", "92000", "--max_minutes", "660.0", "--steps", "9"], "--steps", 80000) == "9"
+    assert arg_of(["--merge_p", "0.6"], "--steps", 80000) == 80000
+
+
+def test_interim_export(tmp_path):
+    """INTERIM_SRC (часть run.py обучения): экспорт только устоявшегося чекпойнта, без повторов, битый — не роняет;
+    имя interim_fp_*.pt не ловят glob'ы потребителей (E006 fp_*.pt, e2rows fp_*_h<K>.pt)."""
+    raw_dir, work = tmp_path / "raw", tmp_path / "work"
+    raw_dir.mkdir()
+    work.mkdir()
+    logs = []
+    jobs = [{"name": "fp_single_long", "args": ["--merge_p", "0.0", "--steps", "92000"]},
+            {"name": "fp_merged_long", "args": ["--merge_p", "0.6", "--steps", "92000"]}]
+    ns = dict(os=os, JOBS=jobs, RAW=str(raw_dir), WORK=str(work), CFG={"recipe": "r"}, DATA={"spectra": 3}, pvm=pvm,
+              log=logs.append)
+    exec(K.INTERIM_SRC, ns)
+    interim = ns["interim"]
+    net = pvm.FPNet(16, d=32, layers=1)
+    opt = torch.optim.AdamW(net.parameters())
+
+    def save(step):
+        p = raw_dir / "fp_single_long.pt"
+        torch.save({"model": net.state_dict(), "opt": opt.state_dict(), "step": step, "nbits": 16, "d": 32,
+                    "layers": 1}, p)
+        st = os.stat(p)
+        os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + step * 10**9))   # новое сохранение — новый mtime
+
+    interim()
+    assert not logs and not list(work.iterdir())
+    save(5)
+    interim()                                            # первый взгляд: файл мог ещё писаться — ждём тик
+    assert not list(work.iterdir())
+    interim()
+    ip = work / "interim_fp_single_long.pt"
+    ck = torch.load(ip, map_location="cpu", weights_only=False)
+    assert ck["step"] == 5 and "opt" not in ck and ck["meta"]["interim"] is True
+    assert ck["meta"]["data"] == {"spectra": 3}
+    assert "--steps 92000" in ck["meta"]["args"] and logs == ["промежуточный interim_fp_single_long.pt: шаг 5"]
+    interim()
+    assert len(logs) == 1                                # тот же чекпойнт — без повторного экспорта
+    save(7)
+    interim()
+    assert torch.load(ip, map_location="cpu", weights_only=False)["step"] == 5
+    interim()
+    assert torch.load(ip, map_location="cpu", weights_only=False)["step"] == 7
+    (raw_dir / "fp_merged_long.pt").write_bytes(b"not a checkpoint")
+    interim()
+    interim()
+    interim()
+    assert len([m for m in logs if "не удался" in m]) == 1 and not (work / "interim_fp_merged_long.pt").exists()
+    assert sorted(p.name for p in work.iterdir()) == ["interim_fp_single_long.pt"]   # без .tmp, без fp_*.pt
+    import glob as _glob
+    assert not _glob.glob(f"{work}/**/fp_*.pt", recursive=True) and not _glob.glob(f"{work}/**/fp_*_h0.pt",
+                                                                                     recursive=True)
 
 
 def test_kernels_end_to_end_cpu(world, tmp_path):
@@ -311,4 +539,22 @@ def test_kernels_end_to_end_cpu(world, tmp_path):
         assert s["file"] == f"{name}.pt" and not s["has_opt"] and s["n_val"] == 2 and s["rc"] == 0
         ck = torch.load(tmp_path / "w2" / s["file"], map_location="cpu", weights_only=False)
         assert ck["step"] == s["best_step"] and ck["meta"]["name"] == name
+        assert s["steps"] == 6 and s["steps_done"] == 6 and s["schedule_complete"] and not s["time_budget_reached"]
     assert "ИТОГ fp_merged_ours" in r.stdout and not list((tmp_path / "w2").glob("*raw*"))
+    assert "РАСПИСАНИЕ fp_merged_ours: пройдено 6 из 6 шагов (полностью)" in r.stdout
+    # длинный вариант (--long; расписание перекрыто TINY): имена fp_*_long, промежуточный экспорт включён, итог — без
+    # meta.interim и без недописанных .tmp
+    K.main(["--user", "u", "--stage", "train", "--long", "--root", str(kroot), "--minutes", "5", "--extra",
+            " ".join(TINY), "--tail-every", "0.5"])
+    env = dict(env, PVFP_WORKING=str(tmp_path / "w3"), PVFP_TMP=str(tmp_path / "t3"))
+    r = subprocess.run([sys.executable, str(kroot / "pvfp_long" / "run.py")], env=env, capture_output=True, text=True,
+                       cwd=tmp_path)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    summ = json.loads((tmp_path / "w3" / "pvfp_summary.json").read_text())
+    assert set(summ) == {"fp_single_long", "fp_merged_long"} and "расписание: {'steps': 6" in r.stdout
+    for name, s in summ.items():
+        ck = torch.load(tmp_path / "w3" / s["file"], map_location="cpu", weights_only=False)
+        assert s["file"] == f"{name}.pt" and s["schedule_complete"] and ck["step"] == s["best_step"]
+        assert "interim" not in ck["meta"] and ck["meta"]["data"]["nbits"] == ck["nbits"]
+    assert not list((tmp_path / "w3").glob(".*.tmp")) and "промежуточный экспорт" not in r.stdout
+    assert not list((tmp_path / "w3").glob("interim_*"))          # итоговый экспорт убрал страховку

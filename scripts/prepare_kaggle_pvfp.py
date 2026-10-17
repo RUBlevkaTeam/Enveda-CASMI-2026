@@ -17,12 +17,23 @@
   --stage train --holdout-fold K → artifacts/kaggle/pvfp_hold<K>: <user>/casmi-pvfp-hold<K>, модели
                   fp_single_ours_h<K>.pt / fp_merged_ours_h<K>.pt без структур фолда IK14 K (маска is_val_f<K>) — для
                   строк ранкера WP8b. Отдельный кернел: glob движка fp_*.pt не должен видеть их рядом с полными.
+  --stage train --long [--holdout-fold K] → artifacts/kaggle/pvfp_long[_hold<K>]: <user>/casmi-pvfp-long[-hold<K>]
+                  (T4×2, ~10–11 ч в одной сессии): то же обучение, но косинусное расписание pv_fpmodel пройдено
+                  целиком — --steps = plan_steps(--hours 10.5) по замеру скорости (SEC_PER_STEP, VAL_SEC; --speed-log —
+                  заново по логам моделей), --max_minutes 660 — жёсткий стоп до 12-часового обрыва сессии Kaggle;
+                  одно расписание у полной и holdout-пары (строки WP8b на holdout-моделях ↔ полные модели на
+                  инференсе). Файлы fp_single_long[_h<K>].pt / fp_merged_long[_h<K>].pt в формате fp_*_ours.pt;
+                  лучший на сейчас чекпойнт выгружается в вывод и по ходу — под именем interim_fp_*.pt (meta.interim),
+                  которое не ловят glob'ы потребителей fp_*.pt / fp_*_h<K>.pt: страховка от обрыва контейнера, в дело —
+                  только переименованием вручную; после итогового экспорта удаляется. Кернел требует по GPU на модель
+                  (CFG.min_gpus): на одной карте модели пошли бы друг за другом и не уложились бы в 12 ч сессии.
 
   python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage data
   kaggle kernels push -p artifacts/kaggle/pvfp_data                    # дождаться COMPLETE
   python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage train [--minutes 110] [--extra "--steps 40000"]
   kaggle kernels push -p artifacts/kaggle/pvfp_train
   kaggle kernels output <user>/casmi-pvfp-train -p <папка>           # fp_*_ours.pt ~150 МБ каждая
+  python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage train --long [--holdout-fold 0]   # docs/team-gpu.md
 Проверка кода без GPU: tests/test_pv_fpdata.py запускает оба run.py на синтетике (PVFP_INPUT/PVFP_WORKING/PVFP_TMP,
 PVFP_CPU_OK=1).
 W&B: процессы обучения получают CASMI_WANDB=<--wandb>, CASMI_WANDB_GROUP=pvfp, WANDB_MODE=offline, WANDB_DIR=/kaggle/working
@@ -33,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -47,6 +59,56 @@ SPLITS = ["enveda", "npx", "nph", "pcl", "npo"]
 # критерий WP8 (docs/compliance-2026-10-15.md): уровень повторного обучения megayak
 MODELS = {"single": dict(merge_p=0.0, crit=0.43), "merged": dict(merge_p=0.6, crit=0.47)}
 RECIPE = "prvsiyan TRAIN_SCRIPT_SRC (analog-propagation-casmi-2026-baseline, Apache-2.0) via casmi.pv_fpmodel"
+DEFAULT_STEPS, VAL_EVERY = 80000, 2000      # --steps / --val_every pv_fpmodel по умолчанию (рецепт prvsiyan)
+# Скорость на Kaggle 2×T4, обе модели параллельно (по карте на модель, 4 CPU; bs 256, d 512 × 6 слоёв, K 63) —
+# speed_from_log по логам моделей: casmi-pvfp-train (kratosyan, 16.10) single 0.365 / merged 0.393 с/шаг, контроль
+# 3.7 / 3.9 с; casmi-pvfp-hold0 (kartu72, 17.10) 0.402 / 0.395 с/шаг, 4.1 / 3.8 с. Машины Kaggle различаются на ~10% —
+# план по худшему замеру, одно расписание на обе модели и на полную/holdout-пару; запас — в стопе LONG_MINUTES.
+SEC_PER_STEP, VAL_SEC = 0.4025, 4.2
+LONG_HOURS = 10.5             # --long: длина расписания, ч (шаги + контроли по замеру)
+LONG_MINUTES = 660.0          # --long: --max_minutes — стоп цикла обучения; + загрузка ~2 мин и экспорт < 12 ч сессии
+KAGGLE_MAX_MINUTES = 690.0    # потолок --minutes: на 12 ч Kaggle обрывает сессию, вывод может не сохраниться
+_STEP_LINE = re.compile(r"(?m)^step (\d+) bce \S+ ctr \S+ top1 \S+ lr \S+ (\d+(?:\.\d+)?)s \d+ spec/s\s*$")
+_VAL_LINE = re.compile(r"(?m)^\s*VAL step (\d+) ")
+
+
+def speed_from_log(text: str) -> dict:
+    """Лог модели pv_fpmodel (<модель>.log: «step N … <с>s … spec/s» раз в 200 шагов, «VAL step N …») → скорость:
+    sec_per_step — по окнам без контроля (сумма времени / сумма шагов: округление до секунды гасится), val_sec — лишнее
+    время окон с контролем на один контроль. Окно от шага 0 (прогрев) не берётся."""
+    pts = [(int(s), float(e)) for s, e in _STEP_LINE.findall(text)]
+    vals = [int(v) for v in _VAL_LINE.findall(text)]
+    dt = ds = 0.0
+    vwin = []
+    for (s0, e0), (s1, e1) in zip(pts, pts[1:]):
+        if s0 == 0:
+            continue
+        nv = sum(s0 <= v < s1 for v in vals)
+        if nv:
+            vwin.append((s1 - s0, e1 - e0, nv))
+        else:
+            dt, ds = dt + e1 - e0, ds + s1 - s0
+    if not ds:
+        raise ValueError("в логе нет двух соседних строк «step N … s» без контроля между ними")
+    sps = dt / ds
+    nv = sum(w[2] for w in vwin)
+    return dict(sec_per_step=sps, val_sec=(sum(t - s * sps for s, t, _ in vwin) / nv) if nv else 0.0,
+                last_step=pts[-1][0], n_windows=len(pts) - 1, n_val=len(vals))
+
+
+def plan_steps(hours: float, sec_per_step: float = SEC_PER_STEP, val_sec: float = VAL_SEC,
+               val_every: int = VAL_EVERY) -> int:
+    """Длина косинусного расписания под бюджет: наибольшее кратное val_every число шагов, у которого шаги × с/шаг +
+    контроли (каждые val_every шагов, последний — на последнем шаге) укладываются в hours."""
+    block = val_every * sec_per_step + val_sec
+    return max(1, int(hours * 3600 // block)) * val_every
+
+
+def plan_hours(steps: int, sec_per_step: float = SEC_PER_STEP, val_sec: float = VAL_SEC,
+               val_every: int = VAL_EVERY) -> float:
+    """Ожидаемая длительность цикла обучения из steps шагов, ч."""
+    return (steps * sec_per_step + steps // val_every * val_sec) / 3600
+
 
 COMMON = r'''
 import glob, json, os, subprocess, sys, threading, time
@@ -105,7 +167,76 @@ for dp, _, fs in os.walk(out):
         log(f"  {os.path.relpath(os.path.join(dp, f), out)}: {os.path.getsize(os.path.join(dp, f)) / 1e6:.1f} МБ")
 '''
 
+# Промежуточный экспорт (CFG["interim"], по умолчанию у --long): часть TRAIN_BODY, отдельной строкой — для теста
+# (tests/test_pv_fpdata.py исполняет её с подставными JOBS/RAW/WORK). Нужны: os, JOBS, RAW, WORK, CFG, DATA, pvm, log.
+INTERIM_SRC = r'''
+_isig, _idone = {}, {}
+
+
+def interim_path(name):
+    return os.path.join(WORK, f"interim_{name}.pt")
+
+
+def interim():
+    """Лучший на сейчас чекпойнт модели → файл для инференса в вывод под именем interim_<модель>.pt (meta.interim):
+    страховка длинного прогона от обрыва контейнера. Имя не попадает под glob'ы fp_*.pt / fp_*_h<K>.pt — недообученная
+    модель не подключится молча, в дело — только переименованием вручную; итоговый экспорт его удаляет. Обучение пишет
+    чекпойнт не атомарно — экспорт, только когда (mtime, размер) не изменились за целый тик; файл вывода подменяется
+    атомарно (os.replace). Сбой не роняет кернел, повтор — после следующего сохранения."""
+    for job in JOBS:
+        name = job["name"]
+        raw = os.path.join(RAW, f"{name}.pt")
+        try:
+            st = os.stat(raw)
+        except OSError:
+            continue
+        sig = (st.st_mtime_ns, st.st_size)
+        if _isig.get(name) != sig:          # новый или ещё пишется — ждём тик
+            _isig[name] = sig
+            continue
+        if _idone.get(name) == sig:
+            continue
+        _idone[name] = sig
+        tmp = os.path.join(WORK, f".interim_{name}.pt.tmp")
+        try:
+            ck = pvm.export_checkpoint(raw, tmp, recipe=CFG["recipe"], name=name, args=" ".join(job["args"]),
+                                       data=DATA, interim=True)
+            os.replace(tmp, interim_path(name))
+            log(f"промежуточный interim_{name}.pt: шаг {int(ck['step'])}")
+        except Exception as e:  # noqa: BLE001 — страховка не должна ронять обучение
+            log(f"промежуточный экспорт {name} не удался: {e!r}")
+            if os.path.exists(tmp):
+                os.remove(tmp)
+'''
+
+# Итог расписания модели по её логу: часть TRAIN_BODY, отдельной строкой — для теста. Нужен re.
+SCHEDULE_SRC = r'''
+
+def arg_of(args, key, default):
+    """Последнее значение ключа в списке аргументов (как у argparse: позднее перекрывает раннее; сборщик приводит
+    --key=value к двум токенам)."""
+    v = default
+    for a, b in zip(args, args[1:]):
+        if a == key:
+            v = b
+    return v
+
+
+def schedule(text, steps):
+    """Лог модели pv_fpmodel → (пройдено шагов, расписание пройдено целиком, стоп по --max_minutes). Целиком — по
+    самому логу: цикл дошёл до «done.» без «time budget reached» (строки «step N» / «VAL step N» идут лишь раз в 200 /
+    val_every шагов, по ним конец расписания не кратного им --steps не виден) или строка уже после шага steps - 1
+    (стоп по времени на последнем шаге). Иначе пройдено — по последней такой строке (после шага N — N + 1)."""
+    budget = "time budget reached" in text
+    seen = [int(s) + 1 for s in re.findall(r"(?m)^step (\d+) ", text)]
+    seen += [int(s) + 1 for s in re.findall(r"(?m)^\s*VAL step (\d+) ", text)]
+    last = max(seen, default=0)
+    complete = last >= steps or (bool(re.search(r"(?m)^done\. ", text)) and not budget)
+    return (steps if complete else last), complete, budget
+'''
+
 TRAIN_BODY = r'''
+import re
 RAW = os.path.join(os.environ.get("PVFP_TMP", "/tmp"), "pvfp_raw")   # чекпойнты с оптимизатором — не в выход
 os.makedirs(RAW, exist_ok=True)
 sys.path.insert(0, CODE)
@@ -115,13 +246,20 @@ from casmi import pv_fpmodel as pvm
 ngpu = torch.cuda.device_count()
 log(f"gpu: {[torch.cuda.get_device_name(i) for i in range(ngpu)]} | cpu {os.cpu_count()} | torch {torch.__version__}")
 assert ngpu or os.environ.get("PVFP_CPU_OK") == "1", "нет GPU: обучение на CPU не запускаем"
+# по карте на модель (CFG.min_gpus; у --long — обе): на одной карте модели идут друг за другом и не укладываются в 12 ч
+assert ngpu >= CFG.get("min_gpus", 0) or os.environ.get("PVFP_CPU_OK") == "1", (
+    f"GPU {ngpu} < {CFG.get('min_gpus')}: нужен Accelerator GPU T4 ×2 — модели обучаются параллельно, по карте на "
+    "модель; на одной карте они пойдут друг за другом и не уложатся в 12 ч сессии Kaggle")
 spec = sorted(glob.glob(f"{INPUT}/**/ds/spec.npz", recursive=True), key=len)
 assert spec, "нет ds/spec.npz: подключите выход кернела данных (casmi-pvfp-data)"
 spec = spec[0]
 root = os.path.dirname(os.path.dirname(spec))
 ipath = os.path.join(root, "info.json")
 info = json.load(open(ipath)) if os.path.exists(ipath) else {}
+DATA = {k: info.get(k) for k in ("spectra", "structures", "val_structures", "pool", "nbits", "cap")}   # → meta.data
 log(f"данные {root}: {info}")
+if CFG.get("plan"):
+    log(f"расписание: {CFG['plan']}")
 try:   # W&B у процессов обучения (casmi.pv_fpmodel → casmi.tracking): без пакета wandb — логирование выключено
     from importlib.metadata import version as _version
     WANDB_V = _version("wandb")
@@ -157,6 +295,7 @@ def run_job(g, job):
     rcs[name] = p.wait()
     log(f"{name}: код возврата {rcs[name]}")
 
+''' + INTERIM_SRC + r'''
 
 n = max(ngpu, 1)
 threads = [threading.Thread(target=lambda g=g: [run_job(g, j) for i, j in enumerate(JOBS) if i % n == g])
@@ -181,9 +320,12 @@ def tail():
 while any(t.is_alive() for t in threads):
     time.sleep(CFG["tail_every"])
     tail()
+    if CFG.get("interim"):
+        interim()
 for t in threads:
     t.join()
 tail()
+''' + SCHEDULE_SRC + r'''
 
 summary = {}
 for job in JOBS:
@@ -194,18 +336,25 @@ for job in JOBS:
     rec = dict(rc=rcs.get(name), args=job["args"], criterion=job["crit"], n_val=len(hist),
                best_step=best[0] if best else None, best_hardneg_top1=best[1] if best else None,
                history=[[h[0] + 1, h[2]] for h in hist], file=None)
+    steps = int(arg_of(job["args"], "--steps", CFG["default_steps"]))
+    done, complete, budget = schedule(text, steps)
+    rec.update(steps=steps, steps_done=done, schedule_complete=complete, time_budget_reached=budget)
     if os.path.exists(raw):
         ck = pvm.export_checkpoint(raw, dst, recipe=CFG["recipe"], name=name, args=" ".join(job["args"]),
-                                   best_hardneg_top1=rec["best_hardneg_top1"], criterion=job["crit"],
-                                   data={k: info.get(k) for k in ("spectra", "structures", "val_structures", "pool",
-                                                                  "nbits", "cap")})
+                                   best_hardneg_top1=rec["best_hardneg_top1"], criterion=job["crit"], data=DATA)
         rec.update(file=os.path.basename(dst), saved_step=int(ck["step"]), size_mb=round(os.path.getsize(dst) / 1e6, 1),
                    has_opt="opt" in torch.load(dst, map_location="cpu", weights_only=False))
+        if os.path.exists(interim_path(name)):   # итог записан — страховка больше не нужна
+            os.remove(interim_path(name))
     rec["passed"] = bool(best is not None and best[1] >= job["crit"])
     summary[name] = rec
     top = "—" if best is None else f"{best[1]:.3f} (шаг {best[0]})"
     log(f"ИТОГ {name}: hardneg-top1 {top}, критерий ≥ {job['crit']} → {'PASS' if rec['passed'] else 'FAIL'}; "
         f"файл {rec['file']}")
+    log(f"РАСПИСАНИЕ {name}: пройдено {done} из {steps} шагов ({'полностью' if complete else 'НЕ полностью'}); "
+        f"стоп по --max_minutes: {'да' if budget else 'нет'}")
+for p in glob.glob(os.path.join(WORK, ".*.pt.tmp")):   # недописанный промежуточный экспорт
+    os.remove(p)
 with open(os.path.join(WORK, "pvfp_summary.json"), "w") as f:
     json.dump(summary, f, indent=1)
 assert all(r == 0 for r in rcs.values()) and len(rcs) == len(JOBS), f"обучение упало: {rcs}"
@@ -234,15 +383,34 @@ def _write(kdir: Path, doc: str, consts: dict, body: str, meta: dict) -> None:
                                                            "model_sources": [], "docker_image": GOOD_IMAGE}, indent=1))
 
 
-def train_jobs(models: list[str], minutes: float, holdout_fold: int | None, extra: str) -> list[dict]:
-    """Задания обучения: имя файла (в имени merged-модели обязательно «merged» — так её узнаёт load_fp_models E006)."""
+def split_extra(extra: str) -> list[str]:
+    """--extra → токены аргументов pv_fpmodel: «--key=value» → «--key value» (план, CFG.plan и итог читают --steps
+    по токенам). Сокращение --steps (argparse pv_fpmodel принял бы «--step 9») — отказ: план бы его не увидел."""
+    out = []
+    for t in extra.split():
+        if t.startswith("--") and "=" in t:
+            out += t.split("=", 1)
+        else:
+            out.append(t)
+    bad = [t for t in out if t != "--steps" and len(t) > 3 and "--steps".startswith(t)]
+    if bad:
+        raise SystemExit(f"--extra: сокращение {bad[0]} — пишите --steps целиком")
+    return out
+
+
+def train_jobs(models: list[str], minutes: float, holdout_fold: int | None, extra: str, *, tag: str = "ours",
+               steps: int | None = None) -> list[dict]:
+    """Задания обучения: имя файла fp_<модель>_<tag>[_h<K>] (в имени merged-модели обязательно «merged» — так её узнаёт
+    load_fp_models E006; e2rows ищет holdout-пару по fp_*_h<K>.pt). steps — длина косинусного расписания (--steps;
+    None — 80 тыс. шагов pv_fpmodel); extra идёт последним и перекрывает всё (argparse: позднее значение выигрывает)."""
     jobs = []
     for m in models:
         sfx = "" if holdout_fold is None else f"_h{holdout_fold}"
-        args = ["--merge_p", str(MODELS[m]["merge_p"]), "--max_minutes", str(minutes)]
+        args = ["--merge_p", str(MODELS[m]["merge_p"])] + (["--steps", str(steps)] if steps else [])
+        args += ["--max_minutes", str(minutes)]
         if holdout_fold is not None:
             args += ["--val_key", f"is_val_f{holdout_fold}"]
-        jobs.append(dict(name=f"fp_{m}_ours{sfx}", args=args + extra.split(), crit=MODELS[m]["crit"]))
+        jobs.append(dict(name=f"fp_{m}_{tag}{sfx}", args=args + split_extra(extra), crit=MODELS[m]["crit"]))
     return jobs
 
 
@@ -253,15 +421,35 @@ def main(argv=None) -> None:
     ap.add_argument("--root", default=None, help="куда класть папки кернелов (по умолчанию artifacts/kaggle)")
     ap.add_argument("--data-slug", default="casmi-pvfp-data", help="кернел данных (вход кернела обучения)")
     ap.add_argument("--base-kernel", default="casmi-train-base", help="кернел с art/splits/enveda.parquet")
-    ap.add_argument("--slug", default=None, help="slug кернела (по умолчанию casmi-pvfp-data/-train/-hold<K>)")
+    ap.add_argument("--slug", default=None,
+                    help="slug кернела (по умолчанию casmi-pvfp-data/-train/-hold<K>, "
+                         "при --long casmi-pvfp-long[-hold<K>])")
     ap.add_argument("--splits", nargs="+", default=SPLITS, help="data: сплиты, чьи структуры идут в is_val")
     ap.add_argument("--bio", action="store_true", help="data: добавить ChEBI/LIPID MAPS в пул (как пул E006)")
     ap.add_argument("--data-extra", default="", help='data: доп. аргументы build_pv_fpdata.py, напр. "--cap 16"')
     ap.add_argument("--models", nargs="+", choices=sorted(MODELS), default=["single", "merged"])
     ap.add_argument("--holdout-fold", type=int, default=None, choices=range(4), help="train: holdout-модели фолда")
-    ap.add_argument("--minutes", type=float, default=110.0, help="train: бюджет обучения модели (--max_minutes)")
-    ap.add_argument("--extra", default="", help='train: доп. аргументы pv_fpmodel, напр. "--steps 40000"')
-    ap.add_argument("--tail-every", type=int, default=60, help="train: период вывода логов, с")
+    ap.add_argument("--long", action="store_true",
+                    help=f"train: полное косинусное расписание в одной сессии: --hours {LONG_HOURS}, --minutes "
+                         f"{LONG_MINUTES:g}, --tag long, slug casmi-pvfp-long[-hold<K>], промежуточный экспорт")
+    ap.add_argument("--minutes", type=float, default=None,
+                    help=f"train: стоп цикла обучения модели (--max_minutes; по умолчанию 110, при --long "
+                         f"{LONG_MINUTES:g}; не больше {KAGGLE_MAX_MINUTES:g})")
+    ap.add_argument("--hours", type=float, default=None,
+                    help="train: длина расписания, ч → --steps = plan_steps (по умолчанию при --long "
+                         f"{LONG_HOURS}; без --long и --hours — {DEFAULT_STEPS} шагов pv_fpmodel)")
+    ap.add_argument("--sec-per-step", type=float, default=SEC_PER_STEP, help="train: с/шаг для плана (замер 2×T4)")
+    ap.add_argument("--val-sec", type=float, default=VAL_SEC, help="train: с на контроль hardneg-top1 для плана")
+    ap.add_argument("--speed-log", nargs="+", default=None,
+                    help="train: логи моделей прошлого прогона (<модель>.log) → с/шаг и цена контроля для плана "
+                         "(худшие по логам) вместо --sec-per-step / --val-sec")
+    ap.add_argument("--tag", default=None, help="train: файлы fp_<модель>_<tag>[_h<K>].pt (ours; при --long — long)")
+    ap.add_argument("--interim", action=argparse.BooleanOptionalAction, default=None,
+                    help="train: выгружать лучший на сейчас чекпойнт в вывод по ходу обучения "
+                         "(по умолчанию — при --long)")
+    ap.add_argument("--extra", default="",
+                    help='train: доп. аргументы pv_fpmodel, напр. "--steps 40000" (перекрывают план)')
+    ap.add_argument("--tail-every", type=float, default=60, help="train: период вывода логов, с")
     ap.add_argument("--wandb", default="casmi26",
                     help="train: проект W&B (offline в /kaggle/working/wandb; '' — без W&B)")
     args = ap.parse_args(argv)
@@ -283,17 +471,51 @@ def main(argv=None) -> None:
         return
 
     hf = args.holdout_fold
-    slug = args.slug or ("casmi-pvfp-train" if hf is None else f"casmi-pvfp-hold{hf}")
-    jobs = train_jobs(args.models, args.minutes, hf, args.extra)
-    cfg = dict(recipe=RECIPE, tail_every=args.tail_every, wandb=args.wandb or None, wandb_group="pvfp")
+    base = "casmi-pvfp-long" if args.long else "casmi-pvfp-train"
+    slug = args.slug or (base if hf is None else ("casmi-pvfp-long-hold" if args.long else "casmi-pvfp-hold") + str(hf))
+    minutes = args.minutes if args.minutes is not None else (LONG_MINUTES if args.long else 110.0)
+    if minutes > KAGGLE_MAX_MINUTES:
+        raise SystemExit(f"--minutes {minutes:g} > {KAGGLE_MAX_MINUTES:g}: сессия Kaggle обрывается на 12 ч "
+                         "(с загрузкой и экспортом), итоговые файлы не будут записаны")
+    sps, vsec = args.sec_per_step, args.val_sec
+    if args.speed_log:
+        sp = [speed_from_log(Path(p).read_text()) for p in args.speed_log]
+        sps, vsec = max(s["sec_per_step"] for s in sp), max(s["val_sec"] for s in sp)
+        print("скорость по логам: " + "; ".join(f"{Path(p).name} {s['sec_per_step']:.4f} с/шаг, контроль "
+                                                 f"{s['val_sec']:.1f} с" for p, s in zip(args.speed_log, sp)))
+    ex = split_extra(args.extra)
+    over = [int(b) for a, b in zip(ex, ex[1:]) if a == "--steps"]   # --extra "--steps N" перекрывает план
+    ve = ([int(b) for a, b in zip(ex, ex[1:]) if a == "--val_every"] or [VAL_EVERY])[-1]
+    hours = args.hours if args.hours is not None else (LONG_HOURS if args.long else None)
+    steps = plan_steps(hours, sps, vsec, ve) if hours else None
+    eff = over[-1] if over else steps or DEFAULT_STEPS
+    plan = dict(steps=eff, val_every=ve, sec_per_step=round(sps, 4), val_sec=round(vsec, 2),
+                expected_hours=round(plan_hours(eff, sps, vsec, ve), 2), max_minutes=minutes, budget_hours=hours)
+    tag = args.tag or ("long" if args.long else "ours")
+    jobs = train_jobs(args.models, minutes, hf, args.extra, tag=tag, steps=steps)
+    interim = args.long if args.interim is None else args.interim
+    # друг за другом на одной карте (Kaggle P100 / T4 ×1) модели не уложатся в сессию → по карте на модель обязательно
+    per_job = min(minutes, plan["expected_hours"] * 60)
+    min_gpus = len(jobs) if len(jobs) > 1 and per_job * len(jobs) > KAGGLE_MAX_MINUTES else 0
+    cfg = dict(recipe=RECIPE, tail_every=args.tail_every, wandb=args.wandb or None, wandb_group="pvfp",
+               default_steps=DEFAULT_STEPS, interim=bool(interim), plan=plan, min_gpus=min_gpus)
     doc = ("Обучение FPNet prvsiyan (WP8a) на Kaggle T4: опубликованный TRAIN_SCRIPT_SRC (casmi.pv_fpmodel, "
            "Apache-2.0, встроен) на наших данных; модели по картам, файлы без оптимизатора. "
-           "Собран scripts/prepare_kaggle_pvfp.py --stage train.")
+           + (f"Полное косинусное расписание: {eff} шагов (~{plan['expected_hours']:.1f} ч на T4 при {sps:.3f} с/шаг), "
+              f"стоп по времени {minutes:g} мин, лучший чекпойнт выгружается и по ходу (interim_fp_*.pt). "
+              if args.long else "")
+           + "Собран scripts/prepare_kaggle_pvfp.py --stage train" + (" --long" if args.long else "")
+           + (f" --holdout-fold {hf}" if hf is not None else "") + ".")
     meta = {"id": f"{u}/{slug}", "title": slug, "enable_gpu": True, "machine_shape": "NvidiaTeslaT4",
             "dataset_sources": [], "competition_sources": [], "kernel_sources": [f"{u}/{args.data_slug}"]}
     kdir = root / slug.removeprefix("casmi-").replace("-", "_")
     _write(kdir, doc, {"SOURCES": _sources(True), "JOBS": jobs, "CFG": cfg}, TRAIN_BODY, meta)
-    print(f"кернел обучения: {kdir} ({slug}); задания:")
+    print(f"кернел обучения: {kdir} ({slug}); расписание {eff} шагов ≈ {plan['expected_hours']:.2f} ч при "
+          f"{sps:.4f} с/шаг + {vsec:.1f} с на контроль, стоп по времени {minutes:g} мин"
+          + (f"; нужно GPU ≥ {min_gpus} (по карте на модель)" if min_gpus else "") + "; задания:")
+    if plan["expected_hours"] * 60 > minutes:
+        print(f"  ВНИМАНИЕ: расписание длиннее стопа ({plan['expected_hours'] * 60:.0f} > {minutes:g} мин) — "
+              "косинус не дойдёт до конца")
     for j in jobs:
         print(f"  {j['name']}: {' '.join(j['args'])} (критерий hardneg-top1 ≥ {j['crit']})")
 

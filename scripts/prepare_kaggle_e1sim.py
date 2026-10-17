@@ -19,6 +19,26 @@ groups_s<k>.parquet, sim_s<k>.json. Рабочая папка — в /tmp: им�
 Ранкер (--ranker / --ranker-only, slug <prefix>-rank → casmi-e1rank): входы — код и выходы всех шардов;
 `casmi.e1.rank train` → ranker_e1lite.pkl (+ .json: CV по структурам, ориентиры) → `check`. Образ — GOOD_IMAGE, как у
 ноутбука E006: строки моделей LightGBM пишет та же версия, что их читает.
+Перебор гиперпараметров ранкера (--ranker-sweep, slug --sweep-slug → casmi-e1rank-sweep, CPU 4 ядра, ≤ 9 ч): входы — код,
+выходы шардов и выход текущего ранкера (--sweep-ref-kernel casmi-e1rank: e1rank_oof.parquet — ориентир на тех же
+фолдах); `casmi.e1.rank sweep` (сетка по умолчанию num_leaves {31, 63, 127} × min_data_in_leaf {50, 200} × {lr 0.05:
+500/1000/1500 раундов, lr 0.03: 1000/2000, +3000 — у лучшего по фазе 1 (num_leaves, min_data_in_leaf)}; выбор по CV MRR
+на классах 1+2 в режиме np, ничья (отставание ≤ 0.0005) → проще, не ниже текущего ранкера, если лучшая точка выше него;
+оценка без смещения выбора — heldout) → финальный ranker_e1lite_v2.pkl (--sweep-out-name; формат ranker_e1lite.pkl,
+4 сида; cv в нём — выбранной точки, смещён выбором, без смещения — sweep.heldout) + e1rank_sweep.json / .csv (таблица:
+MRR всего / по классам / по режимам, rec60, раунды, время; лучшая и выбранная точки) + e1rank_sweep_oof.parquet →
+`check`. rank.py встраивается в run.py (sha256 сверяется) поверх кода датасета: версию датасета кода ради перебора
+обновлять не нужно. Оценка времени по логу casmi-e1rank печатается при сборке: вся сетка по умолчанию ≤ SWEEP_LIMIT_H
+(9 ч) вместе с худшим финалом; кернел идёт по фазам (сначала lr 0.05, затем lr 0.03 в порядке результата фазы 1) и
+пропускает то, что не укладывается в --budget-hours (8.25 ч; в худшем случае — '+3000' у 127 листьев — один конфиг).
+В E006 ранкер перебора подключается так (имя pickle — из E1_RANK_FILES prepare_kaggle_e006.py по --e1-rank-kernel):
+  --e1-own --e1-rank-kernel casmi-e1rank-sweep              (или --e1-own casmi-e1fpnet-hs0 casmi-e1rank-sweep
+                                                             --e1-rank-kernel casmi-e1rank-sweep)
+Только `--e1-own casmi-e1fpnet-hs0 casmi-e1rank-sweep` без --e1-rank-kernel НЕ работает: слот ищет ranker_e1lite.pkl,
+которого в выходе перебора нет (assert 'E1-OWN: файл' в ноутбуке). Имена вывода перебора не пересекаются с find()-именами
+E006.
+
+  python scripts/prepare_kaggle_e1sim.py --user kratosyan --shards 6 --ranker-sweep    # → kaggle kernels push -p …
 
   python scripts/prepare_kaggle_e1fpnet.py --user kratosyan --code          # → kaggle datasets version -p … --dir-mode zip
   python scripts/prepare_kaggle_e1sim.py --user kratosyan --dev             # 1 кернел, 60 запросов: с/запрос → план шардов
@@ -30,6 +50,7 @@ groups_s<k>.parquet, sim_s<k>.json. Рабочая папка — в /tmp: им�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shlex
 import shutil
@@ -48,6 +69,11 @@ SPLITS = ["enveda", "npx", "nph", "pcl", "npo"]
 SPLIT_DATASET, SPLIT_KERNEL = "casmi-gen-data", "casmi-train-base"
 SESSION_H, OVERHEAD_H = 11.8, 0.8           # сессия Kaggle 12 ч; prepare (кэш спектров) + загрузка пула ≤ 0.8 ч
 DEV_QUERIES, DEV_HOURS = 60, 1.0
+# лог casmi-e1rank (6 шардов, 2.23 млн строк): обучение фолда CV 1.13–1.15 млн строк (среднее 1.145), финал — все группы
+# с истинной, 1.527 млн строк (каждая такая строка — в обучении 3 фолдов из 4: 4.58 млн / 3); для оценки времени перебора
+E1RANK_FOLD_MROWS, E1RANK_FINAL_MROWS = 1.145, 1.527
+SWEEP_LIMIT_H = 9.0                         # предел кернела перебора: оценка запланированного ≤ его
+SWEEP_KERNEL_ARGS = ("--rows", "--groups", "--out", "--report", "--oof", "--ref-oof", "--started")   # задаёт run.py
 
 RUN_SIM = '''"""Симуляция строк ранкера E1-lite (WP7), шард SHARD из N_SHARDS: prepare → casmi.e1.sim run → проверка.
 Правится при копировании (scripts/prepare_kaggle_e1sim.py)."""
@@ -183,6 +209,81 @@ log("CV:", json.dumps(rep.get("cv"), ensure_ascii=False), "| fz:", json.dumps(re
 log("готово")
 '''
 
+RUN_SWEEP = '''"""Перебор гиперпараметров ранкера E1-lite (WP7): строки шардов casmi-e1sim-s* → casmi.e1.rank sweep (CV на фолдах
+casmi-e1rank, выбор по классам 1+2 в режиме np) → финальный ранкер выбранного конфига → check (образ ноутбука E006).
+rank.py встроен (RANK_SRC — src/casmi/e1/rank.py при сборке scripts/prepare_kaggle_e1sim.py --ranker-sweep) и кладётся
+поверх кода датасета (остальные модули casmi и casmi/e1 — ссылки на датасет)."""
+import glob, hashlib, json, os, shutil, subprocess, sys, time
+
+T_START = time.time()
+N_SHARDS = __N_SHARDS__
+SWEEP_ARGS = __SWEEP_ARGS__
+OUT_NAME = __OUT_NAME__
+RANK_SHA = __RANK_SHA__
+RANK_SRC = __RANK_SRC__
+INPUT = os.environ.get("E1_INPUT", "/kaggle/input")
+OUT = os.environ.get("E1_OUT", "/kaggle/working")
+TMP = os.environ.get("E1_TMP", "/tmp")
+
+
+def log(*a):
+    print(f"[{time.time() - T_START:.0f}s]", *a, flush=True)
+
+
+assert hashlib.sha256(RANK_SRC.encode("utf-8")).hexdigest() == RANK_SHA, "встроенный rank.py повреждён"
+up2 = lambda p: os.path.dirname(os.path.dirname(p))
+code = [up2(p) for p in sorted(glob.glob(f"{INPUT}/**/e1/engine.py", recursive=True), key=len)
+        if os.path.exists(os.path.join(up2(p), "fpnet.py")) and os.path.exists(os.path.join(os.path.dirname(p), "ranker.py"))]
+assert code, "нет кода casmi/e1 (engine.py, ranker.py) во входах"
+OVL = f"{TMP}/casmi_sweep"                      # пакет casmi: ссылки на датасет + встроенный e1/rank.py
+shutil.rmtree(OVL, ignore_errors=True)
+os.makedirs(f"{OVL}/casmi/e1")
+for sub in ("", "e1"):
+    for name in sorted(os.listdir(os.path.join(code[0], sub))):
+        if name in ("e1", "__pycache__") or (sub == "e1" and name == "rank.py"):
+            continue
+        os.symlink(os.path.join(code[0], sub, name), os.path.join(OVL, "casmi", sub, name))
+with open(f"{OVL}/casmi/e1/rank.py", "w", encoding="utf-8") as f:
+    f.write(RANK_SRC)
+env = dict(os.environ, PYTHONPATH=OVL, PYTHONDONTWRITEBYTECODE="1")
+mods = subprocess.run([sys.executable, "-c", "import casmi.e1.rank as r, casmi.e1.ranker as k; print(r.__file__); "
+                       "print(k.__file__)"], env=env, capture_output=True, text=True, check=True).stdout.split()
+assert mods == [f"{OVL}/casmi/e1/rank.py", f"{OVL}/casmi/e1/ranker.py"], ("casmi не из пакета перебора", mods)
+log("code:", code[0], "| rank.py встроенный, sha256", RANK_SHA[:16], "| cpu:", os.cpu_count())
+sims = sorted(glob.glob(f"{INPUT}/**/sim_s*.json", recursive=True))
+shards = sorted({os.path.basename(p)[len("sim_s"):-len(".json")] for p in sims})
+log("шарды:", shards)
+assert len(shards) == N_SHARDS, f"шардов {len(shards)} ≠ {N_SHARDS}: {sims}"
+summ = {os.path.basename(p): {k: v for k, v in json.load(open(p)).items() if k in
+        ("planned", "done", "errors", "n_rows", "sec_per_query", "by_cls", "stopped_by_budget", "versions")} for p in sims}
+json.dump(summ, open(f"{OUT}/e1rank_sweep_inputs.json", "w"), indent=1, ensure_ascii=False, default=str)
+ref = sorted(glob.glob(f"{INPUT}/**/e1rank_oof.parquet", recursive=True), key=len)
+log("ориентир — OOF текущего ранкера:", ref[0] if ref else "нет")
+pkl = f"{OUT}/{OUT_NAME}"
+rep_path = f"{OUT}/e1rank_sweep.json"
+cmd = [sys.executable, "-m", "casmi.e1.rank", "sweep", "--rows", f"{INPUT}/**/rows_s*_p*.parquet",
+       "--groups", f"{INPUT}/**/groups_s*.parquet", "--out", pkl, "--report", rep_path,
+       "--oof", f"{OUT}/e1rank_sweep_oof.parquet", "--started", repr(T_START),
+       *(["--ref-oof", ref[0]] if ref else []), *SWEEP_ARGS]
+log("sweep:", " ".join(cmd))
+subprocess.run(cmd, env=env, check=True)
+if "--no-final" not in SWEEP_ARGS:
+    subprocess.run([sys.executable, "-m", "casmi.e1.rank", "check", pkl], env=env, check=True)
+rep = json.load(open(rep_path))
+ref = rep.get("ref") or {}
+log("выбор (CV смещён выбором):", json.dumps(rep.get("chosen"), ensure_ascii=False),
+    "| лучшая:", json.dumps(rep.get("best"), ensure_ascii=False),
+    "| без смещения выбора (heldout) sel / all:", json.dumps([((rep.get("heldout") or {}).get("cv") or {}).get(k)
+                                                             for k in ("sel", "all")]),
+    "| ориентир (sel):", json.dumps((ref.get("cv") or {}).get("sel")),
+    "| выбранный − ориентир, heldout − ориентир:", json.dumps([ref.get(k) for k in ("chosen_minus_ref_sel", "se",
+                                                                                 "heldout_minus_ref_sel", "heldout_se")]),
+    "| ниже ориентира:", ref.get("chosen_below_ref"),
+    "| статусы:", json.dumps({k: v.get("status") for k, v in rep["configs"].items()}),
+    "| финал:", json.dumps(rep.get("final"), ensure_ascii=False))
+log("готово")
+'''
+
 
 def fill(tpl: str, **kw) -> str:
     for k, v in kw.items():
@@ -233,6 +334,51 @@ def write(root: Path, slug: str, run: str, meta: dict) -> Path:
     return d
 
 
+def sweep_kernel(args, root: Path, image: str | None, shard_slugs: list[str]) -> Path:
+    """--ranker-sweep: кернел перебора гиперпараметров ранкера (rank.py встроен в run.py) + оценка времени по логу
+    casmi-e1rank (запланированное по правилу пропуска должно укладываться в SWEEP_LIMIT_H)."""
+    import pandas as pd
+
+    from casmi.e1 import rank
+
+    sa = shlex.split(args.sweep_args)
+    own = [a for a in sa if a.split("=")[0] in SWEEP_KERNEL_ARGS]
+    if own:
+        raise SystemExit(f"--sweep-args: {own} задаёт run.py кернела")
+    name = args.sweep_out_name
+    if Path(name).name != name or not name.endswith(".pkl"):
+        raise SystemExit(f"--sweep-out-name: имя файла .pkl без каталога, а не {name!r}")
+    ns = rank.build_parser().parse_args(["sweep", "--rows", "r", "--groups", "g", "--out", "o", *sa])
+    grid = rank.build_grid(ns.leaves, ns.min_data, ns.lr_rounds, ns.max_configs)
+    if ns.hard_hours > SWEEP_LIMIT_H or ns.hard_hours < ns.budget_hours:
+        raise SystemExit(f"--hard-hours {ns.hard_hours}: нужно --budget-hours ≤ … ≤ {SWEEP_LIMIT_H}")
+    plan = rank.sweep_plan(grid, E1RANK_FOLD_MROWS, E1RANK_FINAL_MROWS, ns.rate, ns.folds, ns.curve_step,
+                           0 if ns.no_final else len(ns.seeds), budget_h=ns.budget_hours, start_h=0.05)
+    assert plan["n_fit"] >= 1 and plan["fit_total_h"] <= SWEEP_LIMIT_H, plan
+    over = plan["total_h"] > SWEEP_LIMIT_H
+    src = Path(rank.__file__).read_text(encoding="utf-8")
+    run = fill(RUN_SWEEP, N_SHARDS=args.shards, SWEEP_ARGS=sa, OUT_NAME=name,
+               RANK_SHA=hashlib.sha256(src.encode("utf-8")).hexdigest(), RANK_SRC=src)
+    kernels = [f"{args.user}/{s}" for s in shard_slugs]
+    if args.sweep_ref_kernel:
+        kernels.append(f"{args.user}/{args.sweep_ref_kernel}")
+    meta = kernel_meta(args.user, args.sweep_slug, [f"{args.user}/{args.code_slug}"], kernels, image, competition=False)
+    d = write(root, args.sweep_slug, run, meta)
+    print(f"перебор: конфигов {len(grid)}, оценка по логу casmi-e1rank (фолд {E1RANK_FOLD_MROWS} млн строк, финал "
+          f"{E1RANK_FINAL_MROWS} млн, {plan['rate']} с/(раунд·млн)): вся сетка {plan['total_h']} ч (CV {plan['cv_h']} + "
+          f"финал ≤ {plan['final_max_h']}); при бюджете {ns.budget_hours} ч по оценке проходят {plan['n_fit']} из "
+          f"{len(grid)} — {plan['fit_total_h']} ч (фаза 2 на Kaggle идёт по результату фазы 1)")
+    print(pd.DataFrame(plan["configs"]).to_string(index=False))
+    if over:
+        print(f"ВНИМАНИЕ: вся сетка по оценке {plan['total_h']} ч > {SWEEP_LIMIT_H} ч — часть конфигов кернел пропустит")
+    print(f"кернел: {d}  →  kaggle kernels push -p {d}  (входы: {args.code_slug}, {shard_slugs[0]}…{shard_slugs[-1]}"
+          f"{', ' + args.sweep_ref_kernel if args.sweep_ref_kernel else ''})")
+    print(f"E006: --e1-own --e1-rank-kernel {args.sweep_slug}"
+          + ("" if name == "ranker_e1lite_v2.pkl" and args.sweep_slug == "casmi-e1rank-sweep" else f" {name}")
+          + "  (без --e1-rank-kernel слот --e1-own ищет ranker_e1lite.pkl)")
+    return d
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--user", required=True)
@@ -260,11 +406,23 @@ def main(argv=None) -> None:
     ap.add_argument("--ranker-only", action="store_true", help="только кернел ранкера")
     ap.add_argument("--rank-args", default="--rounds 500 --seeds 0 1 2 3 --folds 4",
                     help="аргументы casmi.e1.rank train (строкой)")
+    ap.add_argument("--ranker-sweep", action="store_true",
+                    help="только кернел перебора гиперпараметров ранкера (--sweep-slug), без шардов")
+    ap.add_argument("--sweep-slug", default="casmi-e1rank-sweep")
+    ap.add_argument("--sweep-args", default="", help="аргументы casmi.e1.rank sweep (строкой; пусто — сетка модуля)")
+    ap.add_argument("--sweep-ref-kernel", default="casmi-e1rank",
+                    help="выход текущего ранкера (e1rank_oof.parquet — ориентир на тех же фолдах; '' — без)")
+    ap.add_argument("--sweep-out-name", default="ranker_e1lite_v2.pkl", help="имя финального pickle в выводе")
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ ('' — по умолчанию Kaggle)")
     args = ap.parse_args(argv)
     root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
     image = args.docker_image or None
     shard_slugs = [f"{args.prefix}-s{k}" for k in range(args.shards)]
+    if args.ranker_sweep:
+        if args.ranker or args.ranker_only or args.dev:
+            ap.error("--ranker-sweep собирает только кернел перебора: без --ranker / --ranker-only / --dev")
+        sweep_kernel(args, root, image, shard_slugs)
+        return
     if not args.ranker_only:
         n_q, hours, n_sh = ((DEV_QUERIES, min(args.hours, DEV_HOURS), 1) if args.dev
                             else (args.n_queries, args.hours, args.shards))

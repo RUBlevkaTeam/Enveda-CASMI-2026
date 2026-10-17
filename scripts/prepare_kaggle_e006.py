@@ -85,6 +85,24 @@ N кандидатов PubChem-канала (структуры вне пула)
    v1engine / V4CODE / V4MOD нет, casmi — только casmi.e1.*, банк — один ModelBank([_s0]). Несовместим с --no-e1,
    --base-src и --join-n; с --clean, --pc-e1, --e2-nofp, --bio-src, --robust, --e2rank2, шагом 0 — да. Без --clean из
    ячейки настройки убираются только пути v4b и проверка MANIFEST, датасеты v4b и fpnet-full1 отключаются.
+--e1-bank S0[,S1][,H] (m5, только с --e1-own): банк FPNet E1-lite — несколько НАШИХ моделей, ModelBank порта усредняет их
+   сырые логиты: S0 (S0/fpnet_S0.pt) и H (H/holdout_H.pt) — выход кернела слота S0 (casmi-e1fpnet-hs0), S1
+   (S1/fpnet_S1.pt) — второй кернел --pc-e1 (casmi-e1fpnet-s1). Ячейка E1-OWN находит каждую модель (ровно один файл,
+   sha256 в E1_OWN_INFO['bank'], find-имена и в кернелах банка), ячейка движка — ModelBank(_bank): пути — только из
+   наших кернелов, nbits каждой модели = пул, замер цены банка (FPNet-часть Engine.run ×N, печать и
+   E1_OWN_INFO['bank_timing']), средний |z| каждой модели и их среднего (bank_timing['mean_abs_logit']) и пометка о
+   моделях без BCE (S1: --w-bce 0, её логиты не привязаны к вероятностям и могут перевесить в среднем; ранкер E1-lite
+   обучен на строках банка из одной H — банк проверять отдельным вариантом m5b и его псевдо, а не вместе с другой
+   правкой); check_e1_own — один ModelBank(_bank) и _bank только оттуда. Кернел S1 добавляется в kernel_sources, если
+   его нет. 'S0' / без флага — побайтно прежнее.
+--e1-rank-kernel KERNEL [FILE] (только с --e1-own): ранкер E1-lite из выхода другого нашего кернела (по умолчанию
+   casmi-e1rank / ranker_e1lite.pkl; casmi-e1rank-sweep — ranker_e1lite_v2.pkl, иначе FILE обязателен); ячейка E1-OWN
+   ищет ровно один файл с этим путём (assert), проверки формата ранкера (kind e1lite, 94 признака) — прежние.
+   Описание раздела 5 называет кернелы --e1-own (и --e1-rank-kernel) как есть: со слагами по умолчанию текст прежний,
+   с другими (--e1-own foo-s0 foo-rank) раньше в нём оставались casmi-e1fpnet-hs0 / casmi-e1rank.
+--e2-depth N (m5): max_depth HGB-ранкеров Engine 2 в литералах ENG_FILES (casmi_engine.py RANK.GBM — nofp-ранкер, pv.py
+   CFG.GBM — pv-ранкер) 6 → N (dmitriigluzdov/casmi-26-from-spectra-to-structures v51: 7); eng_runner — assert до
+   E.main и печать в конце; источник — в заметке и в блоке Attribution. Без флага — побайтно E006.
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
@@ -102,6 +120,15 @@ N кандидатов PubChem-канала (структуры вне пула)
       --ours-kernel casmi-train-a4ptrain --e2rank2 --pc-e1 casmi-e1fpnet-hs0 casmi-e1fpnet-s1 --bio-src sergiomalv \\
       --robust --pc-rel 150 --gl-covered-only final --slug casmi26-clean-m4 --out clean_m4_kernel   # m3 + E1-lite + L0
       [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m4-pseudo --out clean_m4_pseudo]
+  python scripts/prepare_kaggle_e006.py ... <флаги m4> --e2-depth 7 \\
+      --slug casmi26-clean-m5a --out clean_m5a_kernel                   # m4 + только глубина 7 у E2 (первым на LB)
+  python scripts/prepare_kaggle_e006.py ... <флаги m4> --e1-bank S0,S1,H \\
+      --slug casmi26-clean-m5b --out clean_m5b_kernel                   # m4 + только банк E1 S0+S1+H
+      [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m5b-pseudo --out clean_m5b_pseudo]   # ворота банка: против
+                                                                        # m4-pseudo (BASE MRR / recall@60)
+  python scripts/prepare_kaggle_e006.py ... <флаги m4> --e1-bank S0,S1,H --e2-depth 7 \\
+      --slug casmi26-clean-m5 --out clean_m5_kernel                     # m4 + оба (только после m5a и m5b)
+      [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m5-pseudo --out clean_m5_pseudo]
 """
 from __future__ import annotations
 
@@ -1266,6 +1293,123 @@ ATTRIBUTION_E1_OWN = """- Engine 1 (this build): E1-lite. ahmedberatozer's v1 en
   no FPNet A/B/D, no fragnet or derivation priors. Pool popularity re-rank: dmitriigluzdov's `pool_lsid` / `pool_lpmid`.
 """
 
+# ---- --e1-bank (m5): банк FPNet E1-lite из нескольких НАШИХ моделей; --e1-rank-kernel: ранкер E1-lite из другого кернела
+# fpnet.ModelBank порта (src/casmi/e1/fpnet.py) грузит модели по списку путей; logits_el усредняет СЫРЫЕ логиты (и головы
+# элементов) моделей поэлементно (torch.stack(...).mean(0)), nbits банка — у первой модели: при разных nbits stack упал бы
+# только на первой молекуле — ячейка движка проверяет nbits каждой модели против пула заранее (assert вне try). Имя →
+# файл выхода кернела: S0 и H — кернел слота S0 (--e1-own, по умолчанию casmi-e1fpnet-hs0; H — без фолда 0 и структур
+# наших сплитов), S1 — второй кернел --pc-e1 (по умолчанию casmi-e1fpnet-s1; та же модель, что слот 1 PubChem-канала).
+# Банк 'S0' (по умолчанию) — сборка побайтно прежняя. Пары на псевдотесте (окно / формула, §31): S0 0.700 / 0.787,
+# S0+S1 0.710 / 0.795, S0+S1+H 0.715 / 0.797 (только f·z, не ранкер; +0.015 окна на 140 молекулах ≈ 2 молекулы, шум;
+# S0+H = S0). Ранкер E1-lite обучен на строках симуляции с банком H (одна модель): усреднение логитов меняет шкалу
+# признаков fz_* / fp_*. S1 обучена БЕЗ BCE (--w-bce 0, artifacts/kaggle/casmi-e1fpnet-s1/run.py JOBS; BCE держит z
+# логитами вероятностей — шапка src/casmi/e1/train.py, а fp_ll / fp_cos / fp_tan берут sigmoid(z)) и намного острее:
+# итоговый train CE при tau 25.28 — S1 0.435 (top1 0.89), S0 1.498 (0.745), H 1.213 (0.783), так что в простом среднем
+# сырых логитов S1 задаёт шкалу. Поэтому банк — не первым сабмитом и не вместе с другой правкой: m5a = m4 + только
+# --e2-depth, m5b = m4 + только --e1-bank (+ m5b-pseudo: BASE MRR / recall@60 против m4-pseudo — ворота банка); m5 (оба)
+# — после обоих. Ячейка движка печатает средний |z| каждой модели банка и пометку о моделях без BCE (E1_BANK_NO_BCE).
+E1_BANK_FILES = {"S0": PC_E1_MODELS[0], "S1": PC_E1_MODELS[1], "H": "H/holdout_H.pt"}
+E1_BANK_NO_BCE = ("S1",)                                         # модели банка, обученные с --w-bce 0
+E1_RANK_FILES = {"casmi-e1rank": "ranker_e1lite.pkl",            # известные кернелы ранкера → имя pickle в их выходе
+                 "casmi-e1rank-sweep": "ranker_e1lite_v2.pkl"}
+E1_BANK_MARK = "# E1-BANK (kratosyan):"
+# ячейка E1-OWN (шаблон, до fill): + E1_OWN_BANK, поиск каждой модели банка (ровно один файл, sha256), проверка find-имён
+# и в кернелах банка, банк в печати
+E1_BANK_CELL = [
+    ("E1_OWN_WEIGHTS, E1_OWN_BAD_FILES, E1_OWN_FIND_NAMES = __WEIGHTS__, __BAD_FILES__, __FIND_NAMES__\n",
+     "E1_OWN_WEIGHTS, E1_OWN_BAD_FILES, E1_OWN_FIND_NAMES = __WEIGHTS__, __BAD_FILES__, __FIND_NAMES__\n"
+     "# E1-BANK (kratosyan): банк FPNet движка — несколько НАШИХ моделей (имя, кернел, файл его выхода), S0 первой; ячейка\n"
+     "# движка грузит их одним ModelBank (логиты усредняются), чужих весов в банке нет (assert ниже и в ячейке движка)\n"
+     "E1_OWN_BANK = __BANK__\n"),
+    ("    E1_OWN_INFO[_k] = dict(kernel=_slug, file=_rel, path=_hits[0], sha256=sha256(_hits[0]))\n",
+     "    E1_OWN_INFO[_k] = dict(kernel=_slug, file=_rel, path=_hits[0], sha256=sha256(_hits[0]))\n"
+     "E1_OWN_INFO['bank'] = {}\n"
+     "for _n, _slug, _rel in E1_OWN_BANK:                 # E1-BANK: каждая модель — ровно один файл выхода нашего кернела\n"
+     "    _hits = glob.glob(os.path.join(_e1_input(_slug), '**', _rel), recursive=True)\n"
+     "    assert len(_hits) == 1 and os.path.isfile(_hits[0]), ('E1-OWN: модель банка', _n, _slug, _rel, _hits)\n"
+     "    E1_OWN_INFO['bank'][_n] = dict(kernel=_slug, file=_rel, path=_hits[0], sha256=sha256(_hits[0]))\n"
+     "assert (list(E1_OWN_INFO['bank']) == [_b[0] for _b in E1_OWN_BANK] and E1_OWN_BANK[0][0] == 'S0'\n"
+     "        and E1_OWN_INFO['bank']['S0']['path'] == E1_OWN_INFO['s0']['path']\n"
+     "        and len({_m['sha256'] for _m in E1_OWN_INFO['bank'].values()}) == len(E1_OWN_BANK)), \\\n"
+     "    ('E1-OWN: банк — S0 первой, без повторов имён и файлов', E1_OWN_INFO['bank'])\n"),
+    ("for _s in dict.fromkeys((E1_OWN_CODE,) + tuple(E1_OWN_KERNELS))\n",
+     "for _s in dict.fromkeys(\n"
+     "                     (E1_OWN_CODE,) + tuple(E1_OWN_KERNELS) + tuple(_b[1] for _b in E1_OWN_BANK))   # E1-BANK\n"),
+    ("'| S0', E1_OWN_INFO['s0']['path'], '| ranker',\n",
+     "'| S0', E1_OWN_INFO['s0']['path'], '| bank',\n      ' + '.join(E1_OWN_INFO['bank']), '| ranker',\n"),
+]
+E1_BANK_ENGINE_OLD = """bank = fpnet.ModelBank([_s0], device=dev)            # ровно наш S0: запасного пути нет
+assert len(bank.models) == 1 and bank.nbits == P.nbits, ('E1-OWN: банк S0 не под пул', len(bank.models), bank.nbits,
+                                                         P.nbits)
+print('engine FP bank: our S0', _s0, flush=True)
+"""
+E1_BANK_ASSIGN = "_bank = [E1_OWN_INFO['bank'][_n]['path'] for _n, _k, _f in E1_OWN_BANK]"
+E1_BANK_CALL = "fpnet.ModelBank(_bank, device=dev)"
+E1_BANK_ENGINE_NEW = E1_BANK_MARK + """ банк — наши модели E1_OWN_BANK (ячейка E1-OWN: ровно один файл каждой, sha256),
+# S0 первой; ModelBank усредняет сырые логиты моделей (logits_el), nbits — у первой, поэтому у каждой — как у пула
+""" + E1_BANK_ASSIGN + """
+assert _bank[0] == _s0 and all(_p.endswith(os.sep + _f) and os.path.realpath(_p).startswith(
+    os.path.realpath(_e1_input(_k)) + os.sep) for _p, (_n, _k, _f) in zip(_bank, E1_OWN_BANK)), \\
+    ('E1-OWN: банк FPNet не из наших кернелов', _bank)
+_tb = time.time()
+bank = """ + E1_BANK_CALL + """   # ровно наш банк: запасного пути нет
+_tb = time.time() - _tb
+assert len(bank.models) == len(_bank) and all(int(_m.nbits) == P.nbits for _m in bank.models), \\
+    ('E1-OWN: банк не под пул', [int(_m.nbits) for _m in bank.models], P.nbits)
+# цена банка: каждый вызов logits_el — прямой проход каждой модели (на молекулу два вызова: её спектры и объединённые по
+# полярности), то есть FPNet-часть Engine.run ×N к одному S0; замер — синтетическая молекула (3 спектра + 1 объединённый)
+_pm, _pi = fpnet.prep_peaks(np.linspace(60.0, 400.0, 230), np.linspace(1.0, 0.01, 230), 401.0)
+_its = [dict(mz=_pm, it=_pi, prec=401.0, adduct_ix=0, ce=40.0, ce_known=1.0, n_merged=1, mode=1.0)] * 3
+bank.logits_el(_its)                                 # прогрев
+_tc = time.time(); bank.logits_el(_its); bank.logits_el(_its[:1]); _tc = time.time() - _tc
+E1_OWN_INFO['bank_timing'] = dict(n_models=len(bank.models), load_s=round(_tb, 3), molecule_s=round(_tc, 5))
+print('engine FP bank: our', ' + '.join(E1_OWN_INFO['bank']), _bank, flush=True)
+print(f'E1-OWN: FPNet bank of {len(bank.models)} models on {dev} (inference x{len(bank.models)} of S0 alone): '
+      f'load {_tb:.1f}s, {_tc * 1000:.1f} ms per molecule, ~{_tc * 400:.0f}s per 400 molecules', flush=True)
+# шкала логитов: средний |z| каждой модели банка (копия банка из одной модели) и их среднего на той же синтетической
+# молекуле — простое среднее сырых логитов задаёт модель с крупными |z|; ранкер E1-lite обучен на строках банка из
+# одной H
+import copy as _copy
+_za = {}
+for _bnm, _bm in zip(E1_OWN_INFO['bank'], bank.models):
+    _bv = _copy.copy(bank); _bv.models = [_bm]
+    _za[_bnm] = round(float(np.abs(_bv.logits(_its)).mean()), 4)
+del _bv, _bm                                           # ни одна ссылка на модели, кроме bank (ICE: del E, bank)
+_za['mean'] = round(float(np.abs(bank.logits(_its)).mean()), 4)
+E1_OWN_INFO['bank_timing']['mean_abs_logit'] = _za
+print('E1-OWN: mean |logit| per bank model and of their average (synthetic molecule):', _za, flush=True)
+_bnb = [_bnm for _bnm in E1_OWN_INFO['bank'] if _bnm in """ + repr(E1_BANK_NO_BCE) + """]
+if _bnb:
+    print('E1-OWN: note: bank models trained without BCE (--w-bce 0):', _bnb, '- their raw logits are not anchored as '
+          'probability logits and may dominate the plain mean (mean |logit| above); the E1-lite ranker was trained on '
+          'simulation rows of bank H alone', flush=True)
+"""
+E1_BANK_DOC_OLD = "Its FPNet bank is our model S0 (`casmi-e1fpnet-hs0`, our training\nloop on `train.parquet`)"
+E1_BANK_ATTR_OLD = "with our FPNet S0\n  (`__S0__`, our training loop, train.parquet only) as its FP bank"
+E1_BANK_CREDITS_OLD = "on our FPNet S0 and our ranker"
+
+# ---- --e2-depth N (m5): max_depth HGB-ранкеров Engine 2 (dmitriigluzdov/casmi-26-from-spectra-to-structures v51: 6 → 7,
+# LB 0.446 → 0.450 по его замеру; docs/public-notebooks-2026-10-17.md п. 1). Литералы ENG_FILES: casmi_engine.py RANK.GBM
+# (nofp-ранкер fit_rankers) и pv.py CFG.GBM (pv-ранкер fit_pv_rankers; с --e2-nofp не вызывается). eng_runner GBM не
+# переопределяет (только W_A / SEEDS / N_ANALOG) — проверка в нём (assert до E.main: сбой → ENG пуст → assert покрытия
+# Engine 2 роняет ноутбук) и печать в конце (её видно в хвосте stdout, который печатает ячейка). Без флага — побайтно E006.
+E2_DEPTH_GBM = ("    GBM = dict(max_depth=6, max_iter=500, learning_rate=0.03, min_samples_leaf=80, "
+                "l2_regularization=1.0)\n")
+E2_DEPTH_FILES = (("casmi_engine.py", "class RANK:"), ("pv.py", "class CFG:"))   # (файл, якорь его литерала)
+E2_DEPTH_RUNNER_ANCHOR = "E.RANK.W_A = (0.35, 0.55)"
+E2_DEPTH_RUNNER_OLD = "    E.RANK.W_A = (0.35, 0.55); E.RANK.SEEDS = (0, 1); E.CFG.N_ANALOG = 200\n"
+E2_DEPTH_RUNNER_CHECK = ("    assert E.RANK.GBM['max_depth'] == {n} and E.CFG.GBM['max_depth'] == {n}, "
+                         "('E2-DEPTH', E.RANK.GBM, E.CFG.GBM)   # E2-DEPTH (kratosyan)\n")
+E2_DEPTH_DONE_OLD = "    print('engine lists', len(res), f'{time.time()-T0:.0f}s', flush=True)\n"
+E2_DEPTH_DONE_PRINT = ("    print('E2-DEPTH (kratosyan): HGB max_depth', E.RANK.GBM['max_depth'], '(RANK.GBM, nofp ranker) /',\n"
+                       "          E.CFG.GBM['max_depth'], '(CFG.GBM, pv ranker); E006: 6', flush=True)\n")
+# источник глубины — и в блоке Attribution первой ячейки (после пункта Engine 2), если он есть в сборке
+E2_DEPTH_ATTR_AT = "- ahmedberatozer: candidate pool"
+E2_DEPTH_ATTR = ("- Engine 2 rankers (this build): HistGradientBoosting max_depth {n} instead of 6 "
+                 "(RANK.GBM / CFG.GBM), the change of\n  dmitriigluzdov's public notebook "
+                 "`casmi-26-from-spectra-to-structures` v51 (6 -> 7; by the author's note first\n  used by "
+                 "ghazarosbarseghyan91 / evgendvorkin v14, not verified by us).\n")
+
 # яч. 29 (финальный проход): хвост DreaMS (hengck23) — глобальный поиск dreams_np_*.npy по всем датасетам
 DREAMS_GLOB_OLD = "_dm_paths = sorted(glob.glob('/kaggle/input/**/dreams_np_mass.npy', recursive=True))\n"
 DREAMS_GLOB_NEW = ("_dm_paths = []   # NO-DREAMS (kratosyan): хвост DreaMS (hengck23-dreams-enveda-casmi26) удалён — "
@@ -1784,6 +1928,32 @@ def e1_own_find_names() -> tuple[str, ...]:
     return tuple(sorted(set(BIO_FIND_NAMES) | set(E1_OWN_FIND_EXTRA)))
 
 
+def _subst(s: str, pairs) -> str:
+    """Замены pairs в строке s, каждая — ровно одно вхождение (как patch_cell, но для шаблона)."""
+    for old, new in pairs:
+        assert s.count(old) == 1, (old[:60], s.count(old))
+        s = s.replace(old, new)
+    return s
+
+
+def e1_bank_spec(args) -> tuple[tuple[str, str, str], ...]:
+    """Банк FPNet E1-lite: ((имя, кернел, файл его выхода), ...), S0 первой. S0 и H — из кернела слота S0 (--e1-own),
+    S1 — из второго кернела --pc-e1 (без него — casmi-e1fpnet-s1). Без --e1-bank — один S0 (сборка прежняя)."""
+    kern = {"S0": args.e1_own[0], "H": args.e1_own[0], "S1": args.pc_e1[1] if args.pc_e1 else PC_E1_KERNELS[1]}
+    return tuple((n, kern[n], E1_BANK_FILES[n]) for n in (getattr(args, "e1_bank", None) or ["S0"]))
+
+
+def e1_bank_label(args) -> str | None:
+    """'S0 + S1 + H' для банка из нескольких моделей; None — банк один S0 (тексты сборки прежние)."""
+    bank = e1_bank_spec(args)
+    return " + ".join(n for n, _, _ in bank) if len(bank) > 1 else None
+
+
+def e1_bank_kernels(args) -> list[str]:
+    """Кернелы моделей банка без повторов, в порядке банка."""
+    return list(dict.fromkeys(k for _, k, _ in e1_bank_spec(args)))
+
+
 def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
     """--e1-own (WP7): Engine 1 = E1-lite на наших весах — по шапке src/casmi/e1/rank.py. Перед ячейкой кода движка —
     ячейка E1-OWN (порт MIT, S0, ранкер: громкие assert; E1CODE/casmi/e1 — ссылки на модули порта); ячейка кода движка —
@@ -1791,30 +1961,54 @@ def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
     BASE — Engine.run + rank_score(X, FEATURES), POOLPOP как в E006; ICE — del E, bank; run_manifest — families=[] и
     E1_OWN_INFO. Без --clean из ячейки настройки убираются пути v4b и проверка MANIFEST (пути v3 остаются; с --clean это
     делают C7_V_OLD / C7_MAN_OLD). --robust: модуль порта с max(set(adducts), …) — копией с правкой, а не ссылкой.
-    → (датасеты, заметка)."""
+    --e1-bank (больше одной модели): ячейка E1-OWN ищет каждую модель банка (E1_BANK_CELL), ячейка движка грузит их
+    одним ModelBank(_bank) с проверкой путей и nbits и замером цены банка (E1_BANK_ENGINE_NEW). --e1-rank-kernel:
+    второй кернел и имя pickle ранкера (args.e1_rank_file). Без этих флагов — побайтно прежнее. Описание раздела 5
+    называет кернелы args.e1_own как есть (со слагами по умолчанию — текст E1_OWN_DOC). → (датасеты, заметка)."""
     kernels = tuple(args.e1_own)
-    replace_cell(nb, "## 5. Engine 1:", E1_OWN_DOC)
+    files = (E1_OWN_FILES[0], getattr(args, "e1_rank_file", None) or E1_OWN_FILES[1])
+    bank, label = e1_bank_spec(args), e1_bank_label(args)
+    doc = E1_OWN_DOC
+    if label:
+        doc = _subst(doc, [(E1_BANK_DOC_OLD, f"Its FPNet bank averages our models {label} ("
+                            + ", ".join(f"`{k}`" for k in e1_bank_kernels(args)) + ";\nour training loop on "
+                            "`train.parquet`)")])
+    doc = doc.replace("(`casmi-e1fpnet-hs0`, our training", f"(`{kernels[0]}`, our training").replace(
+        "(`casmi-e1rank`, trained", f"(`{kernels[1]}`, trained")
+    replace_cell(nb, "## 5. Engine 1:", doc)
     i_code = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"
                   and "from casmi.build import build_spec_cache" in "".join(c["source"]))
-    cell = fill(E1_OWN_CELL, {"__KERNELS__": repr(kernels), "__FILES__": repr(E1_OWN_FILES),
-                              "__CODE__": repr(PC_E1_CODE), "__MODULES__": repr(E1_OWN_MODULES),
-                              "__LICENSE__": repr(E1_OWN_LICENSE), "__WEIGHTS__": repr(E1_OWN_WEIGHTS),
-                              "__BAD_FILES__": repr(E1_OWN_BAD_FILES), "__FIND_NAMES__": repr(e1_own_find_names()),
-                              "__TIE_FIX__": repr(bool(args.robust))})
+    values = {"__KERNELS__": repr(kernels), "__FILES__": repr(files),
+              "__CODE__": repr(PC_E1_CODE), "__MODULES__": repr(E1_OWN_MODULES),
+              "__LICENSE__": repr(E1_OWN_LICENSE), "__WEIGHTS__": repr(E1_OWN_WEIGHTS),
+              "__BAD_FILES__": repr(E1_OWN_BAD_FILES), "__FIND_NAMES__": repr(e1_own_find_names()),
+              "__TIE_FIX__": repr(bool(args.robust))}
+    if label:
+        values["__BANK__"] = repr(bank)
+    cell = fill(_subst(E1_OWN_CELL, E1_BANK_CELL) if label else E1_OWN_CELL, values)
     assert cell.startswith(E1_OWN_MARK)
     nb["cells"].insert(i_code, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                 "source": cell.splitlines(keepends=True)})
     patch_cell(nb, "from casmi.build import build_spec_cache", E1_OWN_CACHE)
-    replace_cell(nb, "import v1engine", E1_OWN_ENGINE)
-    patch_cell(nb, "## 6. Main candidate lists", E1_OWN_BASE_DOC)
+    replace_cell(nb, "import v1engine", _subst(E1_OWN_ENGINE, [
+        ("= our S0 only (no fallback)", f"= our {label} (logits averaged; no fallback)"),
+        (E1_BANK_ENGINE_OLD, E1_BANK_ENGINE_NEW)]) if label else E1_OWN_ENGINE)
+    patch_cell(nb, "## 6. Main candidate lists", [(E1_OWN_BASE_DOC[0][0], E1_OWN_BASE_DOC[0][1].replace(
+        "our FPNet S0", f"our FPNets {label} with averaged logits")), E1_OWN_BASE_DOC[1]] if label else E1_OWN_BASE_DOC)
     patch_cell(nb, "POOLPOP_MU = 0.15", E1_OWN_BASE)
     patch_cell(nb, NO_E1_DEL_OLD, [(NO_E1_DEL_OLD, E1_OWN_DEL_NEW)])
     patch_cell(nb, NO_E1_MAN_OLD, [(NO_E1_MAN_OLD, E1_OWN_MAN_NEW)])
     if not args.clean:                          # с --clean ячейку настройки правят C7_V_OLD / C7_MAN_OLD (build)
         patch_cell(nb, E1_OWN_V4_OLD, [(E1_OWN_V4_OLD, E1_OWN_V4_NEW), (C7_MAN_OLD, E1_OWN_C7_MAN_NEW)])
+    nobce = [n for n, _, _ in bank if n in E1_BANK_NO_BCE] if label else []
+    bank_txt = (" + ".join(f"{f} ({k})" for _, k, f in bank) + f", logits averaged: FPNet inference x{len(bank)}"
+                + (f" ({' and '.join(nobce)} trained without the BCE term, --w-bce 0: its raw logits are not anchored "
+                   "as probability logits and may dominate the plain mean, while the E1-lite ranker was trained on "
+                   "simulation rows of H alone)"
+                   if nobce else "") if label else f"{files[0]} ({kernels[0]})")
     note = (f"engine 1 as E1-lite on our weights instead of ahmedberatozer's v4n: his v1 engine code (MIT) from our port "
-            f"{args.user}/{PC_E1_CODE}, FPNet bank = our {E1_OWN_FILES[0]} ({kernels[0]}), ranker = our LightGBM E1-lite "
-            f"on the engine's 94 features ({E1_OWN_FILES[1]}, {kernels[1]}); no fe_v4 feature families, no FPNet A/B/D, "
+            f"{args.user}/{PC_E1_CODE}, FPNet bank = our {bank_txt}, ranker = our LightGBM E1-lite "
+            f"on the engine's 94 features ({files[1]}, {kernels[1]}); no fe_v4 feature families, no FPNet A/B/D, "
             "no fragnet / derivation priors; the pool popularity re-rank of the base lists is kept (weight 0.15)"
             + ("; the engine picks the adduct of a merged spectrum deterministically (max over the list, not over a "
                "set: robustness)" if args.robust else ""))
@@ -1825,7 +2019,9 @@ def check_e1_own(nb: dict) -> None:
     """--e1-own: путь V1FE / v4n не уцелел (по AST кода ячеек, без комментариев и строк): нет имён E1_OWN_NAMES_GONE
     (обёртка V, MANIFEST, v1engine, пути v4b), casmi импортируется только как casmi.e1.* (и сам пакет casmi — обёртка
     E1CODE), ровно одна ячейка E1-OWN задаёт E1CODE, банк FPNet — один вызов ModelBank([_s0]) в ячейке движка, и только
-    там присваивается bank. Иначе ValueError."""
+    там присваивается bank; банк из нескольких моделей (--e1-bank) — один вызов ModelBank(_bank) там же, _bank
+    присваивается только там и ровно E1_BANK_ASSIGN (пути из E1_OWN_INFO['bank']) рядом с проверками E1_BANK_ENGINE_NEW,
+    E1_OWN_BANK — только в ячейке E1-OWN. Иначе ValueError."""
     cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
     bad = []
     for i, s in cells:
@@ -1847,12 +2043,24 @@ def check_e1_own(nb: dict) -> None:
     calls = [(i, ast.unparse(n)) for i, s in cells for n in ast.walk(ast.parse(s))
              if isinstance(n, ast.Call) and ast.unparse(n.func).split(".")[-1] == "ModelBank"]
     engine = [i for i, s in cells if s.startswith(E1_OWN_ENGINE.split("\n")[0])]
-    ok_bank = (len(engine) == 1 and banks == engine and calls == [(engine[0], "fpnet.ModelBank([_s0], device=dev)")]
-               and "\n_s0 = E1_OWN_INFO['s0']['path']\n" in dict(cells)[engine[0]])
+    lists = [i for i, s in cells if "_bank" in _stored_names(s)]          # --e1-bank: список путей банка
+    bank_sets = [i for i, s in cells if "E1_OWN_BANK" in _stored_names(s)]
+    ok_bank = len(engine) == 1 and banks == engine and "\n_s0 = E1_OWN_INFO['s0']['path']\n" in dict(cells)[engine[0]]
+    if ok_bank and calls == [(engine[0], "fpnet.ModelBank([_s0], device=dev)")]:
+        ok_bank = not lists and not bank_sets
+    elif ok_bank and calls == [(engine[0], E1_BANK_CALL)]:
+        src = dict(cells)[engine[0]]
+        tree = ast.parse(src)
+        stores = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "_bank" and isinstance(n.ctx, ast.Store)]
+        assigns = [ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Assign) and any(t in stores for t in n.targets)]
+        ok_bank = (lists == engine and len(stores) == 1 and assigns == [E1_BANK_ASSIGN] and E1_BANK_ENGINE_NEW in src
+                   and bank_sets == hosts)
+    else:
+        ok_bank = False
     if bad or len(hosts) != 1 or setters != hosts or not ok_bank:
         raise ValueError(f"--e1-own: в ноутбуке остался путь Engine 1 v4n или банк / E1CODE задаётся не там: имена и "
                          f"импорты {bad}; ячейка E1-OWN {hosts}, E1CODE {setters}; ячейка движка {engine}, bank {banks}, "
-                         f"ModelBank {calls}")
+                         f"ModelBank {calls}, _bank {lists}, E1_OWN_BANK {bank_sets}")
 
 
 def patch_bio(nb: dict, args) -> str:
@@ -1870,6 +2078,22 @@ def patch_bio(nb: dict, args) -> str:
                                .splitlines(keepends=True)})
     return (f"engine 2's ChEBI/LIPID MAPS structures from {BIO_DATASETS['sergiomalv']} instead of "
             f"{BIO_DATASETS['prvsiyan']} (engine code unchanged)")
+
+
+def patch_e2_depth(nb: dict, args) -> str:
+    """--e2-depth N: max_depth=N в RANK.GBM (casmi_engine.py) и CFG.GBM (pv.py) литералов ENG_FILES; в eng_runner —
+    assert до E.main и печать в конце. → заметка."""
+    n = int(args.e2_depth)
+    gbm = E2_DEPTH_GBM.replace("max_depth=6,", f"max_depth={n},")
+    assert gbm != E2_DEPTH_GBM
+    for _name, anchor in E2_DEPTH_FILES:
+        patch_literal(nb, "ENG_FILES = {", anchor, [(E2_DEPTH_GBM, gbm)])
+    patch_literal(nb, "ENG_FILES = {", E2_DEPTH_RUNNER_ANCHOR, [
+        (E2_DEPTH_RUNNER_OLD, E2_DEPTH_RUNNER_OLD + E2_DEPTH_RUNNER_CHECK.format(n=n)),
+        (E2_DEPTH_DONE_OLD, E2_DEPTH_DONE_OLD + E2_DEPTH_DONE_PRINT)])
+    return (f"engine 2's HistGradientBoosting rankers with max_depth {n} instead of 6 (RANK.GBM and CFG.GBM; "
+            "dmitriigluzdov/casmi-26-from-spectra-to-structures v51"
+            + ("; in this build only the nofp ranker runs" if args.e2_nofp else "") + ")")
 
 
 def fix_adduct_ties(nb: dict) -> int:
@@ -2021,11 +2245,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          f"{E1_OWN_FILES[0]}, второго — ранкер {E1_OWN_FILES[1]} (без значений: "
                          f"{' '.join(E1_OWN_KERNELS)}); код движка — MIT-порт <user>/{PC_E1_CODE}; без V1FE, семейств "
                          "fe_v4, fe_A/B/D, fragnet и приоров derivation; несовместим с --no-e1")
+    ap.add_argument("--e1-bank", default=None, metavar="S0[,S1][,H]",
+                    help="банк FPNet E1-lite из наших моделей (логиты усредняются): S0 первой, ещё S1 (второй кернел "
+                         "--pc-e1, по умолчанию casmi-e1fpnet-s1) и/или H (H/holdout_H.pt кернела слота S0); без флага / "
+                         "'S0' — один S0, сборка прежняя")
+    ap.add_argument("--e1-rank-kernel", nargs="+", default=None, metavar="KERNEL",
+                    help="ранкер E1-lite из выхода другого нашего кернела: KERNEL [FILE] (FILE — путь pickle в выходе; "
+                         f"для {', '.join(f'{k} — {f}' for k, f in E1_RANK_FILES.items())} можно не указывать)")
+    ap.add_argument("--e2-depth", type=int, default=None, metavar="N",
+                    help="max_depth HGB-ранкеров Engine 2 (RANK.GBM и CFG.GBM; E006 — 6, dmitriigluzdov v51 — 7)")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    args.e1_rank_file = E1_OWN_FILES[1]
+    if (args.e1_bank is not None or args.e1_rank_kernel is not None) and args.e1_own is None:
+        ap.error("--e1-bank и --e1-rank-kernel — только с --e1-own (банк и ранкер E1-lite)")
     if args.e1_own is not None:
+        explicit = list(args.e1_own)
         if not args.e1_own:
             args.e1_own = list(E1_OWN_KERNELS)
         if len(args.e1_own) != 2 or any("/" in k or not k for k in args.e1_own):
@@ -2035,6 +2272,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error("--e1-own и --no-e1: Engine 1 либо E1-lite на наших весах, либо выключен")
         if args.join_n > 0:
             ap.error("--join-n встраивает PubChem в обёртку V1FE v4n (pc_join.install(E, V)) — с --e1-own несовместим")
+        if args.e1_rank_kernel is not None:
+            if len(args.e1_rank_kernel) > 2:
+                ap.error("--e1-rank-kernel: KERNEL [FILE]")
+            kern = args.e1_rank_kernel[0]
+            rfile = args.e1_rank_kernel[1] if len(args.e1_rank_kernel) == 2 else E1_RANK_FILES.get(kern)
+            if "/" in kern or not kern:
+                ap.error("--e1-rank-kernel: слаг нашего кернела без '<user>/'")
+            if rfile is None:
+                ap.error(f"--e1-rank-kernel {kern}: имя pickle ранкера неизвестно — укажите вторым значением "
+                         f"(известные: {E1_RANK_FILES})")
+            if (not rfile.endswith(".pkl") or rfile.startswith("/") or any(p in ("", ".", "..") for p in rfile.split("/"))
+                    or any(c in rfile for c in "*?[")):
+                ap.error(f"--e1-rank-kernel: файл ранкера — относительный путь *.pkl без шаблонов: {rfile!r}")
+            if explicit and explicit[1] != kern:
+                ap.error(f"--e1-own задаёт кернел ранкера {explicit[1]}, --e1-rank-kernel — {kern}")
+            args.e1_own[1], args.e1_rank_file = kern, rfile
+        if args.e1_bank is not None:
+            names = [n.strip() for n in args.e1_bank.split(",")]
+            if names[0] != "S0" or len(set(names)) != len(names) or not set(names) <= set(E1_BANK_FILES):
+                ap.error(f"--e1-bank: S0 первой, без повторов, из {sorted(E1_BANK_FILES)}: {args.e1_bank!r}")
+            args.e1_bank = names
+    if args.e2_depth is not None and not (2 <= args.e2_depth <= 16 and args.e2_depth != 6):
+        ap.error("--e2-depth: 2…16 и не 6 (6 — E006, флаг не нужен)")
     if args.fill_empty_ours and not (args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1):
         ap.error("--fill-empty-ours берёт наш список OURS: нужен --ours-gap-beta / --ours-all-beta / --ours-nogl-beta "
                  "или --no-e1")
@@ -2099,6 +2359,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2NOFP_ENGINE)
         notes.append("engine 2 without fingerprint models: only the megayak nofp ranker (no prvsiyan FPNet, no pv ranker "
                      "on rank_train.npz, no PairTail)")
+    if args.e2_depth is not None:               # m5: глубина HGB-ранкеров Engine 2 (dmitriigluzdov v51)
+        notes.append(patch_e2_depth(nb, args))
     if args.e2_nofp or args.clean:
         drop_dreams_tail(nb)
         patch_cell(nb, V11_DREAMS_OLD, [(V11_DREAMS_OLD, V11_DREAMS_NEW)])
@@ -2239,9 +2501,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.clean or args.no_e1 or args.e2_nofp or args.e1_own:   # WP0: атрибуция в первой ячейке + пометки в титрах
         credits = [CREDITS_MORE]
         if args.no_e1 or args.e1_own:
+            label = e1_bank_label(args) if args.e1_own else None
             credits.append((CREDITS_E1[0], (CREDITS_E1_OWN if args.e1_own else CREDITS_E1[1]).replace(
                 "__PC_FP__", ", nor the FPNet A+B of the PubChem channel" if args.clean or args.pc_ours or args.pc_e1
-                else "; the PubChem channel still uses his FPNet A+B")))
+                else "; the PubChem channel still uses his FPNet A+B").replace(
+                E1_BANK_CREDITS_OLD, f"on our FPNets {label} and our ranker" if label else E1_BANK_CREDITS_OLD)))
         if args.e2_nofp:
             credits.append(CREDITS_PV)
         if args.e2_nofp or args.clean:
@@ -2261,8 +2525,17 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             attribution = [attribution[0].replace(BIO_ATTR_OLD, BIO_ATTR_NEW[args.bio_src])]
         if args.e1_own:
             assert attribution[0].count(ATTRIBUTION_E1_AT) == 1
-            attribution = [attribution[0].replace(ATTRIBUTION_E1_AT, ATTRIBUTION_E1_OWN.replace(
+            att_e1 = ATTRIBUTION_E1_OWN
+            if e1_bank_label(args):                 # --e1-bank: банк из нескольких наших моделей
+                att_e1 = _subst(att_e1, [(E1_BANK_ATTR_OLD, f"with our FPNets {e1_bank_label(args)}\n  ("
+                                          + ", ".join(f"`{k}`" for k in e1_bank_kernels(args))
+                                          + "; our training loop, train.parquet only; logits averaged) as its FP bank")])
+            attribution = [attribution[0].replace(ATTRIBUTION_E1_AT, att_e1.replace(
                 "__S0__", args.e1_own[0]).replace("__RANK__", args.e1_own[1]) + ATTRIBUTION_E1_AT)]
+        if args.e2_depth is not None:           # --e2-depth: источник правки (dmitriigluzdov v51) — и в атрибуции
+            assert attribution[0].count(E2_DEPTH_ATTR_AT) == 1
+            attribution = [attribution[0].replace(E2_DEPTH_ATTR_AT, E2_DEPTH_ATTR.format(n=args.e2_depth)
+                                                  + E2_DEPTH_ATTR_AT)]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -2294,6 +2567,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.pc_e1) if f"{args.user}/{k}" not in kernels]
     if args.e1_own:                             # банк S0 и ранкер E1-lite (наши веса)
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.e1_own) if f"{args.user}/{k}" not in kernels]
+        kernels += [f"{args.user}/{k}" for k in e1_bank_kernels(args) if f"{args.user}/{k}" not in kernels]   # --e1-bank
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -2329,7 +2603,10 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; PubChem — канал E006 на наших FPNet ({', '.join(args.pc_e1)})" if args.pc_e1 else "")
           + (f"; ChEBI/LIPID MAPS: {args.bio_src}" if args.bio_src else "")
           + ("; robust" if args.robust else "")
-          + (f"; Engine 1 — E1-lite на наших весах ({', '.join(args.e1_own)})" if args.e1_own else ""))
+          + (f"; Engine 1 — E1-lite на наших весах ({', '.join(args.e1_own)})" if args.e1_own else "")
+          + (f"; банк E1: {e1_bank_label(args)}" if args.e1_own and e1_bank_label(args) else "")
+          + (f"; ранкер E1: {args.e1_rank_file}" if args.e1_own and args.e1_rank_file != E1_OWN_FILES[1] else "")
+          + (f"; E2 max_depth {args.e2_depth}" if args.e2_depth is not None else ""))
 
 
 if __name__ == "__main__":

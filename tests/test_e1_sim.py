@@ -498,7 +498,14 @@ def test_run_cli_dry_run_and_bank_guard(world, tmp_path):
 
 # ------------------------------------------------------------------------------------------------ ранкер
 def _synthetic_rows(tmp: Path, n_groups: int = 120, seed: int = 0):
-    """Строки с сигналом в fz и lib_max: у истинной они выше в среднем."""
+    """Строки с сигналом в fz и lib_max: у истинной они выше в среднем (шард 0, две части)."""
+    df, groups = _synthetic_frames(n_groups, seed)
+    df.iloc[: len(df) // 2].to_parquet(tmp / "rows_s0_p000.parquet", index=False)
+    df.iloc[len(df) // 2:].to_parquet(tmp / "rows_s0_p001.parquet", index=False)
+    groups.to_parquet(tmp / "groups_s0.parquet", index=False)
+
+
+def _synthetic_frames(n_groups: int = 120, seed: int = 0) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     rows, groups = [], []
     for g in range(n_groups):
@@ -512,10 +519,7 @@ def _synthetic_rows(tmp: Path, n_groups: int = 120, seed: int = 0):
         keys = [f"K{g:05d}_{i:03d}" for i in range(n)]
         rows.append(pd.DataFrame(X, columns=list(FEATURES)).assign(gid=g, label=y, pid=np.arange(n), ckey=keys))
         groups.append(dict(gid=g, cls=cls, mode="enveda" if g % 2 else "np", key=f"S{g:06d}", done=True, n_pos=int(y.sum())))
-    df = pd.concat(rows)[sim.META_COLS + list(FEATURES)]
-    df.iloc[: len(df) // 2].to_parquet(tmp / "rows_s0_p000.parquet", index=False)
-    df.iloc[len(df) // 2:].to_parquet(tmp / "rows_s0_p001.parquet", index=False)
-    pd.DataFrame(groups).to_parquet(tmp / "groups_s0.parquet", index=False)
+    return pd.concat(rows)[sim.META_COLS + list(FEATURES)], pd.DataFrame(groups)
 
 
 def test_group_metrics_dedup_like_notebook():
@@ -564,6 +568,282 @@ def test_ranker_on_simulated_rows(world, tmp_path):
     assert rank.main(["check", str(rk)]) == 0
 
 
+# ------------------------------------------------------------------------------- гиперпараметры ранкера и перебор
+def _train(tmp: Path, out: Path, *extra: str) -> dict:
+    rank.main(["train", "--rows", str(tmp / "rows_s*_p*.parquet"), "--groups", str(tmp / "groups_s*.parquet"),
+               "--out", str(out), "--threads", "2", *extra])
+    return json.loads(Path(str(out) + ".json").read_text())
+
+
+def _tree_params(model_str: str) -> dict:
+    """Раздел parameters строки модели LightGBM: [ключ: значение]."""
+    sec = model_str.split("\nparameters:\n", 1)[1].split("\nend of parameters", 1)[0]
+    return dict(ln.strip("[]").split(": ", 1) for ln in sec.splitlines() if ln.startswith("[") and ": " in ln)
+
+
+def test_make_params_overrides_and_defaults():
+    from casmi.e1.ranker import DEFAULT_PARAMS
+
+    assert rank.make_params(3) == dict(DEFAULT_PARAMS, num_threads=3)          # без переопределений — как раньше
+    assert rank.make_params(3, None, num_leaves=None, learning_rate=None) == dict(DEFAULT_PARAMS, num_threads=3)
+    p = rank.make_params(2, '{"lambda_l2": 2.5}', num_leaves=7, min_data_in_leaf=5, learning_rate=0.1, max_depth=4)
+    assert (p["num_leaves"], p["min_data_in_leaf"], p["learning_rate"], p["max_depth"], p["lambda_l2"]) == (7, 5, 0.1, 4, 2.5)
+    assert {k: v for k, v in p.items() if k not in ("num_leaves", "min_data_in_leaf", "learning_rate", "max_depth",
+                                                    "lambda_l2", "num_threads")} == \
+        {k: v for k, v in DEFAULT_PARAMS.items() if k not in ("num_leaves", "min_data_in_leaf", "learning_rate",
+                                                              "max_depth", "lambda_l2", "num_threads")}
+    assert rank.make_params(2, '{"num_leaves": 7}', num_leaves=7)["num_leaves"] == 7      # совпадает — можно
+    with pytest.raises(ValueError, match="num_leaves"):
+        rank.make_params(2, '{"num_leaves": 15}', num_leaves=7)
+    with pytest.raises(ValueError, match="неизвестный"):
+        rank.make_params(2, None, bagging_fraction=0.5)
+    # CLI train: флаги → те же ключи; без флагов — прежний params_for (DEFAULT_PARAMS + потоки + --params)
+    base = ["train", "--rows", "r", "--groups", "g", "--out", "o", "--threads", "2"]
+    a = rank.build_parser().parse_args(base)
+    assert rank.params_for(a) == dict(DEFAULT_PARAMS, num_threads=2)
+    a = rank.build_parser().parse_args(base + ["--num-leaves", "127", "--min-data-in-leaf", "200", "--learning-rate",
+                                               "0.05", "--params", '{"feature_fraction": 0.5}'])
+    assert rank.params_for(a) == dict(DEFAULT_PARAMS, num_threads=2, num_leaves=127, min_data_in_leaf=200,
+                                      learning_rate=0.05, feature_fraction=0.5)
+
+
+def test_ranker_train_overrides_reach_boosters(tmp_path):
+    pytest.importorskip("lightgbm")
+    _synthetic_rows(tmp_path)
+    rep = _train(tmp_path, tmp_path / "a.pkl", "--rounds", "6", "--seeds", "0", "--folds", "1", "--num-leaves", "5",
+                 "--min-data-in-leaf", "7", "--learning-rate", "0.2", "--max-depth", "3")
+    with open(tmp_path / "a.pkl", "rb") as f:
+        RK = pickle.load(f)
+    assert (RK["params"]["num_leaves"], RK["params"]["min_data_in_leaf"], RK["params"]["learning_rate"],
+            RK["params"]["max_depth"]) == (5, 7, 0.2, 3) and rep["params"] == RK["params"]
+    tp = _tree_params(RK["boosters"][0])
+    assert (tp["num_leaves"], tp["min_data_in_leaf"], tp["learning_rate"], tp["max_depth"]) == ("5", "7", "0.2", "3")
+    leaves = [int(ln.split("=")[1]) for ln in RK["boosters"][0].splitlines() if ln.startswith("num_leaves=")]
+    assert leaves and max(leaves) <= 5
+    # без флагов — параметры по умолчанию (63 листа, min_data_in_leaf 40, темп 0.03)
+    _train(tmp_path, tmp_path / "b.pkl", "--rounds", "2", "--seeds", "0", "--folds", "1")
+    with open(tmp_path / "b.pkl", "rb") as f:
+        RK = pickle.load(f)
+    assert RK["params"] == rank.make_params(2) and (RK["params"]["num_leaves"], RK["params"]["min_data_in_leaf"],
+                                                    RK["params"]["learning_rate"]) == (63, 40, 0.03)
+    with pytest.raises(ValueError, match="num_leaves"):
+        _train(tmp_path, tmp_path / "c.pkl", "--rounds", "2", "--folds", "1", "--num-leaves", "5", "--params",
+               '{"num_leaves": 9}')
+
+
+def test_fit_booster_matches_rankerbag_and_checkpoints():
+    pytest.importorskip("lightgbm")
+    from casmi.e1.ranker import RankerBag
+
+    df, _ = _synthetic_frames(60, seed=3)
+    X, y, g = df[list(FEATURES)].to_numpy(np.float32), df["label"].to_numpy(np.int8), df["gid"].to_numpy()
+    params = rank.make_params(1, None, num_leaves=7, min_data_in_leaf=5, learning_rate=0.1)
+    b = rank.fit_booster(X, y, g, params, 30, seed=2)
+    ref = RankerBag(FEATURES, params, 30).fit_one(X, y, g, None, seed=2)
+    assert b.model_to_string() == ref.model_to_string()                     # ровно RankerBag.fit_one
+    pts = rank.predict_checkpoints(b, X, [12, 5, 30, 40], threads=1)
+    assert sorted(pts) == [5, 12, 30, 40]
+    for r in (5, 12, 30):
+        assert np.allclose(pts[r], b.predict(X, num_iteration=r), atol=1e-10)
+    assert np.allclose(pts[40], b.predict(X), atol=1e-10)                    # деревьев меньше точки — скор после всех
+    b10 = rank.fit_booster(X, y, g, params, 10, seed=2)                      # первые 10 деревьев от числа раундов не зависят
+    assert np.allclose(rank.predict_checkpoints(b, X, [10])[10], b10.predict(X), atol=1e-10)
+    with pytest.raises(rank.Overtime):
+        rank.fit_booster(X, y, g, params, 30, seed=2, deadline=0.0)
+
+
+def test_sweep_grid_order_and_plan():
+    g = rank.build_grid(rank.SWEEP_LEAVES, rank.SWEEP_MIN_DATA, rank.SWEEP_LR_ROUNDS)
+    assert len(g) == 12 and len({c.name for c in g}) == 12
+    assert {(c.rounds, c.extra) for c in g if c.learning_rate == 0.05} == {((500, 1000, 1500), ())}
+    assert {(c.rounds, c.extra) for c in g if c.learning_rate == 0.03} == {((1000, 2000), (3000,))}
+    assert rank.Config(63, 50, 0.03, (1000, 2000), (3000,)).extended() == rank.Config(63, 50, 0.03, (1000, 2000, 3000))
+    assert rank.Config(63, 50, 0.03, (1000, 2000), (3000,)).extended().name == "nl63_md50_lr0.03"
+    assert rank.checkpoints(g[0], 500) == [500, 1000, 1500]
+    assert rank.checkpoints(g[-1], 500) == [500, 1000, 1500, 2000]                 # без расширения — без 3000
+    assert rank.checkpoints(g[-1].extended(), 500) == [500, 1000, 1500, 2000, 2500, 3000]
+    assert rank.parse_lr_rounds(["0.03:2000,1000+3000,2500"]) == [(0.03, (1000, 2000), (2500, 3000))]
+    with pytest.raises(ValueError, match="max-configs"):
+        rank.build_grid((15, 31, 63, 127), (50, 200), rank.SWEEP_LR_ROUNDS)
+    for bad in (["0.05"], ["x:500"], ["0.05:"], ["0.05:500", "0.05:1000"], ["0:500"], ["0.03:1000+500"],
+                ["0.03:1000+x"], ["0.03:+1000"]):
+        with pytest.raises(ValueError):
+            rank.parse_lr_rounds(bad)
+    with pytest.raises(ValueError, match="фаза 1"):                             # '+' у самого быстрого темпа
+        rank.build_grid((31,), (50,), ["0.05:500+1000", "0.03:1000"])
+    p1, p2 = rank.split_phases(g)
+    assert {c.learning_rate for c in p1} == {0.05} and len(p1) == len(p2) == 6
+    o = rank.phase2_order(p2, {(127, 50): 0.95, (31, 200): 0.97, (63, 50): 0.96})
+    assert [(c.num_leaves, c.min_data_in_leaf) for c in o[:3]] == [(31, 200), (63, 50), (127, 50)]
+    assert [(c.num_leaves, c.min_data_in_leaf) for c in o[3:]] == [(31, 50), (63, 200), (127, 200)]   # без скора — по сложности
+    # '+3000' — только у лучшего по фазе 1 (num_leaves, min_data_in_leaf); равный скор — меньшие; без скоров — никому
+    p2x, ext = rank.extend_phase2(p2, {(127, 50): 0.95, (31, 200): 0.97, (63, 50): 0.96})
+    assert ext == ["nl31_md200_lr0.03"] and [c.rounds for c in p2x if c.name in ext] == [(1000, 2000, 3000)]
+    assert all(c.rounds == (1000, 2000) for c in p2x if c.name not in ext) and [c.name for c in p2x] == [c.name for c in p2]
+    assert rank.extend_phase2(p2, {(127, 50): 0.9, (63, 200): 0.9})[1] == ["nl63_md200_lr0.03"]
+    assert rank.extend_phase2(p2, {})[1] == [] and rank.extend_phase2(p2, {(31, 50): 1.0}, top=0)[1] == []
+    assert len(rank.extend_phase2(p2, {(31, 50): 0.9, (63, 50): 0.8, (127, 50): 0.7}, top=2)[1]) == 2
+    # вся сетка по умолчанию с худшим финалом (127 листьев × 3000 раундов × 4 сида) — в пределах 9 ч; прежняя
+    # сетка 0.03: 1000/2000/3000 у всех — нет
+    plan = rank.sweep_plan(g, 1.145, 1.527, curve_step=500, budget_h=8.25, start_h=0.05)
+    assert plan["total_h"] <= 9.0 and plan["extended_worst"] == ["nl127_md50_lr0.03"]
+    assert plan["configs"][6]["config"] == "nl127_md50_lr0.03" and plan["configs"][6]["max_rounds"] == 3000
+    assert plan["n_fit"] >= 11 and plan["fit_total_h"] <= 8.25
+    g_old = rank.build_grid(rank.SWEEP_LEAVES, rank.SWEEP_MIN_DATA, ("0.05:500,1000,1500", "0.03:1000,2000,3000"))
+    assert rank.sweep_plan(g_old, 1.145, 1.527, curve_step=500)["total_h"] > 9.0
+    # оценка по логу casmi-e1rank: 500 раундов 63 листьев на фолде 1.145 млн строк ≈ 130 с
+    assert 500 * rank.RATE_S_PER_ROUND_MROW * 1.145 * rank.leaves_factor(63) == pytest.approx(130, rel=0.02)
+
+
+def _cand(nl, md, r, rr):
+    return dict(config=f"nl{nl}_md{md}", num_leaves=nl, min_data_in_leaf=md, rounds=r, sel_mrr=float(np.mean(rr)), rr=rr)
+
+
+def test_select_tie_tol_floor_and_one_se_opt_in():
+    n = 1000
+    base = np.full(n, 0.9)
+    near = base.copy(); near[:3] = 0.8                                         # −0.0003
+    far = base.copy(); far[:100] = 0.8                                         # −0.01
+    noisy = base + np.where(np.arange(n) % 2, 0.3, -0.306)                    # −0.003, SE ≈ 0.0095
+    best, simple, worse = _cand(127, 50, 1500, base), _cand(31, 50, 500, near), _cand(63, 200, 500, far)
+    ch, info = rank.select([best, simple, worse])                             # по умолчанию tie_tol 0.0005, без SE
+    assert ch is simple and [i["tie"] for i in info] == [True, True, False] and info[0]["best"] and info[1]["chosen"]
+    ch, _ = rank.select([best, simple, worse], tie_tol=0.0001)                # 0.0003 > 0.0001 — не ничья
+    assert ch is best
+    wide = _cand(31, 200, 500, noisy)
+    ch, info = rank.select([best, wide])                                       # отставание 0.003 при SE 0.0095: не ничья
+    assert ch is best and info[1]["se"] > 0.003 and not info[1]["tie"]
+    ch, info = rank.select([best, wide], tie_tol=0.0001, tie_se=True)         # правило одной SE — только по флагу
+    assert ch is wide and info[1]["tie"]
+    # пол: лучшая выше текущего ранкера — ничья ниже него не берётся; лучшая не выше — пол не действует
+    ch, info = rank.select([best, simple, worse], floor=0.8998)
+    assert ch is best and info[1]["below_floor"] and not info[1]["tie"] and not info[0]["below_floor"]
+    ch, info = rank.select([best, simple, worse], floor=0.8996)
+    assert ch is simple and not info[1]["below_floor"]
+    ch, info = rank.select([best, simple], floor=0.95)
+    assert ch is simple and not any(i["below_floor"] for i in info)
+    eq = _cand(63, 200, 1000, base)                                            # ничья по скору: меньше листьев всего
+    assert rank.select([best, eq], tie_tol=0.0)[0] is eq
+
+
+def test_select_heldout_scores_choice_on_unused_fold():
+    """Выбор вне фолда, оценка на фолде: B в целом лучше A только за счёт фолда 0 — на фолде 0 (выбор по 1, 2) берётся A,
+    на фолдах 1, 2 — B; оценка ниже смещённой выбором (оптимизм)."""
+    fold = np.repeat([0, 1, 2], 100)
+    a = np.full(300, 0.9)
+    b = np.where(fold == 0, 1.0, 0.86)
+    A, B = _cand(31, 50, 500, a), _cand(127, 50, 1500, b)
+    assert rank.select([A, B])[0] is B                                         # в выборке: 0.9067 против 0.9
+    ho = rank.select_heldout([A, B], fold, ref_rr=np.full(300, 0.88))
+    assert [(h["fold"], h["index"], h["config"], h["rounds"], h["n"]) for h in ho] == [
+        (0, 0, "nl31_md50", 500, 100), (1, 1, "nl127_md50", 1500, 100), (2, 1, "nl127_md50", 1500, 100)]
+    assert [h["mrr"] for h in ho] == pytest.approx([0.9, 0.86, 0.86]) and all(h["ref_mrr"] == pytest.approx(0.88) for h in ho)
+    assert np.average([h["mrr"] for h in ho], weights=[h["n"] for h in ho]) < B["sel_mrr"] - 0.03
+    one = rank.select_heldout([A, B], np.zeros(300, int))                      # вне фолда групп нет: выбор по всем, без оценки
+    assert len(one) == 1 and one[0]["index"] == 1 and one[0]["mrr"] is None
+
+
+def test_sweep_end_to_end_matches_train_cv(tmp_path):
+    lgb = pytest.importorskip("lightgbm")
+    _synthetic_rows(tmp_path)
+    ref = _train(tmp_path, tmp_path / "ref.pkl", "--rounds", "10", "--seeds", "0", "--folds", "3", "--num-leaves", "7",
+                 "--min-data-in-leaf", "5", "--learning-rate", "0.1", "--oof", str(tmp_path / "ref_oof.parquet"))
+    out = tmp_path / "sw" / "ranker_e1lite_v2.pkl"
+    rep = tmp_path / "sw" / "sweep.json"
+    rank.main(["sweep", "--rows", str(tmp_path / "rows_s*_p*.parquet"), "--groups", str(tmp_path / "groups_s*.parquet"),
+               "--out", str(out), "--report", str(rep), "--oof", str(tmp_path / "sw" / "oof.parquet"),
+               "--ref-oof", str(tmp_path / "ref_oof.parquet"), "--leaves", "3", "7", "--min-data", "5", "20",
+               "--lr-rounds", "0.2:5,10", "0.1:10,20+30", "--folds", "3", "--curve-step", "5", "--seeds", "0", "1",
+               "--threads", "2", "--select-cls", "1", "2", "--select-mode", "np"])
+    R = json.loads(rep.read_text())
+    assert R["grid"] == ["nl3_md5_lr0.2", "nl3_md20_lr0.2", "nl7_md5_lr0.2", "nl7_md20_lr0.2", "nl3_md5_lr0.1",
+                         "nl3_md20_lr0.1", "nl7_md5_lr0.1", "nl7_md20_lr0.1"]
+    assert R["order"][:4] == R["grid"][:4] and sorted(R["order"]) == sorted(R["grid"])   # фаза 1 — быстрый темп
+    assert all(c["status"] == "ok" for c in R["configs"].values())
+    G = pd.read_parquet(tmp_path / "groups_s0.parquet")
+    assert R["select"]["n"] == int((G["cls"].isin([1, 2]) & (G["mode"] == "np")).sum()) > 0
+    # CV перебора на точке = CV train с теми же параметрами и раундами (те же фолды, сид, Dataset)
+    pt = R["configs"]["nl7_md5_lr0.1"]["points"]["10"]
+    for k in ("all", "cls=1", "cls=2", "cls=3", "mode=np", "mode=enveda"):
+        assert pt[k]["mrr"] == pytest.approx(ref["cv"][k]["mrr"], abs=1e-12), k
+    assert R["ref"]["cv"]["sel"]["mrr"] == pytest.approx(pt["sel"]["mrr"], abs=1e-12)
+    # '+30' — только у конфига темпа 0.1 с лучшими по фазе 1 (num_leaves, min_data_in_leaf); он первый в фазе 2
+    s1 = {n: max(R["configs"][n]["points"][r]["sel"]["mrr"] for r in ("5", "10")) for n in R["grid"][:4]}
+    top = max(s1, key=lambda n: (s1[n], -int(n.split("_")[0][2:]), -int(n.split("_")[1][2:])))
+    assert R["extended"] == [top.replace("lr0.2", "lr0.1")] and R["order"][4] == R["extended"][0]
+    for name, c in R["configs"].items():                                     # точки: сетка + кривая через 5
+        assert sorted(map(int, c["points"])) == ([5, 10] if name.endswith("0.2") else
+                                                 [5, 10, 15, 20, 25, 30] if name in R["extended"] else [5, 10, 15, 20])
+        assert all(f["trees"] <= max(map(int, c["points"])) for f in c["folds"])
+        assert all(f["fold_s"] >= f["fit_s"] for f in c["folds"])          # замер темпа — фолд целиком
+    assert R["configs"][R["extended"][0]]["rounds_grid"] == [10, 20, 30]
+    tab = pd.read_csv(rep.with_suffix(".csv"))
+    assert len(tab) == 4 * 2 + 3 * 4 + 6 and tab["in_grid"].sum() == 17 and tab["chosen"].sum() == 1
+    assert tab["best"].sum() == 1
+    assert {"sel_mrr", "all_mrr", "all_rec60", "cls=1_mrr", "cls=3_mrr", "mode=np_mrr", "cv_min"} <= set(tab.columns)
+    ch = R["chosen"]
+    assert sum(i["chosen"] for i in R["selection"]) == 1 and len(R["selection"]) == 17
+    row = tab[tab["chosen"]].iloc[0]
+    assert (row["config"], int(row["rounds"])) == (ch["config"], ch["rounds"])
+    best = max(i["sel_mrr"] for i in R["selection"])
+    assert ch["sel"]["mrr"] >= best - rank.SWEEP_TIE_TOL - 1e-12 and ch["selection_biased"] is True
+    assert R["best"]["sel"]["mrr"] == pytest.approx(best) and R["best"]["retrain"].startswith("train --num-leaves ")
+    assert tab[tab["best"]].iloc[0]["config"] == R["best"]["config"]
+    ref_sel = R["ref"]["cv"]["sel"]["mrr"]
+    if best > ref_sel:                                                        # пол: выбор не ниже текущего ранкера
+        assert ch["sel"]["mrr"] >= ref_sel
+    assert R["ref"]["chosen_below_ref"] == (ch["sel"]["mrr"] < ref_sel) and R["ref"]["floor_applied"] == (best > ref_sel)
+    assert R["ref"]["chosen_minus_ref_sel"] == pytest.approx(ch["sel"]["mrr"] - ref_sel, abs=1e-12)
+    # без смещения выбора: выбор вне фолда, оценка на фолде; sel heldout — среднее по фолдам с весом групп
+    H = R["heldout"]
+    assert H["cv"]["all"]["n"] == 120 and H["cv"]["sel"]["n"] == R["select"]["n"] and len(H["per_fold"]) == 3
+    assert H["cv"]["sel"]["mrr"] == pytest.approx(np.average([h["mrr"] for h in H["per_fold"]],
+                                                             weights=[h["n"] for h in H["per_fold"]]), abs=1e-12)
+    assert H["optimism_sel"] == pytest.approx(ch["sel"]["mrr"] - H["cv"]["sel"]["mrr"], abs=1e-12)
+    assert H["minus_ref_sel"] == pytest.approx(H["cv"]["sel"]["mrr"] - ref_sel, abs=1e-12)
+    assert R["ref"]["heldout_minus_ref_sel"] == H["minus_ref_sel"]
+    # финал: формат ranker_e1lite.pkl (--e1-own), выбранный конфиг, 2 сида
+    with open(out, "rb") as f:
+        RK = pickle.load(f)
+    assert RK["kind"] == "e1lite" and RK["features"] == list(FEATURES) and len(RK["boosters"]) == 2
+    assert RK["seeds"] == [0, 1] and RK["rounds"] == ch["rounds"] and RK["lightgbm"] == lgb.__version__
+    assert {k: RK["params"][k] for k in ("num_leaves", "min_data_in_leaf", "learning_rate")} == ch["params"]
+    assert RK["cv"]["all"]["mrr"] == pytest.approx(ch["all"]["mrr"]) and RK["sweep"]["chosen"] == ch["config"]
+    assert RK["sweep"]["cv_selection_biased"] is True and "смещ" in RK["sweep"]["cv_note"]
+    assert RK["sweep"]["heldout"]["sel"]["mrr"] == pytest.approx(H["cv"]["sel"]["mrr"])
+    assert RK["sweep"]["best"]["config"] == R["best"]["config"] and RK["sweep"]["extended"] == R["extended"]
+    assert RK["sweep"]["chosen_below_ref"] == R["ref"]["chosen_below_ref"]
+    assert all(isinstance(b, str) for b in RK["boosters"])
+    assert _tree_params(RK["boosters"][0])["num_leaves"] == str(ch["params"]["num_leaves"])
+    X = np.random.default_rng(1).normal(0, 1, (9, len(FEATURES))).astype(np.float32)
+    assert np.isfinite(rank.notebook_rank_score(RK, X, list(FEATURES))).all()
+    assert rank.check(type("A", (), {"ranker": str(out)})())["n_boosters"] == 2
+    fin = json.loads(Path(str(out) + ".json").read_text())
+    assert fin["sweep"]["chosen"] == ch["config"] and fin["baselines"]["fz"]["all"]["n"] == 120
+    assert fin["cv_selection_biased"] is True and fin["cv_heldout"]["sel"]["mrr"] == pytest.approx(H["cv"]["sel"]["mrr"])
+    assert len(pd.read_parquet(tmp_path / "sw" / "oof.parquet")) == R["n_rows"]
+
+
+def test_sweep_budget_skips_and_rejects_swept_params(tmp_path):
+    pytest.importorskip("lightgbm")
+    _synthetic_rows(tmp_path)
+    base = ["sweep", "--rows", str(tmp_path / "rows_s*_p*.parquet"), "--groups", str(tmp_path / "groups_s*.parquet"),
+            "--out", str(tmp_path / "x.pkl"), "--leaves", "3", "--min-data", "5", "--lr-rounds", "0.2:5", "0.1:10",
+            "--folds", "3", "--threads", "1"]
+    with pytest.raises(SystemExit, match="бюджет"):
+        rank.main(base + ["--budget-hours", "0.001", "--hard-hours", "0.01"])
+    R = json.loads((tmp_path / "x.pkl.sweep.json").read_text())
+    assert R["status"] == "no_configs" and {c["status"] for c in R["configs"].values()} == {"skipped_budget"}
+    assert not (tmp_path / "x.pkl").exists()
+    with pytest.raises(ValueError, match="перебираемые"):
+        rank.main(base + ["--params", '{"num_leaves": 9}'])
+    with pytest.raises(ValueError, match="hard-hours"):
+        rank.main(base + ["--budget-hours", "2", "--hard-hours", "1"])
+    rank.main(base + ["--no-final", "--report", str(tmp_path / "nf.json")])            # только перебор
+    R = json.loads((tmp_path / "nf.json").read_text())
+    assert R["chosen"]["config"] in R["grid"] and "final" not in R and not (tmp_path / "x.pkl").exists()
+
+
 # ------------------------------------------------------------------------------------------------ сборщик кернелов
 def _load_builder():
     import importlib.util
@@ -594,6 +874,94 @@ def test_prepare_kaggle_e1sim_kernels(tmp_path):
     rk = json.loads((tmp_path / "casmi-e1rank" / "kernel-metadata.json").read_text())
     assert rk["kernel_sources"] == [f"kratosyan/casmi-e1sim-s{k}" for k in range(3)] and rk["enable_gpu"] is False
     compile((tmp_path / "casmi-e1rank" / "run.py").read_text(), "run.py", "exec")
+
+
+def test_prepare_kaggle_e1sim_sweep_kernel(tmp_path, capsys):
+    m = _load_builder()
+    m.main(["--user", "kratosyan", "--root", str(tmp_path), "--shards", "6", "--ranker-sweep"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["casmi-e1rank-sweep"]          # только перебор, без шардов
+    d = tmp_path / "casmi-e1rank-sweep"
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert meta["id"] == "kratosyan/casmi-e1rank-sweep" and meta["enable_gpu"] is False and not meta["enable_internet"]
+    assert meta["kernel_sources"] == [f"kratosyan/casmi-e1sim-s{k}" for k in range(6)] + ["kratosyan/casmi-e1rank"]
+    assert meta["dataset_sources"] == ["kratosyan/casmi-e1fpnet-code"] and meta["competition_sources"] == []
+    assert meta["docker_image"] == m.GOOD_IMAGE
+    run = (d / "run.py").read_text()
+    ns = {}
+    exec(compile(run.split("\nINPUT = ", 1)[0], "run.py", "exec"), ns)                  # константы шапки
+    assert ns["RANK_SRC"] == (ROOT / "src" / "casmi" / "e1" / "rank.py").read_text(encoding="utf-8")
+    assert ns["N_SHARDS"] == 6 and ns["SWEEP_ARGS"] == [] and ns["OUT_NAME"] == "ranker_e1lite_v2.pkl"
+    out = capsys.readouterr().out
+    assert "конфигов 12" in out and "nl127_md200_lr0.03" in out and "ВНИМАНИЕ" not in out    # сетка ≤ 9 ч
+    # в E006 — через --e1-rank-kernel (только второй слаг --e1-own оставил бы имя ranker_e1lite.pkl)
+    assert "E006: --e1-own --e1-rank-kernel casmi-e1rank-sweep  (" in out
+    m.main(["--user", "kratosyan", "--root", str(tmp_path), "--shards", "6", "--ranker-sweep", "--sweep-args",
+            "--lr-rounds 0.05:500,1000,1500 0.03:1000,2000,3000"])                       # прежняя сетка — > 9 ч
+    assert "ВНИМАНИЕ: вся сетка по оценке" in capsys.readouterr().out
+    m.main(["--user", "u", "--root", str(tmp_path), "--shards", "2", "--ranker-sweep", "--sweep-ref-kernel", "",
+            "--sweep-out-name", "ranker_e1lite.pkl", "--sweep-args", "--leaves 31 63 --budget-hours 6 --hard-hours 7"])
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["u/casmi-e1sim-s0", "u/casmi-e1sim-s1"]
+    assert "OUT_NAME = 'ranker_e1lite.pkl'" in (d / "run.py").read_text()
+    assert "E006: --e1-own --e1-rank-kernel casmi-e1rank-sweep ranker_e1lite.pkl" in capsys.readouterr().out
+    for bad in (["--sweep-args", "--rows x"], ["--sweep-out-name", "a/b.pkl"], ["--sweep-args", "--hard-hours 9.5"],
+                ["--sweep-args", "--leaves 7 15 31 63 127"], ["--ranker"]):
+        with pytest.raises((SystemExit, ValueError)):
+            m.main(["--user", "u", "--root", str(tmp_path), "--shards", "2", "--ranker-sweep", *bad])
+
+
+def test_sweep_kernel_runs_locally(tmp_path):
+    """run.py перебора на поддельном /kaggle/input: код датасета со старым rank.py (заглушка — должен подмениться
+    встроенным), два шарда строк, выход текущего ранкера (OOF-ориентир)."""
+    pytest.importorskip("lightgbm")
+    m = _load_builder()
+    inp = tmp_path / "input"
+    pkg = inp / "code" / "casmi"
+    (pkg / "e1").mkdir(parents=True)
+    for f in ("__init__.py", "fpnet.py"):
+        (pkg / f).symlink_to(ROOT / "src" / "casmi" / f)
+    for f in (ROOT / "src" / "casmi" / "e1").iterdir():
+        if f.name not in ("rank.py", "__pycache__"):
+            (pkg / "e1" / f.name).symlink_to(f)
+    (pkg / "e1" / "rank.py").write_text("raise SystemExit('старый rank.py датасета')\n")
+    df, groups = _synthetic_frames(90, seed=5)
+    for k, part in enumerate((groups[groups["gid"] < 45], groups[groups["gid"] >= 45])):
+        sd = inp / f"casmi-e1sim-s{k}"
+        sd.mkdir()
+        rows = df[df["gid"].isin(part["gid"])]
+        rows.iloc[: len(rows) // 2].to_parquet(sd / f"rows_s{k}_p000.parquet", index=False)
+        rows.iloc[len(rows) // 2:].to_parquet(sd / f"rows_s{k}_p001.parquet", index=False)
+        part.to_parquet(sd / f"groups_s{k}.parquet", index=False)
+        (sd / f"sim_s{k}.json").write_text(json.dumps(dict(planned=45, done=45, errors={}, n_rows=len(rows))))
+    (inp / "casmi-e1rank").mkdir()
+    refd = tmp_path / "refrows"        # ориентир: OOF train на тех же строках, записанных одним файлом
+    refd.mkdir()
+    df.to_parquet(refd / "rows_s0_p000.parquet", index=False)
+    groups.to_parquet(refd / "groups_s0.parquet", index=False)
+    _train(refd, tmp_path / "ref.pkl", "--rounds", "5", "--seeds", "0", "--folds", "3", "--num-leaves", "3",
+           "--min-data-in-leaf", "5", "--learning-rate", "0.2", "--oof", str(inp / "casmi-e1rank" / "e1rank_oof.parquet"))
+    m.main(["--user", "u", "--root", str(tmp_path), "--shards", "2", "--ranker-sweep", "--sweep-args",
+            "--leaves 3 7 --min-data 5 --lr-rounds 0.2:5,10 0.1:10,20 --folds 3 --seeds 0 1 --threads 2 --curve-step 0"])
+    outd, tmpd = tmp_path / "working", tmp_path / "tmp"
+    outd.mkdir()
+    tmpd.mkdir()
+    env = dict(E1_INPUT=str(inp), E1_OUT=str(outd), E1_TMP=str(tmpd), PATH="/usr/bin:/bin", HOME=str(tmp_path))
+    r = subprocess.run([sys.executable, str(tmp_path / "casmi-e1rank-sweep" / "run.py")], env=env, capture_output=True,
+                       text=True, timeout=900)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert {p.name for p in outd.iterdir()} == {"ranker_e1lite_v2.pkl", "ranker_e1lite_v2.pkl.json", "e1rank_sweep.json",
+                                                "e1rank_sweep.csv", "e1rank_sweep_oof.parquet", "e1rank_sweep_inputs.json"}
+    R = json.loads((outd / "e1rank_sweep.json").read_text())
+    assert R["n_groups"] == 90 and all(c["status"] == "ok" for c in R["configs"].values()) and len(R["configs"]) == 4
+    assert R["ref"]["cv"]["all"]["n"] == 90                                  # ориентир найден и сопоставлен
+    assert R["ref"]["cv"]["all"]["mrr"] == pytest.approx(R["configs"]["nl3_md5_lr0.2"]["points"]["5"]["all"]["mrr"],
+                                                         abs=1e-12)
+    with open(outd / "ranker_e1lite_v2.pkl", "rb") as f:
+        RK = pickle.load(f)
+    assert RK["kind"] == "e1lite" and len(RK["boosters"]) == 2 and RK["sweep"]["chosen"] == R["chosen"]["config"]
+    assert R["ref"]["heldout_minus_ref_sel"] is not None and R["heldout"]["cv"]["all"]["n"] == 90
+    assert "встроенный" in r.stdout and "выбор (CV смещён выбором):" in r.stdout and "check:" in r.stdout
+    assert "без смещения выбора (heldout)" in r.stdout and "ниже ориентира:" in r.stdout
 
 
 def test_sim_kernel_runs_locally(world, tmp_path):
