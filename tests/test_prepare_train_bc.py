@@ -1,10 +1,10 @@
-"""Этапы BlockGate+ на Kaggle (docs/isomer-combiner-plan.md §5, §7): evalbb / bccore / bcsimtrain в
+"""Этапы BlockGate+ на Kaggle (docs/isomer-combiner-plan.md §5, §7): evalbb / bccore / bcsimtrain / bcsimeval в
 scripts/prepare_kaggle_train.py (папки этапов, kernel-metadata, разбор команд, прежние этапы побайтно те же; guard —
 данные соревнования не из выходов этапов, перенос продуктов при упавшей команде; проверка наборов весов M1; снятие
 train_queries без row_id — bccore без S0b), правила MSG и наборов весов в casmi.kaggle_art и GPU-кернел GLACIER
 scripts/prepare_kaggle_bcsim.py (входы из настоящего bc-build на игрушечном мире со сверкой train.parquet, кернел на
 заглушках GL отдельным процессом: шарды, кэш ok / none, частичный прогон, упавшие чанки, missing, слияние → bc-train
---kind sim)."""
+--kind sim → bc-eval --sim, M2-lite)."""
 from __future__ import annotations
 
 import hashlib
@@ -28,7 +28,20 @@ from casmi import blockgate as bg  # noqa: E402
 from casmi import kaggle_art  # noqa: E402
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "scripts"
-NEW = ("evalbb", "bccore", "bcsimtrain")
+NEW = ("evalbb", "bccore", "bcsimtrain", "bcsimeval")
+# sha256 run.py и kernel-metadata.json уже прогнанных этапов BlockGate+ (--user kratosyan; bcsimtrain_k72 — с шардами
+# kartu72, как в прогоне casmi-train-bcsimtrain): этап bcsimeval их не меняет
+GOLDEN_BC = {
+    "evalbb": ([], ("08e2d5fac12dc119f77f9085a93ccca435f10edf77a0681bf0c2b260ce20387f",
+                    "cdcda735f9e7fc31d9deceee44755a765a015ce64b9c8662b11d6ececec462f1")),
+    "bccore": ([], ("fa156c3e908117893f04a022c65e8ea73858c2ef54496a899468b2d72179654e",
+                    "b35015f9c79b8de53c3fa392939181c3133149b80b2f0e62b782fab6980ebb25")),
+    "bcsimtrain": ([], ("245df9f460376b1bfef396a6f4cd35c5c234393ac2888ff5293ccdd31df0165d",
+                        "e7b84d0951794914f69810d312e72909bb4ff74e9764364b3a78d749ccd4ad27")),
+    "bcsimtrain_k72": (["--bcsim-after", "kartu72/casmi-train-bcsim0", "kartu72/casmi-train-bcsim1"],
+                       ("245df9f460376b1bfef396a6f4cd35c5c234393ac2888ff5293ccdd31df0165d",
+                        "69eabb9f2c4a942ceb891e166a8f9ee1236b8b840b13d0df827fdf2d3d0e8e64")),
+}
 # sha256 run.py и kernel-metadata.json прежних этапов (--user kratosyan) до этапов BlockGate+: не должны меняться
 GOLDEN = {
     "base": ("f7c2b8b7191d12d800ac88c69804d1b0e449a5ff5e12204cb592a89b30b9a91d",
@@ -98,7 +111,7 @@ def test_new_stage_folders(tmp_path, monkeypatch, stage):
     assert meta["docker_image"] == pt.IMAGE
     assert meta["competition_sources"] == ["enveda-CASMI26-molecule-id-mass-spectra"]
     assert meta["kernel_sources"] == [f"kratosyan/casmi-train-{a}" for a in st["after"]]
-    extra = ["kratosyan/casmi-msg-keys"] if stage == "bccore" else []
+    extra = ["kratosyan/casmi-msg-keys"] if stage in ("bccore", "bcsimeval") else []
     assert meta["dataset_sources"] == (["kratosyan/casmi-train-code"] + [f"kratosyan/{x}" for x in pt.DATASETS] + extra)
     # guard: данные соревнования не из выходов этапов, продукты переносятся и при упавшей команде
     assert st["guard"] and pt.DATA_GUARD in src and pt.ON_FAIL_EXPORT in src and src.endswith(pt.TAIL_FAIL)
@@ -132,6 +145,23 @@ def test_stage_graph():
     assert "bc/gl_scores.parquet" in S["bcsimtrain"]["products"]
     # кернелы GL — casmi-train-bcsim<k> (prepare_kaggle_bcsim.py): bcsimtrain подключает их как этапы bcsim<k>
     assert [f"casmi-train-{a}" for a in pt.BCSIM_STAGES] == [f"{pb.SLUG}{k}" for k in range(2)]
+    # M2-lite: те же шарды GL (тот же merge) → bc-eval --sim на BCS этапа bcsimtrain и строках валидации bccore;
+    # SMILES окон — кадры признаков a4pfeat / evalbb; модели — только новые пути (*_l23: дублей с bccore /
+    # bcsimtrain нет — kaggle_art.assemble выбирал бы дубль произвольно)
+    ev = S["bcsimeval"]
+    assert ev["after"] == ["a4pfeat", "evalbb", "bccore", *pt.BCSIM_STAGES, "bcsimtrain"]
+    assert ev["products"] == [*pt.BCM2_MODELS, "results"] and "models" not in ev["products"]
+    assert pt.BCM2_MODELS == [f"models/{n}{lcli.L23_SUFFIX}.json" for n in ("BCC", "BCS")]
+    assert pt.STAGES["a4pfeat"]["products"] == ["ltr/rec2fpFP"] and bc[3][bc[3].index("--tag") + 1] == "rec2fpFP"
+    assert S["evalbb"]["products"] == [f"ltr/{pt.BC_BB_TAG}"]
+    made = {p for st in S.values() if st is not ev for p in st["products"]}
+    assert not set(pt.BCM2_MODELS) & made
+    assert ev["cmds"][0] == ["-c", pt.CALIB_WEIGHTS] and ev["cmds"][1] == S["bcsimtrain"]["cmds"][0]
+    e = ev["cmds"][2]
+    assert e[:2] == ["ltr.py", "bc-eval"] and e[e.index("--sim") + 1] == sim[sim.index("--name") + 1]
+    assert e[e.index("--gl") + 1] == sim[sim.index("--gl") + 1] and e[e.index("--core") + 1] == "BCC"
+    assert e[e.index("--bc-tag") + 1] == pt.BC_TAG and ev["datasets"] == ["casmi-msg-keys"]
+    assert set(pt.GL_STAGES) == {"bcsimtrain", "bcsimeval"}
 
 
 def test_stage_commands_parse(monkeypatch, tmp_path):
@@ -174,6 +204,11 @@ def test_stage_commands_parse(monkeypatch, tmp_path):
     assert by[("bccore", "bc-eval")].core == "BCC"
     s = by[("bcsimtrain", "bc-train")]
     assert s.kind == "sim" and s.core == "BCC" and s.name == "BCS" and not s.allow_msg_libs and not s.allow_no_msg
+    m2 = by[("bcsimeval", "bc-eval")]
+    assert (m2.sim, m2.core, m2.bc_tag, m2.gl, m2.gl_col) == ("BCS", "BCC", pt.BC_TAG, "/tmp/art/bc/gl_scores.parquet", "gl")
+    assert m2.splits == list(lcli.BC_SPLITS) and m2.modes == list(lcli.BC_EVAL_MODES) and not m2.no_write_ref
+    assert (m2.gl_lam, m2.l2_thresholds, m2.block_dropout, m2.member_dropout) == (lcli.M2_GL_LAM, "oof", 0.0, 0.0)
+    assert by[("bccore", "bc-eval")].sim is None                                 # M1 — без --sim, как раньше
 
 
 def test_bcsimtrain_overrides(tmp_path, monkeypatch):
@@ -206,6 +241,57 @@ def test_bcsimtrain_overrides(tmp_path, monkeypatch):
         assert cmds[1][-1] == "--allow-msg-libs" and cmds[1][:4] == ["ltr.py", "bc-train", "--kind", "sim"]
         assert cmds[0][-2:] == (["--min-cov", "0.6"] if "--min-cov" in extra else ["--bc-tag", pt.BC_TAG])
     assert pt.glue_sim_args(["--user", "u", "--sim-args", "--a b"]) == ["--user", "u", "--sim-args=--a b"]
+
+
+@pytest.mark.parametrize("name", sorted(GOLDEN_BC))
+def test_blockgate_stages_unchanged(tmp_path, monkeypatch, name):
+    """Уже прогнанные этапы BlockGate+ (и bcsimtrain с шардами kartu72) — побайтно те же после этапа bcsimeval."""
+    extra, want = GOLDEN_BC[name]
+    d = stage_dir(tmp_path, monkeypatch, name.split("_")[0], *extra)
+    assert (sha(d / "run.py"), sha(d / "kernel-metadata.json")) == want
+
+
+def test_bcsimeval_overrides(tmp_path, monkeypatch):
+    """bcsimeval: шарды GL другого аккаунта (--bcsim-after owner/slug) встают на место bcsim<k>, bcsimtrain остаётся;
+    --min-cov — порог того же merge; --sim-args — только у bcsimtrain."""
+    k72 = ["kartu72/casmi-train-bcsim0", "kartu72/casmi-train-bcsim1"]
+    feat = ["a4pfeat", "evalbb"]
+    before = json.dumps(pt.STAGES)
+    st = pt.stage_spec("bcsimeval", k72, min_cov=0.6)
+    assert st["after"] == [*feat, "bccore", *k72, "bcsimtrain"]
+    assert st["cmds"][1] == pt.STAGES["bcsimeval"]["cmds"][1] + ["--min-cov", "0.6"]
+    assert st["cmds"][::2] == pt.STAGES["bcsimeval"]["cmds"][::2] and json.dumps(pt.STAGES) == before
+    assert pt.stage_spec("bcsimtrain", k72)["after"] == ["bccore", *k72]
+    assert pt.stage_spec("bcsimeval", ["bcsim0", "bcsim1r"])["after"] == [*feat, "bccore", "bcsim0", "bcsim1r",
+                                                                          "bcsimtrain"]
+    with pytest.raises(SystemExit, match="--sim-args"):
+        pt.stage_spec("bcsimeval", sim_args="--member-dropout 0.1")
+    # --m2-args: доп. аргументы bc-eval --sim (только bcsimeval), опечатка — ошибка при сборке
+    st = pt.stage_spec("bcsimeval", m2_args="--member-dropout 0.12 --block-dropout 0.15")
+    assert st["cmds"][2] == pt.STAGES["bcsimeval"]["cmds"][2] + ["--member-dropout", "0.12", "--block-dropout", "0.15"]
+    with pytest.raises(SystemExit, match="--m2-args"):
+        pt.stage_spec("bcsimtrain", m2_args="--member-dropout 0.1")
+    with pytest.raises(SystemExit, match="не разбирается"):
+        pt.stage_spec("bcsimeval", m2_args="--member-dropuot 0.1")
+    with pytest.raises(SystemExit, match="bcsimeval"):
+        pt.stage_spec("evalbb", k72)
+    with pytest.raises(SystemExit):
+        pt.stage_spec("bcsimeval", allow_point_weights=True)
+    d = stage_dir(tmp_path, monkeypatch, "bcsimeval", "--bcsim-after", *k72)
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["kratosyan/casmi-train-a4pfeat", "kratosyan/casmi-train-evalbb",
+                                      "kratosyan/casmi-train-bccore", *k72, "kratosyan/casmi-train-bcsimtrain"]
+    assert meta["dataset_sources"][-1] == "kratosyan/casmi-msg-keys" and not meta["enable_gpu"]
+    cmds, products = run_literals((d / "run.py").read_text())
+    assert cmds == pt.STAGES["bcsimeval"]["cmds"] and products == [*pt.BCM2_MODELS, "results"]
+    d = stage_dir(tmp_path, monkeypatch, "bcsimeval", "--min-cov", "0.7")
+    cmds, _ = run_literals((d / "run.py").read_text())
+    assert cmds[1][-2:] == ["--min-cov", "0.7"]
+    for extra in (["--m2-args", "--member-dropout 0.12"], ["--m2-args=--member-dropout 0.12"]):
+        d = stage_dir(tmp_path, monkeypatch, "bcsimeval", *extra)
+        cmds, _ = run_literals((d / "run.py").read_text())
+        assert cmds[2][-2:] == ["--member-dropout", "0.12"] and cmds[:2] == pt.STAGES["bcsimeval"]["cmds"][:2]
+    assert pt.glue_sim_args(["--m2-args", "--a b"]) == ["--m2-args=--a b"]
 
 
 def test_bccore_weight_sets_check(tmp_path, monkeypatch):
@@ -651,6 +737,22 @@ def test_bcsim_end_to_end_into_bc_train_sim(bc_world, tmp_path):
                str(art / "bc" / "gl_scores.parquet"), "--name", "BCS", "--allow-msg-libs", "--block-dropout", "0", *TRAIN])
     m = bg.BCModel.load(art / "models" / "BCS.json")
     assert m.meta["bc"] == "sim" and m.meta["gl_cov_rows"] == 1.0 and m.meta["gl"].endswith("gl_scores.parquet")
+    # этап bcsimeval: M2-lite на тех же слитых скорах — пары валидации шардов (inputs) ровно от окон bc-build и
+    # покрывают все строки BC с [M+H]+; исходные модели не меняются, опора предохранителя — в новых *_l23
+    before = {n: (art / "models" / f"{n}.json").read_bytes() for n in ("BCC", "BCS")}
+    lcli.main(["bc-eval", "--bc-tag", "b1", "--core", "BCC", "--sim", "BCS", "--gl", str(art / "bc" / "gl_scores.parquet"),
+               "--splits", "sv", "--n-boot", "50"])
+    res = json.loads((art / "results" / "bc_m2_BCS.json").read_text())
+    va = g[g["set"] == "valid"]
+    assert res["gl"]["n_valid_pairs"] == int(np.isfinite(va["gl"]).sum()) and res["build_id"] == s["build_id"]
+    assert all(r["gl_cov_rows"] == 1.0 == r["gl_cov_win"] and r["n_gl_mol"] == 23 for r in res["scenarios"].values())
+    assert all(c["status"] == "ok" and c["n_extra"] == 0 for c in res["gl"]["pairs_check"].values())
+    assert set(res["cmp"]) == {"L2-GL", "L3-GL", "L3-L2", "GL-A4R", "L2raw-A4R", "L3raw-A4R"}
+    assert res["m2_verdict"] in ("GO", "NO-GO", "INCOMPLETE")
+    assert all((art / "models" / f"{n}.json").read_bytes() == b for n, b in before.items())
+    m23 = bg.BCModel.load(art / "models" / f"BCS{lcli.L23_SUFFIX}.json")
+    assert m23.meta["top1_rate_l23"] == pytest.approx(res["top1_rate_l23"]["L3"])
+    assert sorted(f"models/{p.name}" for p in (art / "models").glob(f"*{lcli.L23_SUFFIX}.json")) == pt.BCM2_MODELS
 
 
 # ---------------- кернел: кэш, частичный прогон, провал ----------------

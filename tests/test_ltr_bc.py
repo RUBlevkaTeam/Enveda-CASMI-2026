@@ -324,6 +324,394 @@ def test_bc_pipeline_end_to_end(world, capsys, monkeypatch):
         assert (t2["fix"], t2["brk"]) == (r["fix"], r["brk"]) and t2["mrr1"] == pytest.approx(r["mrr1"], abs=1e-12)
 
 
+# ---------------- bc-eval --sim (M2-lite: L2 / L3 на окнах валидации) ----------------
+
+def gl_valid_pairs(art, bdir, modes=(("a", "t"), ("c", "t"), ("bb", "tbb"))) -> pd.DataFrame:
+    """Пары GL валидации, как prepare_kaggle_bcsim.build_inputs: строки окна групп формулы ≥ 2 у молекул с [M+H]+,
+    SMILES — из кадра признаков, пары общие для режимов (modes — через запятую); label — метка строки."""
+    va = []
+    for mode, tag in modes:
+        w = pd.read_parquet(bdir / f"eval_sv_{mode}_win.parquet")
+        mol = pd.read_parquet(bdir / f"eval_sv_{mode}_mol.parquet")
+        f = pd.read_parquet(art / "ltr" / tag / f"eval_sv_{mode}.parquet")
+        w = w[(w["blk_size"] >= 2) & w["molecule_id"].isin(set(mol.loc[mol["has_mh"] == 1, "molecule_id"]))]
+        va.append(pd.DataFrame({"molecule_id": w["molecule_id"].to_numpy(),
+                                "cand_smiles": f["cand_smiles"].to_numpy()[w["_row"].to_numpy()],
+                                "label": w["label"].to_numpy(), "mode": mode}))
+    va = pd.concat(va, ignore_index=True)
+    return (va.groupby(["molecule_id", "cand_smiles"], sort=False)
+            .agg(label=("label", "first"), modes=("mode", lambda x: ",".join(sorted(set(x))))).reset_index()
+            .assign(set="valid", split="sv"))
+
+
+def fake_gl(art, bdir, noise: float = 0.1, seed: int = 1, build_id: str | None = None):
+    """bc/gl_scores.parquet как у prepare_kaggle_bcsim.py merge: пары обучения (члены BC запросов с [M+H]+) и
+    валидации (gl_valid_pairs), скор GL = метка + шум."""
+    rows = pd.read_parquet(bdir / "train_rows.parquet")
+    tr = (rows.loc[rows["has_mh"] == 1, ["molecule_id", "cand_smiles", "label"]]
+          .drop_duplicates(["molecule_id", "cand_smiles"]).assign(set="train", split="train", modes=""))
+    g = pd.concat([tr, gl_valid_pairs(art, bdir)], ignore_index=True)
+    assert not g.duplicated(["molecule_id", "cand_smiles"]).any()
+    g["gl"] = g["label"] + np.random.default_rng(seed).normal(0, noise, len(g))
+    if build_id is not None:
+        g["build"] = build_id
+    p = art / "bc" / "gl_scores.parquet"
+    g.drop(columns="label").to_parquet(p, index=False)
+    return p
+
+
+class GapSim(bg.BCModel):
+    """BC-sim-заглушка: p = 0.5 + отрыв GL от лидера блока (лидер — 0.5, ответ при GL = метке — 1.0)."""
+
+    def __init__(self, delta=0.1, tau=0.3):
+        super().__init__("stub", [], meta={"delta": delta, "tau": tau, "bc": "sim"})
+
+    def predict(self, rows):
+        return np.clip(0.5 + rows["gl_gap"].fillna(0.0).to_numpy(float), 0.0, 1.0)
+
+
+def _z(x):
+    x = np.asarray(x, float)
+    if len(x) < 2 or not np.std(x, ddof=1) > 0:
+        return np.zeros(len(x))
+    return (x - x.mean()) / np.std(x, ddof=1)
+
+
+def covered_expect(win, glw, lam=1.0):
+    """Независимая перестановка covered-only (§8a): в группе формулы окна с ≥ 2 покрытыми членами скор = z(_s) по всем
+    членам группы + lam · z(GL) по покрытым; покрытые — по убыванию между своими слотами, непокрытые на месте.
+    → {молекула: порядок окна} (только изменённые), {молекула: метки в новом порядке}."""
+    orders, labs = {}, {}
+    for q, ix in win.groupby("_q", sort=False).indices.items():
+        ix = np.sort(ix)
+        s, forms, g = win["_s"].to_numpy()[ix], win["_form"].to_numpy()[ix], glw[ix]
+        o = list(range(len(ix)))
+        for fm in pd.unique(forms):
+            mem = np.flatnonzero(forms == fm)
+            cov = [i for i in mem if np.isfinite(g[i])]
+            if len(cov) < 2:
+                continue
+            zs = dict(zip(mem, _z(s[mem])))
+            zg = dict(zip(cov, _z(g[cov])))
+            ranked = sorted(cov, key=lambda i: (-(zs[i] + lam * zg[i]), i))
+            for slot, src in zip(cov, ranked):
+                o[slot] = src
+        if o != list(range(len(o))):
+            orders[str(q)] = o
+        labs[q] = win["label"].to_numpy()[ix][o]
+    return orders, labs
+
+
+def _rr(lab, k=25):
+    r = np.flatnonzero(np.asarray(lab)[:k] > 0)
+    return 1.0 / (r[0] + 1) if len(r) else 0.0
+
+
+def test_m2_scenario_gate_semantics(world):
+    """M2-lite на окне bc-build (путь ноутбука blockgate.predict). GL = метка у строк окна групп ≥ 2 (молекулы с
+    [M+H]+): окно GL — независимая перестановка covered-only (ответ первым в своей группе); BC-core-заглушка (p = 0) —
+    L2 = окно GL, L2raw = A4R; BC-sim по GL на окне A4R (L3raw) поднимает ответ на слот лидера, если ответ — член BC на
+    местах 2–5 блока одной из двух первых формул окна; на окне GL ответ уже лидер — L3 = GL; молекулы без GL — как в
+    L2. Окно не от кадра признаков — ошибка."""
+    art = world["art"]
+    bdir = build(world, "--skip-train")
+    rows, win, mol = (pd.read_parquet(bdir / f"eval_sv_c_{x}.parquet") for x in ("rows", "win", "mol"))
+    f = pd.read_parquet(art / "ltr" / "t" / "eval_sv_c.parquet")
+    smi = lcli.m2_window_smiles(f, win, rows, "sv_c")
+    np.testing.assert_array_equal(smi, f["cand_smiles"].to_numpy()[win["_row"]])
+    va = gl_valid_pairs(art, bdir, (("c", "t"),))
+    glv = {(m, s): float(y) for m, s, y in zip(va["molecule_id"], va["cand_smiles"], va["label"])}
+    r = lcli.m2_scenario(rows, win, mol, FixedP({}), GapSim(), glv, smi, ed, n_boot=50)
+    rr0 = mol.set_index("molecule_id")["rr0"]
+    pd.testing.assert_series_equal(r["rr"]["A4R"], rr0, check_names=False)
+    # окно GL: независимая перестановка covered-only
+    glw = np.array([glv.get((m, s), np.nan) for m, s in zip(win["molecule_id"], smi)])
+    o_gl, labs = covered_expect(win, glw)
+    exp_gl = rr0.copy()
+    for q, lab in labs.items():
+        exp_gl[q] = _rr(lab)
+    assert (exp_gl > rr0).sum() >= 3 and (exp_gl < rr0).sum() == 0               # GL = метка: только починки
+    pd.testing.assert_series_equal(r["rr"]["GL"], exp_gl, check_names=False)
+    assert r["top1"]["GL"] == sum(o[0] != 0 for o in o_gl.values()) and r["diag"]["n_gl_reordered"] == len(o_gl)
+    pd.testing.assert_series_equal(r["rr"]["L2"], exp_gl, check_names=False)     # p = 0: гейт ничего не меняет
+    pd.testing.assert_series_equal(r["rr"]["L2raw"], rr0, check_names=False)
+    exp = rr0.copy()
+    for q, g in win.sort_values(["_q", "_wrank"]).groupby("_q"):
+        first2 = list(dict.fromkeys(g["_form"]))[:2]
+        a = g[g["label"] == 1]
+        if q == "sv_00000" or not len(a) or a["_form"].iloc[0] not in first2:
+            continue
+        a = a.iloc[0]
+        if a["_sel"] and 2 <= a["r_blk"] <= 5:
+            lead = g[(g["_bk"] == a["_bk"]) & (g["r_blk"] == 1)]["_wrank"].iloc[0]
+            exp[q] = 1.0 / lead if lead <= 25 else 0.0
+    assert (exp > rr0).sum() >= 3                                       # мир даёт починки
+    pd.testing.assert_series_equal(r["rr"]["L3raw"], exp, check_names=False)
+    pd.testing.assert_series_equal(r["rr"]["L3"], exp_gl, check_names=False)     # ответ уже лидер своего блока
+    has = dict(zip(mol["molecule_id"], r["has_gl"]))
+    assert not has["sv_00000"] and sum(has.values()) == len(mol) - 1
+    assert r["src"]["L3"]["sv_00001"] == "sim" and r["src"]["L3"]["sv_00000"] == "core"
+    assert r["top1"]["L2"] == r["top1"]["L3"] == 0 and r["top1"]["L3raw"] == int(((exp == 1) & (rr0 < 1)).sum())
+    assert r["audit"]["L3raw"]["bc_changed"] >= r["top1"]["L3raw"] and r["audit"]["L3raw"]["bc_error"] == 0
+    assert (r["msg"] == mol.set_index("molecule_id")["msg"]).all()
+    # переходы: место каждой строки окна после гейта воспроизводит rr
+    tr = ed.transitions(r["dec"]["A4R"], r["dec"]["L3raw"])
+    assert tr["d_mrr"] == pytest.approx((exp - rr0).mean(), abs=1e-12) and tr["brk"] == 0
+    tr = ed.transitions(r["dec"]["GL"], r["dec"]["L3"])
+    assert tr["changed"] == 0 and tr["d_mrr"] == 0
+    assert r["diag"]["n_gl_mol"] == len(mol) - 1 and r["diag"]["gl_cov_rows"] == 1.0 == r["diag"]["gl_cov_win"]
+    assert r["diag"]["iso_sim"]["iso_mrr"] == pytest.approx(1.0)        # GL = метка: ответ первый в каждом блоке
+    # порог δ выше любого отрыва — L3 = окно GL, L3raw = A4R
+    r2 = lcli.m2_scenario(rows, win, mol, FixedP({}), GapSim(delta=0.6), glv, smi, ed, n_boot=50)
+    pd.testing.assert_series_equal(r2["rr"]["L3raw"], rr0, check_names=False)
+    pd.testing.assert_series_equal(r2["rr"]["L3"], exp_gl, check_names=False)
+    # dropout всех членов: GL нет ни у кого — GL = L3 = A4R; покрытие до dropout — полное
+    r3 = lcli.m2_scenario(rows, win, mol, FixedP({}), GapSim(), glv, smi, ed, n_boot=50, dropout={"p_member": 1.0})
+    for c in ("GL", "L2", "L3", "L3raw"):
+        pd.testing.assert_series_equal(r3["rr"][c], rr0, check_names=False)
+    assert r3["diag"]["gl_cov_rows"] == 0.0 and r3["diag"]["gl_cov_rows_full"] == 1.0 and not r3["has_gl"].any()
+    # окно не от этого кадра (кадр пересобран после bc-build) — ошибка, а не чужие SMILES
+    with pytest.raises(ValueError, match="не совпадает"):
+        lcli.m2_window_smiles(f.iloc[::-1].reset_index(drop=True), win, rows, "sv_c")
+    with pytest.raises(ValueError, match="не совпадает"):
+        lcli.m2_window_smiles(f.assign(cand_smiles=f["cand_smiles"] + "C"), win, rows, "sv_c")
+    # пары GL — от этих окон: полные, нет набора, часть нет или лишние (окна пересобраны после входов GL)
+    mh = set(mol.loc[mol["has_mh"] == 1, "molecule_id"])
+    have = set(zip(va["molecule_id"], va["cand_smiles"]))
+    assert lcli.m2_gl_pairs_check(win, smi, mh, have, have)["status"] == "ok"
+    assert lcli.m2_gl_pairs_check(win, smi, mh, have, None)["status"] == "ok"
+    assert lcli.m2_gl_pairs_check(win, smi, mh, set(), set())["status"] == "absent"
+    ck = lcli.m2_gl_pairs_check(win, smi, mh, set(list(have)[1:]), None)
+    assert ck["status"] == "stale" and ck["n_missing"] == 1
+    ck = lcli.m2_gl_pairs_check(win, smi, mh, have | {("sv_00001", "CXC")}, have | {("sv_00001", "CXC")})
+    assert ck["status"] == "stale" and ck["n_extra"] == 1
+
+
+def test_m2_apply_and_ship():
+    win = pd.DataFrame({"_q": ["m"] * 4 + ["n"] * 2, "_row": [10, 11, 12, 13, 20, 21], "_form": [1, 1, 2, 1, 3, 3],
+                        "label": [0, 1, 0, 0, 0, 0], "_cos_max": 0.1, "_s": [4.0, 3, 2, 1, 2, 1]})
+    cache = lcli.l1_cache(win)
+    rr, places, top1 = lcli.m2_apply(cache, {"m": [1, 0, 2, 3]}, len(win))
+    assert rr.to_dict() == {"m": 1.0, "n": 0.0} and places.tolist() == [2, 1, 3, 4, 1, 2] and top1 == 1
+    assert lcli.m2_windows(cache)["m"] == {"ids": ["10", "11", "12", "13"], "forms": [1, 1, 2, 1]}
+    # окно GL (перестановка до predict) и порядок predict поверх него: итог — base[o]
+    assert lcli.m2_windows(cache, {"m": [0, 2, 1, 3]})["m"] == {"ids": ["10", "12", "11", "13"], "forms": [1, 2, 1, 1]}
+    rr, places, top1 = lcli.m2_apply(cache, {"m": [1, 0, 2, 3]}, len(win), base={"m": [0, 2, 1, 3]})
+    assert places.tolist()[:4] == [2, 3, 1, 4] and rr["m"] == pytest.approx(1 / 3) and top1 == 1
+    rr, places, top1 = lcli.m2_apply(cache, {}, len(win), base={"m": [1, 0, 2, 3]})
+    assert rr["m"] == 1.0 and top1 == 0                      # смена топ-1 — относительно окна, поданного в predict
+    for bad in ({"orders": {"m": [0, 0, 1, 2]}}, {"orders": {}, "base": {"m": [0, 1, 2]}}):
+        with pytest.raises(ValueError, match="перестановка"):
+            lcli.m2_apply(cache, bad["orders"], len(win), base=bad.get("base"))
+    # §6.4: L3 — если прошёл M2 и «L3 вместо L2»; иначе L2; обе определённо провалены — NO-GO; иначе INCOMPLETE
+    assert lcli.m2_ship(True, True, True) == ("L3", True, "GO")
+    assert lcli.m2_ship(True, True, False) == ("L2", True, "GO")
+    assert lcli.m2_ship(True, None, None) == ("L2", True, "GO")
+    assert lcli.m2_ship(False, True, False) == ("none", False, "NO-GO")
+    assert lcli.m2_ship(False, False, None) == ("none", False, "NO-GO")
+    assert lcli.m2_ship(False, True, None)[0] == "INCOMPLETE" and lcli.m2_ship(None, False, False)[0] == "INCOMPLETE"
+    st = {"msg_OUT": {"delta": 0.004, "ci": [0.001, 0.007]}, "npx": {"delta": -0.001, "ci": [-0.01, 0.0]},
+          "no_annot": {"delta": 0.0, "ci": [0.0, 0.0]}}
+    crit, why, vals = lcli.m2_choice_criteria({"strata_clean": st, "strata": {}})
+    assert all(crit.values()) and not why and vals["OUT_delta>=+0.003"] == 0.004
+    st["msg_OUT"] = {"delta": None, "ci": [None, None]}
+    crit, why, _ = lcli.m2_choice_criteria({"strata_clean": st})
+    assert crit["OUT_ci_lo>0"] is None and "msg_OUT" in why["OUT_ci_lo>0"]
+    # точность смен ≥ 2/3: ровно 2 : 1 проходит (поломок ≤ 0.5 × починок), 6 поломок на 10 починок — нет
+    kc, ki, kf = lcli.K_CAL, lcli.K_CI, lcli.K_FLIP
+    c = {"calib": {"delta": 0.003, "ci": [0.0005, 0.006]}, "flip": {"fix": 10, "brk": 5, "precision": 10 / 15}}
+    crit, why, vals = lcli.m2_level_criteria(c, [])
+    assert all(crit.values()) and vals[kc] == 0.003 and vals[kf] == pytest.approx(2 / 3)
+    assert lcli.m2_level_criteria({**c, "flip": {"fix": 10, "brk": 6, "precision": 0.625}}, [])[0][kf] is False
+    crit, why, _ = lcli.m2_level_criteria(c, ["npx_a"])
+    assert crit[kc] is None and crit[kf] is True and "npx_a" in why[ki]
+    assert lcli.m2_level_criteria({**c, "flip": {"fix": 0, "brk": 0, "precision": None}}, [])[0][kf] is None
+    crit, why, _ = lcli.m2_level_criteria(c, [], no_msg=True)                # IN-SPEC не отделить — числа с утечкой
+    assert set(crit.values()) == {None} and all("MSG" in w for w in why.values())
+
+
+def _dec(rr: pd.Series) -> pd.DataFrame:
+    return pd.DataFrame({"cls": np.where(rr.to_numpy() == 1, "R1", "ISO"), "rr": rr.to_numpy()}, index=rr.index)
+
+
+def test_m2_compare_in_spec_and_cluster_bootstrap():
+    """Числа решений — с IN-SPEC на уровне базы: прирост только на IN-SPEC (утечка GL) даёт Δ CALIB решения 0, всех
+    молекул > 0 и долю IN-SPEC 1; страты — кластерный бутстреп по молекуле сплита (режимы a и c вместе)."""
+    mols = [f"m{i:02d}" for i in range(40)]
+    msg = pd.Series(["IN-SPEC" if i < 20 else "OUT" for i in range(40)], index=mols)
+    base = pd.Series(0.5, index=mols)
+    new = base.copy()
+    new.iloc[:20] = 1.0
+    scen = {k: {"rr": {"A": base, "B": new}, "dec": {"A": _dec(base), "B": _dec(new)}, "msg": msg}
+            for k in ("sx_a", "sx_c")}
+    pmol = pd.concat([pd.DataFrame({"molecule_id": mols, "scenario": k, "split": "sx", "mode": k[-1],
+                                    "rr_A": base.to_numpy(), "rr_B": new.to_numpy(), "msg": msg.to_numpy(),
+                                    "has_gl": True, "no_annot": False, "nomh": False, "lib_max": 0.5})
+                      for k in scen], ignore_index=True)
+    c = lcli.m2_compare(scen, pmol, "B", "A", ["sx_a", "sx_c"], {"point": {"sx_a": 0.5, "sx_c": 0.5}}, ed, 200, None)
+    assert c["calib"]["delta"] == pytest.approx(0.0) and c["calib"]["ci"] == [pytest.approx(0.0), pytest.approx(0.0)]
+    assert c["calib_all"]["delta"] == pytest.approx(0.25) and c["calib_all"]["ci"][0] > 0
+    assert c["calib_no_in_spec"]["delta"] == pytest.approx(0.0)
+    assert c["in_spec"]["share"] == pytest.approx(1.0) and c["in_spec"]["n_ac"] == 40
+    assert (c["flip"]["fix"], c["flip_all"]["fix"]) == (0, 40)
+    assert c["strata"]["msg_IN-SPEC"]["delta"] == pytest.approx(0.5) and c["strata_clean"]["msg_IN-SPEC"]["delta"] == 0
+    assert c["strata"]["msg_OUT"]["n"] == 40 and c["strata"]["msg_OUT_a"]["n"] == 20 == c["strata"]["msg_OUT_c"]["n"]
+    assert c["scenarios"]["sx_a"]["delta"] == pytest.approx(0.25) and c["scenarios"]["sx_a"]["delta_clean"] == 0
+    assert c["scenarios"]["sx_a"]["n_in_spec"] == 20
+    # кластерный бутстреп: строки двух режимов одной молекулы одинаковы — ДИ шире, чем при независимом ресэмплинге
+    d = np.random.default_rng(0).normal(0, 1, 300)
+    dd, cl = np.r_[d, d], np.r_[np.arange(300), np.arange(300)]
+    m_cl, lo_cl, hi_cl = lcli._boot_cl(dd, cl, 2000)
+    m_nv, lo_nv, hi_nv = lcli._boot(dd, 2000)
+    assert m_cl == pytest.approx(m_nv) and (hi_cl - lo_cl) > 1.3 * (hi_nv - lo_nv)
+    _, lo1, hi1 = lcli._boot_cl(d, np.arange(300), 4000)                 # одиночные кластеры ≈ обычный бутстреп
+    _, lo2, hi2 = lcli._boot(d, 4000)
+    assert (hi1 - lo1) == pytest.approx(hi2 - lo2, rel=0.1) and lcli._boot_cl([], [], 10) == (None, None, None)
+
+
+def test_bc_eval_m2_end_to_end(world, capsys, monkeypatch):
+    """bc-build → BC-core → BC-sim на скорах GL → bc-eval --sim: окно GL — база, сравнения L2 / L3 против окна GL и L3
+    против L2 (+ диагностика против A4R), IN-SPEC на уровне базы, пороги BC-core под L2/L3 по OOF, критерии §6.4,
+    журнал конфигураций, новые модели *_l23 (исходные не меняются), dropout покрытия, W&B; M1 без --sim — прежний."""
+    art = world["art"]
+    runs = []
+    monkeypatch.setattr(tracking, "init", lambda *a, **k: runs.append(RecRun(*a, **k)) or runs[-1])
+    bdir = build(world)
+    bid = json.loads((bdir / "meta.json").read_text())["train"]["build_id"]
+    lcli.main(["bc-train", "--kind", "core", "--bc-tag", "b1", "--name", "BCC", "--no-prov", *TRAIN])
+    glp = fake_gl(art, bdir, build_id=bid)
+    lcli.main(["bc-train", "--kind", "sim", "--bc-tag", "b1", "--core", "BCC", "--gl", str(glp), "--name", "BCS",
+               "--allow-msg-libs", "--block-dropout", "0", *TRAIN])
+    before = {n: (art / "models" / f"{n}.json").read_bytes() for n in ("BCC", "BCS")}
+    capsys.readouterr()
+    lcli.main(["bc-eval", "--bc-tag", "b1", "--core", "BCC", "--sim", "--splits", "sv", "--n-boot", "200"])
+    txt = capsys.readouterr().out
+    assert "M2-lite" in txt and "отгружать:" in txt and "Критерии L3 вместо L2" in txt and "окно GL" in txt
+    res = json.loads((art / "results" / "bc_m2_BCS.json").read_text())
+    assert (res["sim"], res["core"], res["build_id"], res["baseline"]) == ("BCS", "BCC", bid, "GL")
+    pairs = {"L2-GL", "L3-GL", "L3-L2", "GL-A4R", "L2raw-A4R", "L3raw-A4R"}
+    assert set(res["scenarios"]) == {"sv_a", "sv_c", "sv_bb"} and set(res["cmp"]) == pairs
+    assert set(res["criteria"]) == {"L2", "L3", "L3>L2"} and res["m2_verdict"] in ("GO", "NO-GO", "INCOMPLETE")
+    assert set(res["criteria"]["L2"]) == {lcli.K_CAL, lcli.K_CI, lcli.K_FLIP} and not res["no_msg"]
+    assert res["ship"] in ("L3", "L2", "none", "INCOMPLETE") and res["n_valid_configs"] == 2
+    bcs = json.loads(before["BCS"])
+    assert (res["sim_delta"], res["sim_tau"]) == (bcs["meta"]["delta"], bcs["meta"]["tau"])
+    # пороги BC-core под L2/L3 — по OOF BC-core (правило L2/L3), L1 — из меты
+    thr, bcc = res["l2_thresholds"], json.loads(before["BCC"])
+    assert thr["src"].startswith("OOF oof_BCC") and thr["delta"] in bg.DELTA_GRID and thr["tau"] in bg.TAU_GRID
+    assert (thr["delta_l1"], thr["tau_l1"]) == (bcc["meta"]["delta"], bcc["meta"]["tau"]) == (res["core_delta"],
+                                                                                              res["core_tau"])
+    rows = pd.read_parquet(bdir / "train_rows.parquet")
+    oof = pd.read_parquet(bdir / "oof_BCC.parquet")
+    p = pd.Series(lcli.core_oof_map(rows, oof, "p_cf"), index=rows["_row"].to_numpy())
+    qw = pd.read_parquet(bdir / "train_qtab.parquet").set_index("_q")["qw_mix"]
+    d, t, _ = bg.select_thresholds(pd.read_parquet(bdir / "train_win.parquet"), p, qw, lead_pos_max=None)
+    assert (thr["delta"], thr["tau"]) == (d, t)
+    l1 = lcli.m2_l2_thresholds(bdir, art / "models" / "BCC.json", bg.BCModel.load(art / "models" / "BCC.json"), "l1")
+    assert (l1["delta"], l1["tau"]) == (bcc["meta"]["delta"], bcc["meta"]["tau"])
+    assert set(res["criteria"]["L3>L2"]) == {"OUT_delta>=+0.003", "OUT_ci_lo>0", "npx_delta>=-0.002", "no_annot_delta>=0"}
+    assert res["criteria"]["L3>L2"]["npx_delta>=-0.002"] is None                        # сплита npx нет — INCOMPLETE
+    assert all(v["status"] == "ok" for v in res["gl"]["pairs_check"].values()) and not res["gl"]["cov_warn"]
+    for pair, c in res["cmp"].items():
+        assert c["strata"]["all_ac"]["n"] == 48 and set(c["strata"]) >= {"msg_OUT", "msg_IN-STRUCT", "msg_IN-SPEC",
+                                                                          "no_annot", "gl", "no_gl", "npx", "msg_OUT_a"}
+        assert set(c["strata_clean"]) == set(c["strata"]) and c["bb"]["key"] == "sv_bb" and c["bb"]["used"] == "clean"
+        for k, r in c["scenarios"].items():
+            assert r["mrr1"] - r["mrr0"] == pytest.approx(r["transitions"]["d_mrr"], abs=1e-12)
+        # IN-SPEC (sv_00001: V001 в MSG, библиотека gnps) — в числах решений на уровне базы
+        assert c["in_spec"]["n_ac"] == 2 and c["strata_clean"]["msg_IN-SPEC"]["delta"] == 0
+        assert c["calib_all"]["delta"] - c["calib"]["delta"] == pytest.approx(c["in_spec"]["calib_in_spec"], abs=1e-12)
+    assert res["in_spec"]["L3-GL"] == res["cmp"]["L3-GL"]["in_spec"]
+    # GL = метка + шум: перестановка GL поднимает ответы; L3 на окне A4R (прежняя верхняя оценка) — тоже;
+    # поверх окна GL L3 добавляет меньше
+    gl_, raw = res["cmp"]["GL-A4R"], res["cmp"]["L3raw-A4R"]
+    assert gl_["calib_all"]["delta"] > 0 and raw["calib_all"]["delta"] > 0
+    assert raw["flip_all"]["fix"] > raw["flip_all"]["brk"]
+    assert res["cmp"]["L3-GL"]["calib_all"]["delta"] < raw["calib_all"]["delta"]
+    assert res["scenarios"]["sv_a"]["n_gl_mol"] == 23 and res["gl"]["n_gl_mol"] == 69
+    pm = pd.read_parquet(art / "results" / "bc_m2_BCS_mol.parquet")
+    assert len(pm) == 72 and (pm["rr_A4R"] == pm["rr0"]).all() and {f"rr_{c}" for c in lcli.M2_ALL} <= set(pm.columns)
+    assert res["no_annot_n"]["pooled"] == pm.loc[pm["mode"].isin(["a", "c"]) & pm["no_annot"], "molecule_id"].nunique()
+    nogl = ~pm["has_gl"].to_numpy(bool)
+    assert nogl.sum() == 3 and (pm.loc[nogl, "rr_L3"] == pm.loc[nogl, "rr_L2"]).all()   # без GL — p из BC-core
+    assert (pm.loc[nogl, "rr_GL"] == pm.loc[nogl, "rr_A4R"]).all()
+    assert set(pm.loc[nogl, "src_L3"]) <= {"core", ""} and set(pm.loc[~nogl, "src_L3"]) <= {"sim", ""}
+    # модели: исходные BCC.json / BCS.json побайтно те же; новые *_l23 — тело то же, в мете пороги L2/L3 и опора
+    # предохранителя predict (blockgate._top1_ref: BC-sim — доля L3, BC-core — доля L2)
+    for n in ("BCC", "BCS"):
+        assert (art / "models" / f"{n}.json").read_bytes() == before[n]
+    new = {n: json.loads((art / "models" / f"{n}{lcli.L23_SUFFIX}.json").read_text()) for n in ("BCC", "BCS")}
+    for n in ("BCC", "BCS"):
+        old = json.loads(before[n])
+        assert {k: v for k, v in new[n].items() if k != "meta"} == {k: v for k, v in old.items() if k != "meta"}
+        assert new[n]["meta"]["l23_of"] == n
+    assert new["BCS"]["meta"]["top1_rate_l23"] == pytest.approx(res["top1_rate_l23"]["L3"])
+    assert new["BCC"]["meta"]["top1_rate_l23"] == pytest.approx(res["top1_rate_l23"]["L2"])
+    assert (new["BCC"]["meta"]["delta"], new["BCC"]["meta"]["tau"]) == (thr["delta"], thr["tau"])
+    assert new["BCC"]["meta"]["delta_l1"] == bcc["meta"]["delta"]
+    assert new["BCS"]["meta"]["delta"] == bcs["meta"]["delta"]
+    c23 = bg.BCModel.load(art / "models" / "BCC_l23.json")
+    s23 = bg.BCModel.load(art / "models" / "BCS_l23.json")
+    assert bg._top1_ref(pd.Series(["sim"]), c23, s23, None) == (pytest.approx(res["top1_rate_l23"]["L3"]), "sim.meta")
+    assert bg._top1_ref(pd.Series(["core"]), c23, s23, None) == (pytest.approx(res["top1_rate_l23"]["L2"]), "core.meta")
+    r = runs[-1]
+    assert (r.name, r.group, r.finished) == ("BCS_eval", "blockgate", True) and "m2" in r.tags
+    assert r.summ["m2_verdict"] == res["m2_verdict"]
+    assert r.summ["m2/L3-GL/calib/delta"] == res["cmp"]["L3-GL"]["calib"]["delta"]
+    assert r.summ["m2/L3-L2/strata_clean/msg_OUT/n"] == res["cmp"]["L3-L2"]["strata_clean"]["msg_OUT"]["n"]
+    # dropout покрытия GL: числа решений при неполном покрытии и рядом — полное покрытие (= прогон без dropout)
+    lcli.main(["bc-eval", "--bc-tag", "b1", "--core", "BCC", "--sim", "BCS", "--splits", "sv", "--n-boot", "200",
+               "--member-dropout", "0.5", "--no-write-ref"])
+    rd = json.loads((art / "results" / "bc_m2_BCS.json").read_text())
+    assert rd["gl"]["dropout"] == {"p_block": 0.0, "p_member": 0.5, "seed": 0} and set(rd["full_cov"]) == {
+        "L2-GL", "L3-GL", "L3-L2"}
+    for p_, v in rd["full_cov"].items():
+        assert v["calib"]["delta"] == pytest.approx(res["cmp"][p_]["calib"]["delta"], abs=1e-12)
+        assert v["calib"]["ci"] == pytest.approx(res["cmp"][p_]["calib"]["ci"], abs=1e-12)
+    assert 0.3 < rd["scenarios"]["sv_a"]["gl_cov_rows"] < 0.7 and rd["scenarios"]["sv_a"]["gl_cov_rows_full"] == 1.0
+    assert rd["n_valid_configs"] == 2 and res["full_cov"] is None                  # те же конфигурации
+    # повтор — те же конфигурации (журнал §6.3 не растёт); M1 без --sim — прежний отчёт и BCC в журнале
+    lcli.main(["bc-eval", "--bc-tag", "b1", "--core", "BCC", "--sim", "BCS", "--splits", "sv", "--n-boot", "50",
+               "--no-write-ref"])
+    assert json.loads((art / "results" / "bc_m2_BCS.json").read_text())["n_valid_configs"] == 2
+    lcli.main(["bc-eval", "--bc-tag", "b1", "--core", "BCC", "--prov", "none", "--splits", "sv", "--n-boot", "50"])
+    m1 = json.loads((art / "results" / "bc_eval_BCC.json").read_text())
+    assert m1["n_valid_configs"] == 3 and "m1_verdict" in m1 and "M1:" in capsys.readouterr().out
+    # отказы: скоры GL другой сборки, без пар валидации, пары не от этих окон, нет кадра признаков, BC-sim поверх
+    # другого ядра, не BC-sim
+    ev = ["bc-eval", "--bc-tag", "b1", "--sim", "BCS", "--splits", "sv", "--n-boot", "20", "--no-write-ref"]
+    fake_gl(art, bdir, build_id="0" * 16)
+    with pytest.raises(ValueError, match="сборки bc"):
+        lcli.main(ev)
+    g = pd.read_parquet(glp)
+    g[g["set"] == "train"].to_parquet(art / "gl_train_only.parquet")
+    with pytest.raises(ValueError, match="валидации"):
+        lcli.main(ev + ["--gl", str(art / "gl_train_only.parquet")])
+    fake_gl(art, bdir, build_id=bid)
+    g = pd.read_parquet(glp)
+    va = g[(g["set"] == "valid") & g["modes"].str.contains("a")]
+    g.drop(index=va.index[:1]).to_parquet(art / "gl_stale.parquet")
+    with pytest.raises(ValueError, match="не от этих окон"):
+        lcli.main(ev + ["--gl", str(art / "gl_stale.parquet")])
+    op = bdir / "oof_BCC.parquet"
+    op.rename(op.with_suffix(".bak"))
+    with pytest.raises(FileNotFoundError, match="пороги BC-core"):
+        lcli.main(ev)
+    op.with_suffix(".bak").rename(op)
+    fp = art / "ltr" / "t" / "eval_sv_c.parquet"
+    fp.rename(fp.with_suffix(".bak"))
+    with pytest.raises(FileNotFoundError, match="кадра признаков"):
+        lcli.main(ev)
+    fp.with_suffix(".bak").rename(fp)
+    d = json.loads((art / "models" / "BCS.json").read_text())
+    d["meta"]["core"] = "BCX"
+    (art / "models" / "BCSx.json").write_text(json.dumps(d))
+    with pytest.raises(ValueError, match="поверх BCX"):
+        lcli.main(["bc-eval", "--bc-tag", "b1", "--sim", "BCSx", "--splits", "sv", "--n-boot", "20"])
+    with pytest.raises(ValueError, match="не BC-sim"):
+        lcli.main(["bc-eval", "--bc-tag", "b1", "--sim", "BCC", "--splits", "sv", "--n-boot", "20"])
+
+
 def test_bc_build_asserts_folds_and_labels(world):
     art, f = world["art"], world["train"]
     bad = f.copy()

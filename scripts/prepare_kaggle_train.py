@@ -23,7 +23,15 @@ CASMI_ARTIFACTS=/tmp/art и CASMI_DATA=<данные соревнования>, 
                подключить (по умолчанию bcsim0 bcsim1), --sim-args — доп. аргументы bc-train --kind sim
                (--sim-args="--member-dropout 0.12" по дампу Ч-мин --pseudo, --sim-args=--allow-msg-libs без S0b),
                --min-cov — порог покрытия GL пар обучения в merge. Изменённые команды проверяются argparse
-               своего скрипта при сборке папки.
+               своего скрипта при сборке папки;
+  bcsimeval  — после bccore, шардов GL и bcsimtrain (+ a4pfeat / evalbb: SMILES строк окон валидации): те же шарды →
+               bc/gl_scores.parquet (merge с теми же сверками), M2-lite на окнах A4R валидации после финальной
+               перестановки GL covered-only (ltr.py bc-eval --sim BCS: L2 = BCC + вето GL, L3 = BCS; ΔCALIB против окна
+               GL и L3 против L2 с IN-SPEC на уровне базы, страты, вердикт §6.4 L2/L3) → results/bc_m2_BCS.json и
+               НОВЫЕ models/BCC_l23.json (пороги L2/L3 по OOF, опора предохранителя L2) / BCS_l23.json (опора L3) —
+               BCC.json / BCS.json не переписываются (CPU, ~20–40 мин). --bcsim-after и --min-cov — как у bcsimtrain
+               (кернелы шардов «owner/slug», например --bcsim-after kartu72/casmi-train-bcsim0
+               kartu72/casmi-train-bcsim1); --m2-args — доп. аргументы bc-eval --sim (--m2-args="--member-dropout 0.12").
 У этапов BlockGate+ (guard) в run.py ещё: CASMI_DATA — только папка данных соревнования (рядом test.parquet, не art/:
 кадры признаков ltr/<tag>/train.parquet из выходов этапов короче пути), и продукты переносятся и при упавшей команде
 (этап всё равно завершается ошибкой). run.py прежних этапов побайтно тот же.
@@ -55,6 +63,9 @@ CALIB_WEIGHTS = ("import json; from casmi import config; r = config.artifacts_di
 # кернелы GLACIER по шардам (prepare_kaggle_bcsim.py: casmi-train-bcsim<k>), их подключает bcsimtrain
 BC_TAG, BC_BB_BASE, BC_BB_TAG = "bc1", "rec2bb", "rec2bbfpFP"
 BCSIM_STAGES = ("bcsim0", "bcsim1")
+# модели bcsimeval (ltr.py bc-eval --sim: <core>_l23.json — пороги L2/L3 и опора L2, <sim>_l23.json — опора L3;
+# суффикс = ltr.L23_SUFFIX)
+BCM2_MODELS = ["models/BCC_l23.json", "models/BCS_l23.json"]
 # M1 (§6.4): Δ ≥ 0 на всех наборах весов CALIB (= ltr.N_WEIGHT_SETS); файл пишет scripts/calibrate_lb.py (point + LOO),
 # на Kaggle он приходит из датасета по правилу kaggle_art.RULES. Без него bc-eval даёт только INCOMPLETE — этап bccore
 # падает сразу, а не через 3 ч (--allow-point-weights — собрать без проверки)
@@ -150,15 +161,29 @@ STAGES = {
                    products=[f"bc/{BC_TAG}", "models", "results"],
                    after=["base", "a4pfeat", "a4ptrain", "evalbb"], gpu=False, datasets=["casmi-msg-keys"], guard=True),
     # BC-sim (L3): шарды скоров GL (GPU-кернелы casmi-train-bcsim<k>, prepare_kaggle_bcsim.py) → bc/gl_scores.parquet
-    # (сверка сборки и покрытия), стекинг поверх OOF p_core. TODO (§5, §7 «bcsimtrain + M2 → L2 или L3»): эмуляция
-    # финала M2 (bc-eval M2 по строкам set == 'valid' в bc/gl_scores.parquet, top1_rate_l23 в мету модели) — команды в
-    # ltr.py ещё нет; появится — дописать сюда после bc-train --kind sim
+    # (сверка сборки и покрытия), стекинг поверх OOF p_core. Эмуляция финала M2 (§5, §7 «bcsimtrain + M2 → L2 или L3») —
+    # отдельным этапом bcsimeval (команды bcsimtrain уже прогнанного кернела не меняются)
     "bcsimtrain": dict(cmds=[["prepare_kaggle_bcsim.py", "merge", "--bc-tag", BC_TAG],
                              ["ltr.py", "bc-train", "--kind", "sim", "--bc-tag", BC_TAG, "--core", "BCC", "--gl",
                               "/tmp/art/bc/gl_scores.parquet", "--name", "BCS"]],
                        products=["bc/gl_scores.parquet", "bc/gl_scores.json", f"bc/{BC_TAG}", "models", "results"],
                        after=["bccore", *BCSIM_STAGES], gpu=False, guard=True),
+    # M2-lite (§6.1, §6.4 L2/L3): скоры GL пар валидации — из тех же шардов (merge с прежними сверками сборки bc,
+    # подписей спектров и покрытия), BCS — из bcsimtrain, строки, окна и OOF BC-core — из bccore, SMILES строк окон —
+    # из кадров признаков a4pfeat (ltr/rec2fpFP) и evalbb (ltr/rec2bbfpFP); база — окно A4R после финальной перестановки
+    # GL covered-only, L2 / L3 поверх неё. Продукты: results/bc_m2_BCS.json (+ _mol.parquet, журнал конфигураций) и
+    # НОВЫЕ модели BCM2_MODELS (пути, которых нет в выходах прошлых этапов: kaggle_art.assemble выбирал бы дубль
+    # произвольно). casmi-msg-keys — наборы весов CALIB (если файл положен туда)
+    "bcsimeval": dict(cmds=[["-c", CALIB_WEIGHTS],
+                            ["prepare_kaggle_bcsim.py", "merge", "--bc-tag", BC_TAG],
+                            ["ltr.py", "bc-eval", "--bc-tag", BC_TAG, "--core", "BCC", "--sim", "BCS", "--gl",
+                             "/tmp/art/bc/gl_scores.parquet"]],
+                      products=[*BCM2_MODELS, "results"],
+                      after=["a4pfeat", "evalbb", "bccore", *BCSIM_STAGES, "bcsimtrain"], gpu=False,
+                      datasets=["casmi-msg-keys"], guard=True),
 }
+# этапы, подключающие кернелы шардов GL (--bcsim-after заменяет BCSIM_STAGES в after, --min-cov — порог merge)
+GL_STAGES = ("bcsimtrain", "bcsimeval")
 
 RUN = '''"""Этап {name} обучения LTR на Kaggle (scripts/prepare_kaggle_train.py)."""
 import glob, os, subprocess, sys, time
@@ -233,20 +258,26 @@ def check_cmd(c: list[str]) -> None:
 
 
 def stage_spec(name: str, bcsim_after: list[str] | None = None, sim_args: str | None = None,
-               min_cov: float | None = None, allow_point_weights: bool = False) -> dict:
-    """Этап STAGES[name]; для bcsimtrain — свои кернелы GL (--bcsim-after: этапы casmi-train-<имя>, например
-    bcsim0 bcsim1r после перезапуска шарда), доп. аргументы bc-train --kind sim (--sim-args) и порог покрытия merge
-    (--min-cov); для bccore — без проверки наборов весов CALIB (--allow-point-weights: M1 будет INCOMPLETE). Изменённые
-    команды проверяются argparse своего скрипта. Без флагов — как в STAGES."""
+               min_cov: float | None = None, allow_point_weights: bool = False, m2_args: str | None = None) -> dict:
+    """Этап STAGES[name]; для bcsimtrain и bcsimeval — свои кернелы GL (--bcsim-after: этапы casmi-train-<имя>,
+    например bcsim0 bcsim1r после перезапуска шарда, или «owner/slug» кернела другого аккаунта команды) и порог покрытия
+    merge (--min-cov); для bcsimtrain — доп. аргументы bc-train --kind sim (--sim-args); для bcsimeval — доп. аргументы
+    bc-eval --sim (--m2-args); для bccore — без проверки наборов весов CALIB (--allow-point-weights: M1 будет
+    INCOMPLETE). Изменённые команды проверяются argparse своего скрипта. Без флагов — как в STAGES."""
     st = dict(STAGES[name])
-    if name != "bcsimtrain" and (bcsim_after or sim_args or min_cov is not None):
-        raise SystemExit("--bcsim-after / --sim-args / --min-cov — только для --stage bcsimtrain")
+    if name not in GL_STAGES and (bcsim_after or min_cov is not None):
+        raise SystemExit(f"--bcsim-after / --min-cov — только для --stage {' / '.join(GL_STAGES)}")
+    if name != "bcsimtrain" and sim_args:
+        raise SystemExit("--sim-args — только для --stage bcsimtrain")
+    if name != "bcsimeval" and m2_args:
+        raise SystemExit("--m2-args — только для --stage bcsimeval")
     if name != "bccore" and allow_point_weights:
         raise SystemExit("--allow-point-weights — только для --stage bccore")
     if allow_point_weights:
         st["cmds"] = [c for c in st["cmds"] if c != ["-c", WEIGHT_SETS_CHECK]]
-    if bcsim_after:
-        st["after"] = ["bccore", *bcsim_after]
+    if bcsim_after:   # шарды GL встают на место BCSIM_STAGES, остальные этапы after — как были (bcsimeval: bcsimtrain)
+        st["after"] = [x for a in st["after"]
+                       for x in (bcsim_after if a == BCSIM_STAGES[0] else [] if a in BCSIM_STAGES else [a])]
 
     def extend(head: list[str], extra: list[str]) -> None:
         hit = [c for c in st["cmds"] if c[:len(head)] == head]
@@ -256,17 +287,20 @@ def stage_spec(name: str, bcsim_after: list[str] | None = None, sim_args: str | 
 
     if sim_args:
         extend(["ltr.py", "bc-train", "--kind", "sim"], shlex.split(sim_args))
+    if m2_args:
+        extend(["ltr.py", "bc-eval"], shlex.split(m2_args))
     if min_cov is not None:
         extend(["prepare_kaggle_bcsim.py", "merge"], ["--min-cov", repr(float(min_cov))])
     return st
 
 
 def glue_sim_args(argv: list[str]) -> list[str]:
-    """--sim-args --allow-msg-libs (значение с «--» без пробела argparse считает флагом) → --sim-args=--allow-msg-libs."""
+    """--sim-args --allow-msg-libs (значение с «--» без пробела argparse считает флагом) → --sim-args=--allow-msg-libs;
+    так же --m2-args."""
     out, i = [], 0
     while i < len(argv):
-        if argv[i] == "--sim-args" and i + 1 < len(argv):
-            out.append(f"--sim-args={argv[i + 1]}")
+        if argv[i] in ("--sim-args", "--m2-args") and i + 1 < len(argv):
+            out.append(f"{argv[i]}={argv[i + 1]}")
             i += 2
         else:
             out.append(argv[i])
@@ -280,12 +314,16 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--code", action="store_true", help="папка датасета кода artifacts/kaggle/train_code")
     ap.add_argument("--stage", choices=sorted(STAGES), default=None)
     ap.add_argument("--bcsim-after", nargs="+", default=None,
-                    help=f"bcsimtrain: кернелы GL casmi-train-<имя> (по умолчанию {' '.join(BCSIM_STAGES)})")
+                    help=f"bcsimtrain / bcsimeval: кернелы GL casmi-train-<имя> или owner/slug (по умолчанию "
+                         f"{' '.join(BCSIM_STAGES)})")
     ap.add_argument("--sim-args", default=None,
                     help="bcsimtrain: доп. аргументы bc-train --kind sim, например --sim-args=\"--member-dropout 0.12\" "
                          "или --sim-args=--allow-msg-libs")
     ap.add_argument("--min-cov", type=float, default=None,
-                    help="bcsimtrain: порог покрытия GL пар обучения в merge (по умолчанию MIN_COV prepare_kaggle_bcsim)")
+                    help="bcsimtrain / bcsimeval: порог покрытия GL пар обучения в merge (по умолчанию MIN_COV "
+                         "prepare_kaggle_bcsim)")
+    ap.add_argument("--m2-args", default=None,
+                    help="bcsimeval: доп. аргументы bc-eval --sim, например --m2-args=\"--member-dropout 0.12\"")
     ap.add_argument("--allow-point-weights", action="store_true",
                     help="bccore: без проверки наборов весов CALIB (lb_calibration_weights_sets.json) — M1 будет INCOMPLETE")
     args = ap.parse_args(glue_sim_args(sys.argv[1:] if argv is None else list(argv)))
@@ -300,7 +338,8 @@ def main(argv: list[str] | None = None) -> None:
             {"title": "casmi-train-code", "id": f"{args.user}/casmi-train-code", "licenses": [{"name": "CC0-1.0"}]}, indent=1))
         print(f"код: {code}")
     if args.stage:
-        st = stage_spec(args.stage, args.bcsim_after, args.sim_args, args.min_cov, args.allow_point_weights)
+        st = stage_spec(args.stage, args.bcsim_after, args.sim_args, args.min_cov, args.allow_point_weights,
+                        args.m2_args)
         k = root / f"train_{args.stage}"
         shutil.rmtree(k, ignore_errors=True)
         k.mkdir(parents=True)

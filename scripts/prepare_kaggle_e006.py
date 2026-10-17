@@ -32,7 +32,7 @@ N кандидатов PubChem-канала (структуры вне пула)
 --clean: allowlist датасетов (CLEAN_ALLOWED; всё остальное — ошибка сборки), отключены CLEAN_DROP (Engine 1 и
    FPNet A+B ahmedberatozer, FPNet и строки pv-ранкера prvsiyan, DreaMS hengck23, колесо eveliaveldrine, zoli800),
    PubChem-канал выключен (до --pc-ours), хвост DreaMS удалён, атрибуция всех источников — в первой ячейке.
-   Требует --no-e1 и --e2-nofp; несовместим с --join-n, --pairtail, --zoli-gap-beta.
+   Требует --no-e1 (или --e1-own) и --e2-nofp; несовместим с --join-n, --pairtail, --zoli-gap-beta.
 --no-e1 (WP5): ячейки Engine 1 (v4n) заменены: локальный chem (ключ метрики, нейтральная масса) и BASE из нашего A4P
    (--base-src ours, по умолчанию) или RRF(OURS 1.0, ENG 0.6) (--base-src rrf) в формате (smis, keys, lib_max, scores,
    forms); lib_max — из выгрузки ours_runner (cos_max), POOLPOP выключен; ячейка ICE без `del V, E, bank` (вход ICE, как
@@ -71,6 +71,20 @@ N кандидатов PubChem-канала (структуры вне пула)
 --robust: PYTHONHASHSEED=0 первой ячейкой кода (подпроцессы воспроизводимы), ячейка rank2 в try/except (сбой — выход
    E006, как E2R2 omerfarukmerey; коммит после этого падает), max(set(adducts), key=adducts.count) → max(adducts, …) во
    встроенном коде, если такое есть (в E006 — нет).
+--e1-own [S0_KERNEL RANK_KERNEL] (WP7): Engine 1 возвращается как E1-lite на наших весах (по умолчанию casmi-e1fpnet-hs0
+   casmi-e1rank): код движка — наш MIT-порт (kratosyan/casmi-e1fpnet-code, casmi/e1; ячейка E1-OWN перед ячейкой кода
+   движка строит из ссылок на его модули пакет E1CODE/casmi/e1, ячейки движка импортируют casmi.e1.*), банк FPNet —
+   ровно S0/fpnet_S0.pt выхода первого кернела, ранкер — ranker_e1lite.pkl второго (формат ranker_v4b.pkl, тот же
+   rank_score); без V1FE, семейств fe_v4, fe_A/B/D, fragnet и приоров derivation. Правки E006 — по шапке
+   src/casmi/e1/rank.py: BASE — Engine.run + rank_score(X, FEATURES), POOLPOP прежний (данные dmitriigluzdov), ячейка
+   ICE — del E, bank, run_manifest — families=[] + E1_OWN_INFO (sha256 моделей и модулей порта). Громкие assert (вне
+   try): веса Engine 1 ahmedberatozer во входах, нет файла или их два, не ранкер E1-lite, casmi не из порта, во входах E1
+   — имена, которые find() ищет по всем датасетам. С --robust engine.py порта — копия с max(adducts, …) вместо
+   max(set(adducts), …) (движок работает в ядре, его хеш-сид PYTHONHASHSEED=0 не задаёт; прочие модули — ссылки).
+   check_e1_own (любая сборка с флагом) — по AST: имён V / MAN /
+   v1engine / V4CODE / V4MOD нет, casmi — только casmi.e1.*, банк — один ModelBank([_s0]). Несовместим с --no-e1,
+   --base-src и --join-n; с --clean, --pc-e1, --e2-nofp, --bio-src, --robust, --e2rank2, шагом 0 — да. Без --clean из
+   ячейки настройки убираются только пути v4b и проверка MANIFEST, датасеты v4b и fpnet-full1 отключаются.
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
@@ -83,7 +97,11 @@ N кандидатов PubChem-канала (структуры вне пула)
   python scripts/prepare_kaggle_e006.py ... <флаги clean_min0> --e2rank2 --gl-covered-only final --fill-empty-ours \\
       --slug casmi26-clean-m2 --out clean_m2_kernel                        # Ч-мин + шаг 0 (контроль: без двух флагов)
   python scripts/prepare_kaggle_e006.py ... <флаги clean_min0> --e2rank2 --pc-e1 casmi-e1fpnet-hs0 casmi-e1fpnet-s1 \\
-      --bio-src sergiomalv --robust --slug casmi26-clean-m3 --out clean_m3_kernel   # m1 + PubChem план B [+ --pseudo]
+      --bio-src sergiomalv --robust --pc-rel 150 --slug casmi26-clean-m3 --out clean_m3_kernel   # m1 + PubChem план B
+  python scripts/prepare_kaggle_e006.py ... --clean --e1-own --e2-nofp --ours-gap-beta 1.0 --ours-model A4R \\
+      --ours-kernel casmi-train-a4ptrain --e2rank2 --pc-e1 casmi-e1fpnet-hs0 casmi-e1fpnet-s1 --bio-src sergiomalv \\
+      --robust --pc-rel 150 --gl-covered-only final --slug casmi26-clean-m4 --out clean_m4_kernel   # m3 + E1-lite + L0
+      [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m4-pseudo --out clean_m4_pseudo]
 """
 from __future__ import annotations
 
@@ -1044,6 +1062,210 @@ PSEUDO_DUMP_NOE1_OLD = "             pc_meta={"
 PSEUDO_DUMP_NOE1_NEW = ("             ours_extra=globals().get('OURS_EXTRA', {}), base_src=globals().get('BASE_SRC'),\n"
                         + PSEUDO_DUMP_NOE1_OLD)
 
+# ---- --e1-own (WP7): Engine 1 как E1-lite на наших весах вместо v4n ahmedberatozer ---------------------------------
+# Код движка — наш MIT-порт (kratosyan/casmi-e1fpnet-code, casmi/e1: engine, speclib = library.py, pool, frag, derive,
+# ranker, search, fpnet, chem, spectra, build); банк FPNet — наш S0 (S0/fpnet_S0.pt выхода casmi-e1fpnet-hs0: наш цикл
+# casmi.e1.train, только train.parquet); ранкер — наш E1-lite (ranker_e1lite.pkl выхода casmi-e1rank: LightGBM на 94
+# признаках Engine.run, обучен на нашей симуляции casmi.e1.sim; формат ranker_v4b.pkl). Без V1FE и семейств fe_v4, без
+# fe_A / fe_B / fe_D, без fragnet и приоров derivation. Минимальная правка яч. 7/17/18/20/22/24 (нумерация c10) — по
+# шапке src/casmi/e1/rank.py; в E006 это ячейки настройки, кода движка, движка, BASE, ICE и слияния PubChem. POOLPOP
+# (популярность строк пула, dmitriigluzdov pool_lsid / pool_lpmid — данные, E1-13) остаётся как в E006 (μ 0.15
+# подобран под v4n, не перекалиброван).
+E1_OWN_KERNELS = ("casmi-e1fpnet-hs0", "casmi-e1rank")      # по умолчанию: (банк FPNet S0, ранкер E1-lite)
+E1_OWN_FILES = (PC_E1_MODELS[0], "ranker_e1lite.pkl")       # файл выхода кернела слота: S0/fpnet_S0.pt, ранкер
+E1_OWN_MODULES = ("engine.py", "speclib.py", "pool.py", "frag.py", "derive.py", "ranker.py", "search.py", "fpnet.py",
+                  "chem.py", "spectra.py", "build.py")        # модули порта под casmi.e1 (ссылки)
+E1_OWN_LICENSE = "LICENSE-MIT-ahmedberatozer.txt"
+E1_OWN_WEIGHTS = ("casmi26-fpnet-full1", "casmi26-v4b-models")   # датасеты весов Engine 1 ahmedberatozer — не подключать
+E1_OWN_BAD_FILES = ("fpnet_full1.pt", "ranker_v4b.pkl", "fe_A.pt", "fe_B.pt", "fe_D.pt")   # их веса Engine 1 — нигде
+# имена, которые find() E006 / Engine 2 ищут по всем датасетам (самый короткий путь): во входах E1-OWN их быть не должно
+# (ячейке — BIO_FIND_NAMES ∪ эти, см. patch_e1_own)
+E1_OWN_FIND_EXTRA = ("pseudo_test.parquet", "pseudo_sample_submission.csv", "train_structs.parquet", "train_fp_sel.npy",
+                     "pool_frag_off.npy", "pool_frag_mass.npy", "ice_runner.py", "gl_runner.py")
+E1_OWN_DROP = ["ahmedberatozer/casmi26-fpnet-full1",          # E1-1: банк FPNet v4n (без --clean тоже не нужен)
+               "ahmedberatozer/casmi26-v4b-models"]           # E1-2…E1-6, E1-10: веса и код v4n (код — наш порт)
+E1_OWN_MARK = "# E1-OWN (kratosyan): Engine 1 = E1-lite"
+# AST-проверка сборки с --e1-own (check_e1_own): этих имён в коде ячеек нет — ни обёртки V1FE, ни MANIFEST v4b
+E1_OWN_NAMES_GONE = ("V", "MAN", "v1engine", "V4CODE", "V4MOD", "_FULL")
+E1_OWN_DOC = """'''## 5. Engine 1: the v1 engine as E1-lite, on our weights
+
+This step builds the spectral library from `train.parquet` and links the precomputed candidate pool: training structures
+plus COCONUT, about 711k in total (ahmedberatozer's `casmi26-v2-pool`, data). The engine is Ahmed Berat Özer's v1 engine
+code (MIT), taken from our port `casmi-e1fpnet-code`. Its FPNet bank is our model S0 (`casmi-e1fpnet-hs0`, our training
+loop on `train.parquet`) and its ranker is our LightGBM E1-lite (`casmi-e1rank`, trained on our simulation of this
+engine). There are no feature families (fe_v4), no FPNet A/B/D and no fragnet or derivation priors.
+'''
+"""
+E1_OWN_BASE_DOC = [("For each molecule, v4n scores candidates with FPNet fingerprints, its feature families and a 4-booster "
+                    "LightGBM ranker, and keeps the top 60.",
+                    "For each molecule, E1-lite scores candidates with the engine's 94 features (library, analogs, our "
+                    "FPNet S0, fragmentation, subformula, generated candidates) and our 4-booster LightGBM ranker, and "
+                    "keeps the top 60."),
+                   ("This step added +0.010 on the leaderboard.",
+                    "This step added +0.010 on the leaderboard with v4n; its weight 0.15 is kept for E1-lite.")]
+E1_OWN_CELL = r"""# E1-OWN (kratosyan): Engine 1 = E1-lite на наших весах (WP7, docs/compliance-2026-10-15.md) вместо v4n ahmedberatozer
+# (банк fpnet_full1, FPNet A/B/D, семейства fe_v4, ranker v4b: кода обучения нет — не подключены). Код движка — наш
+# MIT-порт его пакета casmi (kratosyan/casmi-e1fpnet-code: casmi/e1 + LICENSE-MIT-ahmedberatozer.txt), банк FPNet —
+# наш S0 (наш цикл casmi.e1.train, только train.parquet), ранкер — наш E1-lite (LightGBM на 94 признаках Engine.run,
+# обучен на нашей симуляции casmi.e1.sim). Ячейка находит их во входах и строит E1CODE/casmi/e1 из ссылок на модули
+# порта (ячейки движка импортируют casmi.e1.*). assert вне try: нет файла, их два, веса Engine 1 ahmedberatozer во
+# входах, порт без лицензии или не один, во входах E1 — имена, которые find() ищет по всем датасетам, — ноутбук падает
+# (на скрытом прогоне входы те же, что на коммите).
+import shutil
+E1_OWN_KERNELS, E1_OWN_FILES, E1_OWN_CODE = __KERNELS__, __FILES__, __CODE__
+E1_OWN_MODULES, E1_OWN_LICENSE = __MODULES__, __LICENSE__
+E1_OWN_WEIGHTS, E1_OWN_BAD_FILES, E1_OWN_FIND_NAMES = __WEIGHTS__, __BAD_FILES__, __FIND_NAMES__
+# --robust: аддукт объединённого спектра в engine.py порта — max по списку, а не по множеству (при равенстве частот
+# порядок множества строк зависит от хеш-сида процесса ядра; движок работает в ядре) — тогда вместо ссылки копия с правкой
+E1_OWN_TIE_FIX = __TIE_FIX__
+_E1_TIE = re.compile(r'max\(set\(adducts\),(\s*)key=adducts\.count\)')
+E1_OWN_DIR = '/kaggle/working/e1own'
+def _e1_input(slug):
+    '''Каталог датасета / выхода кернела slug в /kaggle/input (обе раскладки путей Kaggle); нет — assert.'''
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=slug)) if os.path.isdir(h)}, key=len)
+    assert _h, ('E1-OWN: не подключён', slug)
+    return _h[0]
+_w = sorted({h for _s in E1_OWN_WEIGHTS for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+             for h in glob.glob(pat.format(s=_s))})
+assert not _w, ('E1-OWN: подключены веса Engine 1 ahmedberatozer (без кода обучения)', _w)
+_w = sorted(p for _f in E1_OWN_BAD_FILES for p in glob.glob(os.path.join('/kaggle/input', '**', _f), recursive=True))
+assert not _w, ('E1-OWN: во входах файлы весов Engine 1 ahmedberatozer', _w)
+_e1p = sorted({os.path.dirname(p) for p in glob.glob(os.path.join(_e1_input(E1_OWN_CODE), '**', 'e1', 'engine.py'),
+                                                     recursive=True)
+               if all(os.path.isfile(os.path.join(os.path.dirname(p), _f)) for _f in E1_OWN_MODULES + (E1_OWN_LICENSE,))})
+assert len(_e1p) == 1, ('E1-OWN: MIT-порт casmi/e1 не найден или найден не один', _e1p)
+E1_PORT = _e1p[0]
+E1_OWN_INFO = dict(code=E1_PORT, code_sha256={_m: sha256(os.path.join(E1_PORT, _m)) for _m in E1_OWN_MODULES})
+for _k, _slug, _rel in zip(('s0', 'ranker'), E1_OWN_KERNELS, E1_OWN_FILES):
+    _hits = glob.glob(os.path.join(_e1_input(_slug), '**', _rel), recursive=True)
+    assert len(_hits) == 1 and os.path.isfile(_hits[0]), ('E1-OWN: файл', _slug, _rel, _hits)
+    E1_OWN_INFO[_k] = dict(kernel=_slug, file=_rel, path=_hits[0], sha256=sha256(_hits[0]))
+_clash = sorted({(_s, os.path.relpath(p, _e1_input(_s))) for _s in dict.fromkeys((E1_OWN_CODE,) + tuple(E1_OWN_KERNELS))
+                 for p in glob.glob(os.path.join(_e1_input(_s), '**', '*'), recursive=True)
+                 if os.path.basename(p) in E1_OWN_FIND_NAMES or p.endswith('.whl')})
+assert not _clash, ('E1-OWN: во входах E1 имена, которые find() ищет по всем датасетам', _clash)
+with open(E1_OWN_INFO['ranker']['path'], 'rb') as _f:
+    _rk = pickle.load(_f)
+assert (isinstance(_rk, dict) and _rk.get('kind') == 'e1lite' and len(_rk.get('features') or []) == 94
+        and _rk.get('boosters') and all(isinstance(_b, str) for _b in _rk['boosters'])), \
+    ('E1-OWN: не ранкер E1-lite', type(_rk), _rk.get('kind') if isinstance(_rk, dict) else None)
+E1_OWN_INFO['ranker'].update(n_boosters=len(_rk['boosters']), rounds=_rk.get('rounds'), lightgbm=_rk.get('lightgbm'),
+                             cv_mrr=((_rk.get('cv') or {}).get('all') or {}).get('mrr'))
+del _rk
+shutil.rmtree(E1_OWN_DIR, ignore_errors=True)       # заново: в E1CODE только ссылки на модули порта
+E1CODE = os.path.join(E1_OWN_DIR, 'code')
+os.makedirs(os.path.join(E1CODE, 'casmi', 'e1'))
+with open(os.path.join(E1CODE, 'casmi', '__init__.py'), 'w') as _f:
+    _f.write('# E1-OWN (kratosyan): пакет-обёртка; движок Engine 1 — casmi.e1 (ссылки на MIT-порт casmi-e1fpnet-code)\n')
+with open(os.path.join(E1CODE, 'casmi', 'e1', '__init__.py'), 'w') as _f:
+    _f.write('# E1-OWN (kratosyan): модули — ссылки на MIT-порт кода ahmedberatozer (kratosyan/casmi-e1fpnet-code)\n')
+E1_OWN_INFO['patched'] = {}
+for _m in E1_OWN_MODULES + (E1_OWN_LICENSE,):
+    _src, _dst = os.path.join(E1_PORT, _m), os.path.join(E1CODE, 'casmi', 'e1', _m)
+    _txt = open(_src, encoding='utf-8').read() if E1_OWN_TIE_FIX and _m.endswith('.py') else ''
+    if _E1_TIE.search(_txt):
+        with open(_dst, 'w', encoding='utf-8') as _f:
+            _f.write(_E1_TIE.sub(r'max(adducts,\1key=adducts.count)', _txt))
+        E1_OWN_INFO['patched'][_m] = dict(n=len(_E1_TIE.findall(_txt)), sha256=sha256(_dst))
+    else:
+        os.symlink(_src, _dst)
+# модули движка — только файлы E1CODE (ссылки на порт, копии с правкой --robust, обёртки __init__)
+_E1_OK = {os.path.realpath(p) for p in glob.glob(os.path.join(E1CODE, 'casmi', '**', '*.py'), recursive=True)}
+def _e1_own_check():
+    '''Каждый загруженный модуль casmi / casmi.* — из E1CODE (порт); иначе assert (чужой casmi в sys.path).'''
+    _bad = {k: getattr(m, '__file__', None) for k, m in list(sys.modules.items())
+            if (k == 'casmi' or k.startswith('casmi.'))
+            and os.path.realpath(getattr(m, '__file__', None) or '?') not in _E1_OK}
+    assert not _bad, ('E1-OWN: casmi не из MIT-порта', _bad)
+    return sorted(k for k in sys.modules if k == 'casmi' or k.startswith('casmi.'))
+print('E1-OWN: E1CODE', E1CODE, '->', E1_PORT, '| S0', E1_OWN_INFO['s0']['path'], '| ranker',
+      E1_OWN_INFO['ranker']['path'], 'boosters', E1_OWN_INFO['ranker']['n_boosters'], 'CV MRR',
+      E1_OWN_INFO['ranker']['cv_mrr'], f'{time.time()-T0:.0f}s', flush=True)
+"""
+# яч. 17 (код движка): наш порт вместо V4CODE, без fe_v4 в sys.path
+E1_OWN_CACHE = [
+    ("'''v1 engine code (the 0.358 model's engine) + fe_v4; pool symlinks; spectrum cache from train.parquet'''\n",
+     "'''E1-OWN (kratosyan): v1 engine code = our MIT port (casmi.e1 in E1CODE, previous cell; no fe_v4); pool symlinks; "
+     "spectrum cache from train.parquet'''\n"),
+    ("sys.path.insert(0, V4CODE)\n", "sys.path.insert(0, E1CODE)\n"),
+    ("from casmi.build import build_spec_cache\n", "from casmi.e1.build import build_spec_cache\n"),
+    ("sys.path.insert(1, os.path.join(V4CODE, 'fe_v4'))\n",
+     "print('E1-OWN: modules', _e1_own_check())   # только модули порта, без fe_v4\n"),
+]
+# яч. 18 (движок): E1-lite — Engine без V1FE, банк — ровно наш S0, ранкер — наш E1-lite (тот же rank_score)
+E1_OWN_ENGINE = r"""'''E1-OWN (kratosyan): E1-lite — the v1 engine exactly as in v3.6 (EngineCfg(generate=True)) from our MIT port, FP bank
+= our S0 only (no fallback), our ranker E1-lite on the 94 engine features; no V1FE wrapper, no fe_v4 families, no
+FPNet A/B/D, no fragnet / derivation priors'''
+import numpy as np, pandas as pd, torch, lightgbm as lgb
+from casmi.e1.speclib import Library
+from casmi.e1.pool import Pool
+from casmi.e1.engine import Engine, EngineCfg, FEATURES
+from casmi.e1 import fpnet, chem
+dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+L = Library('work'); P = Pool('work')
+tfp = np.load('work/train_fp_sel.npy')
+_s0 = E1_OWN_INFO['s0']['path']
+assert (os.path.basename(_s0) == 'fpnet_S0.pt' and os.path.realpath(_s0).startswith(
+    os.path.realpath(_e1_input(E1_OWN_KERNELS[0])) + os.sep)), ('E1-OWN: банк FPNet не наш S0', _s0)
+bank = fpnet.ModelBank([_s0], device=dev)            # ровно наш S0: запасного пути нет
+assert len(bank.models) == 1 and bank.nbits == P.nbits, ('E1-OWN: банк S0 не под пул', len(bank.models), bank.nbits,
+                                                         P.nbits)
+print('engine FP bank: our S0', _s0, flush=True)
+E = Engine(L, P, tfp, EngineCfg(generate=True), bank)
+with open(E1_OWN_INFO['ranker']['path'], 'rb') as _f:
+    RK = pickle.load(_f)
+assert RK.get('kind') == 'e1lite' and list(RK['features']) == list(FEATURES), \
+    ('E1-OWN: признаки ранкера не FEATURES движка', RK.get('kind'), len(RK.get('features') or []))
+RK_FEATS = list(RK['features']); RK_B = [lgb.Booster(model_str=s) for s in RK['boosters']]
+def rank_score(X, names):
+    pos = {n: i for i, n in enumerate(names)}
+    miss = [f for f in RK_FEATS if f not in pos]
+    assert not miss, f'ranker features not produced (would be zero-filled): {miss}'
+    Xs = np.ascontiguousarray(X[:, [pos[f] for f in RK_FEATS]], dtype=np.float32)
+    return np.mean([b.predict(Xs, num_threads=4) for b in RK_B], axis=0)
+_rs = rank_score(np.zeros((2, len(FEATURES)), np.float32), list(FEATURES))
+assert _rs.shape == (2,) and np.isfinite(_rs).all(), ('E1-OWN: ранкер не считает', _rs)
+E1_OWN_INFO.update(device=dev, nbits=int(bank.nbits), lightgbm_runtime=lgb.__version__, modules=_e1_own_check())
+print('E1-OWN: ranker', RK.get('kind'), 'lightgbm', RK.get('lightgbm'), '-> runtime', lgb.__version__, flush=True)
+print('engine ready; ranker features', len(RK_FEATS), 'boosters', len(RK_B), f'{time.time()-T0:.0f}s')
+"""
+# яч. 20 (BASE): Engine.run вместо V.run, скор — наш ранкер на 94 признаках; POOLPOP и остальное — E006
+E1_OWN_BASE = [
+    ("'''all molecules -> base lists (v3.6 spectra construction and ordering)'''\n",
+     "'''all molecules -> base lists (v3.6 spectra construction and ordering; E1-OWN: Engine.run + our ranker E1-lite)'''\n"),
+    ("            C, X, F, names, info = V.run(spectra, target)\n",
+     "            C, X, info = E.run(spectra, target)   # E1-OWN (kratosyan): E1-lite — Engine.run, без семейств\n"),
+    ("                score = rank_score(np.concatenate([X, F], 1), list(FEATURES) + list(names))\n",
+     "                score = rank_score(X, list(FEATURES))   # E1-OWN: наш ранкер E1-lite на 94 признаках движка\n"),
+]
+# яч. 22 (ICE): обёртки V нет — del без неё (иначе NameError внутри try ICE: молча теряются ICE и GLACIER)
+E1_OWN_DEL_NEW = "    del E, bank; gc.collect(); torch.cuda.empty_cache()   # E1-OWN (kratosyan): E1-lite, обёртки V нет\n"
+# яч. 24 (слияние PubChem → run_manifest): без MANIFEST v4b, семейств нет; наши модели — с sha256
+E1_OWN_MAN_NEW = ("               families=[],   # E1-OWN (kratosyan): E1-lite без семейств fe_v4 (MANIFEST v4b не "
+                  "подключён)\n               e1_own=E1_OWN_INFO,\n")
+# яч. 7 (настройка) с --clean: описание; без --clean — только пути и проверка MANIFEST v4b (пути v3 остаются)
+C7_DOC_E1_OWN = ("'''Setup of the v4n notebook (ahmedberatozer lineage). CLEAN build (kratosyan): ahmedberatozer's engine-1 "
+                 "weights (FPNet bank fpnet_full1, feature families, ranker v4b) and the v3 PubChem FPNet are not loaded; "
+                 "engine 1 runs as E1-lite on our weights (cells of section 5). Here: paths, the RDKit wheel and "
+                 "constants.'''\n")
+E1_OWN_V4_OLD = r"""V4CODE = os.path.dirname(os.path.dirname(find('casmi26-v4b-models/**/casmi/engine.py')))
+V4MOD = os.path.dirname(find('casmi26-v4b-models/**/MANIFEST.json'))
+"""
+E1_OWN_V4_NEW = "# E1-OWN (kratosyan): без ahmedberatozer/casmi26-v4b-models — Engine 1 = E1-lite (наш порт и наши веса)\n"
+E1_OWN_C7_MAN_NEW = ("print('E1-OWN: no v4b manifest', '\\nV3CODE', V3CODE, '\\nPOOL', POOL_DIR, '\\nPC', PC_DIR, '\\nCOMP', "
+                     "COMP, f'{time.time()-T0:.0f}s')\n")
+CREDITS_E1_OWN = ("@ahmedberatozer — engine, ranker, pool, PubChem, full FPNet and simulator packages: "
+                  "https://www.kaggle.com/ahmedberatozer (this fork runs his engine-1 code, MIT, as E1-lite on our FPNet "
+                  "S0 and our ranker; it does not use his FPNet bank, feature families or ranker__PC_FP__)\n")
+ATTRIBUTION_E1_AT = "- ICEBERG and GLACIER models: "
+ATTRIBUTION_E1_OWN = """- Engine 1 (this build): E1-lite. ahmedberatozer's v1 engine code (`casmi`: engine, library, pool, frag, derive,
+  search, fpnet, chem, spectra, build, ranker; MIT) from our port `casmi-e1fpnet-code`, with our FPNet S0
+  (`__S0__`, our training loop, train.parquet only) as its FP bank and our LightGBM ranker E1-lite on the engine's
+  94 features (`__RANK__`, trained on our simulation of this engine on train.parquet); no fe_v4 feature families,
+  no FPNet A/B/D, no fragnet or derivation priors. Pool popularity re-rank: dmitriigluzdov's `pool_lsid` / `pool_lpmid`.
+"""
+
 # яч. 29 (финальный проход): хвост DreaMS (hengck23) — глобальный поиск dreams_np_*.npy по всем датасетам
 DREAMS_GLOB_OLD = "_dm_paths = sorted(glob.glob('/kaggle/input/**/dreams_np_mass.npy', recursive=True))\n"
 DREAMS_GLOB_NEW = ("_dm_paths = []   # NO-DREAMS (kratosyan): хвост DreaMS (hengck23-dreams-enveda-casmi26) удалён — "
@@ -1422,11 +1644,13 @@ def _stored_names(src: str) -> set[str]:
 
 
 def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: bool = False,
-                bio_src: str | None = None) -> None:
+                bio_src: str | None = None, e1_own: bool = False) -> None:
     """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
     недопустимых весов (CLEAN_FORBIDDEN). --pc-e1: раннер E006 и V3MOD законны, но V3MOD / V3CODE задаёт только
     ячейка PC-E1 (наши модели и MIT-порт; casmi26-v3-models не подключён — allowlist). ChEBI / LIPID MAPS — не больше
-    одного датасета."""
+    одного датасета. --e1-own: ещё check_e1_own (пути V1FE / v4n нет, банк — только наш S0)."""
+    if e1_own:
+        check_e1_own(nb)
     bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours, bio_src)]
     if bad:
         raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
@@ -1553,6 +1777,82 @@ def patch_pc_e1(nb: dict, args) -> tuple[list[str], str]:
             f"come from our MIT port {args.user}/{PC_E1_CODE}; gate thresholds as in E006 (REL_TH 600, promotion "
             f"rel > {250.0 if args.pc_rel is None else args.pc_rel:g})")
     return [f"{args.user}/{PC_E1_CODE}"], note
+
+
+def e1_own_find_names() -> tuple[str, ...]:
+    """Имена, которые find() E006 / Engine 2 ищут по всем датасетам: во входах E1-OWN (порт, выходы кернелов) их нет."""
+    return tuple(sorted(set(BIO_FIND_NAMES) | set(E1_OWN_FIND_EXTRA)))
+
+
+def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
+    """--e1-own (WP7): Engine 1 = E1-lite на наших весах — по шапке src/casmi/e1/rank.py. Перед ячейкой кода движка —
+    ячейка E1-OWN (порт MIT, S0, ранкер: громкие assert; E1CODE/casmi/e1 — ссылки на модули порта); ячейка кода движка —
+    наш порт вместо V4CODE, без fe_v4; ячейка движка — Engine без V1FE, банк ровно S0, наш ранкер (rank_score E006);
+    BASE — Engine.run + rank_score(X, FEATURES), POOLPOP как в E006; ICE — del E, bank; run_manifest — families=[] и
+    E1_OWN_INFO. Без --clean из ячейки настройки убираются пути v4b и проверка MANIFEST (пути v3 остаются; с --clean это
+    делают C7_V_OLD / C7_MAN_OLD). --robust: модуль порта с max(set(adducts), …) — копией с правкой, а не ссылкой.
+    → (датасеты, заметка)."""
+    kernels = tuple(args.e1_own)
+    replace_cell(nb, "## 5. Engine 1:", E1_OWN_DOC)
+    i_code = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"
+                  and "from casmi.build import build_spec_cache" in "".join(c["source"]))
+    cell = fill(E1_OWN_CELL, {"__KERNELS__": repr(kernels), "__FILES__": repr(E1_OWN_FILES),
+                              "__CODE__": repr(PC_E1_CODE), "__MODULES__": repr(E1_OWN_MODULES),
+                              "__LICENSE__": repr(E1_OWN_LICENSE), "__WEIGHTS__": repr(E1_OWN_WEIGHTS),
+                              "__BAD_FILES__": repr(E1_OWN_BAD_FILES), "__FIND_NAMES__": repr(e1_own_find_names()),
+                              "__TIE_FIX__": repr(bool(args.robust))})
+    assert cell.startswith(E1_OWN_MARK)
+    nb["cells"].insert(i_code, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                "source": cell.splitlines(keepends=True)})
+    patch_cell(nb, "from casmi.build import build_spec_cache", E1_OWN_CACHE)
+    replace_cell(nb, "import v1engine", E1_OWN_ENGINE)
+    patch_cell(nb, "## 6. Main candidate lists", E1_OWN_BASE_DOC)
+    patch_cell(nb, "POOLPOP_MU = 0.15", E1_OWN_BASE)
+    patch_cell(nb, NO_E1_DEL_OLD, [(NO_E1_DEL_OLD, E1_OWN_DEL_NEW)])
+    patch_cell(nb, NO_E1_MAN_OLD, [(NO_E1_MAN_OLD, E1_OWN_MAN_NEW)])
+    if not args.clean:                          # с --clean ячейку настройки правят C7_V_OLD / C7_MAN_OLD (build)
+        patch_cell(nb, E1_OWN_V4_OLD, [(E1_OWN_V4_OLD, E1_OWN_V4_NEW), (C7_MAN_OLD, E1_OWN_C7_MAN_NEW)])
+    note = (f"engine 1 as E1-lite on our weights instead of ahmedberatozer's v4n: his v1 engine code (MIT) from our port "
+            f"{args.user}/{PC_E1_CODE}, FPNet bank = our {E1_OWN_FILES[0]} ({kernels[0]}), ranker = our LightGBM E1-lite "
+            f"on the engine's 94 features ({E1_OWN_FILES[1]}, {kernels[1]}); no fe_v4 feature families, no FPNet A/B/D, "
+            "no fragnet / derivation priors; the pool popularity re-rank of the base lists is kept (weight 0.15)"
+            + ("; the engine picks the adduct of a merged spectrum deterministically (max over the list, not over a "
+               "set: robustness)" if args.robust else ""))
+    return [f"{args.user}/{PC_E1_CODE}"], note
+
+
+def check_e1_own(nb: dict) -> None:
+    """--e1-own: путь V1FE / v4n не уцелел (по AST кода ячеек, без комментариев и строк): нет имён E1_OWN_NAMES_GONE
+    (обёртка V, MANIFEST, v1engine, пути v4b), casmi импортируется только как casmi.e1.* (и сам пакет casmi — обёртка
+    E1CODE), ровно одна ячейка E1-OWN задаёт E1CODE, банк FPNet — один вызов ModelBank([_s0]) в ячейке движка, и только
+    там присваивается bank. Иначе ValueError."""
+    cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+    bad = []
+    for i, s in cells:
+        tree = ast.parse(s)
+        gone = sorted({n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} & set(E1_OWN_NAMES_GONE))
+        if gone:
+            bad.append((i, gone))
+        for n in ast.walk(tree):
+            mods = ([n.module or ""] if isinstance(n, ast.ImportFrom)
+                    else [a.name for a in n.names] if isinstance(n, ast.Import) else [])
+            for m in mods:
+                if m in ("v1engine", "fe_v4") or m.startswith(("fe_v4.", "hooks_v1")) or (
+                        m.startswith("casmi.") and not (m == "casmi.e1" or m.startswith("casmi.e1."))) or (
+                        m == "casmi" and isinstance(n, ast.ImportFrom)):
+                    bad.append((i, f"import {m}"))
+    hosts = [i for i, s in cells if s.startswith(E1_OWN_MARK)]
+    setters = [i for i, s in cells if "E1CODE" in _stored_names(s)]
+    banks = [i for i, s in cells if "bank" in _stored_names(s)]
+    calls = [(i, ast.unparse(n)) for i, s in cells for n in ast.walk(ast.parse(s))
+             if isinstance(n, ast.Call) and ast.unparse(n.func).split(".")[-1] == "ModelBank"]
+    engine = [i for i, s in cells if s.startswith(E1_OWN_ENGINE.split("\n")[0])]
+    ok_bank = (len(engine) == 1 and banks == engine and calls == [(engine[0], "fpnet.ModelBank([_s0], device=dev)")]
+               and "\n_s0 = E1_OWN_INFO['s0']['path']\n" in dict(cells)[engine[0]])
+    if bad or len(hosts) != 1 or setters != hosts or not ok_bank:
+        raise ValueError(f"--e1-own: в ноутбуке остался путь Engine 1 v4n или банк / E1CODE задаётся не там: имена и "
+                         f"импорты {bad}; ячейка E1-OWN {hosts}, E1CODE {setters}; ячейка движка {engine}, bank {banks}, "
+                         f"ModelBank {calls}")
 
 
 def patch_bio(nb: dict, args) -> str:
@@ -1716,17 +2016,33 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--robust", action="store_true",
                     help="PYTHONHASHSEED=0, rank2 в try/except с возвратом выхода E006, детерминированный аддукт "
                          "объединённого спектра во встроенном коде")
+    ap.add_argument("--e1-own", nargs="*", default=None, metavar="KERNEL",
+                    help="Engine 1 как E1-lite на наших весах (WP7): два кернела — выход первого даёт банк FPNet "
+                         f"{E1_OWN_FILES[0]}, второго — ранкер {E1_OWN_FILES[1]} (без значений: "
+                         f"{' '.join(E1_OWN_KERNELS)}); код движка — MIT-порт <user>/{PC_E1_CODE}; без V1FE, семейств "
+                         "fe_v4, fe_A/B/D, fragnet и приоров derivation; несовместим с --no-e1")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    if args.e1_own is not None:
+        if not args.e1_own:
+            args.e1_own = list(E1_OWN_KERNELS)
+        if len(args.e1_own) != 2 or any("/" in k or not k for k in args.e1_own):
+            ap.error("--e1-own: два слага наших кернелов без '<user>/' (выходы с банком S0 и ранкером E1-lite) или ничего — "
+                     + " ".join(E1_OWN_KERNELS))
+        if args.no_e1:
+            ap.error("--e1-own и --no-e1: Engine 1 либо E1-lite на наших весах, либо выключен")
+        if args.join_n > 0:
+            ap.error("--join-n встраивает PubChem в обёртку V1FE v4n (pc_join.install(E, V)) — с --e1-own несовместим")
     if args.fill_empty_ours and not (args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1):
         ap.error("--fill-empty-ours берёт наш список OURS: нужен --ours-gap-beta / --ours-all-beta / --ours-nogl-beta "
                  "или --no-e1")
     if args.gl_covered_only and args.msnet_lam:
         ap.error("--gl-covered-only и --msnet-lam правят один и тот же вызов rerank_multi в rerank_row")
-    if args.clean and not (args.no_e1 and args.e2_nofp):
-        ap.error("--clean требует --no-e1 и --e2-nofp: веса Engine 1 и FP-модели Engine 2 в чистой сборке отключены")
+    if args.clean and not ((args.no_e1 or args.e1_own) and args.e2_nofp):
+        ap.error("--clean требует --no-e1 или --e1-own и --e2-nofp: веса Engine 1 ahmedberatozer и FP-модели Engine 2 в "
+                 "чистой сборке отключены")
     if args.clean and (args.join_n > 0 or args.pairtail or args.zoli_gap_beta):
         ap.error("--clean несовместим с --join-n (Engine 1), --pairtail (строки FPNet megayak) и --zoli-gap-beta (WP10)")
     if args.no_e1 and args.join_n > 0:
@@ -1813,7 +2129,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.zoli_gap_beta:
             notes.append(f"the core retrieval of teammate zoli800's V7 (no GLACIER, no generation) for molecules without "
                          f"[M+H]+, as another fusion vote (weight {args.zoli_gap_beta}) where E006 has no GLACIER/ICE")
-        if args.clean or args.no_e1 or args.e2_nofp:   # новые сборки: только заданные веса; с одним --no-e1 — без заметки
+        if args.clean or args.no_e1 or args.e2_nofp or args.e1_own:   # новые сборки: только заданные веса
             parts = [f"weight {b} {w}" for b, w in ((args.ours_all_beta, "for all molecules"),
                                                     (args.ours_nogl_beta, "for molecules without GLACIER"),
                                                     (args.ours_gap_beta, "only for molecules with no GLACIER and no "
@@ -1838,9 +2154,14 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(f"no engine 1 (ahmedberatozer v4n): base lists = {args.base_src!r} ('ours': our {args.ours_model} "
                      f"list; 'rrf': metric-key RRF of our {args.ours_model} list, weight 1.0, and engine 2, weight 0.6), "
                      "no pool-popularity re-rank, a local metric key instead of ahmedberatozer's chem module")
+    e1_ds = []
+    if args.e1_own:                             # WP7: Engine 1 = E1-lite (наш MIT-порт, наш S0, наш ранкер E1-lite)
+        e1_ds, e1_note = patch_e1_own(nb, args)
+        notes.append(e1_note)
     pc_ds, pc_off = [], args.clean and not (args.pc_ours or args.pc_e1)
     if args.clean:                              # WP0: без путей/MANIFEST v4b и v3 и без их описаний
-        patch_cell(nb, C7_V_OLD, [(C7_DOC_OLD, C7_DOC_NEW), (C7_V_OLD, C7_V_NEW), (C7_MAN_OLD, C7_MAN_NEW)])
+        patch_cell(nb, C7_V_OLD, [(C7_DOC_OLD, C7_DOC_E1_OWN if args.e1_own else C7_DOC_NEW), (C7_V_OLD, C7_V_NEW),
+                                  (C7_MAN_OLD, C7_MAN_NEW)])
         replace_cell(nb, SETUP_DOC_MARK, SETUP_DOC.replace(
             "__PC_OFF__", ", but the PubChem channel that uses them is off" if pc_off else
             " and passed to our PubChem-channel runner" if args.pc_ours else
@@ -1915,12 +2236,12 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.robust:                             # после всех ячеек: rank2 уже на месте, встроенный код окончательный
         notes += patch_robust(nb)
     attribution = []
-    if args.clean or args.no_e1 or args.e2_nofp:   # WP0: атрибуция в первой ячейке + пометки в унаследованных титрах
+    if args.clean or args.no_e1 or args.e2_nofp or args.e1_own:   # WP0: атрибуция в первой ячейке + пометки в титрах
         credits = [CREDITS_MORE]
-        if args.no_e1:
-            credits.append((CREDITS_E1[0], CREDITS_E1[1].replace("__PC_FP__", ", nor the FPNet A+B of the PubChem channel"
-                                                                 if args.clean or args.pc_ours or args.pc_e1 else
-                                                                 "; the PubChem channel still uses his FPNet A+B")))
+        if args.no_e1 or args.e1_own:
+            credits.append((CREDITS_E1[0], (CREDITS_E1_OWN if args.e1_own else CREDITS_E1[1]).replace(
+                "__PC_FP__", ", nor the FPNet A+B of the PubChem channel" if args.clean or args.pc_ours or args.pc_e1
+                else "; the PubChem channel still uses his FPNet A+B")))
         if args.e2_nofp:
             credits.append(CREDITS_PV)
         if args.e2_nofp or args.clean:
@@ -1938,6 +2259,10 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.bio_src in BIO_ATTR_NEW:
             assert attribution[0].count(BIO_ATTR_OLD) == 1
             attribution = [attribution[0].replace(BIO_ATTR_OLD, BIO_ATTR_NEW[args.bio_src])]
+        if args.e1_own:
+            assert attribution[0].count(ATTRIBUTION_E1_AT) == 1
+            attribution = [attribution[0].replace(ATTRIBUTION_E1_AT, ATTRIBUTION_E1_OWN.replace(
+                "__S0__", args.e1_own[0]).replace("__RANK__", args.e1_own[1]) + ATTRIBUTION_E1_AT)]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -1946,7 +2271,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         "Fork of canqiang/casmi26-e006-window-40-ice-fallback-true (LB 0.440; credits there). Added: "
         + ("; ".join(notes) or "nothing (control copy)") + ".\n"] + attribution})
     src_meta = json.load(open(args.src_meta))
-    datasets = [d for d in src_meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds + pc_ds
+    datasets = ([d for d in src_meta.get("dataset_sources", []) if d] + ours_ds + ms_ds + pseudo_ds + pc_ds
+                + [d for d in e1_ds if d not in pc_ds])
     if args.bio_src in ("sergiomalv", "none"):  # на месте датасета prvsiyan (find() возьмёт короткий путь — не оба)
         old = BIO_DATASETS["prvsiyan"]
         datasets = [BIO_DATASETS["sergiomalv"] if d == old else d for d in datasets
@@ -1956,9 +2282,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.clean:
         drop = set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
         datasets = [d for d in datasets if d not in drop]
-    elif args.e2_nofp or args.pc_ours or args.pc_e1:
+    elif args.e2_nofp or args.pc_ours or args.pc_e1 or args.e1_own:
         drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
-                | (set(PC_E1_DROP) if args.pc_e1 else set()))
+                | (set(PC_E1_DROP) if args.pc_e1 else set()) | (set(E1_OWN_DROP) if args.e1_own else set()))
         datasets = [d for d in datasets if d not in drop]
     bio = [d for d in datasets if d in BIO_DATASETS.values()]
     if len(bio) > 1:
@@ -1966,6 +2292,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     kernels = [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else []
     if args.pc_e1:                              # выходы кернелов обучения S0 / S1 (наши веса)
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.pc_e1) if f"{args.user}/{k}" not in kernels]
+    if args.e1_own:                             # банк S0 и ранкер E1-lite (наши веса)
+        kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.e1_own) if f"{args.user}/{k}" not in kernels]
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -1973,8 +2301,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
         "kernel_sources": kernels, "model_sources": [],
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}
+    if args.e1_own:                             # и без --clean: путь V1FE / v4n не уцелел, банк — только наш S0
+        check_e1_own(nb)
     if args.clean:
-        check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src)
+        check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
+                    e1_own=bool(args.e1_own))
     return nb, meta
 
 
@@ -1988,15 +2319,17 @@ def main(argv: list[str] | None = None) -> None:
     (out / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
     print(f"готово: {out / fn}; ячеек {len(nb['cells'])}; join N {args.join_n}; PairTail {args.pairtail}; "
           f"{args.ours_model} в пробелах {args.ours_gap_beta}"
-          + (f"; CLEAN {args.clean}, без Engine 1 {args.no_e1} (BASE {args.base_src}), E2 без FP {args.e2_nofp}; "
-             f"датасетов {len(meta['dataset_sources'])}" if (args.clean or args.no_e1 or args.e2_nofp) else "")
+          + (f"; CLEAN {args.clean}, без Engine 1 {args.no_e1}" + (f" (BASE {args.base_src})" if args.no_e1 else "")
+             + f", E2 без FP {args.e2_nofp}; датасетов {len(meta['dataset_sources'])}"
+             if (args.clean or args.no_e1 or args.e2_nofp or args.e1_own) else "")
           + (f"; PubChem — наш канал, калибровка {args.pc_calib or 'нет (пороги предварительные)'}"
              if args.pc_ours else "")
           + (f"; шаг 0: covered-only {args.gl_covered_only}, fill-empty-ours {args.fill_empty_ours}"
              if (args.gl_covered_only or args.fill_empty_ours) else "")
           + (f"; PubChem — канал E006 на наших FPNet ({', '.join(args.pc_e1)})" if args.pc_e1 else "")
           + (f"; ChEBI/LIPID MAPS: {args.bio_src}" if args.bio_src else "")
-          + ("; robust" if args.robust else ""))
+          + ("; robust" if args.robust else "")
+          + (f"; Engine 1 — E1-lite на наших весах ({', '.join(args.e1_own)})" if args.e1_own else ""))
 
 
 if __name__ == "__main__":

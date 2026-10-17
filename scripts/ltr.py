@@ -11,6 +11,7 @@
   python scripts/ltr.py bc-train --kind core --bc-tag bc1 --name BCC        # BC-core (+ BCC_prov), δ/τ по OOF
   python scripts/ltr.py bc-train --kind sim --bc-tag bc1 --core BCC --gl artifacts/bc/gl_scores.parquet --name BCS
   python scripts/ltr.py bc-eval --bc-tag bc1 --core BCC                     # M1 на валидации, переходы, страты
+  python scripts/ltr.py bc-eval --bc-tag bc1 --core BCC --sim BCS --gl artifacts/bc/gl_scores.parquet   # M2: L2/L3
 Пул: train ∪ COCONUT ∪ литературный слой PubChem. Модель — ансамбль бустеров (фолды × seeds), скор — среднее.
 Оценка: MRR по сплитам/режимам + калиброванная цель CALIB (casmi.calib) с парным бутстрепом против --base.
 """
@@ -1366,11 +1367,15 @@ def _boot(diff, n_boot: int = 1000, seed: int = 0) -> tuple[float | None, float 
     return float(d.mean()), float(lo), float(hi)
 
 
-def _ledger(art, name: str, path: Path) -> int:
-    """Журнал конфигураций BC, показанных валидации (§6.3: не больше 4): подпись — модель без meta."""
+def _ledger(art, name: str, path: Path, config: str | None = None) -> int:
+    """Журнал конфигураций BC, показанных валидации (§6.3: не больше 4): подпись — модель без meta; config — правило
+    применения той же модели (M2: «L2» — BC-core + вето GL на финальном окне) — отдельная конфигурация."""
     import hashlib
     d = json.loads(path.read_text())
-    sig = hashlib.sha256(json.dumps({k: v for k, v in d.items() if k != "meta"}, sort_keys=True).encode()).hexdigest()[:16]
+    body = {k: v for k, v in d.items() if k != "meta"}
+    if config:
+        body["_config"] = config
+    sig = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
     lp = art / "results" / BC_LEDGER
     led = json.loads(lp.read_text()) if lp.exists() else []
     if sig not in {e["sig"] for e in led}:
@@ -1510,7 +1515,10 @@ def cmd_bc_eval(args):
     """bc-eval (§6.1 M1, §6.2, §6.4 L1): A4R против A4R + BC-core на валидации — ΔCALIB с парным бутстрепом, все наборы
     весов, сплит × режим, страты («нет аннотаций», npx, enveda_bb, nomh, режим a, lib_max ≥ 0.9, MSG), точность смен,
     переходы классов; тест «только провенанс» на enveda_bb (на чистых молекулах bb, если есть флаг). Вердикт —
-    GO / NO-GO / INCOMPLETE (m1_verdict). Пишет top1_rate_valid в BCC.json (опора tripwire L1)."""
+    GO / NO-GO / INCOMPLETE (m1_verdict). Пишет top1_rate_valid в BCC.json (опора tripwire L1).
+    --sim — вместо M1 эмуляция M2-lite уровней L2/L3 (cmd_bc_eval_m2)."""
+    if getattr(args, "sim", None):
+        return cmd_bc_eval_m2(args)
     import error_decomp as ed
     art = config.artifacts_dir()
     bdir = art / BC_DIR / args.bc_tag
@@ -1681,6 +1689,746 @@ def md_bc_eval(s: dict) -> str:
     return "\n".join(out)
 
 
+# ---------------- bc-eval --sim (M2-lite: L2 / L3 на окнах валидации, §6.1, §6.4) ----------------
+# Окно молекулы — топ-60 A4R валидации (bc-build: eval_<сплит>_<режим>_win; SMILES строк окна — из кадра признаков
+# ltr/<tag>/eval_*). База решений — то же окно после финальной перестановки GL функцией ноутбука (_rerank_covered,
+# --gl-covered-only: в группе формулы с ≥ 2 покрытыми членами z(скор A4R) + GL_LAM · z(GL), двигаются только покрытые,
+# между своими слотами): в конвейере (§1, шаг 6) GL переставляет блоки до L2/L3. К этому окну — путь ноутбука L2/L3
+# blockgate.predict: L2 — BC-core + вето GL (sim = None), L3 — p из BC-sim у молекул со скорами GL, иначе BC-core.
+# Пороги: BC-sim — из меты (OOF train, правило L2/L3); BC-core под правилом L2/L3 — выбраны на OOF BC-core тем же
+# правилом (без ограничения места лидера; --l2-thresholds l1 — пороги L1 из меты). Числа решений (критерии §6.4) —
+# с молекулами IN-SPEC на уровне базы: спектр запроса совпал со спектром MSG, на котором учился GLACIER (§2.2 —
+# утечка, только отчёт). Диагностика: GL против A4R, L2 / L3 на окне A4R без перестановки GL (L2raw / L3raw — прежняя
+# верхняя оценка), все молекулы вместе с IN-SPEC, полное покрытие GL при --member-dropout / --block-dropout.
+# Ограничения M2-lite: перестановки GL на уровне BASE (правило E006), ENG (слияние и вето) и слотов PC в эмуляции нет;
+# M3 (replay дампа Ч-мин --pseudo) — отдельно.
+
+M2_CONFIGS = {"GL": "окно A4R + финальная перестановка GL covered-only (база L2 / L3; не конфигурация BC)",
+              "L2": "BC-core (пороги L2/L3) + вето GL на окне GL",
+              "L3": "BC-sim у молекул с GL, иначе BC-core (+ вето GL) на окне GL",
+              "L2raw": "L2 на окне A4R без перестановки GL (диагностика, верхняя оценка)",
+              "L3raw": "L3 на окне A4R без перестановки GL (диагностика, верхняя оценка)"}
+M2_ALL = ("A4R", "GL", "L2", "L3", "L2raw", "L3raw")
+M2_PAIRS = (("L2", "GL"), ("L3", "GL"), ("L3", "L2"))                    # (новый, база) — решения §6.4
+M2_DIAG_PAIRS = (("GL", "A4R"), ("L2raw", "A4R"), ("L3raw", "A4R"))      # диагностика
+M2_GL_LAM = 1.0       # GL_LAM ноутбука E006: вес z(GL) в финальной перестановке
+M2_TOP1_OFF = 1.0     # опора предохранителя в эмуляции: порог max(2 × 1.0, 10%) — не срабатывает (доля — в отчёт)
+L3_OUT_MIN, L3_NPX_MIN = 0.003, -0.002                       # §6.4: L3 вместо L2 — OUT Δ ≥ +0.003 (ДИ > 0), npx ≥ −0.002
+M2_GL_COV_MIN = 0.95  # покрытие GL строк BC с [M+H]+ ниже (до dropout) — предупреждение: шарды недосчитаны
+L23_SUFFIX = "_l23"   # models/<core>_l23.json (пороги L2/L3 + опора L2), <sim>_l23.json (опора L3) — новые файлы
+IN_SPEC = "IN-SPEC"
+K_CAL, K_CI, K_FLIP = "calib_delta>=+0.002", "calib_ci_lo>0", "flip_brk<=0.5*fix"
+_RERANK_COVERED = None
+
+
+def read_gl_valid(path, build_id: str | None = None, col: str = "gl") -> tuple[dict, pd.DataFrame]:
+    """Скоры GL пар валидации (prepare_kaggle_bcsim.py merge → bc/gl_scores.parquet; строки set == 'valid', без
+    колонки set — все) → ({(molecule_id, cand_smiles) → скор}, все пары валидации и без скора: molecule_id,
+    cand_smiles[, split, modes]). NaN (раннер вернул None) — нет скора. Колонка build — подпись сборки строк BC шардов:
+    не та — ошибка (скоры для других окон)."""
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"{p}: нет скоров GL (prepare_kaggle_bcsim.py merge, этап bcsimtrain / bcsimeval)")
+    g = pd.read_parquet(p)
+    miss = sorted({"molecule_id", "cand_smiles", col} - set(g.columns))
+    if miss:
+        raise ValueError(f"в скорах GL {p} нет колонок {miss}")
+    if "build" in g.columns and build_id is not None:
+        got = set(g["build"].astype(str))
+        if got != {str(build_id)}:
+            raise ValueError(f"{p.name}: скоры GL для сборки bc {sorted(got)}, строки валидации — сборка {build_id}")
+    if "set" in g.columns:
+        g = g[g["set"].astype(str).to_numpy() == "valid"]
+    v = pd.to_numeric(g[col], errors="coerce").to_numpy(np.float64)
+    ok = np.isfinite(v)
+    if not ok.any():
+        raise ValueError(f"{p.name}: нет скоров GL пар валидации (set == 'valid')")
+    mol, smi = g["molecule_id"].astype(str).to_numpy(), g["cand_smiles"].to_numpy()
+    pairs = pd.DataFrame({"molecule_id": mol, "cand_smiles": smi})
+    for c in ("split", "modes"):
+        if c in g.columns:
+            pairs[c] = g[c].astype(str).to_numpy()
+    return dict(zip(zip(mol[ok], smi[ok]), v[ok])), pairs
+
+
+def load_gl_valid(path, build_id: str | None = None, col: str = "gl") -> dict:
+    """read_gl_valid → только скоры {(molecule_id, cand_smiles) → скор}."""
+    return read_gl_valid(path, build_id, col)[0]
+
+
+def m2_window_smiles(f: pd.DataFrame, win: pd.DataFrame, rows: pd.DataFrame, name: str = "") -> np.ndarray:
+    """SMILES каждой строки окна из кадра признаков валидации (ltr/<tag>/eval_<сплит>_<режим>.parquet: molecule_id,
+    cand_smiles, _form; _row окна — позиция строки кадра). Окно не от этого кадра (молекула, формула или SMILES строк
+    BC не совпадают) — ошибка, а не чужие скоры GL."""
+    pos = win["_row"].to_numpy(np.int64)
+    bad = bool(len(pos)) and (pos.max() >= len(f) or pos.min() < 0)
+    if not bad and len(pos):
+        bad = bool((f["molecule_id"].astype(str).to_numpy()[pos] != win["molecule_id"].astype(str).to_numpy()).any()
+                   or (f["_form"].to_numpy()[pos] != win["_form"].to_numpy()).any())
+    smi = None if bad else f["cand_smiles"].to_numpy()[pos]
+    if not bad:
+        at = pd.Series(np.arange(len(win)), index=pos).reindex(rows["_row"].to_numpy(np.int64))
+        bad = bool(at.isna().any() or (smi[at.to_numpy(np.int64)] != rows["cand_smiles"].to_numpy()).any())
+    if bad:
+        raise ValueError(f"M2: окно {name} не совпадает с кадром признаков (кадр или окна пересобраны после bc-build?)")
+    return smi
+
+
+def m2_gl_window(win: pd.DataFrame, smi, glv: dict) -> np.ndarray:
+    """Скор GL каждой строки окна по (molecule_id, SMILES); NaN — нет скора."""
+    mol = win["molecule_id"].astype(str).to_numpy()
+    return np.array([glv.get((m, s), np.nan) for m, s in zip(mol, smi)], np.float64)
+
+
+def m2_gl_pairs_check(win: pd.DataFrame, smi, mh_mol: set, have: set, mine: set | None) -> dict:
+    """Пары GL валидации — от этих окон (prepare_kaggle_bcsim.build_inputs: строки окна групп формулы ≥ 2 у молекул с
+    [M+H]+). have — все пары валидации скоров (и без скора), mine — пары этого сплит × режим (по колонкам split /
+    modes; None — колонок нет). Статус: ok; absent — ни одной ожидаемой пары и лишних нет (набора не было во входах
+    GL: молекулы без GL); stale — часть ожидаемых пар нет или есть лишние (окна пересобраны после входов GL)."""
+    keep = (win["blk_size"].to_numpy() >= 2) & win["molecule_id"].astype(str).isin(mh_mol).to_numpy()
+    exp = set(zip(win["molecule_id"].astype(str).to_numpy()[keep], np.asarray(smi, dtype=object)[keep]))
+    miss = len(exp - have)
+    extra = None if mine is None else len(mine - exp)
+    if not miss and not extra:
+        status = "ok"
+    elif exp and miss == len(exp) and not extra:
+        status = "absent"
+    else:
+        status = "stale"
+    return {"n_expected": len(exp), "n_missing": miss, "n_extra": extra, "status": status}
+
+
+def covered_rerank():
+    """_rerank_covered — исходник ячейки ноутбука (prepare_kaggle_e006.GL_COVERED_CELL, --gl-covered-only) через
+    pseudo_eval.covered_rerank: та же функция, что работает на Kaggle."""
+    global _RERANK_COVERED
+    if _RERANK_COVERED is None:
+        import pseudo_eval                                  # scripts/pseudo_eval.py (рядом)
+        _RERANK_COVERED = pseudo_eval.covered_rerank()
+    return _RERANK_COVERED
+
+
+def m2_gl_orders(cache: list, smi, glw: np.ndarray, lam: float = M2_GL_LAM) -> dict:
+    """Финальная перестановка GL covered-only каждого окна (_rerank_covered ноутбука: скоры — A4R окна, группы —
+    _form, GL — по строкам окна; непокрытые стоят на месте) → {молекула: порядок окна}, только изменённые."""
+    rc, smi = covered_rerank(), np.asarray(smi, dtype=object)
+    out = {}
+    for q, ix, _, forms, _, _, s, _ in cache:
+        g = glw[ix]
+        if np.isfinite(g).sum() < 2:
+            continue
+        o = rc(list(smi[ix]), None, [float(x) for x in s], list(forms),
+               [float(x) if np.isfinite(x) else None for x in g], lam, tag="m2")
+        if list(o) != list(range(len(o))):
+            out[str(q)] = list(o)
+    return out
+
+
+def m2_gl_dict(win: pd.DataFrame, glw: np.ndarray) -> dict:
+    """{молекула: {str(_row): скор GL}} строк окна со скором — gl для blockgate.predict (ids окна — str(_row))."""
+    ok = np.isfinite(glw)
+    gl: dict = {}
+    for m, rid, v in zip(win["molecule_id"].astype(str).to_numpy()[ok],
+                         win["_row"].to_numpy(np.int64)[ok].astype(str), glw[ok]):
+        gl.setdefault(m, {})[rid] = float(v)
+    return gl
+
+
+def m2_windows(cache: list, orders: dict | None = None) -> dict:
+    """Окна l1_cache → windows blockgate.predict: {молекула: {ids: [str(_row) в порядке окна], forms: [...]}};
+    orders — перестановки окон до гейта ({молекула: порядок}, как у _rerank_covered: o[место] = индекс строки окна)."""
+    out = {}
+    for q, _, ids, forms, *_ in cache:
+        ii, ff = [str(int(i)) for i in ids], list(forms)
+        o = (orders or {}).get(str(q))
+        if o is not None:
+            ii, ff = [ii[j] for j in o], [ff[j] for j in o]
+        out[str(q)] = {"ids": ii, "forms": ff}
+    return out
+
+
+def m2_rows(rows: pd.DataFrame, win: pd.DataFrame) -> pd.DataFrame:
+    """Строки для blockgate.predict в формате ours_bc_rows.parquet: строки BC (bc_row = 1, признаки) и прочие строки окна
+    (bc_row = 0, _blk = −1, только _cos_max для гарда); id — _rid = str(_row) (позиция строки кадра валидации)."""
+    r = rows.assign(_rid=rows["_row"].to_numpy(np.int64).astype(str), bc_row=np.int8(1))
+    lib = win.loc[~win["_sel"].to_numpy(bool), ["_row", "molecule_id", "_cos_max", "r_blk"]]
+    lib = lib.assign(_rid=lib["_row"].to_numpy(np.int64).astype(str), bc_row=np.int8(0), _blk=-1,
+                     is_lead=(lib["r_blk"].to_numpy() == 1).astype(np.int8), _bg_version=bg.BG_VERSION)
+    return pd.concat([r, lib], ignore_index=True)
+
+
+def _check_perm(o: np.ndarray, n: int, q) -> None:
+    if len(o) != n or not np.array_equal(np.sort(o), np.arange(n)):
+        raise ValueError(f"M2: порядок молекулы {q} — не перестановка её окна")
+
+
+def m2_apply(cache: list, orders: dict, n: int, k: int = 25,
+             base: dict | None = None) -> tuple[pd.Series, np.ndarray, int]:
+    """Порядки blockgate.predict ({молекула: перестановка окна, поданного в predict}, только изменённые) → rr@k молекул
+    окна, новое место каждой строки окна (длины n = len(win)) и число молекул со сменой топ-1 (относительно окна,
+    поданного в predict — как считает предохранитель). base — перестановки окна A4R до predict (окно GL): итог —
+    base[q][o]. Не перестановка окна — ошибка."""
+    rr, places, top1 = {}, np.zeros(n, np.int64), 0
+    for q, ix, _, _, lab, *_ in cache:
+        o = orders.get(str(q))
+        o = np.arange(len(ix)) if o is None else np.asarray(o, np.int64)
+        _check_perm(o, len(ix), q)
+        top1 += int(len(o) > 0 and o[0] != 0)
+        b = (base or {}).get(str(q))
+        if b is not None:
+            b = np.asarray(b, np.int64)
+            _check_perm(b, len(ix), q)
+            o = b[o]
+        places[ix[o]] = np.arange(1, len(o) + 1)
+        r1 = np.flatnonzero(lab[o][:k] > 0)
+        rr[q] = 1.0 / (r1[0] + 1) if len(r1) else 0.0
+    return pd.Series(rr, dtype=np.float64), places, top1
+
+
+def m2_scenario(rows: pd.DataFrame, win: pd.DataFrame, mol: pd.DataFrame, core: bg.BCModel, sim: bg.BCModel, glv: dict,
+                smi, ed, n_boot: int = 1000, k: int = 25, *, gl_lam: float = M2_GL_LAM,
+                dropout: dict | None = None) -> dict:
+    """M2-lite одного сплит × режим. GL — по строкам окна (smi — SMILES строк окна, m2_window_smiles; glv —
+    read_gl_valid); dropout ({p_block, p_member, seed}) — покрытие GL как на тесте (blockgate.coverage_dropout по
+    группам формулы окна) до перестановки GL и гейта.
+    Конфигурации: A4R; GL — финальная перестановка GL covered-only (m2_gl_orders); L2 / L3 — blockgate.predict на окне
+    GL (путь ноутбука: гейт, пороги δ/τ моделей, вето GL у молекул с p из BC-core; предохранитель выключен — доля смен
+    топ-1 в отчёт), итог — поверх перестановки GL; L2raw / L3raw — то же на окне A4R (диагностика).
+    → rr по всем молекулам сплита (вне окна — без изменений) и decompose по окну, смены топ-1, аудит гейта, источник p,
+    has_gl (GL у строк BC молекулы), страт MSG; диагностика: покрытие GL (до и после dropout), молекул с перестановкой
+    GL, ECE и iso-MRR BC-sim против BC-core на молекулах с GL."""
+    cache = l1_cache(win, k)
+    m = mol.set_index("molecule_id")
+    rr0 = m["rr0"].astype(np.float64)
+    chk = rr0.reindex([c[0] for c in cache]).to_numpy()
+    assert np.allclose(chk, [c[7] for c in cache], atol=1e-12), "rr окна ≠ ltr.evaluate_scores (порядок/ничьи)"
+    smi = np.asarray(smi, dtype=object)
+    if len(smi) != len(win):
+        raise ValueError(f"M2: SMILES окна — {len(smi)} строк, окно — {len(win)}")
+    full = m2_gl_window(win, smi, glv)
+    glw = full
+    if dropout and (dropout.get("p_block") or dropout.get("p_member")):
+        glw = bg.coverage_dropout(full, win["_bk"].to_numpy(), seed=int(dropout.get("seed") or 0),
+                                  p_block=float(dropout.get("p_block") or 0.0),
+                                  p_member=float(dropout.get("p_member") or 0.0))
+    rpos = pd.Series(np.arange(len(win)), index=win["_row"].to_numpy(np.int64)).reindex(
+        rows["_row"].to_numpy(np.int64)).to_numpy(np.int64)
+    sc, sc_full = glw[rpos], full[rpos]
+    gl = m2_gl_dict(win, glw)
+    o_gl = m2_gl_orders(cache, smi, glw, gl_lam)
+    prow = m2_rows(rows, win)
+    wins = {"raw": m2_windows(cache), "gl": m2_windows(cache, o_gl)}
+    fw = win[["molecule_id", "label", "_form"]]
+    ans = {x: "" for x in m.index}
+    d0 = ed.decompose(fw, -win["_wrank"].to_numpy(np.float64), ans)
+    assert np.allclose(d0["rr"].reindex(m.index).to_numpy(), rr0.to_numpy(), atol=1e-12)
+    out = {"n": int(len(m)), "rr": {"A4R": rr0}, "dec": {"A4R": d0}, "top1": {}, "audit": {}, "src": {}}
+
+    def put(name, orders, base=None):
+        rr_w, places, n_top1 = m2_apply(cache, orders, len(win), k, base=base)
+        rr1 = rr0.copy()
+        rr1.loc[rr_w.index] = rr_w.to_numpy()
+        d1 = ed.decompose(fw, -places.astype(np.float64), ans)
+        assert np.allclose(d1["rr"].reindex(m.index).to_numpy(), rr1.to_numpy(), atol=1e-12), f"rr {name} ≠ decompose"
+        out["rr"][name], out["dec"][name], out["top1"][name] = rr1, d1, n_top1
+
+    put("GL", o_gl)
+    for name, smodel, wk in (("L2", None, "gl"), ("L3", sim, "gl"), ("L2raw", None, "raw"), ("L3raw", sim, "raw")):
+        res = bg.predict(prow, core, smodel, gl, wins[wk], id_col="_rid", gl_veto=True, top1_ref=M2_TOP1_OFF)
+        put(name, res["orders"], o_gl if wk == "gl" else None)
+        out["audit"][name] = dict(res["audit"])
+        if smodel is not None:
+            out["src"][name] = pd.Series(res["src"], dtype=object)
+    mid = rows["molecule_id"].astype(str).to_numpy()
+    has_gl = pd.Series(np.isfinite(sc)).groupby(mid).any()
+    out["has_gl"] = has_gl.reindex(m.index.astype(str), fill_value=False).to_numpy(bool)
+    out["msg"] = pd.Series(m["msg"].astype(str).to_numpy() if "msg" in m.columns else "NA", index=m.index)
+    mh = rows["has_mh"].to_numpy(np.float64) == 1 if "has_mh" in rows.columns else np.ones(len(rows), bool)
+    mh_mol = (set(m.index[m["has_mh"].to_numpy() == 1].astype(str)) if "has_mh" in m.columns
+              else set(m.index.astype(str)))
+    wk = (win["blk_size"].to_numpy() >= 2) & win["molecule_id"].astype(str).isin(mh_mol).to_numpy()
+    diag = {"n_gl_mol": int(out["has_gl"].sum()), "n_bc_rows": int(len(rows)),
+            "gl_cov_rows": float(np.isfinite(sc[mh]).mean()) if mh.any() else None,
+            "gl_cov_rows_full": float(np.isfinite(sc_full[mh]).mean()) if mh.any() else None,
+            "gl_cov_win": float(np.isfinite(glw[wk]).mean()) if wk.any() else None,
+            "n_gl_reordered": len(o_gl), "top1_rate_gl": out["top1"]["GL"] / max(len(m), 1)}
+    gmask = np.isin(mid, has_gl.index[has_gl.to_numpy(bool)])
+    if gmask.any():
+        p_core = core.predict(rows)
+        p_sim = sim.predict(pd.concat([rows[["_blk", "molecule_id"]], bg.sim_features(rows, p_core, sc)], axis=1))
+        y = rows["label"].to_numpy(np.float64)
+        diag.update(ece_core=ece(p_core[gmask], y[gmask]), ece_sim=ece(p_sim[gmask], y[gmask]),
+                    iso_core=iso_mrr(rows[gmask], p_core[gmask], n_boot),
+                    iso_sim=iso_mrr(rows[gmask], p_sim[gmask], n_boot))
+    out["diag"] = diag
+    return out
+
+
+def m2_strata(sub: pd.DataFrame) -> dict:
+    """Страты M2 (a ∪ c, как у M1 и в §6.2): + молекулы со скорами GL против пробелов (проверка на c5) и OUT по режимам
+    (в критерии «L3 вместо L2» OUT — объединение a ∪ c, как все страты §6.2; msg_OUT_a / msg_OUT_c — диагностика:
+    в enveda_c ответа в пуле обычно нет, Δ ≈ 0 разбавляет OUT)."""
+    gl = sub["has_gl"].to_numpy(bool)
+    msg = sub["msg"].astype(str) if "msg" in sub.columns else pd.Series("NA", index=sub.index)
+    out_, mode = msg.eq("OUT").to_numpy(), sub["mode"].to_numpy()
+    return {"all_ac": np.ones(len(sub), bool), "mode_a": mode == "a",
+            "no_annot": sub["no_annot"].to_numpy(bool), "npx": sub["split"].eq("npx").to_numpy(),
+            "nomh": sub["nomh"].to_numpy(bool), "has_mh": ~sub["nomh"].to_numpy(bool),
+            "lib_max>=0.9": (sub["lib_max"].fillna(-1) >= bg.LIB_TAU).to_numpy(), "gl": gl, "no_gl": ~gl,
+            **{f"msg_{x}": msg.eq(x).to_numpy() for x in ("OUT", "IN-STRUCT", IN_SPEC)},
+            "msg_OUT_a": out_ & (mode == "a"), "msg_OUT_c": out_ & (mode == "c")}
+
+
+def _boot_cl(diff, clusters, n_boot: int = 1000, seed: int = 0) -> tuple[float | None, float | None, float | None]:
+    """Среднее и 95% ДИ кластерного бутстрепа: ресэмплинг кластеров (молекула сплита — её строки режимов a и c вместе,
+    как общие индексы calib.paired_bootstrap; независимый ресэмплинг строк занижал бы ДИ), статистика — сумма
+    разностей выборки / число её строк. Пусто — None."""
+    d = np.asarray(diff, np.float64)
+    if not len(d):
+        return None, None, None
+    codes = pd.factorize(np.asarray(clusters))[0]
+    s, n = np.bincount(codes, d), np.bincount(codes).astype(np.float64)
+    idx = np.random.default_rng(seed).integers(0, len(s), size=(n_boot, len(s)))
+    lo, hi = np.percentile(s[idx].sum(1) / n[idx].sum(1), [2.5, 97.5])
+    return float(d.mean()), float(lo), float(hi)
+
+
+def _rr_row_cl(d: pd.DataFrame, clusters, n_boot: int) -> dict:
+    """_rr_row (починки / поломки — переходы в 1-е место и из него) с кластерным ДИ _boot_cl."""
+    r0, r1 = d["rr0"], d["rr1"]
+    fix, brk = int(((r0 < 1) & (r1 == 1)).sum()), int(((r0 == 1) & (r1 < 1)).sum())
+    dm, lo, hi = _boot_cl((r1 - r0).to_numpy(), clusters, n_boot)
+    return {"n": int(len(d)), "mrr0": float(r0.mean()) if len(d) else None,
+            "mrr1": float(r1.mean()) if len(d) else None, "delta": dm, "ci": [lo, hi], "fix": fix, "brk": brk, "precision": fix / (fix + brk) if fix + brk else None}
+
+
+def _tr_short(t: dict) -> dict:
+    return {k: t[k] for k in ("fix", "brk", "fix_all", "brk_all", "changed", "precision", "d_mrr")}
+
+
+def _flip(d: pd.DataFrame) -> dict:
+    fix, brk = int(((d["rr0"] < 1) & (d["rr1"] == 1)).sum()), int(((d["rr0"] == 1) & (d["rr1"] < 1)).sum())
+    return {"fix": fix, "brk": brk, "precision": fix / (fix + brk) if fix + brk else None}
+
+
+def _calib_cmp(rr_new: dict, rr_base: dict, wsets: dict, n_boot: int) -> dict:
+    """Δ CALIB (точечные веса, парный бутстреп) и все наборы весов; пустые сценарии пропускаются."""
+    keys = [k for k in rr_new if len(rr_new[k])]
+    if not keys:
+        return {"delta": None, "ci": [None, None], "robustness": []}
+    rn, rb = {k: rr_new[k] for k in keys}, {k: rr_base[k] for k in keys}
+    dc, lo, hi = calib.paired_bootstrap(rn, rb, wsets["point"], n_boot=n_boot)
+    rob = calib.robustness_table(rn, rb, wsets)
+    return {"delta": dc, "ci": [lo, hi], "robustness": rob.reset_index(names="set").to_dict("records")}
+
+
+def m2_compare(scen: dict, pmol: pd.DataFrame, new: str, base: str, ac: list, wsets: dict, ed, n_boot: int,
+               bb_key: str | None) -> dict:
+    """Сравнение конфигураций new и base (M2_ALL). Числа решений §6.4 — с молекулами IN-SPEC на уровне базы (rr new :=
+    rr base: спектр запроса в MSG, GLACIER на нём учился, §2.2): Δ CALIB с парным бутстрепом (общие индексы режимов
+    сплита) и все наборы весов (calib), точность смен (flip), страты для «L3 вместо L2» (strata_clean). Диагностика:
+    то же на всех молекулах (calib_all, flip_all, strata), CALIB только по молекулам вне IN-SPEC (calib_no_in_spec:
+    IN-SPEC убраны из сценариев), прирост CALIB от IN-SPEC (in_spec); сплит × режим (починки / поломки — переходы
+    классов error_decomp ISO→R1 / R1→ISO, delta_clean — IN-SPEC на уровне базы), enveda_bb (все и чистые молекулы).
+    Страты — кластерный бутстреп по молекуле сплита (режимы a и c одной молекулы вместе)."""
+    rr_new = {k: scen[k]["rr"][new] for k in ac}
+    rr_base = {k: scen[k]["rr"][base] for k in ac}
+    spec = {k: scen[k]["msg"].reindex(rr_new[k].index).eq(IN_SPEC) for k in ac}
+    cal = _calib_cmp({k: rr_new[k].where(~spec[k], rr_base[k]) for k in ac}, rr_base, wsets, n_boot)
+    cal_all = _calib_cmp(rr_new, rr_base, wsets, n_boot)
+    cal_out = _calib_cmp({k: rr_new[k][~spec[k]] for k in ac}, {k: rr_base[k][~spec[k]] for k in ac}, wsets, n_boot)
+    table = {}
+    for k, r in scen.items():
+        a, b = r["rr"][base], r["rr"][new]
+        tr = ed.transitions(r["dec"][base], r["dec"][new])
+        sp = r["msg"].reindex(b.index).eq(IN_SPEC).to_numpy()
+        d = (b - a).to_numpy()
+        table[k] = {**_delta_row(a, b, tr["fix"], tr["brk"], n_boot), "transitions": _tr_short(tr),
+                    "n_in_spec": int(sp.sum()), "delta_clean": float(np.where(sp, 0.0, d).mean()) if len(d) else None}
+    sub = pmol[pmol["scenario"].isin(ac)].reset_index(drop=True)
+    sub = sub.assign(rr0=sub[f"rr_{base}"].to_numpy(), rr1=sub[f"rr_{new}"].to_numpy())
+    cl = (sub["split"].astype(str) + "|" + sub["molecule_id"].astype(str)).to_numpy()
+    sp = (sub["msg"].astype(str) if "msg" in sub.columns else pd.Series("NA", index=sub.index)).eq(IN_SPEC).to_numpy()
+    sub_c = sub.assign(rr1=np.where(sp, sub["rr0"].to_numpy(), sub["rr1"].to_numpy()))
+    sdef = m2_strata(sub)
+    strata = {name: _rr_row_cl(sub[msk], cl[msk], n_boot) for name, msk in sdef.items()}
+    strata_c = {name: _rr_row_cl(sub_c[msk], cl[msk], n_boot) for name, msk in sdef.items()}
+    ins = {"n_ac": int(sp.sum()), "calib_in_spec": None, "share": None}
+    if cal_all["delta"] is not None and cal["delta"] is not None:
+        ins["calib_in_spec"] = cal_all["delta"] - cal["delta"]
+        ins["share"] = ins["calib_in_spec"] / cal_all["delta"] if abs(cal_all["delta"]) > 1e-12 else None
+    bb = None
+    if bb_key:
+        bm = pmol[pmol["scenario"] == bb_key]
+        bm = bm.assign(rr0=bm[f"rr_{base}"].to_numpy(), rr1=bm[f"rr_{new}"].to_numpy())
+        flag = bm["bb_sig_unique"] if "bb_sig_unique" in bm.columns else pd.Series(np.nan, index=bm.index)
+        has = bool(flag.notna().any())
+        bb = {"key": bb_key, "used": "clean" if has else "full", "full": _rr_row(bm, n_boot),
+              "clean": _rr_row(bm[flag.fillna(0).to_numpy() == 0], n_boot) if has else None}
+    return {"new": new, "base": base, "calib": cal, "calib_all": cal_all, "calib_no_in_spec": cal_out, "in_spec": ins,
+            "scenarios": table, "strata": strata, "strata_clean": strata_c, "flip": _flip(sub_c),
+            "flip_all": _flip(sub), "bb": bb}
+
+
+def m2_level_criteria(c: dict, miss_point: list, no_msg: bool = False) -> tuple[dict, dict, dict]:
+    """§6.4 L2/L3, M2 (против окна GL — финальной перестановки GL без L2/L3): ΔCALIB ≥ +0.002, нижняя граница 95% ДИ
+    > 0, точность смен ≥ 2/3 (поломок ≤ 0.5 × починок) — на числах решений (IN-SPEC на уровне базы). Без страт MSG
+    (no_msg: у всех молекул NA — IN-SPEC не отделить, числа с утечкой GL) — None. → (критерий → True / False / None,
+    причины None, значения). M3 (Δ ≥ −0.0036 на дампе Ч-мин) — отдельно."""
+    crit, why = {}, {}
+    cal, fl = c["calib"], c["flip"]
+    vals = {K_CAL: cal["delta"], K_CI: cal["ci"][0], K_FLIP: fl["precision"]}
+    if no_msg:
+        for k in (K_CAL, K_CI, K_FLIP):
+            crit[k], why[k] = None, "нет страт MSG (msg_keys при bc-build): IN-SPEC не отделить — числа с утечкой GL"
+        return crit, why, vals
+    if miss_point or cal["delta"] is None:
+        crit[K_CAL] = crit[K_CI] = None
+        why[K_CAL] = why[K_CI] = (f"нет сценариев точечных весов {miss_point}" if miss_point
+                                  else "нет сценариев режимов a / c")
+    else:
+        crit[K_CAL], crit[K_CI] = bool(cal["delta"] >= 0.002), bool(cal["ci"][0] > 0)
+    if fl["fix"] + fl["brk"] == 0:
+        crit[K_FLIP], why[K_FLIP] = None, "смен топ-1 нет"
+    else:
+        crit[K_FLIP] = bool(2 * fl["brk"] <= fl["fix"])
+    return crit, why, vals
+
+
+def m2_choice_criteria(c: dict) -> tuple[dict, dict, dict]:
+    """§6.4: L3 вместо L2 (сравнение L3 − L2, оба на окне GL; страты с IN-SPEC на уровне базы — strata_clean): на OUT
+    Δ ≥ +0.003 с ДИ > 0 (OUT — объединение режимов a ∪ c, как все страты §6.2; ДИ — кластерный бутстреп по молекуле
+    сплита), npx (структуры в MSG, IN-STRUCT) Δ ≥ −0.002, «нет аннотаций» Δ ≥ 0; иначе отгружается L2. Пустой страт —
+    None. → (критерий → True / False / None, причины None, значения)."""
+    st = c["strata_clean"]
+    out, npx, na = st["msg_OUT"], st["npx"], st["no_annot"]
+    ko, kc, kn, ka = f"OUT_delta>=+{L3_OUT_MIN}", "OUT_ci_lo>0", f"npx_delta>={L3_NPX_MIN}", "no_annot_delta>=0"
+    crit = {ko: _cmp(out["delta"], lambda v: v >= L3_OUT_MIN), kc: _cmp(out["ci"][0], lambda v: v > 0),
+            kn: _cmp(npx["delta"], lambda v: v >= L3_NPX_MIN), ka: _cmp(na["delta"], lambda v: v >= 0)}
+    vals = {ko: out["delta"], kc: out["ci"][0], kn: npx["delta"], ka: na["delta"]}
+    why = {}
+    for k, s in ((ko, "msg_OUT"), (kc, "msg_OUT"), (kn, "npx"), (ka, "no_annot")):
+        if crit[k] is None:
+            why[k] = f"страт {s} пуст" + (" (нет списка MSG: страт NA)" if s == "msg_OUT" else "")
+    return crit, why, vals
+
+
+def m2_ship(v2: bool | None, v3: bool | None, vc: bool | None) -> tuple[str, bool | None, str]:
+    """Что отгружать по M2 (§6.4): L3 — если L3 прошёл M2 и критерии «L3 вместо L2»; иначе L2, если прошёл он; иначе
+    none (NO-GO), если обе ветки определённо провалены; иначе INCOMPLETE. → (отгрузка, m2_go, вердикт)."""
+    if v3 is True and vc is True:
+        return "L3", True, "GO"
+    if v2 is True:
+        return "L2", True, "GO"
+    if v2 is False and (v3 is False or vc is False):
+        return "none", False, "NO-GO"
+    return "INCOMPLETE", None, "INCOMPLETE"
+
+
+def m2_top1_rate(scen: dict, cfg: str, point: dict, ac: list) -> tuple[float | None, list]:
+    """Доля молекул со сменой топ-1 конфигурации cfg на валидации — смесь точечных весов CALIB по сценариям a ∪ c
+    (без них — среднее): опора предохранителя L2/L3 (meta top1_rate_l23, blockgate._top1_ref)."""
+    present = {k: w for k, w in point.items() if k in ac and w > 0}
+    rate = {k: scen[k]["top1"][cfg] / max(scen[k]["n"], 1) for k in ac}
+    sw = sum(present.values())
+    if sw:
+        return float(sum(w * rate[k] for k, w in present.items()) / sw), sorted(present)
+    return (float(np.mean(list(rate.values()))) if rate else None), sorted(ac)
+
+
+def m2_l2_thresholds(bdir: Path, core_path: Path, core: bg.BCModel, mode: str = "oof") -> dict:
+    """δ/τ BC-core под правилом L2/L3 (blockgate.predict: лидеры двух верхних блоков окна без ограничения места, без
+    отката ничьих) — на OOF BC-core (oof_<core>.parquet: кросс-фитная изотоника p_cf, та же, что выбирала пороги L1) и
+    окнах обучения bc-build, правилом выбора BC-sim (blockgate.select_thresholds, lead_pos_max = None, веса запросов
+    TARGET_MIX; §6.3: пороги — только по OOF train). mode l1 — пороги L1 из меты (правило другое: для сравнения)."""
+    base = {"delta_l1": core.meta.get("delta"), "tau_l1": core.meta.get("tau")}
+    if mode == "l1":
+        return {"delta": core.meta["delta"], "tau": core.meta["tau"], "src": "L1 (мета BC-core)", **base}
+    op = bdir / f"oof_{core_path.stem}.parquet"
+    need = [bdir / "train_rows.parquet", bdir / "train_win.parquet", bdir / "train_qtab.parquet", op]
+    miss = [p.name for p in need if not p.exists()]
+    if miss:
+        raise FileNotFoundError(f"M2: пороги BC-core под L2/L3 по OOF — нет {miss} в {bdir} (выход bccore); "
+                                "--l2-thresholds l1 — пороги L1 из меты")
+    oof = pd.read_parquet(op)
+    bid = core.meta.get("build_id")
+    if "_build" in oof.columns and bid is not None and set(oof["_build"].astype(str)) != {str(bid)}:
+        raise ValueError(f"{op.name}: OOF другой сборки bc ({sorted(set(oof['_build'].astype(str)))}), "
+                         f"{core_path.stem} — {bid}")
+    rows = pd.read_parquet(bdir / "train_rows.parquet", columns=["_row", "_frow"])
+    win = pd.read_parquet(bdir / "train_win.parquet")
+    qw = pd.read_parquet(bdir / "train_qtab.parquet", columns=["_q", "qw_mix"]).set_index("_q")["qw_mix"]
+    p = pd.Series(core_oof_map(rows, oof, "p_cf"), index=rows["_row"].to_numpy())
+    d, t, tab = bg.select_thresholds(win, p, qw, lead_pos_max=None)
+    pick = tab[(tab["delta"] == d) & (tab["tau"] == t)].iloc[0]
+    return {"delta": float(d), "tau": float(t), "src": f"OOF {op.name} (правило L2/L3)", **base,
+            "gain": float(pick["gain"]), "gain_max": float(tab["gain"].max()), "fix": int(pick["fix"]),
+            "brk": int(pick["brk"]), "top1_rate": float(pick["top1_rate"]), "swaps": int(pick["swaps"])}
+
+
+def m2_collect(inputs: dict, core, sim, glv: dict, ed, n_boot: int, gl_lam: float, dropout: dict | None, t0: float,
+               verbose: bool = True) -> tuple[dict, pd.DataFrame]:
+    """m2_scenario по всем сплит × режим → (сценарии, таблица молекул: rr_<конфигурация>, has_gl, src_L3)."""
+    scen, per_mol = {}, []
+    for key, (e, rows, win, mol, smi) in inputs.items():
+        scen[key] = r = m2_scenario(rows, win, mol, core, sim, glv, smi, ed, n_boot, gl_lam=gl_lam, dropout=dropout)
+        ids = mol["molecule_id"]
+        pm = mol.assign(scenario=key, split=e["split"], mode=e["mode"],
+                        **{f"rr_{c}": r["rr"][c].reindex(ids).to_numpy() for c in M2_ALL},
+                        has_gl=r["has_gl"], src_L3=r["src"]["L3"].reindex(ids.astype(str)).fillna("").to_numpy())
+        per_mol.append(pm)
+        if verbose:
+            mr = {c: r["rr"][c].mean() for c in M2_ALL}
+            print(f"  M2 {key}: {len(mol)} молекул, с GL {r['diag']['n_gl_mol']}, MRR A4R {mr['A4R']:.4f} → GL "
+                  f"{mr['GL']:.4f} → L2 {mr['L2']:.4f}, L3 {mr['L3']:.4f} (без перестановки GL: L2 {mr['L2raw']:.4f}, "
+                  f"L3 {mr['L3raw']:.4f}) ({time.time() - t0:.0f}s)", flush=True)
+    return scen, pd.concat(per_mol, ignore_index=True)
+
+
+def bc_m2_metrics(s: dict) -> dict:
+    """Итог bc-eval --sim → W&B: m2/<новый>-<база>/{calib, calib_all, calib_no_in_spec, in_spec, scenarios, strata,
+    strata_clean, flip, flip_all, bb}/*, scen/<сплит_режим>/*, criteria/<уровень>/*, verdicts/*, ship, m2_go,
+    m2_verdict, top1_rate_l23/*, пороги и OOF моделей."""
+    drop = ("cmp", "scenarios", "weight_sets", "missing", "configs", "weights", "limits")
+    return flat_metrics({**{k: v for k, v in s.items() if k not in drop}, "m2": s["cmp"], "scen": s["scenarios"]})
+
+
+def cmd_bc_eval_m2(args):
+    """bc-eval --sim (§6.1 M2-lite, §6.2, §6.4 L2/L3): на окнах A4R валидации после финальной перестановки GL
+    covered-only (база) — L2 (BC-core + вето GL) и L3 (BC-sim у молекул со скорами GL, иначе BC-core) путём ноутбука
+    blockgate.predict; пороги BC-sim — из меты, BC-core под L2/L3 — по OOF BC-core (m2_l2_thresholds). Решения — L2 / L3
+    против окна GL и L3 против L2 с IN-SPEC на уровне базы: ΔCALIB с парным бутстрепом, все наборы весов, точность смен,
+    страты (MSG OUT / IN-STRUCT / IN-SPEC, «нет аннотаций», npx, nomh, режим a, lib_max ≥ 0.9, GL / пробелы), enveda_bb,
+    переходы классов; диагностика — GL против A4R, L2 / L3 без перестановки GL, все молекулы. Вердикт GO / NO-GO /
+    INCOMPLETE и что отгружать (L3 / L2 / none). Конфигурации L2 и L3 — в журнал валидации (§6.3). Пишет НОВЫЕ модели
+    models/<core>_l23.json (пороги L2/L3, опора предохранителя L2 top1_rate_l23) и <sim>_l23.json (опора L3) — исходные
+    BCC.json / BCS.json не меняются (выходы этапов Kaggle не дублируют пути)."""
+    import copy
+
+    import error_decomp as ed
+    art = config.artifacts_dir()
+    bdir = art / BC_DIR / args.bc_tag
+    meta = json.loads((bdir / "meta.json").read_text())
+    bid = meta.get("train", {}).get("build_id")
+    core_path, sim_path = _model_path(art, args.core), _model_path(art, args.sim)
+    core, sim = bg.BCModel.load(core_path), bg.BCModel.load(sim_path)
+    for p, mdl in ((core_path, core), (sim_path, sim)):
+        if mdl.meta.get("bc_tag") == args.bc_tag and bid is not None and mdl.meta.get("build_id") != bid:
+            raise ValueError(f"{p.stem} обучена на сборке {mdl.meta.get('build_id')}, строки {args.bc_tag} — сборка "
+                             f"{bid}: bc-build пересобран после bc-train — переобучить")
+    if sim.meta.get("bc") != "sim":
+        raise ValueError(f"{sim_path.stem}: не BC-sim (bc = {sim.meta.get('bc')}) — bc-train --kind sim")
+    if sim.meta.get("core") not in (None, core_path.stem):
+        raise ValueError(f"{sim_path.stem} обучена поверх {sim.meta.get('core')}, а не {core_path.stem} (--core)")
+    gl_path = Path(args.gl) if args.gl else art / BC_DIR / "gl_scores.parquet"
+    glv, gl_pairs = read_gl_valid(gl_path, bid, args.gl_col)
+    sets = [e for e in meta.get("eval_sets", []) if e["split"] in args.splits and e["mode"] in set(args.modes) | {"bb"}]
+    if not sets:
+        raise ValueError(f"в {bdir} нет наборов валидации для {args.splits} × {args.modes}")
+    t0 = time.time()
+    thr = m2_l2_thresholds(bdir, core_path, core, args.l2_thresholds)
+    core23 = copy.copy(core)
+    core23.meta = {**core.meta, "delta": thr["delta"], "tau": thr["tau"]}
+    print(f"  M2: пороги {core_path.stem} под L2/L3 δ {thr['delta']} τ {thr['tau']} ({thr['src']}; L1 δ "
+          f"{thr['delta_l1']} τ {thr['tau_l1']}) ({time.time() - t0:.0f}s)", flush=True)
+    (art / "results").mkdir(exist_ok=True)
+    cfg_l2 = f"L2 δ {thr['delta']} τ {thr['tau']}"
+    _ledger(art, f"{core_path.stem}+L2", core_path, config=cfg_l2)
+    n_cfg = _ledger(art, sim_path.stem, sim_path, config=f"L3 + {core_path.stem} {cfg_l2}")
+    have = set(zip(gl_pairs["molecule_id"], gl_pairs["cand_smiles"]))
+    by_sm = None
+    if {"split", "modes"} <= set(gl_pairs.columns):
+        by_sm = {}
+        for m_, s_, sp_, md in gl_pairs[["molecule_id", "cand_smiles", "split", "modes"]].itertuples(index=False):
+            for x in str(md).split(","):
+                by_sm.setdefault((sp_, x), set()).add((m_, s_))
+    inputs, checks = {}, {}
+    for e in sets:
+        stem, key = f"eval_{e['split']}_{e['mode']}", f"{e['split']}_{e['mode']}"
+        rows, win, mol = (pd.read_parquet(bdir / f"{stem}_{x}.parquet") for x in ("rows", "win", "mol"))
+        tag = meta.get("bb_tag") if e["mode"] == "bb" else meta.get("tag")
+        fp = art / "ltr" / str(tag) / f"{stem}.parquet"
+        if not tag or not fp.exists():
+            raise FileNotFoundError(f"M2: нет кадра признаков {fp} (SMILES строк окна для GL; этап bcsimeval "
+                                    "подключает a4pfeat / evalbb)")
+        smi = m2_window_smiles(pd.read_parquet(fp, columns=["molecule_id", "cand_smiles", "_form"]), win, rows, key)
+        mh_mol = set(mol.loc[mol["has_mh"].to_numpy() == 1, "molecule_id"].astype(str))
+        checks[key] = ck = m2_gl_pairs_check(win, smi, mh_mol, have,
+                                             None if by_sm is None else by_sm.get((e["split"], e["mode"]), set()))
+        if ck["status"] == "stale":
+            raise ValueError(f"M2: пары GL валидации {key} не от этих окон (нет {ck['n_missing']} из "
+                             f"{ck['n_expected']}, лишних {ck['n_extra']}): окна или кадр пересобраны после входов GL "
+                             "(prepare_kaggle_bcsim.py inputs) — пересчитать шарды GL")
+        if ck["status"] == "absent":
+            print(f"  M2 {key}: пар GL нет (набора не было во входах GL) — у молекул нет GL, L3 = L2", flush=True)
+        inputs[key] = (e, rows, win, mol, smi)
+    drop = {"p_block": args.block_dropout, "p_member": args.member_dropout, "seed": args.dropout_seed}
+    has_drop = bool(args.block_dropout or args.member_dropout)
+    scen, pmol = m2_collect(inputs, core23, sim, glv, ed, args.n_boot, args.gl_lam, drop if has_drop else None, t0)
+    try:
+        wsets = calib.load_weight_sets(art / "results")
+    except FileNotFoundError:
+        wsets = {"point": dict(ed.POINT_WEIGHTS)}
+    point = wsets["point"]
+    ac = [k for k in scen if k.rsplit("_", 1)[1] in args.modes]
+    bb_keys = [k for k in scen if k.endswith("_bb")]
+    bb_key = "enveda_bb" if "enveda_bb" in scen else (bb_keys[0] if bb_keys else None)
+    cmp_ = {f"{a}-{b}": m2_compare(scen, pmol, a, b, ac, wsets, ed, args.n_boot, bb_key)
+            for a, b in M2_PAIRS + M2_DIAG_PAIRS}
+    full_cov = None
+    if has_drop:   # те же решения при полном покрытии GL (dropout только на тесте)
+        sf, pf = m2_collect(inputs, core23, sim, glv, ed, args.n_boot, args.gl_lam, None, t0, verbose=False)
+        full_cov = {}
+        for a, b in M2_PAIRS:
+            cf = m2_compare(sf, pf, a, b, ac, wsets, ed, args.n_boot, None)
+            full_cov[f"{a}-{b}"] = {"calib": {x: cf["calib"][x] for x in ("delta", "ci")}, "flip": cf["flip"],
+                                    "OUT": cf["strata_clean"]["msg_OUT"]}
+    miss_point = sorted(k for k, w in point.items() if w > 0 and k not in ac)
+    sub = pmol[pmol["scenario"].isin(ac)]
+    no_msg = bool(len(sub)) and bool(sub["msg"].astype(str).eq("NA").all())
+    crit, why, vals = {}, {}, {}
+    for lvl in ("L2", "L3"):
+        crit[lvl], why[lvl], vals[lvl] = m2_level_criteria(cmp_[f"{lvl}-GL"], miss_point, no_msg)
+    crit["L3>L2"], why["L3>L2"], vals["L3>L2"] = m2_choice_criteria(cmp_["L3-L2"])
+    vv = {k: m1_verdict(c) for k, c in crit.items()}
+    ship, go, verdict = m2_ship(vv["L2"][0], vv["L3"][0], vv["L3>L2"][0])
+    top1, top1_src = {}, {}
+    for c in ("L2", "L3"):
+        top1[c], top1_src[c] = m2_top1_rate(scen, c, point, ac)
+    tw = {c: None if v is None else bool(v > max(2 * bg.TOP1_REF, bg.TRIP_MIN)) for c, v in top1.items()}
+    cov_full = {k: r["diag"]["gl_cov_rows_full"] for k, r in scen.items()}
+    gl_info = {"path": str(gl_path), "n_valid_pairs": len(glv), "n_gl_mol": int(pmol["has_gl"].sum()),
+               "gl_mol_share_ac": float(sub["has_gl"].mean()) if len(sub) else None, "lam": args.gl_lam,
+               "pairs_check": checks, "dropout": drop if has_drop else None,
+               "cov_warn": sorted(k for k, v in cov_full.items()
+                                  if v is not None and v < M2_GL_COV_MIN and checks[k]["status"] == "ok")}
+    na_mol = sub.loc[sub["no_annot"].to_numpy(bool), ["split", "molecule_id"]].drop_duplicates()
+    na_n = {"per_split": {s: int((na_mol["split"] == s).sum()) for s in sorted(sub["split"].unique())},
+            "pooled": int(len(na_mol)), "ref": NO_ANNOT_REF}
+    na_n["warn"] = not NO_ANNOT_REF / 1.5 <= na_n["pooled"] <= NO_ANNOT_REF * 1.5
+    keys_a = ("bc_blocks", "bc_changed", "bc_changed_top1", "bc_veto_gl", "bc_lib_guard", "bc_leader_uncovered",
+              "bc_lead_cov", "bc_error")
+    stab = {k: {"n": r["n"], **r["diag"], "top1_rate": {c: r["top1"][c] / max(r["n"], 1) for c in M2_ALL[1:]},
+                "audit": {c: {x: r["audit"][c][x] for x in keys_a if x in r["audit"][c]} for c in r["audit"]}}
+            for k, r in scen.items()}
+    summary = {"level": "M2-lite", "baseline": "GL", "core": core_path.stem, "sim": sim_path.stem,
+               "core_kind": core.kind, "core_delta": core.meta.get("delta"), "core_tau": core.meta.get("tau"),
+               "sim_delta": sim.meta.get("delta"), "sim_tau": sim.meta.get("tau"), "l2_thresholds": thr,
+               "gl_lam": args.gl_lam, "bc_tag": args.bc_tag, "build_id": bid,
+               "msg_in_spec": meta.get("train", {}).get("msg_in_spec"), "no_msg": no_msg, "configs": M2_CONFIGS,
+               "n_valid_configs": n_cfg, "weight_sets": list(wsets), "weights": point, "gl": gl_info,
+               "no_annot_n": na_n, "scenarios": stab, "cmp": cmp_, "full_cov": full_cov,
+               "in_spec": {p: cmp_[p]["in_spec"] for p in (f"{a}-{b}" for a, b in M2_PAIRS)},
+               "criteria": crit, "criteria_values": vals,
+               "missing": {lvl: {k: why[lvl].get(k, "нет данных") for k, v in c.items() if v is None}
+                           for lvl, c in crit.items()},
+               "verdicts": {k: v[1] for k, v in vv.items()}, "ship": ship, "m2_go": go, "m2_verdict": verdict,
+               "top1_rate_l23": top1, "tripwire_default": tw,
+               "oof": {"core": core.meta.get("oof"), "sim": sim.meta.get("oof")},
+               "limits": "BASE — окно A4R топ-60; финальная перестановка GL covered-only по нему — база решений; "
+                         "нет перестановки GL на уровне BASE (правило E006), ENG (слияние и вето) и слотов PC; "
+                         "M3 — отдельно",
+               "seconds": round(time.time() - t0)}
+    name = sim_path.stem
+    _write_text(art / "results" / f"bc_m2_{name}.json", json.dumps(_py(summary), indent=1))
+    pmol.to_parquet(_dst(art / "results" / f"bc_m2_{name}_mol.parquet"))
+    if not args.no_write_ref:   # новые файлы: исходные модели — входы этапов, их пути не дублируются
+        core_x = {"delta": thr["delta"], "tau": thr["tau"], "delta_l1": core.meta.get("delta"),
+                  "tau_l1": core.meta.get("tau"), "thresholds_l23": thr, "level": "L2/L3"}
+        for p, c, extra in ((core_path, "L2", core_x), (sim_path, "L3", {"core_l23": f"{core_path.stem}{L23_SUFFIX}"})):
+            d = json.loads(p.read_text())
+            d["meta"].update(_py({**extra, "l23_of": p.stem}))
+            if top1[c] is not None:
+                d["meta"]["top1_rate_l23"] = float(top1[c])
+                d["meta"]["top1_rate_l23_src"] = f"bc-eval --sim {args.bc_tag} {c} {top1_src[c]} (M2-lite, окно GL)"
+            _write_text(art / "models" / f"{p.stem}{L23_SUFFIX}.json", json.dumps(d))
+    print(md_bc_m2(summary))
+    bc_wandb(args, f"{name}_eval", bc_m2_metrics(_py(summary)), ["bc-eval", "m2"])
+
+
+def md_bc_m2(s: dict) -> str:
+    """Отчёт bc-eval --sim: сплит × режим, страты, CALIB (решения и все молекулы), наборы весов, точность смен,
+    enveda_bb, вклад IN-SPEC, полное покрытие GL, диагностика p, критерии §6.4 L2/L3 и что отгружать."""
+    c, thr, g = s["cmp"], s["l2_thresholds"], s["gl"]
+    n_cfg = s["n_valid_configs"]
+    dr = g.get("dropout")
+    out = [f"## M2-lite: L2 ({s['core']} + вето GL) и L3 ({s['sim']}) на окнах A4R валидации после финальной "
+           f"перестановки GL",
+           f"база решений — окно GL (covered-only, GL_LAM {s['gl_lam']}); IN-SPEC (спектр запроса в MSG — утечка GL, "
+           f"IN-SPEC по {s['msg_in_spec']}) в числах решений — на уровне базы",
+           f"пороги из обучения (OOF train): {s['sim']} δ {s['sim_delta']} τ {s['sim_tau']}; {s['core']} "
+           f"({s['core_kind']}) под L2/L3 δ {thr['delta']} τ {thr['tau']} ({thr['src']}; L1 δ {s['core_delta']} τ "
+           f"{s['core_tau']})",
+           f"GL {g['path']}: {g['n_valid_pairs']} пар валидации со скором, молекул с GL {g['n_gl_mol']}; пары окон: "
+           + ", ".join(f"{k} {v['status']}" for k, v in g["pairs_check"].items())
+           + (f"; dropout покрытия: блоков {dr['p_block']}, членов {dr['p_member']} (сид {dr['seed']})" if dr else
+              "; покрытие полное (без dropout)")
+           + (f"; ПОКРЫТИЕ GL < {M2_GL_COV_MIN}: {g['cov_warn']}" if g["cov_warn"] else ""),
+           f"конфигураций BC на валидации: {n_cfg} (≤ {MAX_VALID_CONFIGS})" + ("" if n_cfg <= MAX_VALID_CONFIGS
+                                                                              else " — ПРЕВЫШЕНО"),
+           f"ограничения: {s['limits']}", "",
+           "| сплит_режим | n | с GL | IN-SPEC | MRR A4R | Δ GL−A4R | Δ L2−GL | Δ L3−GL | Δ L3−L2 | 95% ДИ L3−L2 | "
+           "L3−GL: починок | поломок | Δ L3raw−A4R | топ-1 % GL / L2 / L3 | ECE core / sim | iso-MRR core / sim |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for k, r in s["scenarios"].items():
+        gg, a, b, d, raw = (c[p]["scenarios"][k] for p in ("GL-A4R", "L2-GL", "L3-GL", "L3-L2", "L3raw-A4R"))
+        ic, isim, t1 = r.get("iso_core") or {}, r.get("iso_sim") or {}, r["top1_rate"]
+        out.append(f"| {k} | {r['n']} | {r['n_gl_mol']} | {b['n_in_spec']} | {_fx(gg['mrr0'], sign=False)} | "
+                   f"{_fx(gg['delta'])} | {_fx(a['delta'])} | {_fx(b['delta'])} | {_fx(d['delta'])} | "
+                   f"[{_fx(d['ci'][0])}, {_fx(d['ci'][1])}] | {b['fix']} | {b['brk']} | {_fx(raw['delta'])} | "
+                   f"{100 * t1['GL']:.1f} / {100 * t1['L2']:.1f} / {100 * t1['L3']:.1f} | "
+                   f"{_fx(r.get('ece_core'), 3, False)} / {_fx(r.get('ece_sim'), 3, False)} | "
+                   f"{_fx(ic.get('iso_mrr'), 3, False)} / {_fx(isim.get('iso_mrr'), 3, False)} |")
+    out += ["", "Страты (a ∪ c, все молекулы — с IN-SPEC; ДИ — кластерный бутстреп по молекуле сплита):", "",
+            "| страт | n | Δ GL−A4R | Δ L2−GL | Δ L3−GL | 95% ДИ L3−GL | Δ L3−L2 | 95% ДИ L3−L2 | L3−GL: починок | "
+            "поломок |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for k in c["L3-GL"]["strata"]:
+        gg, a, b, d = (c[p]["strata"][k] for p in ("GL-A4R", "L2-GL", "L3-GL", "L3-L2"))
+        out.append(f"| {k} | {b['n']} | {_fx(gg['delta'])} | {_fx(a['delta'])} | {_fx(b['delta'])} | "
+                   f"[{_fx(b['ci'][0])}, {_fx(b['ci'][1])}] | {_fx(d['delta'])} | "
+                   f"[{_fx(d['ci'][0])}, {_fx(d['ci'][1])}] | {b['fix']} | {b['brk']} |")
+    out.append("")
+    for pair, v in c.items():
+        cal, ca, co, fl, fa, ins = (v[x] for x in ("calib", "calib_all", "calib_no_in_spec", "flip", "flip_all",
+                                                    "in_spec"))
+        rob = ", ".join(f"{r['set']} {_fx(r['delta'])}" for r in cal["robustness"])
+        line = (f"{pair}: Δ CALIB {_fx(cal['delta'])} [{_fx(cal['ci'][0])}, {_fx(cal['ci'][1])}] (решение: IN-SPEC = "
+                f"база; точечные веса, парный бутстреп); все молекулы {_fx(ca['delta'])} [{_fx(ca['ci'][0])}, "
+                f"{_fx(ca['ci'][1])}]; без IN-SPEC (OUT ∪ IN-STRUCT) {_fx(co['delta'])} [{_fx(co['ci'][0])}, "
+                f"{_fx(co['ci'][1])}]; от IN-SPEC {_fx(ins['calib_in_spec'])} (доля {_fx(ins['share'], 2, False)}, "
+                f"n {ins['n_ac']}); наборов весов {len(cal['robustness'])}: {rob}; точность смен {fl['fix']} / "
+                f"({fl['fix']} + {fl['brk']}) = {_fx(fl['precision'], 2, False)} (все молекулы {fa['fix']} / "
+                f"{fa['brk']})")
+        bb = v["bb"]
+        if bb:
+            r = bb[bb["used"]] or bb["full"]
+            line += f"; {bb['key']} ({bb['used']}) Δ {_fx(r['delta'])} [{_fx(r['ci'][0])}, {_fx(r['ci'][1])}]"
+        out.append(line)
+    if s.get("full_cov"):
+        out.append("\nполное покрытие GL (без dropout): " + "; ".join(
+            f"{p} Δ CALIB {_fx(v['calib']['delta'])} [{_fx(v['calib']['ci'][0])}, {_fx(v['calib']['ci'][1])}], "
+            f"смен {v['flip']['fix']} / {v['flip']['brk']}, OUT {_fx(v['OUT']['delta'])}"
+            for p, v in s["full_cov"].items()))
+    na = s["no_annot_n"]
+    out.append(f"\n«нет аннотаций»: n {na['pooled']} (ориентир {na['ref']}), по сплитам {na['per_split']}"
+               + (" — ДАЛЕКО от ориентира: проверить правило no_annotation" if na["warn"] else ""))
+    t1, tw = s["top1_rate_l23"], s["tripwire_default"]
+    out.append(f"смена топ-1 на валидации (смесь CALIB, относительно окна GL): L2 {_fx(t1['L2'], 3, False)}, L3 "
+               f"{_fx(t1['L3'], 3, False)} (→ meta top1_rate_l23 моделей *{L23_SUFFIX}); предохранитель с опорой по "
+               f"умолчанию сработал бы: {tw}")
+    names = {"L2": "L2 (M2, против окна GL)", "L3": "L3 (M2, против окна GL)", "L3>L2": "L3 вместо L2 (L3 − L2)"}
+    out.append("")
+    for lvl, cr in s["criteria"].items():
+        vv = s["criteria_values"][lvl]
+        txt = "; ".join(f"{k} {'—' if v is None else ('OK' if v else 'НЕТ')} "
+                        f"({_fx(vv.get(k), 2, False) if k == K_FLIP else _fx(vv.get(k))})" for k, v in cr.items())
+        out.append(f"Критерии {names.get(lvl, lvl)}: {txt} → {s['verdicts'][lvl]}")
+        out += [f"  нет данных: {k} — {w}" for k, w in s["missing"][lvl].items()]
+    out.append(f"M2-lite (база — окно GL): {s['m2_verdict']}, отгружать: {s['ship']} (M3 — отдельно: replay дампа "
+               "Ч-мин --pseudo, Δ ≥ −0.0036)")
+    return "\n".join(out)
+
+
 def add_bc_parsers(sub) -> None:
     b = sub.add_parser("bc-build", help="строки BlockGate+ обучения (OOF A4R) и валидации (ансамбль A4R)")
     b.add_argument("--tag", default="rec2fpFP", help="набор признаков A4R: ltr/<tag>/train.parquet и eval_*")
@@ -1737,7 +2485,24 @@ def add_bc_parsers(sub) -> None:
     v.add_argument("--modes", nargs="+", default=list(BC_EVAL_MODES), choices=list(BC_EVAL_MODES),
                    help="режимы сплитов (b исключён; bb оценивается, если собран bc-build --bb-tag)")
     v.add_argument("--n-boot", type=int, default=1000)
-    v.add_argument("--no-write-ref", action="store_true", help="не писать top1_rate_valid в модель")
+    v.add_argument("--no-write-ref", action="store_true",
+                   help="не писать опору предохранителя (top1_rate_valid в модель; с --sim — модели <core>_l23 / "
+                        "<sim>_l23 не пишутся)")
+    v.add_argument("--sim", nargs="?", const="BCS", default=None,
+                   help="M2-lite вместо M1: L2 (--core + вето GL) и L3 (BC-sim <sim>, по умолчанию BCS) на окнах A4R "
+                        "валидации после финальной перестановки GL, вердикт §6.4 L2/L3")
+    v.add_argument("--gl", default=None, help="--sim: скоры GL (prepare_kaggle_bcsim.py merge, пары set == valid); "
+                                              "по умолчанию artifacts/bc/gl_scores.parquet")
+    v.add_argument("--gl-col", default="gl", help="--sim: колонка скора GL")
+    v.add_argument("--gl-lam", type=float, default=M2_GL_LAM,
+                   help="--sim: вес z(GL) финальной перестановки covered-only (GL_LAM ноутбука E006)")
+    v.add_argument("--l2-thresholds", choices=["oof", "l1"], default="oof",
+                   help="--sim: δ/τ BC-core под L2/L3 — по OOF BC-core правилом L2/L3 (oof) или пороги L1 из меты (l1)")
+    v.add_argument("--block-dropout", type=float, default=0.0,
+                   help="--sim: доля групп формулы окна без GL (покрытие как на тесте; 0 — полное)")
+    v.add_argument("--member-dropout", type=float, default=0.0,
+                   help="--sim: доля строк окна без GL (дамп Ч-мин --pseudo); при dropout — ещё и полное покрытие")
+    v.add_argument("--dropout-seed", type=int, default=0)
     v.add_argument("--wandb", default=None, help="проект W&B (иначе $CASMI_WANDB; без них — не логируется)")
 
 
