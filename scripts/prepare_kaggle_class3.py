@@ -259,6 +259,21 @@ for pin in PINS:                 # по одному; ключевые — ст�
         unpinned.append(name)
     installed.append(name)
 man["unpinned"] = unpinned
+# safe-mol 0.1.13 импортирует из transformers.models.gpt2.modeling_gpt2 doc-константы (_CONFIG_FOR_DOC и др.), которых
+# нет в transformers 4.52 (закреплён FRIGID): импорт-блок заменяется на getattr с пустой строкой по умолчанию —
+# константы нужны только декораторам документации; модельные классы при этом берутся как есть
+import re as _re
+_mp = f"{SITE}/safe/trainer/model.py"
+if os.path.exists(_mp):
+    _src = open(_mp).read()
+    _blk = _re.search(r"from transformers\.models\.gpt2\.modeling_gpt2 import \(([^)]*)\)", _src)
+    if _blk:
+        _names = [n.strip() for n in _blk.group(1).replace("\n", " ").split(",") if n.strip()]
+        _new = ("import transformers.models.gpt2.modeling_gpt2 as _gpt2_mod\n"
+                + "".join(f"{n} = getattr(_gpt2_mod, {n!r}, '')\n" for n in _names))
+        open(_mp, "w").write(_src[:_blk.start()] + _new + _src[_blk.end():])
+        man["safe_patch"] = dict(file="safe/trainer/model.py", names=_names)
+        log("safe-mol: импорт doc-констант GPT2 через getattr:", _names)
 json.dump(man, open(f"{OUT}/manifest.json", "w"), indent=1, ensure_ascii=False)   # частичный — для разбора при падении
 for _ in range(25):
     r = subprocess.run([sys.executable, "-c", "import dlm.sampler, dlm.utils.utils_data, safe, datamol"], env=env,

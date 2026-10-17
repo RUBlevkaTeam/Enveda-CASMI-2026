@@ -30,6 +30,16 @@
           успевающие к --hard-hours, отбрасываются (не меньше одного бустера). Оценка времени — RATE_S_PER_ROUND_MROW,
           после первых фолдов — по замеру фолда целиком (Dataset + обучение + предсказание, как в логе casmi-e1rank);
   check — pickle читается так, как в яч. 18 E006 (RK['features'], lgb.Booster(model_str=…), rank_score).
+train на нескольких батчах симуляции (train_multi, кернел casmi-e1rank3: prepare_kaggle_e1sim.py --ranker-only
+--shard-prefixes casmi-e1sim casmi-e1sim2 --shards 6 6) — любой из флагов --batches / --params-from-sweep / --ref-oof /
+--hard-hours; без них train прежний (тот же отчёт и pickle). --batches ИМЯ…: файл строк / групп — в батч, компонент пути
+которого ИМЯ или ИМЯ-s<k> (папка выхода шарда); gid шарда (shard·10⁶ + номер запроса) в разных батчах совпадают, поэтому
+gid батча b += b·10⁹ (у батча 0 — прежние: OOF прежних кернелов сопоставимы). Фолд CV — по ключу структуры, так что одна
+структура из разных батчей всегда в одном фолде. --params-from-sweep — выбранная точка e1rank_sweep.json (гиперпараметры и
+раунды; нет файла или выбора — DEFAULT_PARAMS и --rounds). Отчёт — ещё по классам с равным весом (cls_bal: смесь классов у
+батчей разная), sel (классы 1+2, режим np — как выборка выбора sweep) и по батчам; --ref-oof ИМЯ=ПУТЬ — разность MRR с
+OOF-ориентиром на общих группах батча 0 (парная SE). Срок --hard-hours: CV обрывается, если не оставляет времени на сид
+финала, сиды финала, не успевающие к сроку, отбрасываются. Бустеры — fit_booster по сиду (ровно RankerBag.fit_one).
 Pickle — формат ranker_v4b.pkl (casmi.e1.ranker.RankerBag.save): {features, params, rounds, boosters:
 [model_to_string()]} + наши поля: kind='e1lite', lightgbm (версия, которой обучено — строки модели должна читать
 LightGBM образа ноутбука; обучать в том же образе, кернел prepare_kaggle_e1sim.py --ranker), seeds, cv, data.
@@ -57,6 +67,7 @@ import glob
 import json
 import os
 import pickle
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -818,6 +829,304 @@ def sweep(args) -> dict:
     return report
 
 
+# --------------------------------------------------------------------- train на нескольких батчах симуляции (rank3)
+BATCH_GID_STRIDE = 10 ** 9      # gid батча b: b·10⁹ + gid шарда (sim: shard·10⁶ + номер запроса) — у батча 0 gid прежние
+SEL_CLS, SEL_MODE = (1, 2), ("np",)    # «sel» отчёта train_multi — выборка выбора sweep по умолчанию (сравнимо с ним)
+HP_FLAGS = {"num_leaves": "--num-leaves", "min_data_in_leaf": "--min-data-in-leaf", "learning_rate": "--learning-rate",
+            "max_depth": "--max-depth"}
+
+
+def multi_mode(args) -> bool:
+    """train идёт путём train_multi, если задан хоть один из флагов --batches / --params-from-sweep / --ref-oof /
+    --hard-hours; без них — прежний train (тот же отчёт и pickle)."""
+    return bool(getattr(args, "batches", None) or getattr(args, "params_from_sweep", None)
+                or getattr(args, "ref_oof", None) or getattr(args, "hard_hours", 0))
+
+
+def batch_of(path, names) -> int:
+    """Номер батча файла строк / групп: компонент пути равен имени батча или '<имя>-s<цифры>' (папка выхода кернела-шарда
+    на Kaggle: /kaggle/input[/…]/<prefix>-s<k>/…). Ни одного или больше одного батча — ValueError."""
+    parts = Path(path).parts
+    hits = sorted({i for i, n in enumerate(names) for p in parts if p == n or re.fullmatch(re.escape(n) + r"-s\d+", p)})
+    if len(hits) != 1:
+        raise ValueError(f"{path}: батч не определён однозначно (совпали {[names[i] for i in hits]}; батчи {list(names)})")
+    return hits[0]
+
+
+def load_batches(rows_paths, groups_paths, names):
+    """load по батчам (файл — в батч по batch_of) → gid += номер батча · BATCH_GID_STRIDE (gid шардов разных батчей
+    совпадают: shard·10⁶ + номер запроса). → (X, y, gid, ckey, G + batch, gid_raw; info по батчам). Батч без строк или
+    групп, gid шарда вне [0, BATCH_GID_STRIDE) — ValueError."""
+    names = [str(n) for n in names]
+    if not names or len(set(names)) != len(names):
+        raise ValueError(f"--batches: имена непустые и без повторов: {names}")
+    by = [([], []) for _ in names]
+    for p in rows_paths:
+        by[batch_of(p, names)][0].append(p)
+    for p in groups_paths:
+        by[batch_of(p, names)][1].append(p)
+    empty = [n for n, (r, g) in zip(names, by) if not r or not g]
+    if empty:
+        raise ValueError(f"батчи без строк или групп: {empty}")
+    Xs, ys, gs, ks, Gs, info = [], [], [], [], [], []
+    for b, (n, (rp, gp)) in enumerate(zip(names, by)):
+        X, y, g, k, G = load(rp, gp)
+        if len(G) and (int(G["gid"].min()) < 0 or int(G["gid"].max()) >= BATCH_GID_STRIDE):
+            raise ValueError(f"батч {n}: gid вне [0, {BATCH_GID_STRIDE})")
+        off = b * BATCH_GID_STRIDE
+        G = G.assign(gid_raw=G["gid"].to_numpy(np.int64), batch=n)
+        G["gid"] = G["gid_raw"] + off
+        pos = pd.Series(y).groupby(g).sum()
+        info.append(dict(name=n, offset=off, n_rows_files=len(rp), n_groups_files=len(gp), n_rows=int(len(y)),
+                         n_groups=int(len(G)), n_groups_pos=int((pos > 0).sum()),
+                         cls={int(c): int(v) for c, v in G["cls"].value_counts().sort_index().items()},
+                         mode={str(c): int(v) for c, v in G["mode"].value_counts().sort_index().items()}))
+        Xs.append(X)
+        ys.append(y)
+        gs.append(g + off)
+        ks.append(k)
+        Gs.append(G)
+        del X
+    X = np.concatenate(Xs) if len(Xs) > 1 else Xs[0]
+    del Xs
+    y, gid, ckey = np.concatenate(ys), np.concatenate(gs), np.concatenate(ks)
+    G = pd.concat(Gs, ignore_index=True)
+    assert G["gid"].is_unique and (len(gid) < 2 or bool((np.diff(gid) >= 0).all())), "gid батчей пересекаются"
+    return X, y, gid, ckey, G, info
+
+
+def class_balanced(m: pd.DataFrame) -> dict:
+    """MRR и recall@60 со всеми классами с равным весом (среднее по классам средних по группам): не зависит от смеси
+    классов батча (--class-mix у батчей разный)."""
+    per = m.groupby("cls")[["rr", "rec"]].mean()
+    return dict(n=int(len(m)), classes=[int(c) for c in per.index], mrr=float(per["rr"].mean()) if len(per) else None,
+                rec60=float(per["rec"].mean()) if len(per) else None)
+
+
+def summarize_multi(M: pd.DataFrame, G: pd.DataFrame) -> dict:
+    """summarize + cls_bal (классы с равным весом) + sel (классы SEL_CLS в режимах SEL_MODE, как выборка выбора sweep) +
+    batch=<имя> (по батчу: всего, сбалансированно по классам, по классам)."""
+    s = summarize(M, G)
+    cols = ["cls", "mode", "n_pos"] + (["batch"] if "batch" in G.columns else [])
+    m = G.set_index("gid")[cols].join(M[["rr", "rec"]])
+    s["cls_bal"] = class_balanced(m)
+    x = m[m["cls"].isin(SEL_CLS) & m["mode"].astype(str).isin(SEL_MODE)]
+    s["sel"] = dict(n=int(len(x)), mrr=float(x["rr"].mean()) if len(x) else None,
+                    rec60=float(x["rec"].mean()) if len(x) else None, cls=list(SEL_CLS), mode=list(SEL_MODE))
+    if "batch" in m.columns:
+        for b, x in m.groupby("batch", sort=False):
+            e = dict(n=int(len(x)), mrr=float(x["rr"].mean()), rec60=float(x["rec"].mean()),
+                     truth_in=float((x["n_pos"] > 0).mean()), cls_bal_mrr=class_balanced(x)["mrr"])
+            e.update({f"cls={int(c)}_mrr": float(v) for c, v in x.groupby("cls")["rr"].mean().items()})
+            s[f"batch={b}"] = e
+    return s
+
+
+def sweep_hparams(pattern) -> dict:
+    """Выбранная точка отчёта перебора (e1rank_sweep.json, поле chosen: params — num_leaves, min_data_in_leaf,
+    learning_rate; rounds) + ключи base_params перебора, отличные от DEFAULT_PARAMS (его --params; без num_threads).
+    Файла нет или выбора в нём нет (перебор не дошёл до выбора) — source 'defaults' и причина; файлов несколько —
+    ValueError."""
+    from casmi.e1.ranker import DEFAULT_PARAMS
+
+    hits = expand([pattern])
+    if not hits:
+        return dict(source="defaults", reason=f"нет отчёта перебора {pattern}")
+    if len(hits) > 1:
+        raise ValueError(f"--params-from-sweep: отчётов несколько: {hits}")
+    R = json.loads(Path(hits[0]).read_text())
+    ch = R.get("chosen") or {}
+    if not ch.get("params") or not ch.get("rounds"):
+        return dict(source="defaults", path=hits[0], status=R.get("status"),
+                    reason="в отчёте перебора нет выбранной точки (не дошёл до выбора)")
+    bad = sorted(set(ch["params"]) - set(OVERRIDE_KEYS))
+    if bad:
+        raise ValueError(f"--params-from-sweep: неизвестные гиперпараметры выбора {bad}")
+    extra = {k: v for k, v in (R.get("base_params") or {}).items()
+             if k != "num_threads" and k not in ch["params"] and (k not in DEFAULT_PARAMS or DEFAULT_PARAMS[k] != v)}
+    return dict(source="sweep", path=hits[0], config=ch.get("config"),
+                overrides={k: OVERRIDE_KEYS[k](v) for k, v in ch["params"].items()}, rounds=int(ch["rounds"]),
+                params_extra=extra, sel=ch.get("sel"), all=ch.get("all"),
+                heldout_sel=((R.get("heldout") or {}).get("cv") or {}).get("sel"))
+
+
+def multi_params(args) -> tuple[dict, int, dict]:
+    """→ (params, rounds, hp): без --params-from-sweep или без выбора в отчёте — params_for(args) и --rounds; с выбором —
+    его гиперпараметры и раунды поверх DEFAULT_PARAMS (+ base_params перебора, + --params). Явный флаг гиперпараметра,
+    который задаёт и выбор, или --params с другим значением ключа выбора — ValueError."""
+    hp = sweep_hparams(args.params_from_sweep) if args.params_from_sweep else dict(source="args")
+    if hp["source"] != "sweep":
+        return params_for(args), int(args.rounds), hp
+    clash = [HP_FLAGS[k] for k in hp["overrides"] if getattr(args, k, None) is not None]
+    if clash:
+        raise ValueError(f"--params-from-sweep задаёт {clash}: явные флаги вместе с ним — конфликт")
+    js = json.loads(args.params) if args.params else {}
+    clash = sorted(k for k in js if (k in hp["overrides"] and js[k] != hp["overrides"][k])
+                   or (k in hp["params_extra"] and js[k] != hp["params_extra"][k]))
+    if clash:
+        raise ValueError(f"--params и выбор перебора расходятся в {clash}")
+    merged = {**hp["params_extra"], **js}
+    explicit = {k: getattr(args, k, None) for k in OVERRIDE_KEYS}
+    params = make_params(args.threads, json.dumps(merged) if merged else None, **{**explicit, **hp["overrides"]})
+    return params, hp["rounds"], hp
+
+
+def ref_compare(pattern: str, M: pd.DataFrame, G: pd.DataFrame, y, gid, ckey) -> dict:
+    """OOF-ориентир (parquet gid, ckey, label, oof — e1rank_oof.parquet / e1rank_sweep_oof.parquet) против нашего OOF на
+    общих группах (gid ориентира — сырые gid шардов, т.е. группы батча 0). Группа общая, только если у неё те же строки:
+    число, сумма меток и хэш ключей кандидатов совпадают (иначе это чужие gid — ошибка, без разностей). → разность MRR
+    (наш − ориентир) с парной SE: всего, sel, по классам, сбалансированно по классам."""
+    hits = expand([pattern])
+    if len(hits) != 1:
+        return dict(path=pattern, error=f"файлов ориентира {len(hits)} (нужен один)")
+    Rf = pd.read_parquet(hits[0], columns=["gid", "ckey", "label", "oof"])
+    rk = Rf["ckey"].astype(str).to_numpy(object)
+
+    def sig(g, k, lab):
+        h = (pd.util.hash_array(np.asarray(k, dtype=object)) % np.uint64(2 ** 31 - 1)).astype(np.int64)
+        return pd.DataFrame({"g": np.asarray(g, np.int64), "h": h, "y": np.asarray(lab, np.int64),
+                             "n": np.ones(len(h), np.int64)}).groupby("g")[["h", "y", "n"]].sum()
+
+    ours, theirs = sig(gid, ckey, y), sig(Rf["gid"].to_numpy(), rk, Rf["label"].to_numpy())
+    common = ours.index.intersection(theirs.index)
+    out = dict(path=hits[0], n_ref_groups=int(len(theirs)), n_common=int(len(common)))
+    if not len(common):
+        return dict(out, error="общих групп нет")
+    bad = int((ours.loc[common] != theirs.loc[common]).any(axis=1).sum())
+    if bad:
+        return dict(out, error=f"{bad} из {len(common)} общих gid — с другими строками (не те группы)")
+    Mr = group_metrics(Rf["oof"].to_numpy(), Rf["label"].to_numpy(), Rf["gid"].to_numpy(), rk)
+    del Rf
+    m = G.set_index("gid").loc[common, ["cls", "mode"]]
+    m["rr"], m["rr_ref"] = M.loc[common, "rr"].to_numpy(), Mr.loc[common, "rr"].to_numpy()
+    m["d"] = m["rr"] - m["rr_ref"]
+
+    def blk(x) -> dict:
+        if not len(x):
+            return dict(n=0)
+        return dict(n=int(len(x)), mrr=float(x["rr"].mean()), ref_mrr=float(x["rr_ref"].mean()),
+                    diff=float(x["d"].mean()), se=paired_se(x["d"].to_numpy()))
+
+    by_cls = {int(c): blk(x) for c, x in m.groupby("cls")}
+    out.update(all=blk(m), sel=blk(m[m["cls"].isin(SEL_CLS) & m["mode"].astype(str).isin(SEL_MODE)]),
+               by_cls=by_cls, cls_bal=dict(mrr=float(np.mean([v["mrr"] for v in by_cls.values()])),
+                                           ref_mrr=float(np.mean([v["ref_mrr"] for v in by_cls.values()])),
+                                           diff=float(np.mean([v["diff"] for v in by_cls.values()]))))
+    return out
+
+
+def train_multi(args) -> dict:
+    """train на нескольких батчах симуляции (--batches; gid батча b += b·BATCH_GID_STRIDE) и/или с гиперпараметрами из
+    перебора (--params-from-sweep), с OOF-ориентирами (--ref-oof ИМЯ=ПУТЬ) и сроком (--hard-hours от --started): CV-фолд
+    обрывается, если не оставляет времени на один сид финала (CV — aborted, финал идёт), сиды финала, не успевающие к
+    сроку, отбрасываются (не меньше одного бустера). Обучение — fit_booster по сиду (ровно RankerBag.fit_one; без срока и
+    с одним батчем бустеры и CV — как у train). Отчёт: summarize_multi (по классам, сбалансированно по классам, sel, по
+    батчам) у CV и ориентиров-признаков; pickle — формат train (kind 'e1lite') + поля batches, hp."""
+    import lightgbm as lgb
+
+    T0 = args.started or time.time()
+    hard_end = T0 + args.hard_hours * 3600 if args.hard_hours and args.hard_hours > 0 else None
+    params, rounds, hp = multi_params(args)
+    cv_rounds = args.cv_rounds or rounds
+    rows_paths, groups_paths = expand(args.rows), expand(args.groups)
+    if args.batches:
+        X, y, gid, ckey, G, binfo = load_batches(rows_paths, groups_paths, args.batches)
+    else:
+        X, y, gid, ckey, G = load(rows_paths, groups_paths)
+        binfo = None
+    pos = pd.Series(y).groupby(gid).sum()
+    has_pos = pos.reindex(gid).to_numpy() > 0
+    log(f"строк {len(y):,}, групп {len(G):,} (с истинной {int((pos > 0).sum()):,}), классы "
+        f"{G['cls'].value_counts().to_dict()}, режимы {G['mode'].value_counts().to_dict()}"
+        + (f", батчи {[(b['name'], b['n_groups']) for b in binfo]}" if binfo else ""))
+    log(f"гиперпараметры ({hp['source']}" + (f" {hp.get('config')}" if hp["source"] == "sweep" else "")
+        + (f"; {hp['reason']}" if hp.get("reason") else "") + f"): num_leaves {params['num_leaves']}, min_data_in_leaf "
+        f"{params['min_data_in_leaf']}, learning_rate {params['learning_rate']}, раундов {rounds} (CV {cv_rounds})")
+    w = row_weights(G, gid, args.cls_weight)
+    lf = leaves_factor(int(params["num_leaves"]))
+    final_mrows = float(has_pos.sum()) / 1e6
+    measured, fin_s = [], []
+
+    def per_seed_est() -> float:
+        if fin_s:
+            return max(fin_s)
+        return rounds * (max(measured) if measured else args.rate) * final_mrows * lf + FINAL_OVERHEAD_S
+
+    report = dict(n_rows=int(len(y)), n_groups=int(len(G)), n_groups_pos=int((pos > 0).sum()), batches=binfo, hp=hp,
+                  params=params, rounds=rounds, cv_rounds=cv_rounds, seeds_requested=list(args.seeds),
+                  cv_seeds=list(args.cv_seeds), folds=args.folds, cls_weight=args.cls_weight, lightgbm=lgb.__version__,
+                  hard_hours=args.hard_hours or None)
+    report["baselines"] = {b: summarize_multi(group_metrics(X[:, COL[b]], y, gid, ckey), G) for b in BASELINES}
+    if args.folds > 1:
+        gfold = pd.Series(cv_fold_of(G["key"].astype(str), args.folds), index=G["gid"].to_numpy())
+        rfold = gfold.reindex(gid).to_numpy()
+        oof, folds_info = np.zeros(len(y)), []
+        try:
+            for f in range(args.folds):
+                tr, te = (rfold != f) & has_pos, rfold == f
+                t1 = time.time()
+                dl = None if hard_end is None else hard_end - per_seed_est()
+                Xt, yt, gt, wt = X[tr], y[tr], gid[tr], None if w is None else w[tr]
+                bs = [fit_booster(Xt, yt, gt, params, cv_rounds, s, wt, deadline=dl) for s in args.cv_seeds]
+                del Xt
+                oof[te] = np.mean([b.predict(X[te], num_threads=int(params["num_threads"])) for b in bs], axis=0)
+                t_fold = time.time() - t1
+                measured.append(t_fold / (len(bs) * cv_rounds * max(tr.sum() / 1e6, 1e-6) * lf))
+                folds_info.append(dict(fold=f, n_train=int(tr.sum()), n_eval=int(te.sum()), seconds=round(t_fold, 1)))
+                log(f"CV фолд {f}: обучение {int(tr.sum()):,} строк, оценка {int(te.sum()):,}, {t_fold:.0f} с "
+                    f"({measured[-1]:.3f} с/(раунд·млн))")
+        except Overtime as e:
+            report["cv_aborted"] = dict(error=str(e), folds_done=len(folds_info))
+            log(f"CV оборван по сроку ({e}): фолдов {len(folds_info)} из {args.folds}; финал — без CV")
+        report["cv_folds"] = folds_info
+        if "cv_aborted" not in report:
+            M = group_metrics(oof, y, gid, ckey)
+            report["cv"] = summarize_multi(M, G)
+            if args.oof:
+                pd.DataFrame({"gid": gid, "ckey": ckey, "label": y, "oof": oof}).to_parquet(args.oof, index=False)
+            report["ref"] = {}
+            for spec in args.ref_oof or []:
+                name, _, path = spec.partition("=")
+                report["ref"][name] = ref_compare(path, M, G, y, gid, ckey)
+            cv = report["cv"]
+            log("CV:", json.dumps(cv["all"]), "| по классам поровну:", json.dumps(cv["cls_bal"]), "| sel:",
+                json.dumps(cv["sel"]), "| fz:", json.dumps(report["baselines"]["fz"]["all"]))
+            log("CV по классам:", json.dumps({k: round(v["mrr"], 4) for k, v in cv.items() if k.startswith("cls=")}),
+                "| по батчам:", json.dumps({k: {kk: (round(vv, 4) if isinstance(vv, float) else vv)
+                                                for kk, vv in v.items()} for k, v in cv.items()
+                                            if k.startswith("batch=")}, ensure_ascii=False))
+            for name, r in report["ref"].items():
+                log(f"ориентир {name}:", json.dumps(r.get("error") or {k: r[k] for k in ("n_common", "all", "sel",
+                                                                                           "cls_bal")},
+                                                    ensure_ascii=False))
+    Xp, yp, gp = X[has_pos], y[has_pos], gid[has_pos]
+    wp = None if w is None else w[has_pos]
+    del X
+    boosters, seeds_done = [], []
+    for i, s in enumerate(args.seeds):
+        if boosters and hard_end is not None and time.time() + per_seed_est() > hard_end:
+            report["final_truncated"] = dict(seeds_done=list(seeds_done), skipped=list(args.seeds[i:]))
+            log(f"финал: сиды {list(args.seeds[i:])} не успевают к сроку {args.hard_hours} ч — бустеров {len(boosters)}")
+            break
+        t1 = time.time()
+        boosters.append(fit_booster(Xp, yp, gp, params, rounds, s, wp))
+        seeds_done.append(s)
+        fin_s.append(time.time() - t1)
+        log(f"финал: сид {s} — {fin_s[-1]:.0f} с")
+    report["seeds"] = seeds_done
+    report["gain_top"] = gain_top(boosters)
+    report["seconds"] = round(time.time() - T0, 1)
+    out = Path(args.out)
+    write_ranker(out, params, rounds, boosters, seeds_done, report.get("cv"), report["n_rows"], report["n_groups"],
+                 rows_paths, extra=dict(batches=[b["name"] for b in binfo] if binfo else None,
+                                        hp={k: v for k, v in hp.items() if k in ("source", "config", "rounds", "reason",
+                                                                                 "overrides", "params_extra")},
+                                        cv_aborted=report.get("cv_aborted"), final_truncated=report.get("final_truncated")))
+    Path(str(out) + ".json").write_text(json.dumps(report, indent=1, ensure_ascii=False, default=str))
+    log(f"ранкер: {out} ({len(boosters)} бустеров × {rounds} раундов), {report['seconds']} с")
+    return report
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -838,6 +1147,19 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--max-depth", type=int, default=None, help="поверх DEFAULT_PARAMS (по умолчанию -1 — без предела)")
     t.add_argument("--threads", type=int, default=0)
     t.add_argument("--oof", default=None, help="parquet OOF-скоров CV")
+    # train_multi (multi_mode): любой из флагов ниже — путь train_multi; без них train прежний
+    t.add_argument("--batches", nargs="+", default=None,
+                   help="батчи симуляции: файл строк / групп — в батч, компонент пути которого — ИМЯ или ИМЯ-s<k> "
+                        "(папка шарда <prefix>-s<k>); gid батча b += b·10⁹; отчёт ещё и по батчам")
+    t.add_argument("--params-from-sweep", default=None,
+                   help="e1rank_sweep.json (glob) кернела перебора: выбранная точка (num_leaves, min_data_in_leaf, "
+                        "learning_rate, раунды) вместо DEFAULT_PARAMS и --rounds; нет файла или выбора — прежние")
+    t.add_argument("--ref-oof", nargs="+", default=None,
+                   help="ИМЯ=ПУТЬ (glob) OOF-ориентира (gid, ckey, label, oof) — разность MRR на общих группах батча 0")
+    t.add_argument("--hard-hours", type=float, default=0.0,
+                   help="срок от --started (0 — нет): обрыв CV, отброс сидов финала (≥ 1 бустер)")
+    t.add_argument("--started", type=float, default=0.0, help="старт процесса-обёртки (epoch, с); 0 — сейчас")
+    t.add_argument("--rate", type=float, default=RATE_S_PER_ROUND_MROW, help="с на раунд × млн строк до первого замера")
     w = sub.add_parser("sweep", help="перебор гиперпараметров по CV → финальный ранкер выбранного конфига")
     w.add_argument("--rows", nargs="+", required=True, help="части rows_s*_p*.parquet (glob, ** допустим)")
     w.add_argument("--groups", nargs="+", required=True, help="groups_s*.parquet (glob)")
@@ -878,7 +1200,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if args.cmd == "train":
-        train(args)
+        (train_multi if multi_mode(args) else train)(args)
     elif args.cmd == "sweep":
         sweep(args)
     else:

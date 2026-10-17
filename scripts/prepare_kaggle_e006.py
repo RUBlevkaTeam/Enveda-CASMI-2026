@@ -32,7 +32,8 @@ N кандидатов PubChem-канала (структуры вне пула)
 --clean: allowlist датасетов (CLEAN_ALLOWED; всё остальное — ошибка сборки), отключены CLEAN_DROP (Engine 1 и
    FPNet A+B ahmedberatozer, FPNet и строки pv-ранкера prvsiyan, DreaMS hengck23, колесо eveliaveldrine, zoli800),
    PubChem-канал выключен (до --pc-ours), хвост DreaMS удалён, атрибуция всех источников — в первой ячейке.
-   Требует --no-e1 (или --e1-own) и --e2-nofp; несовместим с --join-n, --pairtail, --zoli-gap-beta.
+   Требует --no-e1 (или --e1-own) и --e2-nofp (или --e2-own-fp); несовместим с --join-n, --zoli-gap-beta и --pairtail
+   (с --e2-own-fp PairTail законен: его строки — наши).
 --no-e1 (WP5): ячейки Engine 1 (v4n) заменены: локальный chem (ключ метрики, нейтральная масса) и BASE из нашего A4P
    (--base-src ours, по умолчанию) или RRF(OURS 1.0, ENG 0.6) (--base-src rrf) в формате (smis, keys, lib_max, scores,
    forms); lib_max — из выгрузки ours_runner (cos_max), POOLPOP выключен; ячейка ICE без `del V, E, bank` (вход ICE, как
@@ -103,6 +104,26 @@ N кандидатов PubChem-канала (структуры вне пула)
 --e2-depth N (m5): max_depth HGB-ранкеров Engine 2 в литералах ENG_FILES (casmi_engine.py RANK.GBM — nofp-ранкер, pv.py
    CFG.GBM — pv-ранкер) 6 → N (dmitriigluzdov/casmi-26-from-spectra-to-structures v51: 7); eng_runner — assert до
    E.main и печать в конце; источник — в заметке и в блоке Attribution. Без флага — побайтно E006.
+--e2-own-fp [FP_KERNEL ROWS_KERNEL] (WP8, m6; по умолчанию casmi-pvfp-train casmi-e2rows-lib): Engine 2 на НАШИХ FPNet и
+   строках ранкеров по плану шапки src/casmi/e2rows.py (шаги 1–6). FPNet — fp_single_ours.pt + fp_merged_ours.pt выхода
+   FP_KERNEL (у кернела полного расписания casmi-pvfp-long* — fp_*_long.pt; '<owner>/<слаг>' — кернел сокомандника,
+   законный и в чистой сборке, если владелец из E2OWN_TEAM, иначе ошибка parse_args / check_clean; holdout-кернелы
+   *-hold<K> — ошибка), merged — по «merged» в имени (как load_fp_models);
+   строки — выход ROWS_KERNEL: pv-ранкер обучается в рантайме на rank_train_ours.npz (вместо E.find('rank_train.npz')),
+   nofp-ранкер — на sim_rank_rows_nofp_ours.npz (вместо файла megayak), PairTail (--pairtail; в чистой сборке — только с
+   этим флагом) — на e2_pair_rows_ours.npz. FP-колонки строк посчитаны holdout-FPNet: семейство рантайма (ours / long)
+   обязано совпасть — parse_args по E2OWN_ROWS_FAMILY (casmi-e2rows-lib — casmi-pvfp-hold0, т. е. с casmi-pvfp-long
+   нельзя), ячейка — по e2rows_inputs.json. Ячейка E2-OWN-FP перед Engine 2: выход кернела — по '<owner>/<слаг>' в пути
+   (без владельца — только единственный каталог со слагом), каждый файл — ровно один в выходе своего кернела, в выходах —
+   только файлы allowlist (e2own_allowed: свои FPNet / логи / сводка / interim / wandb, три файла строк и справка сборки,
+   служебные файлы Kaggle), формат строк (массивы, ширина X, блоки) — по заголовкам npz, у каждого шарда строк — пара
+   holdout-FPNet того же семейства, датасетов и файлов prvsiyan / megayak во входах нет, find-имён в наших выходах нет
+   (громкие assert вне try); пути — JSON (CASMI_E2_OWN_FP), раннер берёт их оттуда;
+   движок — _ours_rows (assert на имя) на каждом fit_*, после load_fp_models — ровно single + merged с битами пула;
+   с --pairtail — ворота в конце ячейки Engine 2 вне try (печать ворот раннера ровно одна, top1_locked_pair_tail > 0);
+   run_manifest — E2_OWN_FP_INFO (sha256, формы, семейство, holdout-FPNet строк, сводки pvfp / e2rows). Датасеты prvsiyan
+   fp-models-v2 / ranker-features и megayak casmi26-simulated-ranker-rows отключены (и без --clean); check_clean — без
+   строк megayak (allowlist, E2OWN_FORBIDDEN) + check_e2_own_fp (любая сборка с флагом). Несовместим с --e2-nofp.
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
@@ -122,6 +143,7 @@ N кандидатов PubChem-канала (структуры вне пула)
       [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m4-pseudo --out clean_m4_pseudo]
   python scripts/prepare_kaggle_e006.py ... <флаги m4> --e2-depth 7 \\
       --slug casmi26-clean-m5a --out clean_m5a_kernel                   # m4 + только глубина 7 у E2 (первым на LB)
+      [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m5a-pseudo --out clean_m5a_pseudo]   # база ворот m6 (ENG)
   python scripts/prepare_kaggle_e006.py ... <флаги m4> --e1-bank S0,S1,H \\
       --slug casmi26-clean-m5b --out clean_m5b_kernel                   # m4 + только банк E1 S0+S1+H
       [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m5b-pseudo --out clean_m5b_pseudo]   # ворота банка: против
@@ -129,6 +151,11 @@ N кандидатов PubChem-канала (структуры вне пула)
   python scripts/prepare_kaggle_e006.py ... <флаги m4> --e1-bank S0,S1,H --e2-depth 7 \\
       --slug casmi26-clean-m5 --out clean_m5_kernel                     # m4 + оба (только после m5a и m5b)
       [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m5-pseudo --out clean_m5_pseudo]
+  python scripts/prepare_kaggle_e006.py ... <флаги m5a, --e2-nofp → --e2-own-fp> --pairtail \\
+      --slug casmi26-clean-m6 --out clean_m6_kernel                     # m5a + Engine 2 на наших FPNet и строках (WP8)
+      [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m6-pseudo --out clean_m6_pseudo]   # ворота: против m5a-pseudo
+  python scripts/prepare_kaggle_e006.py ... <флаги m5a, --e2-nofp → --e2-own-fp> \\
+      --slug casmi26-clean-m6a --out clean_m6a_kernel                   # m6 без PairTail (вклад PairTail — m6 − m6a)
 """
 from __future__ import annotations
 
@@ -1452,6 +1479,241 @@ E2NOFP_ENGINE = [
 '''),
 ]
 
+# ---- --e2-own-fp (WP8): Engine 2 на НАШИХ FPNet и НАШИХ строках ранкеров (план — шапка src/casmi/e2rows.py, шаги 1–6) ----
+# FPNet: архитектура и опубликованный скрипт обучения prvsiyan (Apache-2.0) на нашей подготовке данных — полные модели
+# single + merged из выхода кернела обучения (casmi-pvfp-train: fp_*_ours.pt; полное расписание casmi-pvfp-long, в т. ч.
+# у сокомандника '<owner>/casmi-pvfp-long': fp_*_long.pt; holdout-модели fp_*_h<K>.pt в рантайм не идут). Строки: наша
+# симуляция запросов поверх движка E006 (casmi-e2rows-lib, вариант B §32; FP-колонки от holdout-FPNet — OOF):
+# pv-ранкер — rank_train_ours.npz, nofp-ранкер — sim_rank_rows_nofp_ours.npz, PairTail — e2_pair_rows_ours.npz.
+# Ячейка E2-OWN-FP перед Engine 2 находит каждый файл (ровно один в выходе своего кернела; громкие assert вне try),
+# сверяет формат строк по заголовкам npz и пишет пути в JSON (переменная окружения CASMI_E2_OWN_FP): раннер берёт их
+# оттуда, а не find() (самый короткий путь по всем датасетам, без проверки единственности). Движок: каждый fit_* —
+# через _ours_rows(путь, имя) (assert на имя файла), после load_fp_models — ровно single + merged с битами пула.
+# Датасеты prvsiyan casmi26-fp-models-v2 / casmi26-ranker-features и megayak casmi26-simulated-ranker-rows отключены
+# (megayak больше ни для чего не нужен — R9), их подключение — assert ячейки и ошибка check_clean.
+E2OWN_KERNELS = ("casmi-pvfp-train", "casmi-e2rows-lib")    # по умолчанию: (FPNet single + merged, строки ранкеров)
+E2OWN_LONG_SLUG = "casmi-pvfp-long"                         # кернел полного расписания (задание C, docs/team-gpu.md)
+# владельцы кернелов --e2-own-fp ('<owner>/<слаг>'): только команда — --user и сокомандники, гоняющие наши скрипты
+# (docs/team-gpu.md, docs/msnet-team.md); чужой владелец — ошибка parse_args и check_clean (не опечатка оператора)
+E2OWN_TEAM = ("kratosyan", "kartu72", "boyjayy")
+E2OWN_MODELS = {"ours": ("fp_single_ours.pt", "fp_merged_ours.pt"),       # casmi-pvfp-train (prepare_kaggle_pvfp.py)
+                "long": ("fp_single_long.pt", "fp_merged_long.pt")}       # casmi-pvfp-long (--long)
+# семейство FPNet, которым посчитаны FP-колонки известных кернелов строк (holdout-модели fp_*_<семейство>_h<K>.pt):
+# casmi-e2rows(-lib) — kartu72/casmi-pvfp-hold0 (110 мин, рецепт casmi-pvfp-train). Рантайм обязан быть того же
+# семейства (иначе масштаб логитов FP-колонок у ранкеров на обучении и на инференсе разный): parse_args — по этой
+# таблице, ячейка E2-OWN-FP — по e2rows_inputs.json кернела строк (имена holdout-моделей каждого шарда)
+E2OWN_ROWS_FAMILY = {"casmi-e2rows-lib": "ours", "casmi-e2rows": "ours"}
+E2OWN_HOLD_RE = r"fp_(single|merged)_(ours|long)_h\d+\.pt"
+# allowlist выходов кернелов (fnmatch по пути относительно выхода; видимость — как у glob/find(): скрытые не видны
+# никому): служебные файлы Kaggle (__notebook__.ipynb, __output__.json, __results__.html, __results___files/, custom.css)
+E2OWN_KAGGLE_META = ("__*", "custom.css")
+E2OWN_ROWS_EXTRA = ("e2rows_inputs.json", "e2rows_summary.json", "e2rows_groups.parquet")
+# (ключ JSON, файл выхода кернела строк, ширина X, массивы npz, блоки) — форматы casmi.e2rows.merge
+E2OWN_ROWS = (("rank_train", "rank_train_ours.npz", 31, ("G", "M", "X", "Y"), None),
+              ("nofp", "sim_rank_rows_nofp_ours.npz", 51, ("G", "Q", "S", "X", "Y", "blocks"),
+               ("base", "libx", "anapol", "fragx")),
+              ("pair", "e2_pair_rows_ours.npz", 39, ("G", "Q", "S", "X", "Y", "blocks"), ("base", "libx")))
+E2OWN_MEGAYAK = "megayak/casmi26-simulated-ranker-rows"    # E2-3 / E2-4: nofp и fppair megayak (+ его FPNet, R9)
+E2OWN_DROP = E2NOFP_DROP + [E2OWN_MEGAYAK]
+E2OWN_DROPPED_DIRS = tuple(d.split("/")[1] for d in E2OWN_DROP)   # ячейка: каталоги этих датасетов во входах — assert
+E2OWN_BAD_FILES = ("rank_train.npz", "sim_rank_rows_nofp.npz", "fp_single_s2.pt", "fp_merged_m1.pt")   # их файлы — нигде
+# сверх CLEAN_FORBIDDEN при --e2-own-fp: загрузка nofp-строк megayak (в сборках --e2-nofp законна)
+E2OWN_FORBIDDEN = ["E.find('sim_rank_rows_nofp.npz')"]
+E2OWN_REF_RE = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_-]*/)?[A-Za-z0-9][A-Za-z0-9_-]*")
+E2OWN_JSON_ENV = "CASMI_E2_OWN_FP"
+E2OWN_MARK = "# E2-OWN-FP (kratosyan): Engine 2 на наших FPNet"
+E2OWN_CELL = r"""# E2-OWN-FP (kratosyan): Engine 2 на наших FPNet и наших строках ранкеров (WP8, docs/compliance-2026-10-15.md; план
+# подключения — шапка src/casmi/e2rows.py) вместо FPNet prvsiyan (E2-1: подготовка данных не опубликована), строк его
+# pv-ранкера (E2-2) и строк megayak (E2-3, E2-4) — их датасеты не подключены (assert ниже):
+#   FPNet single + merged — архитектура и опубликованный скрипт обучения prvsiyan (Apache-2.0) на нашей подготовке данных,
+#     выход нашего кернела обучения E2_OWN_FP_KERNELS[0]; merged — по «merged» в имени файла, как load_fp_models движка;
+#   строки — наша симуляция запросов поверх движка E006 (src/casmi/e2rows.py; FP-колонки — от holdout-FPNet, без утечки),
+#     выход E2_OWN_FP_KERNELS[1]; pv-ранкер, nofp-ранкер и PairTail обучаются на них в процессе Engine 2.
+# Каждый файл — ровно один в выходе своего кернела (громкие assert вне try: на скрытом прогоне входы те же, что на
+# коммите), формат строк сверяется по заголовкам npz; в выходах — только ожидаемые файлы (allowlist); FP-колонки строк
+# посчитаны holdout-FPNet того же семейства, что и рантайм (e2rows_inputs.json). Пути — в E2_OWN_FP_JSON (переменная
+# окружения CASMI_E2_OWN_FP): раннер Engine 2 берёт их оттуда, а не через find(); в run_manifest.json — E2_OWN_FP_INFO
+# (sha256, формы, сводки).
+import fnmatch
+import re
+import zipfile
+import numpy as np
+E2_OWN_FP_KERNELS, E2_OWN_FP_MODELS, E2_OWN_FP_ROWS = __KERNELS__, __MODELS__, __ROWS__
+E2_OWN_FP_DROPPED, E2_OWN_FP_BAD_FILES, E2_OWN_FP_FIND_NAMES = __DROPPED__, __BAD_FILES__, __FIND_NAMES__
+E2_OWN_FP_FAMILY, E2_OWN_FP_ALLOWED, E2_OWN_FP_HOLD_RE = __FAMILY__, __ALLOWED__, __HOLD_RE__
+E2_OWN_FP_JSON = '/kaggle/working/e2_own_fp.json'
+def _e2own_input(ref):
+    '''Каталог выхода кернела ref ('<owner>/<slug>') в /kaggle/input (обе раскладки путей Kaggle): с владельцем в пути
+    (.../<owner>/<slug>) — ровно один такой; без него (старая раскладка /kaggle/input/<slug>) — только если каталог со
+    слагом вообще один (иначе не ясно, чей). Нет или неоднозначно — assert.'''
+    _o, _s = ref.split('/')
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=_s)) if os.path.isdir(h)}, key=len)
+    assert _h, ('E2-OWN-FP: не подключён', ref)
+    _own = [h for h in _h if h.rstrip('/').endswith('/' + _o + '/' + _s)]
+    assert len(_own) == 1 or (not _own and len(_h) == 1), ('E2-OWN-FP: выход кернела неоднозначен', ref, _h)
+    return (_own or _h)[0]
+def _e2own_one(d, name):
+    '''Ровно один файл name в каталоге d (на любой глубине); иначе assert.'''
+    _hits = glob.glob(os.path.join(d, '**', name), recursive=True)
+    assert len(_hits) == 1 and os.path.isfile(_hits[0]), ('E2-OWN-FP: файл', name, d, _hits)
+    return _hits[0]
+def _e2own_npz(path):
+    '''{массив: форма} файла npz — по заголовкам .npy, данные не читаются.'''
+    _out = {}
+    with zipfile.ZipFile(path) as _zf:
+        for _n in _zf.namelist():
+            with _zf.open(_n) as _f:
+                _v = np.lib.format.read_magic(_f)
+                _hd = (np.lib.format.read_array_header_1_0(_f) if _v == (1, 0)
+                       else np.lib.format.read_array_header_2_0(_f))
+            _out[_n[:-len('.npy')] if _n.endswith('.npy') else _n] = tuple(int(_x) for _x in _hd[0])
+    return _out
+_w = sorted({h for _s in E2_OWN_FP_DROPPED for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+             for h in glob.glob(pat.format(s=_s))})
+assert not _w, ('E2-OWN-FP: подключены FPNet / строки ранкеров prvsiyan или megayak', _w)
+_w = sorted(p for _f in E2_OWN_FP_BAD_FILES for p in glob.glob(os.path.join('/kaggle/input', '**', _f), recursive=True))
+assert not _w, ('E2-OWN-FP: во входах файлы FPNet / строк ранкеров prvsiyan или megayak', _w)
+_fpd, _rwd = _e2own_input(E2_OWN_FP_KERNELS[0]), _e2own_input(E2_OWN_FP_KERNELS[1])
+_clash = sorted({(_r, os.path.relpath(p, _d)) for _r, _d in zip(E2_OWN_FP_KERNELS, (_fpd, _rwd))
+                 for p in glob.glob(os.path.join(_d, '**', '*'), recursive=True)
+                 if os.path.basename(p) in E2_OWN_FP_FIND_NAMES or p.endswith('.whl')})
+assert not _clash, ('E2-OWN-FP: во входах Engine 2 имена, которые find() ищет по всем датасетам', _clash)
+_odd = sorted({(_r, _rel) for _r, _d, _pats in zip(E2_OWN_FP_KERNELS, (_fpd, _rwd), E2_OWN_FP_ALLOWED)
+               for p in glob.glob(os.path.join(_d, '**', '*'), recursive=True) if os.path.isfile(p)
+               for _rel in [os.path.relpath(p, _d).replace(os.sep, '/')]
+               if not any(fnmatch.fnmatchcase(_rel, _pat) for _pat in _pats)})
+assert not _odd, ('E2-OWN-FP: в выходах кернелов FPNet / строк файлы вне allowlist', _odd)
+E2_OWN_FP_INFO = dict(kernels=list(E2_OWN_FP_KERNELS), family=E2_OWN_FP_FAMILY, models={}, rows={})
+_own = dict(fp_models=[])
+for _k, _name in zip(('single', 'merged'), E2_OWN_FP_MODELS):
+    _p = _e2own_one(_fpd, _name)
+    assert ('merged' in os.path.basename(_p)) == (_k == 'merged'), ('E2-OWN-FP: single / merged по имени файла', _k, _p)
+    _own['fp_models'].append(_p)
+    E2_OWN_FP_INFO['models'][_k] = dict(kernel=E2_OWN_FP_KERNELS[0], file=_name, path=_p, sha256=sha256(_p),
+                                        mb=round(os.path.getsize(_p) / 1e6, 1))
+for _k, _name, _width, _keys, _blocks in E2_OWN_FP_ROWS:
+    _p = _e2own_one(_rwd, _name)
+    _sh = _e2own_npz(_p)
+    _n = _sh['X'][0] if len(_sh.get('X', ())) == 2 else 0
+    assert (sorted(_sh) == sorted(_keys) and _n > 0 and _sh['X'][1] == _width
+            and all(_sh[_a] == (_n,) for _a in _keys if _a not in ('X', 'blocks'))), ('E2-OWN-FP: формат строк', _name, _sh)
+    if _blocks is not None:
+        with np.load(_p) as _z:
+            _b = [str(_x) for _x in _z['blocks']]
+        assert _b == list(_blocks), ('E2-OWN-FP: блоки строк', _name, _b)
+    _own[_k] = _p
+    E2_OWN_FP_INFO['rows'][_k] = dict(kernel=E2_OWN_FP_KERNELS[1], file=_name, path=_p, sha256=sha256(_p),
+                                      shape=list(_sh['X']))
+# FP-колонки строк — от holdout-FPNet того же семейства, что FPNet рантайма (fp_*_ours_h<K> ↔ fp_*_ours, fp_*_long_h<K>
+# ↔ fp_*_long): у каждого шарда в e2rows_inputs.json — пара single + merged, семейство одно и равно рантайму
+_shards = json.load(open(_e2own_one(_rwd, 'e2rows_inputs.json')))
+_hold = {_s: sorted(str(_m.get('name')) for _m in ((_v.get('models') or {}).get('models') or []))
+         for _s, _v in sorted(_shards.items())}
+_bad = {_s: _ms for _s, _ms in _hold.items()
+        if not (_shards[_s].get('fp') is True and len(_ms) == 2 and all(re.fullmatch(E2_OWN_FP_HOLD_RE, _m) for _m in _ms)
+                and [re.fullmatch(E2_OWN_FP_HOLD_RE, _m).group(1) for _m in _ms] == ['merged', 'single'])}
+assert _hold and not _bad, ('E2-OWN-FP: у шардов строк нет пары holdout-FPNet single + merged', _bad or _hold)
+_fams = sorted({re.fullmatch(E2_OWN_FP_HOLD_RE, _m).group(2) for _ms in _hold.values() for _m in _ms})
+assert _fams == [E2_OWN_FP_FAMILY], ('E2-OWN-FP: FP-колонки строк посчитаны FPNet другого семейства, чем у рантайма',
+                                     _fams, E2_OWN_FP_FAMILY, _hold)
+E2_OWN_FP_INFO['rows_fp_models'] = _hold
+for _k, _d, _f in (('fp_summary', _fpd, 'pvfp_summary.json'), ('rows_summary', _rwd, 'e2rows_summary.json')):
+    _h = glob.glob(os.path.join(_d, '**', _f), recursive=True)   # справка для run_manifest (не проверка)
+    try:
+        E2_OWN_FP_INFO[_k] = json.load(open(_h[0])) if len(_h) == 1 else None
+    except Exception as _e:
+        E2_OWN_FP_INFO[_k] = dict(error=repr(_e))
+with open(E2_OWN_FP_JSON, 'w') as _f:
+    json.dump(_own, _f)
+os.environ['CASMI_E2_OWN_FP'] = E2_OWN_FP_JSON
+print('E2-OWN-FP: FPNet', [os.path.basename(p) for p in _own['fp_models']], 'from', _fpd, '| rows',
+      {_k: _v['shape'] for _k, _v in E2_OWN_FP_INFO['rows'].items()}, 'from', _rwd, f'{time.time()-T0:.0f}s', flush=True)
+"""
+# eng_runner.py (литерал ENG_FILES-ячейки): FPNet и строки — из JSON ячейки E2-OWN-FP
+E2OWN_RUNNER_FP_OLD = E2NOFP_RUNNER[0][0]
+E2OWN_RUNNER_FP_NEW = """    # E2-OWN-FP (kratosyan): наши FPNet (single + merged) и строки ранкеров — пути из ячейки E2-OWN-FP ноутбука (ровно
+    # один файл каждого, громкие assert там); FPNet prvsiyan, его строки pv-ранкера и строки megayak не подключены
+    E2_OWN = json.load(open(os.environ['CASMI_E2_OWN_FP']))
+    fp_models = list(E2_OWN['fp_models'])
+    assert [os.path.basename(p) for p in fp_models] == __NAMES__ and all(map(os.path.isfile, fp_models)), \\
+        fp_models
+"""
+E2OWN_RUNNER_MAIN = ("E.find('sim_rank_rows_nofp.npz'), E.find('rank_train.npz'), fp_models,",
+                     "E2_OWN['nofp'], E2_OWN['rank_train'], fp_models,")
+# casmi_engine.py: каждый fit_* — только на нашем файле строк; FPNet — ровно single + merged под биты пула
+E2OWN_ROWS_FN = '''def _ours_rows(path, name):
+    """E2-OWN-FP (kratosyan): строки ранкера — только наш файл name (выход кернела строк, путь из ячейки E2-OWN-FP)."""
+    assert path and os.path.basename(str(path)) == name and os.path.isfile(path), ("E2-OWN-FP: строки не наши", path, name)
+    return path
+
+
+'''
+E2OWN_ENGINE = [
+    ("def fit_rankers(rank_train_path):\n", E2OWN_ROWS_FN + "def fit_rankers(rank_train_path):\n"),
+    ("    single, merged, _ = pv_fp.load_fp_models(fp_model_paths, dev)\n",
+     "    single, merged, _nb = pv_fp.load_fp_models(fp_model_paths, dev)\n"
+     "    # E2-OWN-FP (kratosyan): ровно наши single + merged (merged — по имени файла), биты — как у пула (pool_fps)\n"
+     "    assert len(single) == 1 and len(merged) == 1 and _nb == pool_fps([0]).shape[1], (\"E2-OWN-FP: FPNet\",\n"
+     "                                                                                   fp_model_paths, _nb)\n"),
+    ("    ours, blocks = fit_rankers(our_rank_path)\n",
+     '    ours, blocks = fit_rankers(_ours_rows(our_rank_path, "sim_rank_rows_nofp_ours.npz"))   # E2-OWN-FP (kratosyan)\n'),
+    ("    pvr, nfeat = fit_pv_rankers(pv_rank_path)\n",
+     '    pvr, nfeat = fit_pv_rankers(_ours_rows(pv_rank_path, "rank_train_ours.npz"))   # E2-OWN-FP (kratosyan)\n'),
+]
+# PAIRTAIL с --e2-own-fp: строки — наши e2_pair_rows_ours.npz (путь из JSON), не megayak sim_rank_rows_fppair
+E2OWN_PAIRTAIL = [
+    ("(imranarif536 V44 PairTail через shafiquatali/casmi26-pub-dreams)\n",
+     "(imranarif536 V44 PairTail через shafiquatali/casmi26-pub-dreams)\n"
+     "# E2-OWN-FP (kratosyan): строки PairTail — наши e2_pair_rows_ours.npz (путь из ячейки E2-OWN-FP), не megayak\n"),
+    ("pair_models, pair_blocks = fit_lambda_rankers(pair_rank_path)",
+     'pair_models, pair_blocks = fit_lambda_rankers(_ours_rows(pair_rank_path, "e2_pair_rows_ours.npz"))'),
+    ("pair_rank_path=E.find('sim_rank_rows_fppair.npz'), workers=", "pair_rank_path=E2_OWN['pair'], workers="),
+    ("print('PAIRTAIL: engine and runner patched', flush=True)\n",
+     "print('PAIRTAIL: engine and runner patched', flush=True)\n"
+     "rr = None   # E2-OWN-FP (kratosyan): ворота PairTail после Engine 2 читают stdout именно его раннера\n"),
+]
+# ворота PairTail (--e2-own-fp --pairtail): в конце ячейки Engine 2, вне try — мёртвый PairTail на наших строках (нет
+# печати ворот, pair пуст → все молекулы baseline_only) роняет коммит, а не проходит молча с ENG без хвоста
+E2OWN_PT_GATE_AT = "except Exception as e:\n    print('ENGINE FAILED -> v4g lists kept:', repr(e))\n"
+E2OWN_PT_GATE = r'''# E2-OWN-FP (kratosyan): PairTail на наших строках обязан сработать — ворота раннера Engine 2 по его stdout (вне try:
+# на скрытом прогоне входы те же, что на коммите): ровно одна печать ворот, закреплённых PairTail молекул > 0
+_pt_gate = re.findall(r"^PAIRTAIL lambda gate \{'top1_locked_pair_tail': (\d+), 'baseline_only': (\d+)\}$",
+                      rr.stdout if isinstance(getattr(rr, 'stdout', None), str) else '', re.M)
+assert len(_pt_gate) == 1 and int(_pt_gate[0][0]) > 0, ('E2-OWN-FP: PairTail не отработал на наших строках', _pt_gate)
+print('E2-OWN-FP: PairTail gate top1_locked_pair_tail', _pt_gate[0][0], 'baseline_only', _pt_gate[0][1], flush=True)
+'''
+E2OWN_MANIFEST_ADD = ("               e2_own_fp=E2_OWN_FP_INFO,   # E2-OWN-FP (kratosyan): наши FPNet и строки ранкеров "
+                      "Engine 2\n")
+# описание Engine 2 (яч. 3), титры, атрибуция
+E2OWN_DOC = [
+    ("'''## 3. Engine 2: two-ranker engine (BIO + AFIX)\n",
+     "'''## 3. Engine 2: two-ranker engine (BIO + AFIX) on our fingerprint models and ranker rows\n"),
+    ("analog propagation, prvsiyan's fingerprint models and MetFrag-lite fragment matching.\n",
+     "analog propagation, fingerprint models and MetFrag-lite fragment matching. The fingerprint models (single + merged) "
+     "are ours: prvsiyan's FPNet architecture and his published training script (Apache-2.0), trained on our data "
+     "preparation (`__FP__`); his own models are not attached.\n"),
+    ("- **Ranking** blends two gradient-boosted rankers.\n",
+     "- **Ranking** blends two gradient-boosted rankers__PT__, trained in the notebook on our simulated ranker rows "
+     "(`__ROWS__`: __FILES__); prvsiyan's and megayak's rows are not attached.\n"),
+]
+E2OWN_CREDITS_PV = ("@prvsiyan — analog propagation, spectral matching and fingerprint models: https://www.kaggle.com/code/"
+                    "prvsiyan/analog-propagation-casmi-2026-baseline (his fingerprint models and ranker rows are not used "
+                    "in this fork: engine 2 runs FPNets of his architecture trained by us with his published training "
+                    "script)\n")
+E2OWN_ATTR_MEGAYAK = ("and megayak (two-ranker engine, simulated ranker rows `sim_rank_rows_nofp.npz`).",
+                      "and megayak (two-ranker engine; the simulation recipe of its ranker rows, whose rows this build "
+                      "does not use).")
+E2OWN_ATTR = """- Engine 2 fingerprint models and ranker rows (this build): ours. FPNet single + merged of prvsiyan's architecture
+  (__MODELS__ from `__FP__`), trained with his published training script
+  (`analog-propagation-casmi-2026-baseline`, Apache-2.0) on our data preparation. Ranker rows: our simulation of this
+  engine on train.parquet after the simulation recipe of megayak's `casmi26-simulated-ranker-rows`, their FP columns
+  from our holdout FPNets (out of fold):
+  __FILES__ from `__ROWS__`.__PT__
+"""
+E2OWN_ATTR_PT = ("\n  PairTail ranker (this build): imranarif536's V44 PairTail (via shafiquatali/casmi26-pub-dreams), trained "
+                 "on our rows.")
+
 # ---- шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8) --------------------------------------------------
 # GL-COVERED (L0a, --gl-covered-only final): перестановка групп одной формулы в финальном слиянии двигает только членов
 # со скором симулятора. Два места финального слияния E006 переставляют группы: ячейка оверлея metric_identity_fusion
@@ -1771,14 +2033,17 @@ def drop_dreams_tail(nb: dict) -> None:
     patch_cell(nb, DREAMS_GLOB_OLD, [(DREAMS_GLOB_OLD, DREAMS_GLOB_NEW), (DREAMS_BLOCK_OLD, "")])
 
 
-def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None) -> set[str]:
+def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, e2_own_fp: bool = False) -> set[str]:
     """Allowlist датасетов чистой сборки. С явным --bio-src (sergiomalv / none) ChEBI / LIPID MAPS prvsiyan
-    (CC BY-NC-SA) вне списка; без флага — прежние сборки, как были."""
+    (CC BY-NC-SA) вне списка; с --e2-own-fp — и строки megayak (наши строки вместо них); без флагов — прежние сборки,
+    как были."""
     allowed = {d.format(user=user) for d in CLEAN_ALLOWED}
     if pc_ours:
         allowed -= set(PC_OURS_DROP)
     if bio_src is not None:
         allowed.discard(BIO_DATASETS["prvsiyan"])
+    if e2_own_fp:
+        allowed -= set(E2OWN_DROP)
     return allowed
 
 
@@ -1788,20 +2053,28 @@ def _stored_names(src: str) -> set[str]:
 
 
 def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: bool = False,
-                bio_src: str | None = None, e1_own: bool = False) -> None:
+                bio_src: str | None = None, e1_own: bool = False, e2_own_fp=None) -> None:
     """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
     недопустимых весов (CLEAN_FORBIDDEN). --pc-e1: раннер E006 и V3MOD законны, но V3MOD / V3CODE задаёт только
     ячейка PC-E1 (наши модели и MIT-порт; casmi26-v3-models не подключён — allowlist). ChEBI / LIPID MAPS — не больше
-    одного датасета. --e1-own: ещё check_e1_own (пути V1FE / v4n нет, банк — только наш S0)."""
+    одного датасета. --e1-own: ещё check_e1_own (пути V1FE / v4n нет, банк — только наш S0). e2_own_fp — ссылки
+    кернелов --e2-own-fp (FPNet, строки): они законны и с другим владельцем, но только из команды (E2OWN_TEAM и user),
+    строк megayak нет (allowlist, E2OWN_FORBIDDEN), ещё check_e2_own_fp."""
     if e1_own:
         check_e1_own(nb)
-    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours, bio_src)]
+    if e2_own_fp:
+        alien = [k for k in e2_own_fp if k.split("/")[0] not in set(E2OWN_TEAM) | {user}]
+        if alien:
+            raise ValueError(f"--clean: ядра --e2-own-fp не из команды {sorted(set(E2OWN_TEAM) | {user})}: {alien}")
+        check_e2_own_fp(nb, e2_own_fp)
+    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours, bio_src, bool(e2_own_fp))]
     if bad:
         raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
     bio = [d for d in meta["dataset_sources"] if d in BIO_DATASETS.values()]
     if len(bio) > 1:
         raise ValueError(f"--clean: два датасета ChEBI / LIPID MAPS (find() возьмёт короткий путь): {bio}")
-    bad = [k for k in meta["kernel_sources"] if not k.startswith(f"{user}/")] + list(meta["model_sources"])
+    bad = ([k for k in meta["kernel_sources"] if not k.startswith(f"{user}/") and k not in tuple(e2_own_fp or ())]
+           + list(meta["model_sources"]))
     if bad:
         raise ValueError(f"--clean: чужие ядра или модели: {bad}")
     code, cells = [], []
@@ -1810,7 +2083,8 @@ def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: b
             s = "".join(c["source"])
             cells.append(s)
             code += [s] + [n.value for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    bad = [t for t in CLEAN_FORBIDDEN if not (pc_e1 and t in PC_E1_TOKENS) and any(t in s for s in code)]
+    bad = [t for t in CLEAN_FORBIDDEN + (E2OWN_FORBIDDEN if e2_own_fp else [])
+           if not (pc_e1 and t in PC_E1_TOKENS) and any(t in s for s in code)]
     if bad:
         raise ValueError(f"--clean: в ноутбуке осталась загрузка недопустимых весов: {bad}")
     if pc_e1:
@@ -2096,6 +2370,160 @@ def patch_e2_depth(nb: dict, args) -> str:
             + ("; in this build only the nofp ranker runs" if args.e2_nofp else "") + ")")
 
 
+def e2own_refs(args) -> tuple[str, str]:
+    """Кернелы --e2-own-fp как ссылки kernel_sources: слаг без владельца — '<user>/<слаг>', '<owner>/<слаг>' — как есть
+    (кернел сокомандника)."""
+    return tuple(k if "/" in k else f"{args.user}/{k}" for k in args.e2_own_fp)
+
+
+def e2own_family(fp_kernel: str) -> str:
+    """Семейство FPNet кернела обучения: 'long' у кернела полного расписания (casmi-pvfp-long*), иначе 'ours'."""
+    return "long" if fp_kernel.split("/")[-1].startswith(E2OWN_LONG_SLUG) else "ours"
+
+
+def e2own_models(fp_kernel: str) -> tuple[str, str]:
+    """Имена (single, merged) FPNet в выходе кернела обучения: fp_*_long.pt у кернела полного расписания
+    (casmi-pvfp-long*), иначе fp_*_ours.pt."""
+    return E2OWN_MODELS[e2own_family(fp_kernel)]
+
+
+def e2own_allowed(family: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """allowlist (fnmatch) выходов кернелов (FPNet, строки): FPNet своего семейства и их логи, pvfp_summary.json,
+    промежуточные interim_fp_*.pt и W&B offline (wandb/, задание C); строки — три файла casmi.e2rows.merge (и без
+    --pairtail) и справка кернела сборки; оба — служебные файлы Kaggle."""
+    fp = tuple(f"{p}{m[:-len('.pt')]}{ext}" for m in E2OWN_MODELS[family]
+               for p, ext in (("", ".pt"), ("", ".log"), ("interim_", ".pt")))
+    return (fp + ("pvfp_summary.json", "wandb/*") + E2OWN_KAGGLE_META,
+            tuple(r[1] for r in E2OWN_ROWS) + E2OWN_ROWS_EXTRA + E2OWN_KAGGLE_META)
+
+
+def e2own_rows(pairtail: bool) -> tuple:
+    """Строки, которые читает рантайм: pv и nofp всегда, PairTail — только с --pairtail."""
+    return tuple(r for r in E2OWN_ROWS if pairtail or r[0] != "pair")
+
+
+def e2own_find_names() -> tuple[str, ...]:
+    """Имена, которых не должно быть во входах E2-OWN-FP: всё, что find() E006 / Engine 2 ищут по всем датасетам."""
+    return tuple(sorted(set(e1_own_find_names()) | {"bio_fp.npy", "bio_mass.npy", "bio_meta.pkl"} | set(E2OWN_BAD_FILES)))
+
+
+def pairtail_source(e2_own_fp: bool) -> str:
+    """Код PairTail в ячейке Engine 2: E006 (строки megayak sim_rank_rows_fppair) или с --e2-own-fp — наши строки."""
+    return _subst(PAIRTAIL, E2OWN_PAIRTAIL) if e2_own_fp else PAIRTAIL
+
+
+def eng_sources(nb: dict) -> tuple[str, dict[str, str]]:
+    """(исходник ячейки Engine 2, {файл: встроенный исходник} — ENG_FILES и eng_runner.py)."""
+    s = next("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+    out = {}
+    for node in ast.parse(s).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "ENG_FILES":
+            out.update(ast.literal_eval(node.value))
+        elif (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and node.value.args
+              and isinstance(node.value.args[0], ast.Constant) and "eng_runner.py" in ast.get_source_segment(s, node)):
+            out["eng_runner.py"] = node.value.args[0].value
+    return s, out
+
+
+def patch_e2_own_fp(nb: dict, args) -> tuple[list[str], str]:
+    """--e2-own-fp (WP8, шаги 1–6 шапки src/casmi/e2rows.py): перед ячейкой Engine 2 — ячейка E2-OWN-FP (поиск наших
+    FPNet и строк, громкие assert, JSON путей); в литералах eng_runner — FPNet и строки из JSON (не find()); в
+    casmi_engine — _ours_rows на каждом fit_* и проверка FPNet после load_fp_models; run_manifest — E2_OWN_FP_INFO;
+    описание Engine 2. PairTail (если --pairtail) уже вставлен pairtail_source(True). → (ядра, заметка)."""
+    refs, models, family = e2own_refs(args), e2own_models(args.e2_own_fp[0]), e2own_family(args.e2_own_fp[0])
+    rows = e2own_rows(args.pairtail)
+    patch_literal(nb, "ENG_FILES = {", "fp_models = sorted(p for p in glob.glob(", [
+        (E2OWN_RUNNER_FP_OLD, E2OWN_RUNNER_FP_NEW.replace("__NAMES__", repr(list(models)))), E2OWN_RUNNER_MAIN])
+    patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2OWN_ENGINE)
+    if args.pairtail:                           # ворота PairTail — в конце ячейки Engine 2, вне try
+        patch_cell(nb, "ENG_FILES = {", [(E2OWN_PT_GATE_AT, E2OWN_PT_GATE_AT + E2OWN_PT_GATE)])
+    cell = fill(E2OWN_CELL, {"__KERNELS__": repr(refs), "__MODELS__": repr(models), "__ROWS__": repr(rows),
+                             "__DROPPED__": repr(E2OWN_DROPPED_DIRS), "__BAD_FILES__": repr(E2OWN_BAD_FILES),
+                             "__FIND_NAMES__": repr(e2own_find_names()), "__FAMILY__": repr(family),
+                             "__ALLOWED__": repr(e2own_allowed(family)), "__HOLD_RE__": repr(E2OWN_HOLD_RE)})
+    assert cell.startswith(E2OWN_MARK)
+    i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+    nb["cells"].insert(i_eng, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                               "source": cell.splitlines(keepends=True)})
+    patch_cell(nb, PC_OURS_MANIFEST_AT, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + E2OWN_MANIFEST_ADD)])
+    files = ", ".join(f"`{r[1]}`" for r in rows)
+    patch_cell(nb, E2OWN_DOC[0][0], [(old, new.replace("__FP__", args.e2_own_fp[0]).replace("__ROWS__", args.e2_own_fp[1])
+                                      .replace("__FILES__", files).replace(
+                                          "__PT__", " and a PairTail LambdaRank tail (weight 0.15, engine-2 top-1 kept)"
+                                          if args.pairtail else "")) for old, new in E2OWN_DOC])
+    note = (f"engine 2 on our fingerprint models and ranker rows (WP8): FPNet {models[0]} + {models[1]} "
+            f"({args.e2_own_fp[0]}; prvsiyan's architecture and published training script, Apache-2.0, trained by us on "
+            f"our data preparation) and our simulated ranker rows ({args.e2_own_fp[1]}; FP columns from our holdout FPNets): "
+            "the pv ranker on rank_train_ours.npz, the nofp ranker on sim_rank_rows_nofp_ours.npz"
+            + (", PairTail on e2_pair_rows_ours.npz" if args.pairtail else "")
+            + "; prvsiyan's FPNet and rank_train.npz and megayak's ranker rows are not attached")
+    return list(refs), note
+
+
+def _e2own_fail(msg: str) -> None:
+    raise ValueError(f"--e2-own-fp: {msg}")
+
+
+def check_e2_own_fp(nb: dict, refs) -> None:
+    """--e2-own-fp: ровно одна ячейка E2-OWN-FP, перед Engine 2, и только она задаёт CASMI_E2_OWN_FP; её кернелы, имена
+    FPNet и строк — как у refs (PairTail — по наличию его кода); eng_runner берёт FPNet и строки из JSON (E.main —
+    E2_OWN['nofp'], E2_OWN['rank_train'], fp_models = list(E2_OWN['fp_models'])), каждый вызов fit_* движка — на
+    _ours_rows(…, своё имя), PairTail — вариант с нашими строками. Иначе ValueError."""
+    refs = tuple(refs)
+    cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+    hosts = [i for i, s in cells if s.startswith(E2OWN_MARK)]
+    setters = [i for i, s in cells for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Assign)
+               and any(ast.unparse(t) == f"os.environ[{E2OWN_JSON_ENV!r}]" for t in n.targets)]
+    eng = [i for i, s in cells if "ENG_FILES = {" in s]
+    if len(hosts) != 1 or setters != hosts or len(eng) != 1 or not hosts[0] < eng[0]:
+        _e2own_fail(f"ячейка E2-OWN-FP {hosts}, CASMI_E2_OWN_FP задают {setters}, Engine 2 {eng}")
+    cell, src = eng_sources(nb)
+    pairtail = "# PAIRTAIL (kratosyan)" in cell
+    family = e2own_family(refs[0])
+    host = dict(cells)[hosts[0]]
+    for names, want in (("(E2_OWN_FP_KERNELS, E2_OWN_FP_MODELS, E2_OWN_FP_ROWS)",
+                         (refs, e2own_models(refs[0]), e2own_rows(pairtail))),
+                        ("(E2_OWN_FP_FAMILY, E2_OWN_FP_ALLOWED, E2_OWN_FP_HOLD_RE)",
+                         (family, e2own_allowed(family), E2OWN_HOLD_RE))):
+        got = [ast.literal_eval(n.value) for n in ast.parse(host).body if isinstance(n, ast.Assign)
+               and ast.unparse(n.targets[0]) == names]
+        if got != [want]:
+            _e2own_fail(f"ячейка E2-OWN-FP ищет {got}, ожидалось {want}")
+    want = (refs, e2own_models(refs[0]))
+    run, engine = src["eng_runner.py"], src["casmi_engine.py"]
+    fp_new = E2OWN_RUNNER_FP_NEW.replace("__NAMES__", repr(list(want[1])))
+    tree, own = ast.parse(run), ("fp_models", "E2_OWN")
+    stores = [ast.unparse(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id in own for t in n.targets)]
+    # и никаких правок после чтения JSON: присваивание элементу / +=, вызов метода (update, append, …), del
+    edits = [ast.unparse(n) for n in ast.walk(tree)
+             if (isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(n.ctx, (ast.Store, ast.Del))
+                 and ast.unparse(n.value) in own)
+             or (isinstance(n, ast.AugAssign) and ast.unparse(n.target) in own)
+             or (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and ast.unparse(n.func.value) in own)]
+    mains = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "E.main"]
+    main_args = [ast.unparse(a) for a in mains[0].args[3:6]] if len(mains) == 1 else None
+    if (run.count(fp_new) != 1 or edits
+            or stores != ["json.load(open(os.environ['CASMI_E2_OWN_FP']))", "list(E2_OWN['fp_models'])"]
+            or main_args != ["E2_OWN['nofp']", "E2_OWN['rank_train']", "fp_models"]):
+        _e2own_fail(f"eng_runner берёт FPNet / строки не из ячейки E2-OWN-FP: {stores}, правки {edits}, "
+                    f"E.main(…{main_args}…)")
+    names = {"fit_rankers": "sim_rank_rows_nofp_ours.npz", "fit_pv_rankers": "rank_train_ours.npz",
+             "fit_lambda_rankers": "e2_pair_rows_ours.npz"}
+    calls = [ast.unparse(n) for n in ast.walk(ast.parse(engine)) if isinstance(n, ast.Call)
+             and ast.unparse(n.func) in names]
+    ok = [f"{f}(_ours_rows({a}, {n!r}))" for f, a, n in (("fit_rankers", "our_rank_path", names["fit_rankers"]),
+                                                          ("fit_pv_rankers", "pv_rank_path", names["fit_pv_rankers"]))]
+    if sorted(calls) != sorted(ok) or engine.count(E2OWN_ROWS_FN) != 1 or E2OWN_ENGINE[1][1] not in engine:
+        _e2own_fail(f"движок обучает ранкеры не на _ours_rows / нет проверки FPNet: {calls}")
+    if pairtail and (pairtail_source(True) not in cell or "sim_rank_rows_fppair" in cell):
+        _e2own_fail("PairTail не на наших строках e2_pair_rows_ours.npz")
+    if pairtail and (cell.count(E2OWN_PT_GATE) != 1 or not cell.endswith(E2OWN_PT_GATE_AT + E2OWN_PT_GATE)):
+        _e2own_fail("нет ворот PairTail вне try в конце ячейки Engine 2")
+    if not pairtail and ("fit_lambda_rankers" in cell or "_pt_gate" in cell):
+        _e2own_fail("код PairTail без маркера PAIRTAIL")
+
+
 def fix_adduct_ties(nb: dict) -> int:
     """max(set(adducts), key=adducts.count) → max(adducts, key=adducts.count) во всех ячейках кода, включая встроенные
     исходники (в шаблоне нет кавычек и обратных косых — во встроенном литерале он записан так же). → число замен."""
@@ -2254,6 +2682,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          f"для {', '.join(f'{k} — {f}' for k, f in E1_RANK_FILES.items())} можно не указывать)")
     ap.add_argument("--e2-depth", type=int, default=None, metavar="N",
                     help="max_depth HGB-ранкеров Engine 2 (RANK.GBM и CFG.GBM; E006 — 6, dmitriigluzdov v51 — 7)")
+    ap.add_argument("--e2-own-fp", nargs="*", default=None, metavar="KERNEL",
+                    help="Engine 2 на НАШИХ FPNet и строках ранкеров (WP8): FP_KERNEL ROWS_KERNEL (без значений: "
+                         f"{' '.join(E2OWN_KERNELS)}); выход первого — {' + '.join(E2OWN_MODELS['ours'])} (у "
+                         f"{E2OWN_LONG_SLUG}* — {' + '.join(E2OWN_MODELS['long'])}), второго — "
+                         f"{', '.join(r[1] for r in E2OWN_ROWS)}; кернел сокомандника — '<owner>/<слаг>' (владелец — "
+                         f"из {', '.join(E2OWN_TEAM)}); семейство FPNet рантайма = семейству holdout-FPNet строк "
+                         f"({', '.join(f'{k}: {v}' for k, v in E2OWN_ROWS_FAMILY.items())}); FPNet и "
+                         "строки prvsiyan, строки megayak отключаются; несовместим с --e2-nofp, с --clean разрешает "
+                         "--pairtail (на наших строках)")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
@@ -2295,16 +2732,37 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             args.e1_bank = names
     if args.e2_depth is not None and not (2 <= args.e2_depth <= 16 and args.e2_depth != 6):
         ap.error("--e2-depth: 2…16 и не 6 (6 — E006, флаг не нужен)")
+    if args.e2_own_fp is not None:
+        if not args.e2_own_fp:
+            args.e2_own_fp = list(E2OWN_KERNELS)
+        if len(args.e2_own_fp) != 2 or not all(E2OWN_REF_RE.fullmatch(k) for k in args.e2_own_fp):
+            ap.error("--e2-own-fp: FP_KERNEL ROWS_KERNEL — слаги наших кернелов или '<owner>/<слаг>' сокомандника (выходы с "
+                     "FPNet single + merged и со строками ранкеров) или ничего — " + " ".join(E2OWN_KERNELS))
+        if any(re.search(r"-hold\d*$", k) for k in args.e2_own_fp):
+            ap.error("--e2-own-fp: holdout-кернел (casmi-pvfp-hold<K>, …-long-hold<K>) — его FPNet только для строк "
+                     "ранкеров, в рантайм идут полные модели")
+        alien = sorted({k.split("/")[0] for k in args.e2_own_fp if "/" in k} - set(E2OWN_TEAM) - {args.user})
+        if alien:
+            ap.error(f"--e2-own-fp: владельцы {alien} не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))}): "
+                     "FPNet и строки Engine 2 — только из наших кернелов и кернелов сокомандников")
+        fam, rows_fam = e2own_family(args.e2_own_fp[0]), E2OWN_ROWS_FAMILY.get(args.e2_own_fp[1].split("/")[-1])
+        if rows_fam not in (None, fam):
+            ap.error(f"--e2-own-fp: FP-колонки строк {args.e2_own_fp[1]} посчитаны holdout-FPNet семейства {rows_fam!r}, "
+                     f"а FPNet рантайма {args.e2_own_fp[0]} — {fam!r} (масштаб логитов разный): для {E2OWN_LONG_SLUG} "
+                     "нужны строки на casmi-pvfp-long-hold<K>")
+        if args.e2_nofp:
+            ap.error("--e2-own-fp и --e2-nofp: Engine 2 либо на наших FPNet и строках, либо без FP")
     if args.fill_empty_ours and not (args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1):
         ap.error("--fill-empty-ours берёт наш список OURS: нужен --ours-gap-beta / --ours-all-beta / --ours-nogl-beta "
                  "или --no-e1")
     if args.gl_covered_only and args.msnet_lam:
         ap.error("--gl-covered-only и --msnet-lam правят один и тот же вызов rerank_multi в rerank_row")
-    if args.clean and not ((args.no_e1 or args.e1_own) and args.e2_nofp):
-        ap.error("--clean требует --no-e1 или --e1-own и --e2-nofp: веса Engine 1 ahmedberatozer и FP-модели Engine 2 в "
-                 "чистой сборке отключены")
-    if args.clean and (args.join_n > 0 or args.pairtail or args.zoli_gap_beta):
-        ap.error("--clean несовместим с --join-n (Engine 1), --pairtail (строки FPNet megayak) и --zoli-gap-beta (WP10)")
+    if args.clean and not ((args.no_e1 or args.e1_own) and (args.e2_nofp or args.e2_own_fp is not None)):
+        ap.error("--clean требует --no-e1 или --e1-own и --e2-nofp или --e2-own-fp: веса Engine 1 ahmedberatozer и "
+                 "FP-модели Engine 2 prvsiyan в чистой сборке отключены")
+    if args.clean and (args.join_n > 0 or (args.pairtail and args.e2_own_fp is None) or args.zoli_gap_beta):
+        ap.error("--clean несовместим с --join-n (Engine 1), --pairtail без --e2-own-fp (строки FPNet megayak) и "
+                 "--zoli-gap-beta (WP10)")
     if args.no_e1 and args.join_n > 0:
         ap.error("--join-n встраивает PubChem в Engine 1 — с --no-e1 несовместим")
     if args.e2_nofp and args.pairtail:
@@ -2350,10 +2808,12 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(f"the PubChem join of huseyinemreaksoy/casmi26-v4n-fusion-pubchem-on-public-0-421 (Apache-2.0, "
                      f"pc_join.py): the best {args.join_n} PubChem-only candidates of molecules with lib_max < "
                      f"{args.join_max_lib} are ranked by the main engine together with the pool candidates")
-    if args.pairtail:
-        patch_cell(nb, "ENG_FILES = {", [(ENG_WRITE_OLD, PAIRTAIL + ENG_WRITE_OLD), (PAIRTAIL_CHECK_OLD, PAIRTAIL_CHECK_NEW)])
-        notes.append("the PairTail ranker in engine 2 (imranarif536 V44 PairTail, megayak sim_rank_rows_fppair.npz): "
-                     "LambdaRank ranks blended 0.85/0.15 with the engine-2 blend, engine-2 top-1 locked")
+    if args.pairtail:                           # --e2-own-fp: на наших строках e2_pair_rows_ours.npz
+        patch_cell(nb, "ENG_FILES = {", [(ENG_WRITE_OLD, pairtail_source(bool(args.e2_own_fp)) + ENG_WRITE_OLD),
+                                         (PAIRTAIL_CHECK_OLD, PAIRTAIL_CHECK_NEW)])
+        notes.append("the PairTail ranker in engine 2 (imranarif536 V44 PairTail, "
+                     + ("trained on our rows e2_pair_rows_ours.npz" if args.e2_own_fp else "megayak sim_rank_rows_fppair.npz")
+                     + "): LambdaRank ranks blended 0.85/0.15 with the engine-2 blend, engine-2 top-1 locked")
     if args.e2_nofp:                            # WP3 (a, b) — исходники Engine 2; (d) — датасеты ниже; (e) — DreaMS
         patch_literal(nb, "ENG_FILES = {", "fp_models = sorted(p for p in glob.glob(", E2NOFP_RUNNER)
         patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2NOFP_ENGINE)
@@ -2361,6 +2821,10 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                      "on rank_train.npz, no PairTail)")
     if args.e2_depth is not None:               # m5: глубина HGB-ранкеров Engine 2 (dmitriigluzdov v51)
         notes.append(patch_e2_depth(nb, args))
+    e2_ks = []
+    if args.e2_own_fp:                          # WP8: Engine 2 на наших FPNet и строках ранкеров (m6)
+        e2_ks, e2_note = patch_e2_own_fp(nb, args)
+        notes.append(e2_note)
     if args.e2_nofp or args.clean:
         drop_dreams_tail(nb)
         patch_cell(nb, V11_DREAMS_OLD, [(V11_DREAMS_OLD, V11_DREAMS_NEW)])
@@ -2391,7 +2855,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.zoli_gap_beta:
             notes.append(f"the core retrieval of teammate zoli800's V7 (no GLACIER, no generation) for molecules without "
                          f"[M+H]+, as another fusion vote (weight {args.zoli_gap_beta}) where E006 has no GLACIER/ICE")
-        if args.clean or args.no_e1 or args.e2_nofp or args.e1_own:   # новые сборки: только заданные веса
+        if args.clean or args.no_e1 or args.e2_nofp or args.e1_own or args.e2_own_fp:   # новые сборки: только заданные веса
             parts = [f"weight {b} {w}" for b, w in ((args.ours_all_beta, "for all molecules"),
                                                     (args.ours_nogl_beta, "for molecules without GLACIER"),
                                                     (args.ours_gap_beta, "only for molecules with no GLACIER and no "
@@ -2498,7 +2962,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.robust:                             # после всех ячеек: rank2 уже на месте, встроенный код окончательный
         notes += patch_robust(nb)
     attribution = []
-    if args.clean or args.no_e1 or args.e2_nofp or args.e1_own:   # WP0: атрибуция в первой ячейке + пометки в титрах
+    if args.clean or args.no_e1 or args.e2_nofp or args.e1_own or args.e2_own_fp:   # WP0: атрибуция + пометки в титрах
         credits = [CREDITS_MORE]
         if args.no_e1 or args.e1_own:
             label = e1_bank_label(args) if args.e1_own else None
@@ -2508,6 +2972,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                 E1_BANK_CREDITS_OLD, f"on our FPNets {label} and our ranker" if label else E1_BANK_CREDITS_OLD)))
         if args.e2_nofp:
             credits.append(CREDITS_PV)
+        if args.e2_own_fp:                      # FPNet и строки prvsiyan не грузятся: Engine 2 — на наших
+            credits.append((CREDITS_PV[0], E2OWN_CREDITS_PV))
         if args.e2_nofp or args.clean:
             credits.append(CREDITS_DREAMS)
         patch_cell(nb, CREDITS_MARK, credits)
@@ -2536,6 +3002,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             assert attribution[0].count(E2_DEPTH_ATTR_AT) == 1
             attribution = [attribution[0].replace(E2_DEPTH_ATTR_AT, E2_DEPTH_ATTR.format(n=args.e2_depth)
                                                   + E2_DEPTH_ATTR_AT)]
+        if args.e2_own_fp:                      # --e2-own-fp: строки megayak не используются; наши FPNet и строки
+            assert attribution[0].count(E2_DEPTH_ATTR_AT) == 1
+            att = (E2OWN_ATTR.replace("__MODELS__", " + ".join(f"`{m}`" for m in e2own_models(args.e2_own_fp[0])))
+                   .replace("__FP__", args.e2_own_fp[0]).replace("__ROWS__", args.e2_own_fp[1])
+                   .replace("__FILES__", ", ".join(f"`{r[1]}`" for r in e2own_rows(args.pairtail)))
+                   .replace("__PT__", E2OWN_ATTR_PT if args.pairtail else ""))
+            attribution = [_subst(attribution[0], [E2OWN_ATTR_MEGAYAK, (E2_DEPTH_ATTR_AT, att + E2_DEPTH_ATTR_AT)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -2553,11 +3026,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.bio_src == "sergiomalv" and BIO_DATASETS["sergiomalv"] not in datasets:
             raise ValueError(f"--bio-src sergiomalv: в списке датасетов src_meta нет {old} — заменять нечего")
     if args.clean:
-        drop = set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
+        drop = (set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
+                | (set(E2OWN_DROP) if args.e2_own_fp else set()))
         datasets = [d for d in datasets if d not in drop]
-    elif args.e2_nofp or args.pc_ours or args.pc_e1 or args.e1_own:
+    elif args.e2_nofp or args.pc_ours or args.pc_e1 or args.e1_own or args.e2_own_fp:
         drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
-                | (set(PC_E1_DROP) if args.pc_e1 else set()) | (set(E1_OWN_DROP) if args.e1_own else set()))
+                | (set(PC_E1_DROP) if args.pc_e1 else set()) | (set(E1_OWN_DROP) if args.e1_own else set())
+                | (set(E2OWN_DROP) if args.e2_own_fp else set()))
         datasets = [d for d in datasets if d not in drop]
     bio = [d for d in datasets if d in BIO_DATASETS.values()]
     if len(bio) > 1:
@@ -2568,6 +3043,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.e1_own:                             # банк S0 и ранкер E1-lite (наши веса)
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.e1_own) if f"{args.user}/{k}" not in kernels]
         kernels += [f"{args.user}/{k}" for k in e1_bank_kernels(args) if f"{args.user}/{k}" not in kernels]   # --e1-bank
+    kernels += [k for k in dict.fromkeys(e2_ks) if k not in kernels]   # --e2-own-fp: FPNet и строки (наши / сокомандника)
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -2577,9 +3053,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         "machine_shape": "NvidiaTeslaT4", "docker_image": args.docker_image}
     if args.e1_own:                             # и без --clean: путь V1FE / v4n не уцелел, банк — только наш S0
         check_e1_own(nb)
+    if args.e2_own_fp:                          # и без --clean: FPNet и строки Engine 2 — только из ячейки E2-OWN-FP
+        check_e2_own_fp(nb, e2_ks)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
-                    e1_own=bool(args.e1_own))
+                    e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None)
     return nb, meta
 
 
@@ -2595,7 +3073,7 @@ def main(argv: list[str] | None = None) -> None:
           f"{args.ours_model} в пробелах {args.ours_gap_beta}"
           + (f"; CLEAN {args.clean}, без Engine 1 {args.no_e1}" + (f" (BASE {args.base_src})" if args.no_e1 else "")
              + f", E2 без FP {args.e2_nofp}; датасетов {len(meta['dataset_sources'])}"
-             if (args.clean or args.no_e1 or args.e2_nofp or args.e1_own) else "")
+             if (args.clean or args.no_e1 or args.e2_nofp or args.e1_own or args.e2_own_fp) else "")
           + (f"; PubChem — наш канал, калибровка {args.pc_calib or 'нет (пороги предварительные)'}"
              if args.pc_ours else "")
           + (f"; шаг 0: covered-only {args.gl_covered_only}, fill-empty-ours {args.fill_empty_ours}"
@@ -2606,7 +3084,8 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; Engine 1 — E1-lite на наших весах ({', '.join(args.e1_own)})" if args.e1_own else "")
           + (f"; банк E1: {e1_bank_label(args)}" if args.e1_own and e1_bank_label(args) else "")
           + (f"; ранкер E1: {args.e1_rank_file}" if args.e1_own and args.e1_rank_file != E1_OWN_FILES[1] else "")
-          + (f"; E2 max_depth {args.e2_depth}" if args.e2_depth is not None else ""))
+          + (f"; E2 max_depth {args.e2_depth}" if args.e2_depth is not None else "")
+          + (f"; E2 — наши FPNet и строки ({', '.join(args.e2_own_fp)})" if args.e2_own_fp else ""))
 
 
 if __name__ == "__main__":

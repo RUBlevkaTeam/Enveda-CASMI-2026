@@ -996,3 +996,344 @@ def test_sim_kernel_runs_locally(world, tmp_path):
     assert s["done"] == 4 and not s["errors"]
     assert sorted(p.name for p in outd.iterdir() if p.suffix == ".parquet")[0].startswith("groups_s0")
     assert not list(outd.glob("**/pool_meta.parquet"))       # рабочая папка — не в выводе (find() E006)
+
+
+# ------------------------------------------------------------- ранкер на нескольких батчах симуляции (casmi-e1rank3)
+def _write_batch(root: Path, prefix: str, n_shards: int, n_groups: int, seed: int, cfg_seed: int | None = None,
+                 class_mix=(0.3, 0.35, 0.35)) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Батч как выход шардов <prefix>-s<k>: gid как у sim (shard·10⁶ + номер запроса) — у разных батчей совпадают; ключи
+    структур S000000… у батчей общие (одна структура — в обоих батчах)."""
+    df, groups = _synthetic_frames(n_groups, seed)
+    shard, idx = groups["gid"] % n_shards, groups["gid"] // n_shards
+    newgid = dict(zip(groups["gid"], shard * sim.GID_STRIDE + idx))
+    df["gid"] = df["gid"].map(newgid).astype(np.int64)
+    groups = groups.assign(gid=groups["gid"].map(newgid).astype(np.int64), shard=shard)
+    for k in range(n_shards):
+        sd = root / f"{prefix}-s{k}"
+        sd.mkdir(parents=True)
+        g = groups[groups["shard"] == k]
+        rows = df[df["gid"].isin(g["gid"])]
+        rows.iloc[: len(rows) // 2].to_parquet(sd / f"rows_s{k}_p000.parquet", index=False)
+        rows.iloc[len(rows) // 2:].to_parquet(sd / f"rows_s{k}_p001.parquet", index=False)
+        g.to_parquet(sd / f"groups_s{k}.parquet", index=False)
+        cfg = dict(n_queries=n_groups, shard=k, n_shards=n_shards, seed=seed if cfg_seed is None else cfg_seed,
+                   class_mix=list(class_mix))
+        (sd / f"sim_s{k}.json").write_text(json.dumps(dict(cfg=cfg, planned=len(g), done=len(g), errors={},
+                                                           n_rows=len(rows))))
+    return df, groups
+
+
+def test_batch_of_paths():
+    names = ["casmi-e1sim", "casmi-e1sim2"]
+    assert rank.batch_of("/kaggle/input/casmi-e1sim-s0/rows_s0_p000.parquet", names) == 0
+    assert rank.batch_of("/kaggle/input/notebooks/u/casmi-e1sim2-s5/groups_s5.parquet", names) == 1
+    assert rank.batch_of("/x/b2/rows_s0_p000.parquet", ["b1", "b2"]) == 1                    # папка — имя батча
+    for bad in ("/x/other-s0/rows_s0_p000.parquet", "/x/casmi-e1sim-s0x/r.parquet",
+                "/x/casmi-e1sim-s0/casmi-e1sim2-s1/rows_s1_p000.parquet"):                # ни одного / оба
+        with pytest.raises(ValueError, match="батч"):
+            rank.batch_of(bad, names)
+
+
+def test_load_batches_namespaces_colliding_gids(tmp_path):
+    d1, g1 = _write_batch(tmp_path, "casmi-e1sim", 2, 40, seed=1)
+    d2, g2 = _write_batch(tmp_path, "casmi-e1sim2", 2, 30, seed=2)
+    assert set(g1["gid"]) & set(g2["gid"])                                          # gid шардов батчей совпадают
+    rows = rank.expand([str(tmp_path / "**" / "rows_s*_p*.parquet")])
+    groups = rank.expand([str(tmp_path / "**" / "groups_s*.parquet")])
+    X, y, gid, ckey, G, info = rank.load_batches(rows, groups, ["casmi-e1sim", "casmi-e1sim2"])
+    assert len(G) == 70 and G["gid"].is_unique and len(y) == len(d1) + len(d2)
+    assert [b["n_groups"] for b in info] == [40, 30] and [b["offset"] for b in info] == [0, rank.BATCH_GID_STRIDE]
+    b0, b1 = G[G["batch"] == "casmi-e1sim"], G[G["batch"] == "casmi-e1sim2"]
+    assert (b0["gid"] == b0["gid_raw"]).all() and set(b0["gid_raw"]) == set(g1["gid"])     # батч 0 — прежние gid
+    assert (b1["gid"] == b1["gid_raw"] + rank.BATCH_GID_STRIDE).all() and set(b1["gid_raw"]) == set(g2["gid"])
+    # строки батча 1 — те же, что даёт load по его файлам (со сдвигом gid)
+    X2, y2, gid2, ckey2, _ = rank.load([p for p in rows if "e1sim2" in p], [p for p in groups if "e1sim2" in p])
+    m = gid >= rank.BATCH_GID_STRIDE
+    assert np.array_equal(X[m], X2) and np.array_equal(gid[m] - rank.BATCH_GID_STRIDE, gid2)
+    assert np.array_equal(y[m], y2) and list(ckey[m]) == list(ckey2)
+    # один батч — ровно load
+    Xa, ya, ga, ka, Ga = rank.load([p for p in rows if "e1sim-" in p], [p for p in groups if "e1sim-" in p])
+    Xb, yb, gb, kb, Gb, _ = rank.load_batches([p for p in rows if "e1sim-" in p], [p for p in groups if "e1sim-" in p],
+                                              ["casmi-e1sim"])
+    assert np.array_equal(Xa, Xb) and np.array_equal(ga, gb) and np.array_equal(ya, yb) and list(ka) == list(kb)
+    pd.testing.assert_frame_equal(Ga, Gb.drop(columns=["gid_raw", "batch"]))
+    stray = tmp_path / "other" / "rows_s0_p000.parquet"
+    stray.parent.mkdir()
+    stray.write_bytes(b"")
+    with pytest.raises(ValueError, match="батч"):
+        rank.load_batches(rows + [str(stray)], groups, ["casmi-e1sim", "casmi-e1sim2"])
+    with pytest.raises(ValueError, match="без строк или групп"):
+        rank.load_batches(rows, groups, ["casmi-e1sim", "casmi-e1sim2", "casmi-e1sim3"])
+    with pytest.raises(ValueError, match="без повторов"):
+        rank.load_batches(rows, groups, ["casmi-e1sim", "casmi-e1sim"])
+
+
+def test_train_multi_one_batch_matches_train(tmp_path):
+    """Путь train_multi (fit_booster по сиду, отчёт summarize_multi) с одним батчем: бустеры, CV и OOF — как у train."""
+    pytest.importorskip("lightgbm")
+    (tmp_path / "b0").mkdir()
+    _synthetic_rows(tmp_path / "b0")
+    common = ["--rows", str(tmp_path / "b0" / "rows_s*_p*.parquet"), "--groups", str(tmp_path / "b0" / "groups_s*.parquet"),
+              "--rounds", "8", "--seeds", "0", "1", "--folds", "3", "--threads", "2",
+              "--params", '{"min_data_in_leaf": 5, "num_leaves": 7}']
+    rank.main(["train", *common, "--out", str(tmp_path / "a.pkl"), "--oof", str(tmp_path / "a.parquet")])
+    rank.main(["train", *common, "--out", str(tmp_path / "b.pkl"), "--oof", str(tmp_path / "b.parquet"), "--batches", "b0"])
+    A, B = (pickle.load(open(tmp_path / f"{n}.pkl", "rb")) for n in "ab")
+    assert A["boosters"] == B["boosters"] and A["params"] == B["params"] and A["rounds"] == B["rounds"] == 8
+    assert B["kind"] == "e1lite" and B["batches"] == ["b0"] and B["hp"]["source"] == "args"
+    assert set(A) <= set(B) and B["seeds"] == [0, 1]
+    ra, rb = (json.loads(Path(str(tmp_path / f"{n}.pkl") + ".json").read_text()) for n in "ab")
+    for k in ra["cv"]:
+        assert rb["cv"][k] == pytest.approx(ra["cv"][k], abs=1e-12)
+    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "a.parquet"), pd.read_parquet(tmp_path / "b.parquet"))
+    cv = rb["cv"]
+    assert cv["cls_bal"]["mrr"] == pytest.approx(np.mean([cv[f"cls={c}"]["mrr"] for c in (1, 2, 3)]))
+    _, G0 = _synthetic_frames(120, 0)
+    assert cv["sel"]["n"] == int((G0["cls"].isin([1, 2]) & (G0["mode"] == "np")).sum()) and cv["sel"]["cls"] == [1, 2]
+    assert cv["batch=b0"]["n"] == 120 and cv["batch=b0"]["mrr"] == pytest.approx(cv["all"]["mrr"])
+    assert rb["baselines"]["fz"]["cls_bal"]["mrr"] is not None
+
+
+def test_train_multi_two_batches_reports_and_refs(tmp_path):
+    pytest.importorskip("lightgbm")
+    _write_batch(tmp_path / "in", "casmi-e1sim", 2, 60, seed=1)
+    _write_batch(tmp_path / "in", "casmi-e1sim2", 2, 50, seed=2, class_mix=(0.2, 0.4, 0.4))
+    hp = ["--rounds", "6", "--seeds", "0", "--folds", "3", "--threads", "2", "--num-leaves", "5", "--min-data-in-leaf",
+          "5", "--learning-rate", "0.2"]
+    ref = tmp_path / "ref_oof.parquet"                  # ориентир: train только на батче 1 (сырые gid)
+    rank.main(["train", "--rows", str(tmp_path / "in" / "casmi-e1sim-s*" / "rows_s*_p*.parquet"),
+               "--groups", str(tmp_path / "in" / "casmi-e1sim-s*" / "groups_s*.parquet"), "--out", str(tmp_path / "r.pkl"),
+               "--oof", str(ref), *hp])
+    alien = tmp_path / "alien_oof.parquet"               # те же сырые gid, но строки батча 2 — не те группы
+    rank.main(["train", "--rows", str(tmp_path / "in" / "casmi-e1sim2-s*" / "rows_s*_p*.parquet"),
+               "--groups", str(tmp_path / "in" / "casmi-e1sim2-s*" / "groups_s*.parquet"),
+               "--out", str(tmp_path / "x.pkl"), "--oof", str(alien), *hp])
+    out = tmp_path / "v3" / "ranker_e1lite_v3.pkl"
+    rank.main(["train", "--rows", str(tmp_path / "in" / "**" / "rows_s*_p*.parquet"),
+               "--groups", str(tmp_path / "in" / "**" / "groups_s*.parquet"), "--batches", "casmi-e1sim", "casmi-e1sim2",
+               "--out", str(out), "--oof", str(tmp_path / "v3_oof.parquet"), *hp,
+               "--ref-oof", f"e1rank={ref}", f"alien={alien}", f"none={tmp_path / 'nope.parquet'}"])
+    R = json.loads(Path(str(out) + ".json").read_text())
+    assert R["n_groups"] == 110 and [b["n_groups"] for b in R["batches"]] == [60, 50]
+    cv = R["cv"]
+    assert cv["all"]["n"] == 110 and cv["batch=casmi-e1sim"]["n"] == 60 and cv["batch=casmi-e1sim2"]["n"] == 50
+    for b in ("casmi-e1sim", "casmi-e1sim2"):
+        e = cv[f"batch={b}"]
+        assert e["cls_bal_mrr"] == pytest.approx(np.mean([e[f"cls={c}_mrr"] for c in (1, 2, 3) if f"cls={c}_mrr" in e]))
+    assert cv["cls_bal"]["classes"] == [1, 2, 3]
+    oof = pd.read_parquet(tmp_path / "v3_oof.parquet")
+    assert oof["gid"].nunique() == 110 and (oof["gid"] >= rank.BATCH_GID_STRIDE).any()
+    r = R["ref"]["e1rank"]
+    assert "error" not in r and r["n_common"] == 60 and r["n_ref_groups"] == 60
+    Rf = pd.read_parquet(ref)
+    Mr = rank.group_metrics(Rf["oof"].to_numpy(), Rf["label"].to_numpy(), Rf["gid"].to_numpy(),
+                            Rf["ckey"].astype(str).to_numpy(object))
+    assert r["all"]["ref_mrr"] == pytest.approx(Mr["rr"].mean())
+    assert r["all"]["mrr"] == pytest.approx(cv["batch=casmi-e1sim"]["mrr"])
+    assert r["all"]["diff"] == pytest.approx(r["all"]["mrr"] - r["all"]["ref_mrr"]) and r["all"]["se"] >= 0
+    assert set(r["by_cls"]) == {"1", "2", "3"} and r["sel"]["n"] > 0
+    assert "другими строками" in R["ref"]["alien"]["error"]
+    assert "файлов ориентира 0" in R["ref"]["none"]["error"]
+    with open(out, "rb") as f:
+        RK = pickle.load(f)
+    assert RK["kind"] == "e1lite" and RK["batches"] == ["casmi-e1sim", "casmi-e1sim2"] and RK["features"] == list(FEATURES)
+    assert rank.check(type("A", (), {"ranker": str(out)})())["n_boosters"] == 1
+
+
+def test_train_multi_params_from_sweep(tmp_path):
+    pytest.importorskip("lightgbm")
+    (tmp_path / "b0").mkdir()
+    _synthetic_rows(tmp_path / "b0")
+    sw = tmp_path / "casmi-e1rank-sweep" / "e1rank_sweep.json"
+    sw.parent.mkdir()
+    base = rank.make_params(4, '{"lambda_l2": 2.5}')
+    sw.write_text(json.dumps(dict(base_params=base, chosen=dict(
+        config="nl5_md7_lr0.2", params=dict(num_leaves=5, min_data_in_leaf=7, learning_rate=0.2), rounds=6,
+        sel=dict(n=10, mrr=0.5), all=dict(n=20, mrr=0.4)), heldout=dict(cv=dict(sel=dict(mrr=0.45))))))
+    common = ["--rows", str(tmp_path / "b0" / "rows_s*_p*.parquet"), "--groups", str(tmp_path / "b0" / "groups_s*.parquet"),
+              "--seeds", "0", "--folds", "1", "--threads", "2", "--rounds", "3"]
+    rank.main(["train", *common, "--out", str(tmp_path / "s.pkl"), "--params-from-sweep",
+               str(tmp_path / "**" / "e1rank_sweep.json")])
+    RK = pickle.load(open(tmp_path / "s.pkl", "rb"))
+    assert RK["rounds"] == 6 and RK["hp"]["source"] == "sweep" and RK["hp"]["config"] == "nl5_md7_lr0.2"
+    assert (RK["params"]["num_leaves"], RK["params"]["min_data_in_leaf"], RK["params"]["learning_rate"],
+            RK["params"]["lambda_l2"], RK["params"]["num_threads"]) == (5, 7, 0.2, 2.5, 2)
+    assert RK["hp"]["params_extra"] == {"lambda_l2": 2.5}
+    tp = _tree_params(RK["boosters"][0])
+    assert (tp["num_leaves"], tp["min_data_in_leaf"], tp["learning_rate"], tp["lambda_l2"]) == ("5", "7", "0.2", "2.5")
+    assert RK["boosters"][0].count("Tree=") == 6
+    # нет отчёта / нет выбора — прежние гиперпараметры и --rounds
+    rank.main(["train", *common, "--out", str(tmp_path / "d.pkl"), "--params-from-sweep", str(tmp_path / "no" / "*.json")])
+    RK = pickle.load(open(tmp_path / "d.pkl", "rb"))
+    assert RK["rounds"] == 3 and RK["params"] == rank.make_params(2) and RK["hp"]["source"] == "defaults"
+    part = tmp_path / "part" / "e1rank_sweep.json"
+    part.parent.mkdir()
+    part.write_text(json.dumps(dict(base_params=base, configs={})))
+    rank.main(["train", *common, "--out", str(tmp_path / "p.pkl"), "--params-from-sweep", str(part)])
+    RK = pickle.load(open(tmp_path / "p.pkl", "rb"))
+    assert RK["hp"]["source"] == "defaults" and "выбранной точки" in RK["hp"]["reason"] and RK["rounds"] == 3
+    # конфликты с явными флагами
+    with pytest.raises(ValueError, match="--num-leaves"):
+        rank.main(["train", *common, "--out", str(tmp_path / "c.pkl"), "--params-from-sweep", str(sw),
+                   "--num-leaves", "9"])
+    with pytest.raises(ValueError, match="num_leaves"):
+        rank.main(["train", *common, "--out", str(tmp_path / "c.pkl"), "--params-from-sweep", str(sw),
+                   "--params", '{"num_leaves": 9}'])
+    rank.main(["train", *common, "--out", str(tmp_path / "e.pkl"), "--params-from-sweep", str(sw),
+               "--max-depth", "3", "--params", '{"feature_fraction": 0.5}'])                     # не из выбора — можно
+    RK = pickle.load(open(tmp_path / "e.pkl", "rb"))
+    assert (RK["params"]["max_depth"], RK["params"]["feature_fraction"], RK["params"]["num_leaves"]) == (3, 0.5, 5)
+
+
+def test_train_multi_deadline_aborts_cv_and_trims_seeds(tmp_path):
+    pytest.importorskip("lightgbm")
+    import time
+
+    (tmp_path / "b0").mkdir()
+    _synthetic_rows(tmp_path / "b0")
+    out = tmp_path / "t.pkl"
+    rank.main(["train", "--rows", str(tmp_path / "b0" / "rows_s*_p*.parquet"),
+               "--groups", str(tmp_path / "b0" / "groups_s*.parquet"), "--out", str(out), "--oof", str(tmp_path / "o.pq"),
+               "--rounds", "5", "--seeds", "0", "1", "2", "--folds", "3", "--threads", "2", "--num-leaves", "5",
+               "--min-data-in-leaf", "5", "--hard-hours", "1", "--started", repr(time.time() - 3600)])
+    R = json.loads(Path(str(out) + ".json").read_text())
+    assert R["cv_aborted"]["folds_done"] == 0 and "cv" not in R and not (tmp_path / "o.pq").exists()
+    assert R["seeds"] == [0] and R["final_truncated"] == dict(seeds_done=[0], skipped=[1, 2])
+    RK = pickle.load(open(out, "rb"))
+    assert len(RK["boosters"]) == 1 and RK["cv"] is None and RK["final_truncated"]["skipped"] == [1, 2]
+
+
+def test_prepare_kaggle_e1sim_multi_batch_ranker(tmp_path, capsys):
+    m = _load_builder()
+    m.main(["--user", "kratosyan", "--root", str(tmp_path), "--ranker-only", "--shard-prefixes", "casmi-e1sim",
+            "casmi-e1sim2", "--shards", "6", "6", "--params-from-sweep", "casmi-e1rank-sweep"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["casmi-e1rank3"]                  # только ранкер
+    d = tmp_path / "casmi-e1rank3"
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert meta["id"] == "kratosyan/casmi-e1rank3" and meta["enable_gpu"] is False and not meta["enable_internet"]
+    assert meta["kernel_sources"] == ([f"kratosyan/casmi-e1sim-s{k}" for k in range(6)]
+                                      + [f"kratosyan/casmi-e1sim2-s{k}" for k in range(6)]
+                                      + ["kratosyan/casmi-e1rank-sweep", "kratosyan/casmi-e1rank"])
+    assert meta["dataset_sources"] == ["kratosyan/casmi-e1fpnet-code"] and meta["competition_sources"] == []
+    assert meta["docker_image"] == m.GOOD_IMAGE
+    run = (d / "run.py").read_text()
+    ns = {}
+    exec(compile(run.split("\nINPUT = ", 1)[0], "run.py", "exec"), ns)
+    assert ns["BATCHES"] == [("casmi-e1sim", 6), ("casmi-e1sim2", 6)] and ns["OUT_NAME"] == "ranker_e1lite_v3.pkl"
+    assert ns["SWEEP_SLUG"] == "casmi-e1rank-sweep" and ns["REF_SLUG"] == "casmi-e1rank" and ns["HARD_HOURS"] == 11.0
+    assert ns["TRAIN_ARGS"] == ["--rounds", "500", "--seeds", "0", "1", "2", "3", "--folds", "4"]
+    assert ns["RANK_SRC"] == (ROOT / "src" / "casmi" / "e1" / "rank.py").read_text(encoding="utf-8")
+    out = capsys.readouterr().out
+    assert "E006: --e1-own --e1-rank-kernel casmi-e1rank3 ranker_e1lite_v3.pkl" in out and "оценка времени" in out
+    # без перебора и ориентира, свои slug / имя
+    m.main(["--user", "u", "--root", str(tmp_path), "--ranker-only", "--shard-prefixes", "a", "b", "c", "--shards", "1",
+            "2", "3", "--rank-ref-kernel", "", "--rank-slug", "rk-x", "--rank-out-name", "r.pkl", "--rank-args",
+            "--rounds 7 --num-leaves 15 --seeds 0"])
+    meta = json.loads((tmp_path / "rk-x" / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["u/a-s0", "u/b-s0", "u/b-s1", "u/c-s0", "u/c-s1", "u/c-s2"]
+    ns = {}
+    exec(compile((tmp_path / "rk-x" / "run.py").read_text().split("\nINPUT = ", 1)[0], "run.py", "exec"), ns)
+    assert ns["SWEEP_SLUG"] is None and ns["REF_SLUG"] is None and ns["OUT_NAME"] == "r.pkl"
+    base = ["--user", "u", "--root", str(tmp_path)]
+    for bad in (["--shard-prefixes", "a", "b", "--shards", "6", "6"],                                # без --ranker-only
+                ["--ranker-only", "--ranker", "--shard-prefixes", "a", "--shards", "1"],
+                ["--ranker-only", "--shard-prefixes", "a", "b", "--shards", "6"],                    # шардов не по префиксам
+                ["--ranker-only", "--shard-prefixes", "a", "a", "--shards", "1", "1"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-slug", "casmi-e1rank"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-slug", "casmi-e1rank-sweep"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-out-name", "x/y.pkl"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-args", "--batches z"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--params-from-sweep", "sw",
+                 "--rank-args", "--num-leaves 7"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--params-from-sweep", "sw",
+                 "--rank-args", "--params '{\"learning_rate\": 0.1}'"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-args", "--params {x}"],
+                ["--ranker-only", "--shard-prefixes", "a", "--shards", "1", "--rank-hard-hours", "12"],
+                ["--ranker-only", "--shards", "6", "6"],                                           # два числа без префиксов
+                ["--ranker-only", "--shards", "6", "--params-from-sweep", "sw"]):
+        with pytest.raises(SystemExit):
+            m.main(base + bad)
+    # прежний путь (--ranker-only без --shard-prefixes) не изменился: casmi-e1rank, одно число шардов
+    m.main(base + ["--ranker-only", "--shards", "2"])
+    meta = json.loads((tmp_path / "casmi-e1rank" / "kernel-metadata.json").read_text())
+    assert meta["kernel_sources"] == ["u/casmi-e1sim-s0", "u/casmi-e1sim-s1"]
+    assert "N_SHARDS = 2\n" in (tmp_path / "casmi-e1rank" / "run.py").read_text()
+
+
+def _fake_code_input(inp: Path) -> None:
+    """Код датасета со старым rank.py (заглушка: run.py должен подменить его встроенным)."""
+    pkg = inp / "code" / "casmi"
+    (pkg / "e1").mkdir(parents=True)
+    for f in ("__init__.py", "fpnet.py"):
+        (pkg / f).symlink_to(ROOT / "src" / "casmi" / f)
+    for f in (ROOT / "src" / "casmi" / "e1").iterdir():
+        if f.name not in ("rank.py", "__pycache__"):
+            (pkg / "e1" / f.name).symlink_to(f)
+    (pkg / "e1" / "rank.py").write_text("raise SystemExit('старый rank.py датасета')\n")
+
+
+def test_multi_batch_ranker_kernel_runs_locally(tmp_path):
+    """run.py casmi-e1rank3 на поддельном /kaggle/input: два батча (gid шардов совпадают), отчёт перебора с выбором и его
+    OOF, OOF текущего ранкера; затем — батч с рецептом как у другого (кернел должен упасть)."""
+    pytest.importorskip("lightgbm")
+    m = _load_builder()
+    inp = tmp_path / "input"
+    _fake_code_input(inp)
+    _write_batch(inp, "casmi-e1sim", 2, 60, seed=1)
+    _write_batch(inp, "casmi-e1sim2", 2, 50, seed=2, class_mix=(0.2, 0.4, 0.4))
+    hp = ["--num-leaves", "5", "--min-data-in-leaf", "5", "--learning-rate", "0.2"]
+    b1 = ["--rows", str(inp / "casmi-e1sim-s*" / "rows_s*_p*.parquet"),
+          "--groups", str(inp / "casmi-e1sim-s*" / "groups_s*.parquet"), "--folds", "3", "--threads", "2"]
+    (inp / "casmi-e1rank").mkdir()
+    rank.main(["train", *b1, "--out", str(tmp_path / "v1.pkl"), "--rounds", "4", "--seeds", "0",
+               "--oof", str(inp / "casmi-e1rank" / "e1rank_oof.parquet"), *hp])
+    sd = inp / "casmi-e1rank-sweep"
+    sd.mkdir()
+    rank.main(["train", *b1, "--out", str(tmp_path / "v2.pkl"), "--rounds", "6", "--seeds", "0",
+               "--oof", str(sd / "e1rank_sweep_oof.parquet"), *hp])
+    (sd / "e1rank_sweep.json").write_text(json.dumps(dict(base_params=rank.make_params(4), chosen=dict(
+        config="nl5_md5_lr0.2", params=dict(num_leaves=5, min_data_in_leaf=5, learning_rate=0.2), rounds=6))))
+    m.main(["--user", "u", "--root", str(tmp_path), "--ranker-only", "--shard-prefixes", "casmi-e1sim", "casmi-e1sim2",
+            "--shards", "2", "2", "--params-from-sweep", "casmi-e1rank-sweep", "--rank-args",
+            "--rounds 3 --seeds 0 1 --folds 3 --threads 2"])
+    outd, tmpd = tmp_path / "working", tmp_path / "tmp"
+    outd.mkdir()
+    tmpd.mkdir()
+    env = dict(E1_INPUT=str(inp), E1_OUT=str(outd), E1_TMP=str(tmpd), PATH="/usr/bin:/bin", HOME=str(tmp_path))
+    r = subprocess.run([sys.executable, str(tmp_path / "casmi-e1rank3" / "run.py")], env=env, capture_output=True,
+                       text=True, timeout=900)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert {p.name for p in outd.iterdir()} == {"ranker_e1lite_v3.pkl", "ranker_e1lite_v3.pkl.json", "e1rank_oof.parquet",
+                                                "e1rank_inputs.json"}
+    R = json.loads((outd / "ranker_e1lite_v3.pkl.json").read_text())
+    assert R["hp"]["source"] == "sweep" and R["rounds"] == 6 and R["params"]["num_leaves"] == 5
+    assert R["n_groups"] == 110 and R["cv"]["batch=casmi-e1sim2"]["n"] == 50 and R["hard_hours"] == 11.0
+    for name in ("sweep", "casmi-e1rank"):
+        assert "error" not in R["ref"][name] and R["ref"][name]["n_common"] == 60, R["ref"][name]
+    with open(outd / "ranker_e1lite_v3.pkl", "rb") as f:
+        RK = pickle.load(f)
+    assert RK["kind"] == "e1lite" and len(RK["boosters"]) == 2 and RK["batches"] == ["casmi-e1sim", "casmi-e1sim2"]
+    inputs = json.loads((outd / "e1rank_inputs.json").read_text())
+    assert sorted(inputs) == ["casmi-e1sim", "casmi-e1sim2"] and sorted(inputs["casmi-e1sim2"]) == ["sim_s0.json",
+                                                                                                    "sim_s1.json"]
+    assert "встроенный" in r.stdout and "классы поровну:" in r.stdout and "check:" in r.stdout
+    assert "ориентиры (наш − ориентир):" in r.stdout
+    # батч с тем же рецептом, что у первого, — те же запросы дважды: кернел падает до обучения
+    for k in range(2):
+        p = inp / f"casmi-e1sim2-s{k}" / f"sim_s{k}.json"
+        j = json.loads(p.read_text())
+        j["cfg"].update(seed=1, class_mix=[0.3, 0.35, 0.35], n_queries=60)
+        p.write_text(json.dumps(j))
+    r = subprocess.run([sys.executable, str(tmp_path / "casmi-e1rank3" / "run.py")], env=env, capture_output=True,
+                       text=True, timeout=900)
+    assert r.returncode != 0 and "рецепт как у другого батча" in r.stderr
+    # шарда не хватает — тоже падает
+    for k in range(2):                                  # вернуть рецепт батча 2
+        p = inp / f"casmi-e1sim2-s{k}" / f"sim_s{k}.json"
+        j = json.loads(p.read_text())
+        j["cfg"].update(seed=2, class_mix=[0.2, 0.4, 0.4], n_queries=50)
+        p.write_text(json.dumps(j))
+    (inp / "casmi-e1sim2-s1" / "sim_s1.json").unlink()
+    r = subprocess.run([sys.executable, str(tmp_path / "casmi-e1rank3" / "run.py")], env=env, capture_output=True,
+                       text=True, timeout=900)
+    assert r.returncode != 0 and "шарды [0]" in r.stderr
