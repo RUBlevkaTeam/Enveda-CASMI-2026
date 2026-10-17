@@ -165,6 +165,18 @@ REC, TAR_NAME, TAR_MD5 = __REC__, __TAR_NAME__, __TAR_MD5__
 REPO, COMMIT = __REPO__, __COMMIT__
 PINS, MOD2PKG, CRITICAL = __PINS__, __MOD2PKG__, __CRITICAL__
 SITE, SRC, CK, HF = f"{OUT}/frigid_site", f"{OUT}/frigid_src", f"{OUT}/frigid_ckpt", f"{OUT}/frigid_hf"
+
+
+def _cleanup_on_failure():
+    # при сбое до архива окружения в выводе остались бы тысячи файлов пакетов (frigid_site/src/hf, чекпойнт):
+    # листинг такого вывода упирается в лимит запросов Kaggle API (429) — оставляем только manifest.json и лог
+    if not os.path.exists(f"{OUT}/frigid_env.tar"):
+        for d in (SITE, SRC, HF, CK):
+            shutil.rmtree(d, ignore_errors=True)
+
+
+import atexit
+atexit.register(_cleanup_on_failure)
 man = dict(zenodo_record=REC, tar=TAR_NAME, md5_expected=TAR_MD5, repo=REPO, commit=COMMIT, licences=dict(
     code="Apache-2.0 (FRIGID LICENSE/license_code.txt)", weights="CC BY-NC 4.0 (Zenodo 19685145)",
     tokenizer="datamol-io/safe-gpt (HF)"), python=sys.version.split()[0])
