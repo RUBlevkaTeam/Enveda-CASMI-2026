@@ -269,8 +269,15 @@ if os.path.exists(_mp):
     _blk = _re.search(r"from transformers\.models\.gpt2\.modeling_gpt2 import \(([^)]*)\)", _src)
     if _blk:
         _names = [n.strip() for n in _blk.group(1).replace("\n", " ").split(",") if n.strip()]
+        # имя есть в модуле → берётся оттуда; декораторы документации (add_*/replace_*) — из transformers.utils, иначе
+        # тождественный декоратор; прочие doc-константы — пустая строка
         _new = ("import transformers.models.gpt2.modeling_gpt2 as _gpt2_mod\n"
-                + "".join(f"{n} = getattr(_gpt2_mod, {n!r}, '')\n" for n in _names))
+                "import transformers.utils as _tf_utils\n"
+                "def _noop_doc_decorator(*_a, **_k):\n"
+                "    return lambda f: f\n"
+                + "".join(f"{n} = getattr(_gpt2_mod, {n!r}, None) or getattr(_tf_utils, {n!r}, None) or "
+                          + ("_noop_doc_decorator" if n.startswith(("add_", "replace_")) else "''") + "\n"
+                          for n in _names))
         open(_mp, "w").write(_src[:_blk.start()] + _new + _src[_blk.end():])
         man["safe_patch"] = dict(file="safe/trainer/model.py", names=_names)
         log("safe-mol: импорт doc-констант GPT2 через getattr:", _names)
