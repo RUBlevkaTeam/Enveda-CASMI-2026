@@ -15,12 +15,15 @@
 (идеальная перестановка изомеров, идеальный выбор формулы отдельно от сжатия блока формулы, потолок полноты), разбор
 FORM/DEEP/ABSENT по формуле и массе.
 
-Финальный список — submission.csv дампа. Окно слияния (≤ 40 кандидатов после перестановки групп формулы по
-GLACIER / ICEBERG) восстанавливается Replay из pseudo_eval.py; сначала сверка: Replay обязан воспроизвести контроль
-и submission.csv побайтно, MRR по совпадениям тождеств (ключ метрики + тяжёлые атомы) — совпасть с официальной метрикой.
+Финальный список — submission.csv дампа (до rank2; --post-rank2 — отправленный: после rank2 и FILL, Replay.final при
+θ0, сверка с lists.final итога <дамп>_final.json, если он есть). Окно слияния (≤ окна кандидатов после перестановки
+групп формулы по GLACIER / ICEBERG) восстанавливается Replay из pseudo_eval.py с константами прогона
+(Replay.row_kw(θ0): β OURS по веткам, окно, covered, fill); сначала сверка: Replay обязан воспроизвести контроль и
+submission.csv побайтно, MRR по совпадениям тождеств (ключ метрики + тяжёлые атомы) — совпасть с официальной метрикой.
+Страты — вкладчик MassBank (EAWAG / MLU / прочие) или колонка --strata как есть (бенчмарк: source_split, cls, polarity).
 
   python scripts/error_decomp_pseudo.py --dump pseudo_dump.json --answers answers.csv \
-      [--spectra pseudo_test.parquet] [--out decomp.json] [--no-official]
+      [--spectra pseudo_test.parquet] [--out decomp.json] [--no-official] [--strata source_split] [--post-rank2]
 ~10 мин (официальная метрика канонизирует ответы и кандидатов заново), с --no-official ~2 мин.
 """
 from __future__ import annotations
@@ -36,7 +39,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pseudo_eval import KEY_CACHE, Replay, e006_key, score  # noqa: E402
+from pseudo_eval import KEY_CACHE, RANK2_MODES, Replay, e006_key, read_answers, score  # noqa: E402
 
 from casmi import _official_metric as official  # noqa: E402
 from casmi.metric import mrr  # noqa: E402
@@ -188,14 +191,28 @@ def section(title: str, df: pd.DataFrame, note: str = "") -> None:
 
 # ------------------------------------------------------------------------------------------ разбор -------
 class Decomp:
-    def __init__(self, dump: dict, answers: pd.DataFrame, spectra: pd.DataFrame | None):
+    def __init__(self, dump: dict, answers: pd.DataFrame, spectra: pd.DataFrame | None, *, replay: Replay | None = None,
+                 strata: bool = False, post_rank2: bool = False):
+        """replay — Replay этого дампа (с итогом после rank2 и режимом rank2; None — Replay(dump)); strata — колонка
+        contributor answers — страта как есть (без свёртки в EAWAG / MLU / прочие); post_rank2 — разбирается
+        отправленный список: варианты (оракулы, перестановки) — тоже после rank2 и FILL (ship)."""
         self.d, self.a = dump, answers
-        self.R = Replay(dump)
+        self.R = replay if replay is not None else Replay(dump)
         self.L, self.S = dump["lists"], dump["smiles"]
         self.spec = spectra
+        self.strata = strata
+        self.levels = (sorted(answers.contributor.astype(str).unique()) if strata else ["EAWAG", "MLU", "other"])
+        th0 = self.R.theta0()
+        self.post = (th0["rank2_mode"], th0["fill"]) if post_rank2 else None
         self._id: dict = {}
         self._acc: dict = {}
         self._var: dict = {}
+
+    def ship(self, mid: str, lst: list) -> list:
+        """Список молекулы так, как он уходит в сабмит: с post_rank2 — после rank2 и FILL (как Replay.post)."""
+        if self.post is None:
+            return list(lst)
+        return self.R.post({mid: list(lst)}, *self.post)[0][mid]
 
     def variants(self, s: str):
         if s not in self._var:
@@ -400,7 +417,7 @@ class Decomp:
                 pid = identity(par)
                 par_rank = next((i for i, x in enumerate(idF, 1) if x == pid), None)
                 par_union = any(self.ident(x) == pid for x in union_smiles)
-            contrib = r.contributor if r.contributor in ("EAWAG", "MLU") else "other"
+            contrib = str(r.contributor) if self.strata or r.contributor in ("EAWAG", "MLU") else "other"
             recs.append(dict(
                 molecule_id=mid, contributor=contrib, contributor_raw=r.contributor, adducts=r.adducts,
                 lib=("lib_max≥0.9" if float(self.d["lib_max"].get(mid, 0.0)) >= self.d["consts"]["LIB_TAU"]
@@ -450,8 +467,8 @@ def oracle_rr(D: Decomp, df: pd.DataFrame, lists: dict, mode: str, on: str) -> p
                 lst.insert(j, lst.pop(ia))
             elif {"block": True, "form": forms[0] != f, "compact": forms[0] == f}[mode]:
                 lst = [s for s, g in zip(lst, forms) if g == f] + [s for s, g in zip(lst, forms) if g != f]
-        if on == "W":
-            lst = D.R.safe_extend(lst[:25], lst[25:] + D.L["submission_reference.csv"][mid])
+        if on == "W":                                   # окно — до rank2: как уходит в сабмит (ship)
+            lst = D.ship(mid, D.R.safe_extend(lst[:25], lst[25:] + D.L["submission_reference.csv"][mid]))
         lst = lst[:25]
         out[mid] = next((1.0 / i for i, s in enumerate(lst, 1) if D.ident(s) in accept), 0.0)
     return pd.Series(out).reindex(df.molecule_id).fillna(0.0)
@@ -461,7 +478,7 @@ def run_pinned(D: Decomp, kw: dict, pinned: bool) -> dict:
     """Финальные списки кернела; pinned — перестановка GLACIER/ICEBERG двигает только членов со скором (подмена функций
     модулей gl_fuse / ice_fuse на время прохода)."""
     if not pinned:
-        return D.R.run(**kw)
+        return {m: D.ship(m, v) for m, v in D.R.run(**kw).items()}
     gl_mod, ice_mod = D.R.gl_fuse, D.R.ice_fuse
     orig_multi, orig_ice = gl_mod.rerank_multi, ice_mod.rerank
 
@@ -495,7 +512,7 @@ def run_pinned(D: Decomp, kw: dict, pinned: bool) -> dict:
 
     gl_mod.rerank_multi, ice_mod.rerank = multi, ice
     try:
-        return D.R.run(**kw)
+        return {m: D.ship(m, v) for m, v in D.R.run(**kw).items()}
     finally:
         gl_mod.rerank_multi, ice_mod.rerank = orig_multi, orig_ice
 
@@ -535,7 +552,7 @@ def signal_reorder_rr(D: Decomp, df: pd.DataFrame, windows: dict, signal: str) -
             for slot, src in zip(idx, new):
                 order[slot] = src
         W2 = [W[i] for i in order]
-        fin = D.R.safe_extend(W2[:25], W2[25:] + D.L["submission_reference.csv"][mid])
+        fin = D.ship(mid, D.R.safe_extend(W2[:25], W2[25:] + D.L["submission_reference.csv"][mid]))
         acc = D.accept(mid)
         out.append(next((1.0 / i for i, s in enumerate(fin, 1) if D.ident(s) in acc), 0.0))
     return np.array(out)
@@ -569,7 +586,7 @@ def strat_table(df: pd.DataFrame, col: str, n_total: int) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dump", required=True)
     ap.add_argument("--answers", required=True)
@@ -577,44 +594,69 @@ def main() -> None:
     ap.add_argument("--out", default=None, help="json: молекулы + таблицы")
     ap.add_argument("--no-official", action="store_true",
                     help="не сверять с официальной метрикой (она канонизирует заново, ~10 мин)")
-    args = ap.parse_args()
+    ap.add_argument("--strata", default=None,
+                    help="колонка answers вместо вкладчика MassBank, уровни как есть (бенчмарк: source_split и т.п.)")
+    ap.add_argument("--final-dump", default=None,
+                    help="итог после rank2 (по умолчанию <дамп>_final.json рядом, если есть)")
+    ap.add_argument("--rank2", default=None, choices=RANK2_MODES,
+                    help="режим rank2 прогона, если дамп его не записал (старые дампы)")
+    ap.add_argument("--post-rank2", action="store_true",
+                    help="разбирать отправленный список (после rank2 и FILL), а не submission.csv до rank2")
+    args = ap.parse_args(argv)
     official.install_dependencies()
-    dump = json.load(open(args.dump))
-    answers = pd.read_csv(args.answers)
-    bad = answers.smiles.astype(str).str.contains(r"\*|\|", regex=True)   # маркушевы структуры — как в pseudo_eval
-    if bad.any():
-        print(f"исключены ответы с R-группами: {answers.molecule_id[bad].tolist()}")
-        answers = answers[~bad].reset_index(drop=True)
+    R0 = Replay.from_path(args.dump, args.final_dump, rank2_mode=args.rank2)   # дамп и итог после rank2 (если есть)
+    dump = R0.d
+    answers = read_answers(args.answers)                # molecule_id / cls — строки; без маркушевых (как pseudo_eval)
+    miss = sorted(set(answers.molecule_id) - set(R0.mids))
+    if miss:
+        raise SystemExit(f"молекул ответов нет в дампе: {len(miss)} из {len(answers)}, напр. {miss[:3]}")
+    if args.strata:                                    # страты разбора — колонка answers (по умолчанию вкладчик MassBank)
+        answers["contributor"] = answers[args.strata].astype(str)
+    for col in ("contributor", "adducts"):             # ответы бенчмарка без колонок псевдотеста
+        if col not in answers:
+            answers[col] = ""
     spectra = pd.read_parquet(args.spectra, columns=["molecule_id", "adduct", "precursor_mz"]) if args.spectra else None
-    D = Decomp(dump, answers, spectra)
+    D = Decomp(dump, answers, spectra, replay=R0, strata=bool(args.strata), post_rank2=args.post_rank2)
     KEY_CACHE.update({s: v["ident"][0] for s, v in dump["smiles"].items() if v.get("ident")})
     KEY_CACHE.update({s: e006_key(s) for s in answers.smiles})
 
-    # сверка: Replay воспроизводит контроль и вариант кернела; окно слияния — из того же прохода
+    # сверка: Replay воспроизводит контроль и вариант кернела; окно слияния — из того же прохода. Вариант кернела —
+    # константы прогона (consts: β OURS по веткам OURS_GAP / OURS_ALL / OURS_NOGL, окно, запасной ICE, covered, fill —
+    # Replay.row_kw(θ0), как в pseudo_eval); контроль идёт с covered-only сборки (ячейка оверлея)
     L = dump["lists"]
-    beta = dump["consts"].get("OURS_GAP_BETA") or 0.0
-    kw = dict(ours_beta=beta, ours_scope="gap" if beta else "none")
+    th0 = D.R.theta0()
+    kw = D.R.row_kw(th0)
+    cov, fill = th0["covered"], th0["fill"]
     finals, windows = {}, {}
     for m in L["submission_reference.csv"]:
         finals[m], windows[m] = D.window(m, **kw)
     mism = [m for m in finals if finals[m] != L["submission.csv"][m]]
     assert not mism, f"submission.csv не воспроизведён: {mism[:3]}"
-    ctrl = D.R.run(ice_fallback=False)                    # контроль = вариант pseudo_eval 'E004 (без запасного ICE)'
+    ctrl = D.R.run(ice_fallback=False, covered=cov)       # контроль = вариант pseudo_eval 'E004 (без запасного ICE)'
     assert ctrl == L["submission_e004_control.csv"], "контроль не воспроизведён"
+    what = "submission.csv"
+    sub_lists = L["submission.csv"]
+    if args.post_rank2:                                   # отправленный список: rank2 + FILL при θ0 (сверка с итогом)
+        what = f"lists.final (после rank2 {th0['rank2_mode']})"
+        sub_lists = D.R.final()
+        if D.R.final_lists is not None:
+            bad = [m for m in D.R.mids if sub_lists[m] != D.R.final_lists.get(m)]
+            assert not bad, f"lists.final не воспроизведён: {bad[:3]}"
     ans = dict(zip(answers.molecule_id, answers.smiles))
     mids = list(answers.molecule_id)
-    df = D.run({m: L["submission.csv"][m] for m in mids}, windows)
-    off_sub = df.rr.mean() if args.no_official else mrr({m: L["submission.csv"][m] for m in mids}, ans)
+    df = D.run({m: sub_lists[m] for m in mids}, windows)
+    off_sub = df.rr.mean() if args.no_official else mrr({m: sub_lists[m] for m in mids}, ans)
     off_ctrl = float("nan") if args.no_official else mrr({m: L["submission_e004_control.csv"][m] for m in mids}, ans)
-    pe_sub = score(L["submission.csv"], answers)
+    pe_sub = score(sub_lists, answers)
     pe_ctrl = score(ctrl, answers)
     assert np.allclose(pe_sub.values, df.rr.values), "RR по тождествам ≠ pseudo_eval.score"
     assert abs(off_sub - df.rr.mean()) < 1e-12, (off_sub, df.rr.mean())
     if not args.no_official:
         assert abs(off_ctrl - pe_ctrl.mean()) < 1e-12, (off_ctrl, pe_ctrl.mean())
     n = len(df)
+    beta = {k: kw[k] for k in ("beta_gl", "beta_ice", "beta_gap") if kw[k]}
     print(f"сверка: Replay воспроизводит submission.csv и контроль побайтно; {n} молекул")
-    print(f"MRR submission.csv (кернел, A4P в пробелах β {beta}): официальная {off_sub:.4f}, pseudo_eval.score "
+    print(f"MRR {what} (кернел, окно {kw['window']}, β OURS {beta or 0}): официальная {off_sub:.4f}, pseudo_eval.score "
           f"{pe_sub.mean():.4f}, по классам {df.rr.mean():.4f}")
     print(f"MRR контроля submission_e004_control.csv: официальная {off_ctrl:.4f}; pseudo_eval "
           f"'E004 (без запасного ICE)' {pe_ctrl.mean():.4f}")
@@ -637,7 +679,7 @@ def main() -> None:
         section(title, t, note)
 
     # 1) классы исходов
-    show("classes", "1. Классы исходов (submission.csv)", class_table(df, n),
+    show("classes", f"1. Классы исходов ({what})", class_table(df, n),
          "MRR-вклад и потеря — в единицах общего MRR (сумма по классу / N); потеря = 1 − RR. REPR — выше ответа стоит то же "
          "вещество в другой записи (резонанс / заряд или та же InChI) с другим ключом метрики; без REPR эти молекулы "
          "попали бы в базовый класс (1c).")
@@ -768,7 +810,8 @@ def main() -> None:
         g2 = df[(df.ev_block == "GLACIER") & (df.ans_no_gl == flag)]
         t.loc[t.страта == "GLACIER", f"MRR {nm}"] = g2.rr.mean() if len(g2) else float("nan")
         t.loc[t.страта == "GLACIER", f"R1 {nm}"] = int((g2.cls == "R1").sum())
-    rr_pin = {p: score(run_pinned(D, kw, p), D.a).values for p in (False, True)}
+    # без covered-only: «закреплённые» непокрытые — вариант перестановки gl_fuse / ice_fuse (с covered она их не зовёт)
+    rr_pin = {p: score(run_pinned(D, dict(kw, covered=None), p), D.a).values for p in (False, True)}
     no_gl = ((df.ev_block == "GLACIER") & df.ans_no_gl).values
     up = df.molecule_id[no_gl & (rr_pin[True] - df.rr.values > 1e-9)].tolist()
     show("gl_coverage", "3d. Покрытие GLACIER: есть ли скор у самого ответа, когда блок его формулы покрыт (≥ 2 скора)",
@@ -778,12 +821,13 @@ def main() -> None:
             f"покрытый изомер обгоняет ответ, лидирующий по слитому скору; перестановка только покрытых членов (3e) их "
             f"чинит.")
     rows = []
-    for name, pinned in (("E006 как есть", False), ("непокрытые члены блока стоят на своих слотах", True)):
+    for name, pinned in (("E006 как есть" + (" (без covered-only)" if cov else ""), False),
+                         ("непокрытые члены блока стоят на своих слотах", True)):
         rr2 = rr_pin[pinned]
         d = rr2 - df.rr.values
         rows.append({"перестановка GLACIER/ICEBERG": name, "MRR": rr2.mean(), "Δ": rr2.mean() - df.rr.mean(),
                      "лучше": int((d > 1e-9).sum()), "хуже": int((d < -1e-9).sum()),
-                     **{f"MRR {c}": rr2[df.contributor.values == c].mean() for c in ("EAWAG", "MLU", "other")}})
+                     **{f"MRR {c}": rr2[df.contributor.values == c].mean() for c in D.levels}})
     show("pinned", "3e. Что если: в перестановке групп формулы двигаются только члены со скором симулятора", pd.DataFrame(rows),
          "Вариант gl_fuse.rerank_multi / ice_fuse.rerank: z-слияние только по покрытым членам группы, непокрытые не двигаются.")
     rows = []
@@ -792,14 +836,14 @@ def main() -> None:
         d = rr2 - df.rr.values
         rows.append({"порядок блоков формулы по": sname, "MRR": rr2.mean(), "Δ": rr2.mean() - df.rr.mean(),
                      "лучше": int((d > 1e-9).sum()), "хуже": int((d < -1e-9).sum()),
-                     **{f"MRR {c}": rr2[df.contributor.values == c].mean() for c in ("EAWAG", "MLU")}})
+                     **{f"MRR {c}": rr2[df.contributor.values == c].mean() for c in D.levels}})
     show("signal_reorder", "3f. Блоки одной формулы в окне слияния упорядочены одним сигналом (вместо слитого скора)",
          pd.DataFrame(rows), "Как перестановка E006 (слоты блока сохраняются, ≥ 2 члена с сигналом), но порядок — только "
          "по сигналу; члены без сигнала — в конец блока. Не оракул: портит и R1, если сигнал ошибается.")
 
     # 4) оракулы
-    sub = {m: L["submission.csv"][m] for m in mids}
-    rows = [("текущий submission.csv", df.rr)]
+    sub = {m: sub_lists[m] for m in mids}
+    rows = [(f"текущий {what}", df.rr)]
     rows.append(("изомеры идеально — только топ-25", oracle_rr(D, df, sub, "iso", "F")))
     rows.append(("изомеры идеально — окно слияния", oracle_rr(D, df, windows, "iso", "W")))
     rows.append(("формула идеально (на 1-м другая формула) — только топ-25", oracle_rr(D, df, sub, "form", "F")))
@@ -814,7 +858,7 @@ def main() -> None:
     rows.append(("потолок: ответ в окне слияния", (df.rank_window.notna()).astype(float)))
     rows.append(("потолок: объединение всех списков", df.in_union.astype(float)))
     orc = pd.DataFrame([{"оракул": name, "MRR": s.mean(), "Δ к текущему": s.mean() - df.rr.mean(),
-                         **{f"MRR {c}": s[df.contributor.values == c].mean() for c in ("EAWAG", "MLU", "other")}}
+                         **{f"MRR {c}": s[df.contributor.values == c].mean() for c in D.levels}}
                         for name, s in rows])
     show("oracles", "4. Оракулы", orc,
          "Изомеры идеально: ответ встаёт на первое место своего блока формулы, блоки на своих местах. Формула идеально: "

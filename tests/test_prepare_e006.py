@@ -218,14 +218,18 @@ GOLDEN = {
            "45c270a0fc4006d7cf13dfd664908ad674e372b2bea3b4a41d2304eef16901a3"),
     "c10": (C10, "80f3eab09b310740472cf9f6fa0efb2174a32427f52c3ef45bdd6a8d1b143254",
             "b8ce1f16888735d9776214436894919e95f972d1a174c889734999436a876d05"),
+    # сборки --pseudo: эталон ноутбука пересчитан намеренно (2026-10-18, дамп K3 — docs/benchmark-plan.md, BM3: ключи
+    # offline, PSEUDO-IDENT, итоговый дамп после rank2 с rank2_applied); прочие правки --pseudo — прежние
+    # (test_pseudo_changes_only_listed), kernel-metadata.json — прежний. Было: c10p 1c9185a2…, pseudo 93f6b8cb…, noglp
+    # 377b9ff1….
     "c10p": (C10 + ["--pseudo", "kratosyan/casmi-pseudo"],
-             "1c9185a2a62f32b0ba030e4c59a7d3c12e3e0896e2eaeb337060b2db42bdc16d",
+             "c9804a5b909226ce911a85c0389ca7cb991da2dfeca0c9392609f1edd0de4018",
              "32ae4866d0136bf36cabd163e2c0d05d2b76a746b3cb7e03ecf0f7b78436b655"),
     "pseudo": (["--ours-gap-beta", "1.0", "--pseudo", "kratosyan/casmi-pseudo"],
-               "93f6b8cb683f2382465f395cfc64361a194192827f3e323c94afb60e7646f5f4",
+               "2ac27e1bd62717efcb526b27e85abd8ae695c68c35b711a11cb20d806d659be7",
                "0f3d23e00cb9fd86d0220f0ec171cae6797fabaa209bae0a8f7a34d73ddc609c"),
     "noglp": (["--ours-nogl-beta", "1.0", "--pc-rel", "200", "--pseudo", "kratosyan/casmi-pseudo", "--e2rank2"],
-              "377b9ff115e789b9d9a99002c667de5ad76a97ffb3e270defd402c9bb1192d0f",
+              "8249ac85d228954fd521a0c6bd35341ecb0a6f3dbfbdba07d9ac0cae48db2966",
               "be0fe7e62d54888983048e8b2ede16f8acc3c5145dea146456ec1570200434aa"),
     "a4g3": (["--pairtail", "--ours-all-beta", "0.5", "--ours-model", "A4G3", "--ours-kernel", "casmi-train-a4g3",
               "--msnet-lam", "0.5"], "abd2ec206967e2087596cb63f3384d0fbcd8394e6cbdc9f4e994cad96f9522c3",
@@ -235,6 +239,32 @@ GOLDEN = {
 
 def _sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+# ячейки дампа K3 сборок --pseudo / --bench (PSEUDO-DUMP, PSEUDO-IDENT, итоговый PSEUDO-DUMP-FINAL)
+DUMP_TAGS = ("# PSEUDO-DUMP (kratosyan)", "# PSEUDO-IDENT (kratosyan)", "# PSEUDO-DUMP-FINAL (kratosyan)")
+
+
+def _without_dump(nb):
+    """Ячейки ноутбука без ячеек дампа."""
+    return [c for c in nb["cells"] if not "".join(c["source"]).startswith(DUMP_TAGS)]
+
+
+def _assert_artifact(new, ref, slug, flags):
+    """Свежая сборка (каталог new) = собранный артефакт ref: kernel-metadata.json и ноутбук побайтно. У сборок --pseudo
+    ноутбук — без ячеек дампа: дамп K3 поменял их намеренно (собранные раньше clean_*_pseudo — со старым дампом, ключи в
+    ядре), а в свежей сборке дамп — новый (ключи offline) с PSEUDO-IDENT и итоговым дампом."""
+    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
+    a, b = (new / f"{slug}.ipynb").read_bytes(), (ref / f"{slug}.ipynb").read_bytes()
+    if "--pseudo" not in flags:
+        assert a == b
+        return
+    na, nr = json.loads(a), json.loads(b)
+    assert _without_dump(na) == _without_dump(nr)
+    dn = ["".join(c["source"]) for c in na["cells"] if "".join(c["source"]).startswith(DUMP_TAGS)]
+    dr = ["".join(c["source"]) for c in nr["cells"] if "".join(c["source"]).startswith(DUMP_TAGS)]
+    assert len(dn) == 3 and "PSEUDO_KEYS_MODE = 'offline'" in dn[1] and dn[2].startswith(DUMP_TAGS[2])
+    assert len(dr) == 1 and "_smi = {s: dict(key=chem.score_key(s), formula=_form2(s), ident=metric_identity(s))" in dr[0]
 
 
 @needs_src
@@ -532,9 +562,7 @@ def test_min1_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
 
 
 @needs_src
@@ -1078,12 +1106,14 @@ def test_l0_patch_applied_once(flags):
     assert fac.count(pk.GLC_STATS_PRINT) == 1 and fac.startswith(pk.FILL_CONST)
     assert fac.count(pk.FILL_NOENG_NEW) == fac.count(pk.FILL_REPORT) == 1
     assert text.count("FILL_EMPTY_OURS = True") == 1
-    assert "".join(nb["cells"][-1]["source"]) == pk.FILL_GUARD_CELL
+    tail = 2 if "--pseudo" in flags else 1      # --pseudo: последняя ячейка — итоговый дамп K3 (после rank2 и FILL)
+    assert "".join(nb["cells"][-tail]["source"]) == pk.FILL_GUARD_CELL
     if "--e2rank2" in flags:
-        assert _index(nb, "E2RANK2 (kratosyan fork)") == len(nb["cells"]) - 2
+        assert _index(nb, "E2RANK2 (kratosyan fork)") == len(nb["cells"]) - 1 - tail
     if "--pseudo" in flags:
         assert pk.PSEUDO_DUMP_L0_NEW in _cell(nb, "PSEUDO-DUMP (kratosyan)")
-        assert _index(nb, "PSEUDO-DUMP (kratosyan)") < len(nb["cells"]) - 1
+        assert _index(nb, "PSEUDO-DUMP (kratosyan)") < len(nb["cells"]) - tail
+        assert "".join(nb["cells"][-1]["source"]) == pk.PSEUDO_DUMP_FINAL
     if "--clean" in flags:
         pk.check_clean(nb, meta, "kratosyan", "--pc-ours" in flags)
     first = "".join(nb["cells"][0]["source"])
@@ -1142,9 +1172,7 @@ def test_l0_artifacts_match_build(out, slug, flags, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
 
 
 # игрушечное финальное слияние: формулы, ключи метрики (X2 — другая запись X), списки движков и скоры симуляторов
@@ -1709,9 +1737,7 @@ def test_m3_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
 
 
 # ---- --e1-own (WP7): Engine 1 = E1-lite на наших весах -----------------------------------------------------------------
@@ -2247,9 +2273,7 @@ def test_m4_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
 
 
 # ---- --e1-bank / --e1-rank-kernel / --e2-depth (m5) ------------------------------------------------------------------
@@ -2718,14 +2742,14 @@ def test_m5_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
 
 
 # ---- --e2-own-fp (WP8, m6): Engine 2 на наших FPNet и строках ранкеров ----------------------------------------------
 M6 = ["--e2-own-fp" if f == "--e2-nofp" else f for f in M5A] + ["--pairtail"]   # clean_m6_kernel: m5a, E2 на наших
 M6A = [f for f in M6 if f != "--pairtail"]                                     # clean_m6a_kernel: m6 без PairTail
+# отправленный m6 (17.10) собран без глубины 7 (m5a 0.389 — глубину не берём): m4 + E2 на наших + PairTail
+M6_SHIPPED = ["--e2-own-fp" if f == "--e2-nofp" else f for f in M4] + ["--pairtail"]
 E2OWN_K = ["kratosyan/casmi-pvfp-train", "kratosyan/casmi-e2rows-lib"]
 # полное расписание у сокомандника + строки на casmi-pvfp-long-hold0 (будущий кернел строк; с casmi-e2rows-lib — ошибка)
 E2OWN_LONG = ["--e2-own-fp", "kartu72/casmi-pvfp-long", "casmi-e2rows-long"]
@@ -3422,8 +3446,8 @@ def test_e2own_runner_end_to_end(case, tmp_path, monkeypatch):
 
 
 @needs_src
-@pytest.mark.parametrize("flags,slug,out", [(M6, "casmi26-clean-m6", "clean_m6_kernel"),
-                                            (M6 + PSEUDO, "casmi26-clean-m6-pseudo", "clean_m6_pseudo"),
+@pytest.mark.parametrize("flags,slug,out", [(M6_SHIPPED, "casmi26-clean-m6", "clean_m6_kernel"),
+                                            (M6_SHIPPED + PSEUDO, "casmi26-clean-m6-pseudo", "clean_m6_pseudo"),
                                             (M6A, "casmi26-clean-m6a", "clean_m6a_kernel")])
 def test_m6_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     """Собранные artifacts/kaggle/clean_m6_* (m5a, Engine 2 на наших FPNet и строках, + PairTail; с псевдо; m6a — без
@@ -3434,6 +3458,1101 @@ def test_m6_artifacts_match_build(flags, slug, out, tmp_path, monkeypatch):
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
     pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
              "--slug", slug, "--out", "m"] + flags)
-    new = tmp_path / "kaggle" / "m"
-    assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    assert (new / f"{slug}.ipynb").read_bytes() == (ref / f"{slug}.ipynb").read_bytes()
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, slug, flags)
+
+
+# ---- офлайн-бенчмарк (BM2 + ядро BM3, docs/benchmark-plan.md): --bench, --holdout-models, --e2-nofp-ours, дамп K3 ----
+M7 = ["--clean", "--e1-own", "--e1-rank-kernel", "casmi-e1rank3", "ranker_e1lite_v3.pkl", "--e2-nofp", "--ours-gap-beta",
+      "1.0", "--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain", "--e2rank2", "--pc-e1", "casmi-e1fpnet-hs0",
+      "casmi-e1fpnet-s1", "--bio-src", "sergiomalv", "--robust", "--pc-rel", "150", "--gl-covered-only", "final"]   # m7
+BENCH = ["--bench", "kratosyan/casmi-bench", "--holdout-models", "--e2-nofp-ours", "casmi-e2rows-long"]
+BENCH_K = ["kratosyan/casmi-train-a4ptrain", "kratosyan/casmi-e1fpnet-hs0", "kratosyan/casmi-e1rank3",
+           "kratosyan/casmi-e2rows-long", "kratosyan/casmi-bench"]
+MEGAYAK = "megayak/casmi26-simulated-ranker-rows"
+
+
+def _pa(flags):
+    return pk.parse_args(["--user", "kratosyan", "--src", "x", "--src-meta", "y", "--slug", "s", "--out", "o"] + list(flags))
+
+
+def _lits(src):
+    """Значения строковых литералов кода ячейки (встроенные исходники — без экранирования)."""
+    return [n.value for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def _code_ix(nb, marker):
+    """Номера ячеек кода (среди всех ячеек ноутбука) с marker."""
+    return [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and marker in "".join(c["source"])]
+
+
+def _prev_code(nb, i):
+    """Номер ячейки кода перед ячейкой i."""
+    return max(j for j, c in enumerate(nb["cells"][:i]) if c["cell_type"] == "code")
+
+
+def _bench_template():
+    """Блок BENCH ячейки настройки (шаблон с подставленными метками)."""
+    return pk.fill(pk.BENCH_COMP_NEW, {"__KERNEL__": repr("kratosyan/casmi-bench"), "__FILES__": repr(pk.BENCH_FILES),
+                                       "__FIND_NAMES__": repr(pk.e2own_find_names()), "__TRAIN__": repr(pk.BENCH_TRAIN),
+                                       "__REF_MOLS__": repr(pk.BENCH_REF_MOLS), "__MIN_LISTS__": repr(pk.BENCH_MIN_LISTS)})
+
+
+def _bench_fn(name):
+    """Функция name блока BENCH ячейки настройки (исполненная отдельно: os / glob из этого процесса)."""
+    tree = ast.parse(_bench_template())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    g = {"os": os, "glob": glob}
+    exec(compile(ast.Module([fn], []), name, "exec"), g)
+    return g[name]
+
+
+def test_bench_bad_flags_and_defaults(capsys):
+    """--bench — только с --clean, без --pseudo и --pc-ours, кернел — слаг или '<owner>/<слаг>' команды, модели — не
+    видевшие структур бенчмарка (--e1-own / --pc-e1 — только с --holdout-models, без --e1-bank; --e2-nofp — только с
+    --e2-nofp-ours); --holdout-models — только с --e1-own и --pc-e1 (без --e1-bank); --e2-nofp-ours — только с --e2-nofp
+    (по умолчанию casmi-e2rows-long); --dump-keys — только с дампом (по умолчанию offline)."""
+    for flags, match in (
+            (["--bench", "kratosyan/casmi-bench"], "--bench требует --clean"),
+            (M7 + ["--bench", "casmi-bench", "--pseudo", "kratosyan/casmi-pseudo"], "--bench и --pseudo"),
+            (MIN1 + ["--bench", "casmi-bench"], "--pc-ours"), (M7 + ["--bench", "someone/casmi-bench"], "владелец"),
+            (M7 + ["--bench", "a/b/c"], "слаг"),
+            (M7 + ["--bench", "casmi-bench"], "--e1-own / --pc-e1 требует --holdout-models"),
+            (M7 + ["--bench", "casmi-bench", "--e2-nofp-ours"], "--e1-own / --pc-e1 требует --holdout-models"),
+            (M7 + ["--bench", "casmi-bench", "--holdout-models"], "--e2-nofp требует --e2-nofp-ours"),
+            (M7 + ["--bench", "casmi-bench", "--e2-nofp-ours", "--e1-bank", "S0,H"], "--bench и --e1-bank"),
+            (MIN0 + ["--bench", "casmi-bench"], "--e2-nofp требует --e2-nofp-ours"),
+            (MIN0 + ["--bench", "casmi-bench", "--e2-nofp-ours", "--pc-e1"], "требует --holdout-models"),
+            (["--holdout-models"], "--holdout-models"),
+            (["--e1-own", "--holdout-models"], "нужны оба"), (["--pc-e1", "--holdout-models"], "нужны оба"),
+            (M7 + ["--e1-bank", "S0,H", "--holdout-models"], "--e1-bank"),
+            (["--e2-nofp-ours"], "только с --e2-nofp"), (["--e2-nofp", "--e2-nofp-ours", "someone/rows"], "владелец"),
+            (["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-long-hold0"], "слаг"),
+            (["--dump-keys", "offline"], "только с --pseudo или --bench"),
+            (["--pseudo", "kratosyan/casmi-pseudo", "--dump-keys", "fast"], "invalid choice")):
+        with pytest.raises(SystemExit):
+            _pa(flags)
+        assert match in capsys.readouterr().err, flags
+    a = _pa(M7 + BENCH)
+    assert (a.bench, a.holdout_models, a.e2_nofp_ours, a.dump_keys) == ("kratosyan/casmi-bench", True, "casmi-e2rows-long",
+                                                                         "offline")
+    assert pk.bench_ref(_pa(M7 + BENCH[2:] + ["--bench", "casmi-bench"])) == "kratosyan/casmi-bench"
+    assert _pa(MIN0 + ["--bench", "casmi-bench", "--e2-nofp-ours"]).bench == "casmi-bench"     # без E1 и PubChem — без H
+    assert _pa(["--e2-nofp", "--e2-nofp-ours"]).e2_nofp_ours == pk.E2NOFP_OURS_KERNEL == "casmi-e2rows-long"
+    assert pk.e2nofp_ours_ref(_pa(["--e2-nofp", "--e2-nofp-ours", "kartu72/casmi-e2rows-long"])) == "kartu72/casmi-e2rows-long"
+    assert _pa(["--pseudo", "p"]).dump_keys == "offline" and _pa(["--pseudo", "p", "--dump-keys", "kernel"]).dump_keys == "kernel"
+    assert _pa([]).dump_keys is None and not _pa([]).holdout_models and _pa([]).bench is None
+    assert pk.pc_e1_kernels(_pa(["--pc-e1"])) == pk.PC_E1_KERNELS
+    assert pk.pc_e1_kernels(_pa(["--e1-own", "--pc-e1", "--holdout-models"])) == ("casmi-e1fpnet-hs0",) * 2
+
+
+@needs_src
+def test_m7_artifacts_match_build(tmp_path, monkeypatch):
+    """Собранный artifacts/kaggle/clean_m7_kernel (LB 0.401) совпадает со свежей сборкой побайтно: правки бенчмарка,
+    --holdout-models и --e2-nofp-ours без своих флагов сборку не трогают."""
+    ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / "clean_m7_kernel"
+    if not (ref / "casmi26-clean-m7.ipynb").is_file():
+        pytest.skip("нет собранного clean_m7_kernel")
+    monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
+    pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
+             "--slug", "casmi26-clean-m7", "--out", "m"] + M7)
+    _assert_artifact(tmp_path / "kaggle" / "m", ref, "casmi26-clean-m7", M7)
+
+
+@needs_src
+@pytest.mark.parametrize("flags", [C10 + PSEUDO, ["--ours-gap-beta", "1.0"] + PSEUDO, M4 + PSEUDO, MIN1 + PSEUDO,
+                                   M6 + PSEUDO])
+def test_pseudo_changes_only_listed(flags):
+    """Сборка --pseudo = сборка без него + ровно правки PSEUDO: подмена COMP, проверка входа, пустые списки Engine 2,
+    ячейки дампа K3 (PSEUDO-IDENT сразу после ячейки метрики, PSEUDO-DUMP до rank2, PSEUDO-DUMP-FINAL последней);
+    датасеты — плюс псевдотест (эталоны --pseudo пересчитаны только из-за дампа)."""
+    nb1, meta1 = _build(flags)
+    nb0, meta0 = _build([f for f in flags if f not in PSEUDO])
+    assert [d for d in meta1["dataset_sources"] if d != PSEUDO[1]] == meta0["dataset_sources"]
+    assert PSEUDO[1] in meta1["dataset_sources"] and meta1["kernel_sources"] == meta0["kernel_sources"]
+    back = [(pk.PSEUDO_COMP_NEW, pk.PSEUDO_COMP_OLD), (pk.PSEUDO_PRE_NEW, pk.PSEUDO_PRE_OLD)]
+    cells = []
+    for c in _without_dump(nb1)[1:]:
+        s = "".join(c["source"])
+        if s == pk.PSEUDO_ENG_FILL:
+            continue
+        for new, old in back:
+            s = s.replace(new, old)
+        cells.append(dict(c, source=s))
+    assert cells == _joined(nb0)
+    i_id = _code_ix(nb1, DUMP_TAGS[1])
+    assert len(i_id) == 1 and _prev_code(nb1, i_id[0]) == _code_ix(nb1, pk.PSEUDO_IDENT_AT)[0]
+    assert "".join(nb1["cells"][-1]["source"]) == pk.PSEUDO_DUMP_FINAL
+    dump = _cell(nb1, DUMP_TAGS[0])
+    assert "PSEUDO_KEYS_MODE = 'offline'" in dump and "chem.score_key(s), formula" not in dump
+    if "--e2rank2" in flags:
+        assert _code_ix(nb1, DUMP_TAGS[0])[0] < _code_ix(nb1, "E2RANK2 (kratosyan fork)")[0] < len(nb1["cells"]) - 1
+
+
+@needs_src
+def test_bench_changes_only_listed():
+    """Сборка --bench = сборка с теми же моделями без него (--holdout-models --e2-nofp-ours) + ровно правки бенчмарка:
+    блок BENCH ячейки настройки, проверка входа, маски в Engine 2 / OURS / PubChem-канале / Engine 1, бюджет GLACIER,
+    ячейки PSEUDO_ENG_FILL, BENCH-HEALTH, контроля и дампа K3; кернелы — плюс бенчмарк, датасеты — те же. Обратные замены
+    во встроенных исходниках — patch_literal (литерал переписывается через repr: у сборки без --bench те же литералы
+    прогоняются через repr тождественной заменой)."""
+    nb1, meta1 = _build(M7 + BENCH)
+    nb0, meta0 = _build(M7 + BENCH[2:])
+    assert meta1["dataset_sources"] == meta0["dataset_sources"]
+    assert meta1["kernel_sources"] == meta0["kernel_sources"] + ["kratosyan/casmi-bench"]
+    for marker, anchor, pairs in (("ENG_FILES = {", "def build_pool(", pk.BENCH_E2_POOL),
+                                  ("ENG_FILES = {", "E.find = _find", pk.BENCH_E2_RUNNER),
+                                  ("OURS_SRC = ", pk.BENCH_OURS_AT, pk.BENCH_OURS),
+                                  (pk.PC_RUN_OLD, "usage: python pc_runner.py", pk.BENCH_PC_RUNNER),
+                                  (pk.PC_RUN_OLD, "_init_worker0 = init_worker", pk.BENCH_PC_V17)):
+        pk.patch_literal(nb1, marker, pairs[0][1], [(new, old) for old, new in pairs])
+        pk.patch_literal(nb0, marker, anchor, [(pairs[0][0], pairs[0][0])])
+    setup = pk.fill(pk.BENCH_COMP_NEW, {"__KERNEL__": repr("kratosyan/casmi-bench"), "__FILES__": repr(pk.BENCH_FILES),
+                                        "__FIND_NAMES__": repr(pk.e2own_find_names()), "__TRAIN__": repr(pk.BENCH_TRAIN),
+                                        "__REF_MOLS__": repr(pk.BENCH_REF_MOLS),
+                                        "__MIN_LISTS__": repr(pk.BENCH_MIN_LISTS)})
+    back = [(setup, pk.PSEUDO_COMP_OLD), (pk.PSEUDO_PRE_NEW, pk.PSEUDO_PRE_OLD), (pk.BENCH_E1_POOL, pk.BENCH_E1_AT),
+            (pk.BENCH_E1_BASE[0][1], pk.BENCH_E1_BASE[0][0]), (pk.BENCH_GL[0][1], pk.BENCH_GL[0][0])]
+    drop = (pk.PSEUDO_ENG_FILL, pk.BENCH_CHECK_CELL)
+    cells, used = [], set()
+    for c in nb1["cells"][1:]:
+        src = "".join(c["source"])
+        if src in drop or src.startswith(DUMP_TAGS + (pk.BENCH_HEALTH_MARK,)):
+            continue
+        for new, old in back:
+            if new in src:
+                used.add(new)
+                src = src.replace(new, old)
+        cells.append(dict(c, source=src))
+    assert cells == _joined(nb0) and len(used) == len(back)
+    assert len(nb1["cells"]) - len(nb0["cells"]) == 2 + 3 + 3                     # FILL и контроль, HEALTH ×3, дамп ×3
+
+
+@needs_src
+def test_bench_build_meta_and_cells():
+    """m7 + --bench --holdout-models --e2-nofp-ours: кернелы (банк и PubChem — один hs0, без S1; строки nofp; бенчмарк),
+    датасеты m7 без megayak и без псевдотеста; каждая ячейка компилируется, имена определены; чистота, E1-OWN,
+    E2-NOFP-OURS и бенчмарк проверены сборщиком (check_clean / check_e1_own / check_e2_nofp_ours / check_bench)."""
+    nb, meta = _build(M7 + BENCH)
+    nb7, meta7 = _build(M7)
+    assert meta["kernel_sources"] == BENCH_K and "kratosyan/casmi-e1fpnet-s1" in meta7["kernel_sources"]
+    assert meta["dataset_sources"] == [d for d in meta7["dataset_sources"] if d != MEGAYAK] and MEGAYAK in meta7["dataset_sources"]
+    code = _code(nb)
+    for s in code:
+        compile(s, "<cell>", "exec")
+    assert _name_errors(code) == []
+    text = "\n".join(code + [v for s in code for v in _lits(s)])
+    assert "S1/fpnet_S1.pt" not in text and "casmi-e1fpnet-s1" not in text and "E.find('sim_rank_rows_nofp.npz')" not in text
+    assert "fpnet_S0.pt" not in text and "fpnet_S0.pt" in "\n".join(_code(nb7) + [v for s in _code(nb7) for v in _lits(s)])
+    assert _bench_template() in _cell(nb, pk.BENCH_COMP_MARK)          # функции блока исполняются отдельно (ниже)
+    args = _args(M7 + BENCH)
+    pk.check_bench(nb, meta, args)
+    pk.check_e1_own(nb)
+    pk.check_e2_nofp_ours(nb, "kratosyan/casmi-e2rows-long")
+    pk.check_clean(nb, meta, "kratosyan", pc_e1=True, bio_src="sergiomalv", e1_own=True,
+                   e2_nofp_ours="kratosyan/casmi-e2rows-long", bench="kratosyan/casmi-bench")
+    with pytest.raises(ValueError, match="вне allowlist"):              # строки megayak без флага — законны, с ним — нет
+        pk.check_clean(nb, dict(meta, dataset_sources=meta["dataset_sources"] + [MEGAYAK]), "kratosyan", pc_e1=True,
+                       bio_src="sergiomalv", e1_own=True, e2_nofp_ours="kratosyan/casmi-e2rows-long")
+    with pytest.raises(ValueError, match="не из команды"):
+        pk.check_clean(nb, dict(meta, kernel_sources=meta["kernel_sources"] + ["someone/casmi-bench"]), "kratosyan",
+                       pc_e1=True, bio_src="sergiomalv", e1_own=True, bench="someone/casmi-bench")
+    first = "".join(nb["cells"][0]["source"])
+    assert pk.BENCH_NOTE.format(ref="kratosyan/casmi-bench") in first and "PSEUDO run" not in first
+    assert "trained on our simulated rows sim_rank_rows_nofp_ours.npz (kratosyan/casmi-e2rows-long" in first
+    assert "fpnet_0 = H/holdout_H.pt (casmi-e1fpnet-hs0), fpnet_1 = H/holdout_H.pt (casmi-e1fpnet-hs0)" in first
+    assert "FPNet bank = our H/holdout_H.pt (casmi-e1fpnet-hs0), our holdout model" in first
+    assert "only the megayak nofp ranker" not in first and "only the nofp ranker" in first
+    assert "simulated ranker rows `sim_rank_rows_nofp.npz`" not in first and "`sim_rank_rows_nofp_ours.npz` from" in first
+    assert "with our holdout FPNet H\n  (`casmi-e1fpnet-hs0`" in first and "in both slots (fpnet_0 =" not in first
+    assert "on our holdout FPNet H of the same architecture in\n  both slots" in first
+    assert pk.HOLDOUT_E1_CREDITS in _cell(nb, pk.CREDITS_MARK)
+    assert pk.E2NOFP_OURS_DOC.replace("__KERNEL__", "casmi-e2rows-long") in _cell(nb, pk.ENG_DOC_OLD[0][1])
+    assert "holdout model\nH (`casmi-e1fpnet-hs0`" in _cell(nb, "## 5. Engine 1:")
+
+
+@needs_src
+def test_bench_masks_in_every_engine():
+    """Маски бенчмарка — в каждом движке: Engine 2 (пул build_pool и выход раннера), OURS (литерал OURS_SRC), PubChem-канал
+    E006 (pc_runner и V17_PATCH), Engine 1 (ячейка движка: _BenchPool до Engine); подмена COMP — в ячейке настройки до
+    проверки входа и smoke; ячейка контроля — сразу после BASE; подпроцессам маска — файлом CASMI_BENCH_MASK."""
+    nb, _ = _build(M7 + BENCH)
+    setup = _cell(nb, pk.BENCH_COMP_MARK)
+    assert pk.PSEUDO_COMP_OLD + "# BENCH (kratosyan)" in setup and "os.environ['CASMI_BENCH_MASK'] = BENCH_MASK_JSON" in setup
+    assert pk.PSEUDO_COMP_NEW not in setup and "POOL_DIR = os.path.dirname(find('pool_meta.parquet'))" in setup
+    assert _code_ix(nb, pk.BENCH_COMP_MARK)[0] < _code_ix(nb, pk.PSEUDO_PRE_NEW)[0] < _code_ix(nb, "SMOKE switch")[0]
+    src = _eng_sources(nb)
+    assert src["casmi_engine.py"].count(pk.BENCH_E2_POOL[0][1]) == 1 and "_bench" not in pk.BENCH_E2_POOL[0][0]
+    assert all(new in src["eng_runner.py"] for _, new in pk.BENCH_E2_RUNNER)
+    ours = _lits(_cell(nb, "OURS_SRC = "))
+    assert sum(pk.BENCH_OURS[0][1] in v for v in ours) == 1
+    pc = _lits(_cell(nb, pk.PC_RUN_OLD))
+    for _, new in pk.BENCH_PC_RUNNER + pk.BENCH_PC_V17:
+        assert sum(new in v for v in pc) == 1, new[:60]
+    eng = _cell(nb, E1_ENGINE_HEAD)
+    assert eng.index(pk.BENCH_E1_POOL) < eng.index("E = Engine(L, P, tfp,") and eng.count("P = _BenchPool(P,") == 1
+    base = _cell(nb, "POOLPOP_MU = 0.15")
+    assert base.count(pk.BENCH_E1_BASE[0][1]) == 1 and base.index("pids_.append(") < base.index("BENCH_E1_GEN[str(mid)]")
+    i_check = _code_ix(nb, pk.BENCH_CHECK_MARK)
+    assert len(i_check) == 1 and _prev_code(nb, i_check[0]) == _code_ix(nb, pk.BENCH_CHECK_AT)[0]
+    assert i_check[0] < _code_ix(nb, "ICE_SCORES, ice_stats = {}")[0]          # до ICE (там BASE обрезается до 25)
+    assert "".join(nb["cells"][i_check[0]]["source"]) == pk.BENCH_CHECK_CELL
+    # BENCH-HEALTH — сразу после каждого движка-подпроцесса (Engine 2 — после PSEUDO_ENG_FILL)
+    for name, host in (("engine2", "PSEUDO (kratosyan): Engine 2"), ("ours", "OURS_SRC = "), ("pubchem", pk.PC_RUN_OLD)):
+        i_h = _code_ix(nb, f"{pk.BENCH_HEALTH_MARK}: {name} ")
+        assert len(i_h) == 1 and _prev_code(nb, i_h[0]) == _code_ix(nb, host)[0], name
+        want = pk.BENCH_HEALTH_CELL.format(name=name, call=pk.BENCH_HEALTH[name][1])
+        assert "".join(nb["cells"][i_h[0]]["source"]) == want
+    assert _prev_code(nb, _code_ix(nb, "PSEUDO (kratosyan): Engine 2")[0]) == _code_ix(nb, "ENG_FILES = {")[0]
+    # бюджеты: ICE — в блоке BENCH после строки констант, GLACIER — сразу после своей
+    assert setup.index(pk.BENCH_ICE_AT) < setup.index("ICE_BUDGET = round(ICE_BUDGET * BENCH_BUDGET_SCALE)")
+    assert _cell(nb, pk.BENCH_GL_AT).count(pk.BENCH_GL[0][1]) == 1
+    # без --e1-own (BASE из OURS) и без PubChem-канала: маски Engine 2 и OURS, ячейка контроля — после BASE
+    flags2 = MIN0 + ["--bench", "casmi-bench", "--e2-nofp-ours"]
+    nb2, meta2 = _build(flags2)
+    pk.check_bench(nb2, meta2, _args(flags2))
+    assert not _code_ix(nb2, "_BenchPool") and "BENCH_ROWS" not in "".join(_code(nb2))
+    assert meta2["kernel_sources"] == ["kratosyan/casmi-train-a4ptrain", "kratosyan/casmi-e2rows-long",
+                                       "kratosyan/casmi-bench"]
+    assert [n for n in pk.BENCH_HEALTH if _code_ix(nb2, f"{pk.BENCH_HEALTH_MARK}: {n} ")] == ["engine2", "ours"]
+    # m8 (Engine 2 на наших FPNet и строках): маски и проверки те же
+    m8 = ["--e2-own-fp" if f == "--e2-nofp" else f for f in M7] + ["--pairtail"] + BENCH[:3]
+    nb3, meta3 = _build(m8)
+    pk.check_bench(nb3, meta3, _args(m8))
+    assert MEGAYAK not in meta3["dataset_sources"] and "kratosyan/casmi-e1fpnet-s1" not in meta3["kernel_sources"]
+
+
+@needs_src
+def test_bench_dump_cells(tmp_path):
+    """Дамп бенчмарка: PSEUDO-IDENT сразу после ячейки метрики, PSEUDO_ENG_FILL после Engine 2, PSEUDO-DUMP до rank2,
+    PSEUDO-DUMP-FINAL (+ удаление копии train) последней — после rank2; константы сборки в дампе (keys_mode, bench,
+    holdout, rank2, порог продвижения) и исходники ячеек слияния (base64 → тот же текст); ячейки метрики и _form2 для
+    scripts/pseudo_keys.py --nb — по одной (PSEUDO-IDENT не определяет metric_identity вторым def)."""
+    import pseudo_keys
+    nb, _ = _build(M7 + BENCH)
+    (tmp_path / "nb.ipynb").write_text(json.dumps(nb))
+    ident, form = pseudo_keys.notebook_sources(tmp_path / "nb.ipynb")
+    assert pk.PSEUDO_IDENT_AT in ident and "def _form2(" in form
+    n = len(nb["cells"])
+    assert "".join(nb["cells"][-1]["source"]) == pk.PSEUDO_DUMP_FINAL + pk.BENCH_CLEANUP
+    i_dump, i_r2 = _code_ix(nb, DUMP_TAGS[0]), _code_ix(nb, "E2RANK2 (kratosyan fork)")
+    assert len(i_dump) == len(i_r2) == 1 and i_dump[0] < i_r2[0] == n - 2
+    assert _prev_code(nb, _code_ix(nb, DUMP_TAGS[1])[0]) == _code_ix(nb, pk.PSEUDO_IDENT_AT)[0]
+    assert _code_ix(nb, "PSEUDO (kratosyan): Engine 2")[0] == _code_ix(nb, "ENG_FILES = {")[0] + 1
+    dump = _cell(nb, DUMP_TAGS[0])
+    for t in ("PSEUDO_KEYS_MODE = 'offline'", "bench=True, holdout_models=True", "RANK2_MODE='rank2'",
+              "globals().get('PC_REL_PROMO', 150.0)", "REL_TH=REL_TH, PC_E1=PC_E1_INFO", pk.PSEUDO_DUMP_L0_NEW):
+        assert t in dump, t
+    src = next(n for n in ast.walk(ast.parse(dump)) if isinstance(n, ast.Dict)
+               and [getattr(k, "value", None) for k in n.keys] == ["gl_covered_cell", "e2rank2_cell"])
+    import base64
+    import zlib
+    got = {k.value: zlib.decompress(base64.b64decode(v.value)).decode() for k, v in zip(src.keys, src.values)}
+    assert got == {"gl_covered_cell": pk.GL_COVERED_CELL, "e2rank2_cell": pk.E2RANK2_CELL}
+    nbk, _ = _build(M7 + BENCH + ["--dump-keys", "kernel"])
+    assert "PSEUDO_KEYS_MODE = 'kernel'" in _cell(nbk, DUMP_TAGS[0])
+    nbp, _ = _build(M4 + PSEUDO)
+    assert "bench=False, holdout_models=False" in _cell(nbp, DUMP_TAGS[0]) and pk.BENCH_CLEANUP not in "".join(_code(nbp))
+
+
+@needs_src
+@pytest.mark.parametrize("case", ["e2_pool", "e2_runner", "e2_runner_twice", "ours", "pc_runner", "pc_v17", "e1", "e1_base",
+                                  "base", "gl"])
+def test_bench_patch_anchors(case):
+    """Каждая правка бенчмарка — по якорю: нет якоря (или он не один) — AssertionError сборки, а не тихо непропатченный
+    движок."""
+    nb, _ = _build(M7)
+    args = _args(M7 + BENCH)
+    marker, old, new = {
+        "e2_pool": ("ENG_FILES = {", "good = np.isfinite(mass)\\n", "good = np.isfinite(mass) \\n"),
+        "e2_runner": ("ENG_FILES = {", "E.find = _find\\n", "E.find  = _find\\n"),
+        "e2_runner_twice": ("ENG_FILES = {", "            if k is None or k in seen:\\n",
+                            "            if k is None or k in seen:\\n            if k is None or k in seen:\\n"),
+        "ours": ("OURS_SRC = ", "pool = features.build_pool(cache, None, external, struct_meta)",
+                 "pool = features.build_pool(cache, None, external, struct_meta )"),
+        "pc_runner": (pk.PC_RUN_OLD, "if b <= a:\\n            tol", "if b<=a:\\n            tol"),
+        "pc_v17": (pk.PC_RUN_OLD, "_init_worker0(pc_dir, bits_path, pool_meta_path, code_dir)\\n", "_init_worker0(pc_dir, "
+                   "bits_path, pool_meta_path, code_dir)  \\n"),
+        "e1": (pk.BENCH_E1_AT, pk.BENCH_E1_AT, "L = Library('work')\nP = Pool('work')\n"),
+        "e1_base": ("POOLPOP_MU = 0.15", pk.BENCH_E1_BASE_AT, "    if POOLPOP_MU > 0 and len(scs) >= 2:"),
+        "base": (pk.BENCH_CHECK_AT, pk.BENCH_CHECK_AT, "BASE_TAIL_CANDIDATES = {str(k): list(v[0]) for k, v in BASE.items()} \n"),
+        "gl": (pk.BENCH_GL_AT, pk.BENCH_GL_AT, pk.BENCH_GL_AT.replace("4000", "4000.0")),
+    }[case]
+    hit = [c for c in nb["cells"] if c["cell_type"] == "code" and marker in "".join(c["source"])]
+    assert len(hit) == 1 and "".join(hit[0]["source"]).count(old) == 1, case
+    hit[0]["source"] = "".join(hit[0]["source"]).replace(old, new).splitlines(keepends=True)
+    with pytest.raises(AssertionError):
+        pk.patch_bench(nb, args)
+
+
+def _swap_lit(nb, marker, anchor, old, new):
+    """Копия nb, в которой во встроенном литерале (с anchor) ячейки marker old заменено на new."""
+    nb = copy.deepcopy(nb)
+    pk.patch_literal(nb, marker, anchor, [(old, new)])
+    return nb
+
+
+@needs_src
+@pytest.mark.parametrize("case", ["no_check", "check_moved", "final_not_last", "dump_after_rank2", "pseudo_comp",
+                                  "no_e1_mask", "no_e1_gen", "no_ours_mask", "no_pc_mask", "no_runner_filter", "no_ident",
+                                  "s1_kernel", "megayak", "s0_bank", "megayak_rows", "no_health", "health_moved",
+                                  "health_e2_late", "no_gl_budget", "ice_budget_after", "answers"])
+def test_check_bench_rejects(case):
+    """check_bench: без ячейки контроля или не сразу после BASE, итоговый дамп не последний, дамп после rank2, подмена COMP
+    на псевдотест, нет маски в Engine 1 / OURS / PubChem-канале / на выходе раннера Engine 2, нет PSEUDO-IDENT; модели,
+    видевшие структуры бенчмарка (кернел S1, датасет megayak, файл S0 в коде, find() строк megayak); нет BENCH-HEALTH
+    или она не сразу после движка (Engine 2 — после PSEUDO_ENG_FILL); бюджеты ICE / GLACIER не по размеру — ValueError."""
+    nb, meta = _build(M7 + BENCH)
+    args = _args(M7 + BENCH)
+    pk.check_bench(nb, meta, args)
+    cells = nb["cells"]
+    i = _code_ix(nb, pk.BENCH_CHECK_MARK)[0]
+    if case == "no_check":
+        del cells[i]
+    elif case == "check_moved":
+        cells.insert(i - 2, cells.pop(i))
+    elif case == "final_not_last":
+        cells.insert(len(cells) - 2, cells.pop())
+    elif case == "dump_after_rank2":
+        cells.insert(len(cells) - 1, cells.pop(_code_ix(nb, DUMP_TAGS[0])[0]))
+    elif case == "pseudo_comp":
+        nb = _swap_cell(nb, pk.BENCH_COMP_MARK, pk.PSEUDO_COMP_OLD, pk.PSEUDO_COMP_NEW)
+    elif case == "no_e1_mask":
+        nb = _swap_cell(nb, pk.BENCH_E1_AT, pk.BENCH_E1_POOL, pk.BENCH_E1_AT)
+    elif case == "no_e1_gen":
+        nb = _swap_cell(nb, "POOLPOP_MU = 0.15", pk.BENCH_E1_BASE[0][1], pk.BENCH_E1_BASE_AT)
+    elif case == "no_ours_mask":
+        nb = _swap_lit(nb, "OURS_SRC = ", pk.BENCH_OURS_AT, pk.BENCH_OURS[0][1], pk.BENCH_OURS_AT)
+    elif case == "no_pc_mask":
+        nb = _swap_lit(nb, pk.PC_RUN_OLD, "_init_worker0 = init_worker", pk.BENCH_PC_V17[0][1], pk.BENCH_PC_V17[0][0])
+    elif case == "no_runner_filter":
+        nb = _swap_literal(nb, "E.find = _find", pk.BENCH_E2_RUNNER[1][1], pk.BENCH_E2_RUNNER[1][0])
+    elif case == "no_ident":
+        del cells[_code_ix(nb, DUMP_TAGS[1])[0]]
+    elif case == "s1_kernel":
+        meta = dict(meta, kernel_sources=meta["kernel_sources"] + ["kratosyan/casmi-e1fpnet-s1"])
+    elif case == "megayak":
+        meta = dict(meta, dataset_sources=meta["dataset_sources"] + [MEGAYAK])
+    elif case == "s0_bank":
+        nb = _swap_cell(nb, pk.E1_OWN_MARK, "'H/holdout_H.pt'", "'S0/fpnet_S0.pt'")
+    elif case == "megayak_rows":
+        nb = _swap_literal(nb, "os.environ['CASMI_E2_NOFP_OURS'], None", "os.environ['CASMI_E2_NOFP_OURS'], None",
+                           "E.find('sim_rank_rows_nofp.npz'), None")
+    elif case == "no_health":
+        del cells[_code_ix(nb, f"{pk.BENCH_HEALTH_MARK}: ours ")[0]]
+    elif case == "health_moved":
+        cells.insert(_code_ix(nb, pk.BENCH_CHECK_MARK)[0], cells.pop(_code_ix(nb, f"{pk.BENCH_HEALTH_MARK}: pubchem ")[0]))
+    elif case == "health_e2_late":
+        h = cells.pop(_code_ix(nb, f"{pk.BENCH_HEALTH_MARK}: engine2 ")[0])
+        cells.insert(_code_ix(nb, f"{pk.BENCH_HEALTH_MARK}: ours ")[0] + 1, h)
+    elif case == "no_gl_budget":
+        nb = _swap_cell(nb, pk.BENCH_GL_AT, pk.BENCH_GL[0][1], pk.BENCH_GL_AT)
+    elif case == "ice_budget_after":
+        nb = _swap_cell(nb, pk.BENCH_COMP_MARK, pk.BENCH_ICE_AT, "TOPN, ICE_LAM, ICE_PC = 60, 1.0, True\n")
+    elif case == "answers":                                # ответы бенчмарка в строковой константе кода
+        cells.insert(1, dict(cell_type="code", metadata={}, outputs=[], execution_count=None,
+                             source=["_a = find('bench_answers.csv')  # комментарий bench_answers сам по себе не ошибка\n"]))
+    with pytest.raises(ValueError, match="bench_answers" if case == "answers" else "--bench"):
+        pk.check_bench(nb, meta, args)
+
+
+def _bench_kernel_dir(root, files=None, layout="notebooks", drop_st=None):
+    """Выход кернела kratosyan/casmi-bench (раскладка notebooks/<owner>/<slug> или /kaggle/input/<slug>): файлы K1;
+    drop_st — счётчики удаления bench_info.json (по умолчанию — под игрушечный train test_bench_setup_on_fake_dir)."""
+    inp = root / "input"
+    d = inp / "notebooks" / "kratosyan" / "casmi-bench" if layout == "notebooks" else inp / "casmi-bench"
+    d.mkdir(parents=True)
+    test = pd.DataFrame(dict(molecule_id=["b_00000001", "b_00000001", "b_00000002"], spectrum_id=["s1", "s2", "s3"],
+                             precursor_mz=[181.05, 181.05, 195.08], adduct=["[M+H]+"] * 3, instrument_type=["timsTOF"] * 3))
+    test.to_parquet(d / "bench_test.parquet", index=False)
+    pd.DataFrame(dict(molecule_id=["b_00000001", "b_00000002"], smiles="CCO")).to_csv(d / "bench_sample_submission.csv",
+                                                                                     index=False)
+    (d / "bench_drop.json").write_text(json.dumps(files or dict(all=["AAAAAAAAAAAAAA"],
+                                                                 by_lib={"enveda-np-examples": ["BBBBBBBBBBBBBB"]})))
+    (d / "bench_mask.json").write_text(json.dumps(dict(c2b=["KC2B", "IKC2B"], c3=["KC3"])))
+    (d / "bench_info.json").write_text(json.dumps(dict(seed=0, counts={"1": 1, "3": 1}, drop=drop_st or dict(
+        rows=3, removed=2, removed_by_lib=1, collateral=0, n_all=1, n_by_lib={"enveda-np-examples": 1}, c1_starved=[]))))
+    (d / "bench_answers.csv").write_text("molecule_id,smiles\nb_00000001,CCO\n")
+    return inp, d
+
+
+def _toy_train(path, groups, dictionary=False):
+    """train.parquet: группы row group'ов из (ingest_lib, inchikey14) + колонки спектра; dictionary — строковые колонки
+    словарями (как pandas category: тип в схеме arrow файла)."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    st = pa.dictionary(pa.int32(), pa.string()) if dictionary else pa.string()
+    schema = pa.schema([("ingest_lib", st), ("inchikey14", st), ("precursor_mz", pa.float64()),
+                        ("ms2_mzs", pa.list_(pa.float64()))])
+    with pq.ParquetWriter(path, schema) as w:
+        for g in groups:
+            w.write_table(pa.table(dict(ingest_lib=pa.array([r[0] for r in g]).cast(st),
+                                        inchikey14=pa.array([r[1] for r in g], pa.string()).cast(st),
+                                        precursor_mz=[float(i) for i in range(len(g))],
+                                        ms2_mzs=[[50.0, 60.0 + i] for i in range(len(g))]), schema=schema),
+                          row_group_size=len(g))
+
+
+@pytest.mark.parametrize("dictionary", [False, True])
+def test_bench_filter_train(dictionary, tmp_path):
+    """Фильтр train бенчмарка (функция ячейки настройки): уходит строка с inchikey14 из all (любая библиотека) и пара
+    (ingest_lib, inchikey14) из by_lib (класс 1: строки np-examples, копии в публичных библиотеках остаются); row group —
+    группа в группу (пустые пропускаются), схема и данные прочих строк — те же; счётчики сходятся, остаток проверен по
+    копии с диска; колонки-словари (pandas category) — так же."""
+    import pyarrow.parquet as pq
+    f = _bench_fn("_bench_filter_train")
+    A, B, C = "AAAAAAAAAAAAAA", "BBBBBBBBBBBBBB", "CCCCCCCCCCCCCC"
+    src, dst = tmp_path / "train.parquet", tmp_path / "out" / "train.parquet"
+    _toy_train(src, [[("gnps", A), ("enveda-np-examples", A), ("enveda-np-examples", B), ("massbank", B), ("gnps", C),
+                      ("gnps", None)],
+                     [("enveda-np-examples", A)],
+                     [("enveda-180", C), ("enveda-np-examples", C), ("riken", B)]], dictionary=dictionary)
+    st = f(str(src), str(dst), dict(all=[A], by_lib={"enveda-np-examples": [B], "riken": []}))
+    assert st == dict(row_groups=3, rows=10, kept=6, removed=4, removed_all=3, removed_by_lib_only=1, written=6, left=0)
+    pf = pq.ParquetFile(dst)
+    assert pf.num_row_groups == 2 and [pf.metadata.row_group(i).num_rows for i in range(2)] == [3, 3]
+    assert pf.schema_arrow == pq.ParquetFile(src).schema_arrow
+    t = pf.read().to_pylist()
+    assert [(r["ingest_lib"], r["inchikey14"]) for r in t] == [("massbank", B), ("gnps", C), ("gnps", None),
+                                                               ("enveda-180", C), ("enveda-np-examples", C), ("riken", B)]
+    assert [r["ms2_mzs"] for r in t] == [[50.0, 63.0], [50.0, 64.0], [50.0, 65.0], [50.0, 60.0], [50.0, 61.0], [50.0, 62.0]]
+    st = f(str(src), str(tmp_path / "o2" / "t.parquet"), dict(all=[], by_lib={}))   # пустой drop — копия как есть
+    assert (st["kept"], st["removed"], pq.ParquetFile(tmp_path / "o2" / "t.parquet").num_row_groups) == (10, 0, 3)
+    st = f(str(src), str(tmp_path / "o3" / "t.parquet"), dict(all=[A, B, C], by_lib={}))   # всё ушло — пустая копия
+    n_rg = pq.ParquetFile(tmp_path / "o3" / "t.parquet").num_row_groups
+    assert (st["kept"], st["written"], st["left"], n_rg) == (1, 1, 0, 1)
+
+
+def _run_bench_setup(t_inp, work, tmp, comp):
+    """Блок BENCH ячейки настройки на поддельных /kaggle/input, /kaggle/working и /tmp/casmi_bench (COMP — каталог с
+    train.parquet конкурса); глобальные имена — как в ячейке настройки до него."""
+    work.mkdir(exist_ok=True)
+    src = (_bench_template().replace("/kaggle/input", str(t_inp)).replace("/kaggle/working", str(work))
+           .replace("/tmp/casmi_bench", str(tmp)))
+    g = {"os": os, "glob": glob, "json": json, "time": time, "T0": time.time(), "COMP": str(comp), "ICE_BUDGET": 5400,
+         "find": lambda p: str(comp / p),
+         "sha256": lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()}
+    exec(compile(src, "bench_setup", "exec"), g)
+    return g
+
+
+def test_bench_setup_on_fake_dir(tmp_path, monkeypatch):
+    """Блок BENCH ячейки настройки: COMP → /kaggle/working/pseudo_comp (тест и sample — копии файлов бенчмарка, train —
+    ссылка на отфильтрованную копию в /tmp), маски — BENCH_MASK и файл CASMI_BENCH_MASK (v2 — пустая, если её нет в
+    bench_mask.json), BENCH_INFO (sha256 файлов, размеры drop / mask, счётчики фильтра — те же, что у кернела бенчмарка,
+    бюджеты, bench_info.json) сериализуемо; ICE_BUDGET — × молекул / BENCH_REF_MOLS; ответы не читаются."""
+    monkeypatch.setenv("CASMI_BENCH_MASK", "unset")
+    inp, d = _bench_kernel_dir(tmp_path)
+    comp = tmp_path / "comp"
+    comp.mkdir()
+    _toy_train(comp / "train.parquet", [[("gnps", "AAAAAAAAAAAAAA"), ("enveda-np-examples", "BBBBBBBBBBBBBB"),
+                                         ("gnps", "BBBBBBBBBBBBBB")]])
+    work, tmp = tmp_path / "working", tmp_path / "tmp_bench"
+    g = _run_bench_setup(inp, work, tmp, comp)
+    pc = work / "pseudo_comp"
+    assert g["COMP"] == str(pc) and os.readlink(pc / "train.parquet") == str(tmp / "train.parquet")
+    assert (pc / "test.parquet").read_bytes() == (d / "bench_test.parquet").read_bytes()
+    assert (pc / "sample_submission.csv").read_bytes() == (d / "bench_sample_submission.csv").read_bytes()
+    assert pd.read_parquet(pc / "train.parquet").inchikey14.tolist() == ["BBBBBBBBBBBBBB"]
+    assert g["BENCH_MASK"] == {"c2b": {"KC2B", "IKC2B"}, "c3": {"KC3"}, "v2": set()}
+    assert os.environ["CASMI_BENCH_MASK"] == str(work / "bench_mask.json")
+    assert json.load(open(work / "bench_mask.json")) == {"c2b": ["IKC2B", "KC2B"], "c3": ["KC3"], "v2": []}
+    assert g["BENCH_MOLS"] == ["b_00000001", "b_00000002"] and g["BENCH_BUDGET_SCALE"] == 2 / pk.BENCH_REF_MOLS
+    assert g["ICE_BUDGET"] == round(5400 * 2 / pk.BENCH_REF_MOLS) == 27
+    info = g["BENCH_INFO"]
+    assert info["kernel"] == "kratosyan/casmi-bench" and info["dir"] == str(d)
+    assert info["drop"] == {"all": 1, "by_lib": {"enveda-np-examples": 1}} and info["mask"] == {"c2b": 2, "c3": 1, "v2": 0}
+    assert info["train"]["kept"] == info["train"]["written"] == 1 and info["train"]["removed"] == 2
+    assert info["info"]["seed"] == 0 and info["budget"] == dict(molecules=2, ref_molecules=pk.BENCH_REF_MOLS,
+                                                                scale=2 / pk.BENCH_REF_MOLS, ice=27)
+    assert set(info["sha256"]) == set(pk.BENCH_FILES) and "bench_answers.csv" not in info["sha256"]
+    json.dumps(info)
+    (d / "bench_mask.json").write_text(json.dumps(dict(c2b=["KC2B"], c3=["KC3"], v2=["KV2", "IKV2"])))
+    g = _run_bench_setup(inp, work, tmp, comp)                      # повторный запуск: ссылка пересоздаётся; маска v2
+    assert os.readlink(pc / "train.parquet") == str(tmp / "train.parquet")
+    assert g["BENCH_MASK"]["v2"] == {"KV2", "IKV2"} and json.load(open(work / "bench_mask.json"))["v2"] == ["IKV2", "KV2"]
+
+
+@pytest.mark.parametrize("case,match", [("no_mask", "файл"), ("two_tests", "файл"), ("clash", "find"),
+                                        ("no_kernel", "не подключён"), ("ambiguous", "неоднозначен"),
+                                        ("bad_drop", "формат drop"), ("drop_mismatch", "разошлось"),
+                                        ("no_drop_stats", "разошлось")])
+def test_bench_setup_asserts(case, match, tmp_path, monkeypatch):
+    """Громкие assert блока BENCH (вне try): нет файла бенчмарка или их два, в выходе — имя, которое find() ищет по всем
+    датасетам (train.parquet), кернел не подключён или его каталог неоднозначен, drop без by_lib, удаление строк train
+    разошлось со счётчиками кернела бенчмарка (или их нет в bench_info.json)."""
+    monkeypatch.setenv("CASMI_BENCH_MASK", "unset")
+    inp, d = _bench_kernel_dir(tmp_path, layout="flat" if case == "ambiguous" else "notebooks",
+                               drop_st=dict(rows=1, removed=0, removed_by_lib=0) if case != "drop_mismatch" else None)
+    comp = tmp_path / "comp"
+    comp.mkdir()
+    _toy_train(comp / "train.parquet", [[("gnps", "CCCCCCCCCCCCCC")]])
+    if case == "no_mask":
+        (d / "bench_mask.json").unlink()
+    elif case == "two_tests":
+        (d / "old").mkdir()
+        (d / "old" / "bench_test.parquet").write_bytes(b"x")
+    elif case == "clash":
+        (d / "train.parquet").write_bytes(b"x")
+    elif case == "no_kernel":
+        import shutil
+        shutil.rmtree(d)
+    elif case == "ambiguous":
+        (inp / "datasets" / "x" / "casmi-bench").mkdir(parents=True)
+    elif case == "bad_drop":
+        (d / "bench_drop.json").write_text(json.dumps(dict(all=[])))
+    elif case == "no_drop_stats":
+        (d / "bench_info.json").write_text(json.dumps(dict(seed=0)))
+    with pytest.raises(AssertionError, match=match):
+        _run_bench_setup(inp, tmp_path / "working", tmp_path / "tmp_bench", comp)
+
+
+def _bench_defs(g, *names):
+    """Функции names блока BENCH ячейки настройки — в пространство имён g (глобальные имена ноутбука — оттуда)."""
+    tree = ast.parse(_bench_template())
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+    assert len(fns) == len(names), names
+    exec(compile(ast.Module(fns, []), "bench_defs", "exec"), g)
+    return g
+
+
+def _run_bench_check(tmp_path, eng, pc, base, ours=True, pc_e1=True, sides=None, extra=None):
+    """Ячейка контроля бенчмарка на игрушечных списках; ours — в сборке есть OURS (OURS_SRC, его список), pc_e1 —
+    PubChem-канал (PC_E1_INFO); sides — {файл: json} в /kaggle/working (по умолчанию — отчёты раннеров без утечек);
+    extra — ещё глобальные имена (E1_OWN_INFO, BENCH_E1_GEN, BENCH_INFO, BENCH_MOLS); bench_health — из ячейки настройки,
+    молекулы бенчмарка — молекулы BASE."""
+    work = tmp_path / "working"
+    work.mkdir(exist_ok=True)
+    for f in work.glob("*_bench.json"):
+        f.unlink()
+    for f, v in (sides if sides is not None else {
+            "eng_lists_bench.json": dict(pool_masked=2, dropped=0, mask=3),
+            "ours_lists_bench.json": dict(external_masked=2, pool=10, leaks=0, lit_c2b=1),
+            "pc_lists_bench.json": dict(pool_rows_masked=1)}).items():
+        (work / f).write_text(json.dumps(v))
+    g = {"json": json, "BENCH_MASK": {"c2b": {"KC2B"}, "c3": {"KC3"}, "v2": {"KV2"}}, "BENCH_INFO": {}, "ENG": eng,
+         "PC": pc, "BASE": base, "OURS": {"m1": ["X"]} if ours else {}, "BENCH_MOLS": sorted(base),
+         "BENCH_MIN_LISTS": pk.BENCH_MIN_LISTS, **(dict(OURS_SRC="") if ours else {}),
+         **(dict(PC_E1_INFO={}) if pc_e1 else {}), **(extra or {})}
+    _bench_defs(g, "bench_health")
+    exec(compile(pk.BENCH_CHECK_CELL.replace("/kaggle/working", str(work)), "bench_check", "exec"), g)
+    return g
+
+
+def test_bench_check_cell(tmp_path):
+    """Ячейка контроля: Engine 2 / OURS — без c2b ∪ c3, пул Engine 1 — без c2b ∪ c3 ∪ v2, PubChem — без c3 (c2b и v2
+    законны), сгенерированные Engine 1 ('|gen') — только счётчик; каждый подпроцесс сборки отчитался о маске — и с пустым
+    списком (сбой подпроцесса); BASE — список у доли ≥ BENCH_MIN_LISTS молекул; снимок ключей хвоста BASE и
+    сгенерированных — для дампа. Утечка, отчёта нет или BASE пуст — AssertionError."""
+    eng = {"m1": {"smiles": ["a", "b"], "keys": ["K1", "K2"]}, "m2": {"smiles": [], "keys": []}}
+    pc = {"m1": {"pc": ["c", "d"], "pc_keys": ["KC2B", "KV2"]}}
+    base = {"m1": (["a", "g"], ["K1", "KC3"], 0.5, [1.0, 0.5], ["C2", "C2|gen"])}
+    g = _run_bench_check(tmp_path, eng, pc, base, extra=dict(n_err=0))
+    assert g["BENCH_INFO"]["leaks"] == dict(engine2=0, pubchem=0, engine1=0, ours=0)
+    assert (g["BENCH_INFO"]["check"]["pubchem_c2b"], g["BENCH_INFO"]["check"]["pubchem_v2"]) == (1, 1)
+    assert g["BENCH_INFO"]["check"]["engine1_generated"] == 1 and g["BENCH_INFO"]["check"]["engine1_errors"] == 0
+    assert g["BASE_TAIL_KEYS"] == {"m1": ["K1", "KC3"]} and g["BASE_GEN"] == {"m1": ["KC3"]}
+    assert g["BENCH_INFO"]["health"]["base"] == dict(lists=1, molecules=1, report=None)
+    for kw in (dict(eng={"m1": {"smiles": ["a"], "keys": ["KC2B"]}}), dict(pc={"m1": {"pc": ["c"], "pc_keys": ["KC3"]}}),
+               dict(base={"m1": (["a"], ["KC2B"], 0.5, [1.0], ["C2"])}),
+               dict(base={"m1": (["a"], ["KV2"], 0.5, [1.0], ["C2"])}),          # v2 — вне окон Engine 1
+               dict(base={"m1": ([], [], 0.0, [], [])}),                           # BASE пуст (Engine 1 упал)
+               dict(sides={"eng_lists_bench.json": dict(pool_masked=0, dropped=0, mask=3),
+                           "ours_lists_bench.json": dict(leaks=1), "pc_lists_bench.json": dict(pool_rows_masked=1)}),
+               dict(sides={"ours_lists_bench.json": dict(leaks=0), "pc_lists_bench.json": dict(pool_rows_masked=1)}),
+               dict(sides={"eng_lists_bench.json": dict(pool_masked=0, dropped=0, mask=3),
+                           "ours_lists_bench.json": dict(leaks=0)}),
+               dict(sides={"eng_lists_bench.json": dict(pool_masked=0, dropped=0, mask=3),
+                           "pc_lists_bench.json": dict(pool_rows_masked=1)}),
+               # сбой подпроцессов (ячейки движков его глотают: пустые списки, отчёта нет) — не проходит
+               dict(eng={"m1": {"smiles": [], "keys": []}}, pc={}, ours=False, sides={}),
+               dict(pc={}, sides={"eng_lists_bench.json": dict(pool_masked=0, dropped=0, mask=3),
+                                  "ours_lists_bench.json": dict(leaks=0)})):
+        with pytest.raises(AssertionError, match="BENCH"):
+            _run_bench_check(tmp_path, **dict(dict(eng=eng, pc=pc, base=base), **kw))
+    # в сборке нет OURS и PubChem-канала: их отчёты не нужны, Engine 2 — нужен
+    _run_bench_check(tmp_path, eng, {}, base, ours=False, pc_e1=False,
+                     sides={"eng_lists_bench.json": dict(pool_masked=0, dropped=0, mask=3)})
+    # E1-lite: сгенерированные — по BENCH_E1_GEN ячейки BASE (pid < 0), а не по форме; маска движка обязана стоять
+    base1 = {"m1": (["a", "g"], ["K1", "KC3"], 0.5, [1.0, 0.5], ["C2", "C2"])}
+    g = _run_bench_check(tmp_path, eng, pc, base1, extra=dict(E1_OWN_INFO={}, BENCH_E1_GEN={"m1": ["KC3"]},
+                                                               BENCH_INFO={"e1_pool_rows_masked": 3}))
+    assert g["BENCH_INFO"]["check"]["engine1_generated"] == 1 and g["BASE_GEN"] == {"m1": ["KC3"]}
+    for extra in (dict(E1_OWN_INFO={}, BENCH_E1_GEN={"m1": []}, BENCH_INFO={"e1_pool_rows_masked": 3}),
+                  dict(E1_OWN_INFO={}, BENCH_E1_GEN={"m1": ["KC3"]}, BENCH_INFO={}),
+                  dict(E1_OWN_INFO={}, BENCH_INFO={"e1_pool_rows_masked": 3})):
+        with pytest.raises(AssertionError, match="BENCH"):
+            _run_bench_check(tmp_path, eng, pc, base1 if "BENCH_E1_GEN" in extra else base, extra=extra)
+
+
+def test_bench_health(tmp_path):
+    """bench_health (ячейка настройки; ячейки BENCH-HEALTH после движков): список у доли ≥ BENCH_MIN_LISTS молекул
+    бенчмарка, отчёт раннера прочитан, поля need есть, поля zero — нули; сводка — BENCH_INFO['health']. Иначе
+    AssertionError (сбой подпроцесса: пустые списки, нет отчёта)."""
+    rep = tmp_path / "x_bench.json"
+    rep.write_text(json.dumps(dict(pool_masked=3, leaks=0)))
+    mols = [f"b_{i}" for i in range(10)]
+    g = _bench_defs({"json": json, "BENCH_MOLS": mols, "BENCH_MIN_LISTS": 0.9, "BENCH_INFO": {}}, "bench_health")
+    lists = {m: ["x"] for m in mols[:9]}
+    h = g["bench_health"]("engine2", dict(lists, b_9=[]), str(rep), need=("pool_masked",), zero=("leaks",))
+    assert h == dict(lists=9, molecules=10, report=dict(pool_masked=3, leaks=0))
+    assert g["BENCH_INFO"]["health"]["engine2"] == h
+    g["bench_health"]("pubchem", {m: {"pc": []} for m in mols})          # PubChem: запись есть, список может быть пуст
+    for args, kw in (((dict(list(lists.items())[:8]),), {}),                       # 8 из 10 < 0.9
+                     (({},), {}),                                                  # сбой: списков нет
+                     ((lists, str(tmp_path / "none.json")), dict(need=("pool_masked",))),   # отчёта нет
+                     ((lists, str(rep)), dict(need=("dropped",))),
+                     ((lists, str(rep)), dict(zero=("pool_masked",)))):
+        with pytest.raises(AssertionError, match="не отработал"):
+            g["bench_health"]("x", *args, **kw)
+
+
+def test_bench_engine2_pool_block(tmp_path, monkeypatch):
+    """Правка build_pool Engine 2: записи пула с ключом из c2b ∪ c3 (файл CASMI_BENCH_MASK) — не в пуле (good = False),
+    счётчик — BENCH_POOL_MASKED модуля; без переменной окружения — всё как было."""
+    block = textwrap.dedent(pk.BENCH_E2_POOL[0][1])
+    keys = np.array(["K1", "KC2B", "IKC3", "K4"], dtype=object)
+    mass = np.array([100.0, 200.0, np.nan, 300.0])
+    mask = tmp_path / "mask.json"
+    mask.write_text(json.dumps(dict(c2b=["KC2B"], c3=["IKC3"])))
+    logs = []
+    for env, want, n in ((None, [True, True, False, True], 0), (str(mask), [True, False, False, True], 2)):
+        if env:
+            monkeypatch.setenv("CASMI_BENCH_MASK", env)
+        else:
+            monkeypatch.delenv("CASMI_BENCH_MASK", raising=False)
+        g = {"np": np, "pd": pd, "os": os, "keys": keys, "mass": mass, "log": logs.append}
+        exec(compile(block, "e2_pool", "exec"), g)
+        assert g["good"].tolist() == want and g["BENCH_POOL_MASKED"] == n
+    assert logs == ["BENCH: masked pool structures 0", "BENCH: masked pool structures 2"]
+
+
+@needs_src
+def test_bench_engine2_runner(tmp_path, monkeypatch):
+    """Раннер Engine 2 сборки бенчмарка на заглушке движка: E.main получает строки nofp из CASMI_E2_NOFP_OURS, кандидаты
+    с ключом из масок сняты с выхода (страховка), отчёт — eng_lists_bench.json (pool_masked движка, dropped, mask)."""
+    nb, _ = _build(M7 + BENCH)
+    src = _eng_sources(nb)
+    d = tmp_path / "eng"
+    d.mkdir()
+    for k, v in src.items():
+        (d / k).write_text(v)
+    rec = tmp_path / "main_args.json"
+    stub = _engine_stub(src, rec).replace("POOL = {'smiles': []}", "POOL = {'smiles': ['A', 'KC3', 'B', 'KC2B']}")
+    stub = stub.replace("    return {}, [], {'pv': {}, 'ours': {}, 'pair_lambda': {}}\n",
+                        "    import numpy as np\n"
+                        "    return {}, [dict(mid='m1', cand=np.arange(4))], {'pv': None, 'ours': {'m1': np.array([4., 3, 2, 1])}}\n"
+                        "BENCH_POOL_MASKED = 5\n")
+    (d / "casmi_engine.py").write_text(stub)
+    mask = tmp_path / "mask.json"
+    mask.write_text(json.dumps(dict(c2b=["KC2B"], c3=["KC3"])))
+    rows = tmp_path / "sim_rank_rows_nofp_ours.npz"
+    rows.write_bytes(b"x")
+    out = tmp_path / "lists.json"
+    env = dict(os.environ, CASMI_BENCH_MASK=str(mask), CASMI_E2_NOFP_OURS=str(rows))
+    r = subprocess.run([sys.executable, str(d / "eng_runner.py"), "t", "tr", "ss", str(out)], capture_output=True,
+                       text=True, timeout=120, cwd=str(d), env=env)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert json.load(open(rec)) == dict(ours=str(rows), pv=None, fp=[], pair=None)
+    assert json.load(open(out)) == {"m1": {"smiles": ["A", "B"], "keys": ["A", "B"]}}
+    assert json.load(open(tmp_path / "lists_bench.json")) == dict(pool_masked=5, dropped=2, mask=2)
+    env.pop("CASMI_BENCH_MASK")                                          # без маски — прежний выход
+    r = subprocess.run([sys.executable, str(d / "eng_runner.py"), "t", "tr", "ss", str(out)], capture_output=True,
+                       text=True, timeout=120, cwd=str(d), env=env)
+    assert r.returncode == 0 and json.load(open(out))["m1"]["smiles"] == ["A", "KC3", "B", "KC2B"]
+
+
+def test_bench_ours_block(tmp_path, monkeypatch):
+    """Правка раннера OURS: из внешнего пула уходят COCONUT с ключом метрики или inchikey14 из c2b ∪ c3 и записи литслоя
+    ('PC:…') из c3; у c2b из COCONUT возвращается копия литслоя (structure_meta её отбросила); отчёт пула —
+    <OURS_OUT>_bench.json (утечки — по тому же правилу)."""
+    block = textwrap.dedent(pk.BENCH_OURS[0][1])
+    mask = tmp_path / "mask.json"
+    mask.write_text(json.dumps(dict(c2b=["K2B", "IK2B"], c3=["K3", "IK3"])))
+    monkeypatch.setenv("CASMI_BENCH_MASK", str(mask))
+    monkeypatch.setenv("OURS_OUT", str(tmp_path / "ours_lists.json"))
+    cols = ["metric_key", "inchikey14", "smiles", "formula", "mass"]
+    coco = pd.DataFrame([["K1", "IK1", "a", "F", 1.0], ["K2B", "IK2B", "b", "F", 2.0], ["X3", "IK3", "c", "F", 3.0]],
+                        columns=cols)
+    lit_all = pd.DataFrame([["PC:IK2B", "IK2B", "b2", "F", 2.0, 1], ["PC:IK3", "IK3", "c2", "F", 3.0, 0],
+                            ["PC:IK5", "IK5", "e", "F", 5.0, 0], ["PC:IK1", "IK1", "a2", "F", 1.0, 1]],
+                           columns=cols + ["in_coconut"])
+    external = pd.concat([coco, lit_all.loc[lit_all.in_coconut == 0, cols]], ignore_index=True)
+
+    def build_pool(cache, mask_, ext, meta):
+        return SimpleNamespace(keys=ext["metric_key"].to_numpy(), ik14=ext["inchikey14"].to_numpy())
+    g = {"json": json, "os": os, "np": np, "pd": pd, "external": external, "lit": lit_all, "cache": None,
+         "struct_meta": None, "features": SimpleNamespace(build_pool=build_pool)}
+    exec(compile(block, "ours_bench", "exec"), g)
+    assert g["external"]["metric_key"].tolist() == ["K1", "PC:IK5", "PC:IK2B"]
+    rep = json.load(open(tmp_path / "ours_lists_bench.json"))
+    assert rep == dict(external_masked=3, pool=3, leaks=0, lit_c2b=1)
+    monkeypatch.delenv("CASMI_BENCH_MASK")                          # без маски — внешний пул как был, отчёта нет
+    (tmp_path / "ours_lists_bench.json").unlink()
+    g = dict(g, external=external.copy())
+    exec(compile(block, "ours_bench", "exec"), g)
+    assert g["external"].equals(external) and not (tmp_path / "ours_lists_bench.json").exists()
+
+
+def test_bench_pc_v17_pool_keys(tmp_path, monkeypatch):
+    """Правка V17_PATCH: pool_keys воркера PubChem — без c2b (законный кандидат PubChem) и с c3 (исключён везде)."""
+    v17 = pk.BENCH_PC_V17[0][1]
+    mask = tmp_path / "mask.json"
+    mask.write_text(json.dumps(dict(c2b=["P2B"], c3=["Q3"])))
+    W = {}
+
+    def init0(*a):
+        W["pool_keys"] = {"P1", "P2B"}
+    src = "def init_worker(pc_dir, bits_path, pool_meta_path, code_dir=None):\n" + v17
+    g = {"os": os, "_W": W, "_init_worker0": init0}
+    exec(compile(src, "v17", "exec"), g)
+    monkeypatch.setenv("CASMI_BENCH_MASK", str(mask))
+    g["init_worker"]("pc", "bits", "meta")
+    assert W["pool_keys"] == {"P1", "Q3"}
+    monkeypatch.delenv("CASMI_BENCH_MASK")
+    g["init_worker"]("pc", "bits", "meta")
+    assert W["pool_keys"] == {"P1", "P2B"}
+
+
+@needs_src
+def test_bench_pc_channel_end_to_end(tmp_path, monkeypatch):
+    """Ячейки PC-E1 (--holdout-models: оба слота — H) и канала E006 сборки бенчмарка на игрушечных входах (как
+    test_pc_e1_runner_end_to_end): с маской аспирин (в пуле, c2b) попадает в список PubChem своей молекулы, а его строка
+    пула — не в best_pool_fz (окно из одних масок → NaN); изомер кофеина вне пула (c3) не попадает никуда; отчёт
+    раннера — pc_lists_bench.json. Без маски — как прежде."""
+    pytest.importorskip("rdkit")
+    torch = pytest.importorskip("torch")
+    from prepare_kaggle_pcchan import TOY_POOL, TOY_PUBCHEM, _mass, _spectra
+
+    from casmi.e1 import chem as e1chem
+    from casmi.e1 import fpnet as e1fpnet
+    t = _pc_e1_inputs(tmp_path, port=config.PROJECT_ROOT / "src" / "casmi" / "e1")
+    bits = np.arange(0, e1chem.FP_RAW_BITS, 256)
+    torch.manual_seed(0)
+    e1fpnet.save_ckpt(str(t["k0"] / "H" / "holdout_H.pt"), e1fpnet.FPNet(len(bits), d=16, layers=1, heads=2), step=1)
+    pool = t["pool"]
+    pm = pd.DataFrame({"smiles": TOY_POOL, "mass": [_mass(s) for s in TOY_POOL],
+                       "key": [e1chem.score_key(s) for s in TOY_POOL]}).sort_values("mass", kind="stable")
+    pm.to_parquet(pool / "pool_meta.parquet")
+    np.save(pool / "fp_bits.npy", bits)
+    np.save(pool / "pool_fp.npy", np.packbits(np.stack([e1chem.raw_fingerprint(s)[bits] for s in pm.smiles]), axis=1))
+    store = t["pop"] / "casmi26-pubchem-tier"
+    store.mkdir()
+    mass = np.array([_mass(s) for s in TOY_PUBCHEM])
+    order = np.argsort(mass, kind="stable")
+    raw = [TOY_PUBCHEM[i].encode() for i in order]
+    np.save(store / "pc_mass.npy", mass[order])
+    np.save(store / "pc_off.npy", np.concatenate([[0], np.cumsum([len(b) for b in raw])]).astype(np.int64))
+    np.save(store / "pc_smiles.npy", np.frombuffer(b"".join(raw), np.uint8))
+    rng = np.random.default_rng(0)
+    for f in ("pc_lsid.npy", "pc_lpmid.npy"):
+        np.save(t["pop"] / f, rng.uniform(0, 8, len(TOY_PUBCHEM)).astype(np.float16))
+    comp = tmp_path / "comp"
+    comp.mkdir()
+    rows = []
+    for i, s in enumerate(["OCC(O)C(O)C(O)C(O)C=O", "CC(=O)OC1=CC=CC=C1C(=O)O", "CN1C=NC2=C1C(=O)N(C(=O)N2C)C"]):
+        rows += _spectra(f"m{i}", s, "[M-H]-" if i == 0 else "[M+H]+", rng)
+    pd.DataFrame(rows).to_parquet(comp / "test.parquet")
+    monkeypatch.setenv("CASMI_POP_LAM", "0.25")
+    monkeypatch.setenv("CASMI_POP_UNION", "200")
+    asp, iso = e1chem.score_key("CC(=O)OC1=CC=CC=C1C(=O)O"), e1chem.score_key("CC1=NC2=C(N1)C(=O)N(C)C(=O)N2C")
+    assert asp in set(pm.key) and iso not in set(pm.key)
+    mask = tmp_path / "mask.json"
+    mask.write_text(json.dumps(dict(c2b=[asp], c3=[iso])))
+    nb = _build(M7 + BENCH)[0]
+    res = {}
+    for name, env in (("bench", str(mask)), ("plain", None)):
+        work = tmp_path / f"working_{name}"
+        if env:
+            monkeypatch.setenv("CASMI_BENCH_MASK", env)
+        else:
+            monkeypatch.delenv("CASMI_BENCH_MASK", raising=False)
+        g = _run_pc_e1_cell(nb, t, work, monkeypatch, pool=pool, pc_dir=store)
+        assert {k: v["file"] for k, v in g["PC_E1_INFO"]["models"].items()} == {"fpnet_0.pt": "H/holdout_H.pt",
+                                                                                 "fpnet_1.pt": "H/holdout_H.pt"}
+        assert len({os.path.realpath(p) for p in pathlib.Path(g["V3MOD"]).iterdir()}) == 1
+        monkeypatch.chdir(work)
+        g.update(COMP=str(comp))
+        exec(compile(_cell(nb, pk.PC_RUN_OLD).replace("/kaggle/working", str(work)), "pc_channel", "exec"), g)
+        assert sorted(g["PC"]) == ["m0", "m1", "m2"], (g["rr"].stdout[-2000:], g["rr"].stderr[-3000:])
+        res[name] = (g["PC"], work)
+    pcb, work = res["bench"]
+    pcp, _ = res["plain"]
+    assert asp in pcb["m1"]["pc_keys"] and asp not in pcp["m1"]["pc_keys"]
+    assert not np.isfinite(pcb["m1"]["best_pool_fz"]) and np.isfinite(pcp["m1"]["best_pool_fz"])
+    assert all(iso not in v["pc_keys"] for v in pcb.values())
+    assert pcb["m2"]["best_pool_fz"] == pcp["m2"]["best_pool_fz"]
+    assert json.load(open(work / "pc_lists_bench.json")) == dict(pool_rows_masked=1)
+    assert json.load(open(res["plain"][1] / "pc_lists_bench.json")) == dict(pool_rows_masked=0)
+
+
+@needs_src
+def test_bench_engine1_world(tmp_path):
+    """Ячейки E1-OWN, кода движка, движка и BASE сборки бенчмарка (--holdout-models: банк — H) на игрушечном мире
+    (_e1own_world): маска c3 с ключом истинной m2 убирает её строку пула из окна (в BASE m2 её нет, кроме
+    сгенерированной), m7 не тронута; банк — H/holdout_H.pt."""
+    pytest.importorskip("torch")
+    pytest.importorskip("lightgbm")
+    pytest.importorskip("rdkit")
+    flags = M4 + ["--bench", "casmi-bench", "--holdout-models", "--e2-nofp-ours"]
+    import test_e1_sim as ts
+    from casmi.e1 import chem as e1chem
+    k2 = None
+    for sid, (smi, _) in ts.TRAIN.items():
+        if sid == 2:
+            k2 = e1chem.score_key(e1chem.standardize_smiles(smi))
+    between = (f"BENCH_MASK = {{'c2b': set(), 'c3': {{{k2!r}}}, 'v2': set()}}\nBENCH_INFO = {{}}\nimport atexit\n"
+               "atexit.register(lambda: json.dump(dict(gen=globals().get('BENCH_E1_GEN'), info=BENCH_INFO), "
+               "open('bench_e1.json', 'w')))\n")
+    r, out, t, w = _e1own_world(tmp_path, flags, between=between)
+    assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
+    assert out["info"]["s0"]["path"] == str(t["k0"] / "H" / "holdout_H.pt") and out["n_err"] == 0
+    assert "engine FP bank: our holdout H" in r.stdout and "BENCH: E1 pool rows masked (c2b + c3 + v2) 1" in r.stdout
+    smis, keys, _, _, forms = out["base"]["m2"]
+    assert all(k != k2 or f.endswith("|gen") for k, f in zip(keys, forms)), (keys, forms)
+    assert w["st"].loc[7, "key"] in out["base"]["m7"][1]
+    side = json.load(open(tmp_path / "working" / "bench_e1.json"))
+    assert side["info"] == {"e1_pool_rows_masked": 1} and sorted(side["gen"]) == ["m2", "m7"]
+    assert (k2 in keys) == (k2 in side["gen"]["m2"]) and all(f.endswith("|gen") == (k in side["gen"]["m2"])
+                                                             for k, f in zip(keys, forms))
+
+
+@needs_src
+def test_holdout_models_cells(tmp_path, monkeypatch):
+    """--holdout-models без бенчмарка (m7 + флаг): ячейка E1-OWN ищет H/holdout_H.pt, движок проверяет имя H, PubChem —
+    оба слота H из одного кернела (assert одной sha256 вместо двух); на поддельном /kaggle/input ячейка PC-E1 ссылается
+    обоими слотами на H; S1 не подключён."""
+    nb, meta = _build(M7 + ["--holdout-models"])
+    assert "kratosyan/casmi-e1fpnet-s1" not in meta["kernel_sources"]
+    e1 = _cell(nb, pk.E1_OWN_MARK)
+    assert "('H/holdout_H.pt', 'ranker_e1lite_v3.pkl')" in e1
+    eng = _cell(nb, E1_ENGINE_HEAD)
+    for _, new in pk.HOLDOUT_E1_ENGINE:
+        assert eng.count(new) == 1, new
+    pc = _cell(nb, pk.PC_E1_MARK)
+    assert pk.HOLDOUT_PC_SHA_NEW in pc and pk.HOLDOUT_PC_SHA_OLD not in pc
+    assert "PC_E1_KERNELS, PC_E1_MODELS, PC_E1_CODE = ('casmi-e1fpnet-hs0', 'casmi-e1fpnet-hs0'), ('H/holdout_H.pt', " \
+           "'H/holdout_H.pt')" in pc
+    assert pk.HOLDOUT_PC_DOC in _cell(nb, pk.PC_RUN_OLD)
+    pk.check_e1_own(nb)
+    t = _pc_e1_inputs(tmp_path)
+    g = _run_pc_e1_cell(nb, t, tmp_path / "working", monkeypatch)
+    v3mod = pathlib.Path(g["V3MOD"])
+    assert [os.readlink(v3mod / f) for f in ("fpnet_0.pt", "fpnet_1.pt")] == [str(t["k0"] / "H" / "holdout_H.pt")] * 2
+    assert {m["sha256"] for m in g["PC_E1_INFO"]["models"].values()} == {hashlib.sha256(b"h").hexdigest()}
+    nb0 = _build(M7)[0]                                                  # без флага: два одинаковых файла — assert
+    (t["k1"] / "S1" / "fpnet_S1.pt").write_bytes(b"s0")
+    with pytest.raises(AssertionError, match="один файл"):
+        _run_pc_e1_cell(nb0, t, tmp_path / "working2", monkeypatch)
+
+
+def _e2nofp_inputs(root, rows_slug="casmi-e2rows-long", owner="kratosyan"):
+    """/kaggle/input для ячейки E2-NOFP-OURS: выход кернела строк (notebooks/<owner>/<slug>: настоящий выход
+    e2rows.merge) и данные."""
+    inp = root / "input"
+    rwd = inp / "notebooks" / owner / rows_slug
+    rwd.mkdir(parents=True)
+    _e2rows_merge(rwd, root)
+    (inp / "datasets" / "prvsiyan" / "coconut-casmi26-candidates").mkdir(parents=True)
+    return dict(inp=inp, rwd=rwd)
+
+
+def _run_e2nofp_cell(nb, t, work):
+    work.mkdir(exist_ok=True)
+    src = _cell(nb, pk.E2NOFP_OURS_MARK).replace("/kaggle/input", str(t["inp"])).replace("/kaggle/working", str(work))
+    g = {"os": os, "glob": glob, "json": json, "time": time, "T0": time.time(),
+         "sha256": lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()}
+    exec(compile(src, "e2nofp", "exec"), g)
+    return g
+
+
+@needs_src
+def test_e2_nofp_ours_cell(tmp_path, monkeypatch):
+    """Ячейка E2-NOFP-OURS на поддельном /kaggle/input (настоящий выход e2rows.merge): путь строк nofp — в
+    CASMI_E2_NOFP_OURS, E2_NOFP_OURS_INFO (sha256, форма) — в run_manifest; megayak подключён, его файл где угодно,
+    файла нет или их два, чужие блоки — громкий assert."""
+    monkeypatch.setenv("CASMI_E2_NOFP_OURS", "unset")
+    nb, meta = _build(M7 + ["--e2-nofp-ours"])
+    assert meta["kernel_sources"][-1] == "kratosyan/casmi-e2rows-long" and MEGAYAK not in meta["dataset_sources"]
+    assert "e2_nofp_ours=E2_NOFP_OURS_INFO" in _cell(nb, pk.PC_OURS_MANIFEST_AT)
+    assert _code_ix(nb, pk.E2NOFP_OURS_MARK)[0] < _code_ix(nb, "ENG_FILES = {")[0]
+    t = _e2nofp_inputs(tmp_path)
+    g = _run_e2nofp_cell(nb, t, tmp_path / "working")
+    p = t["rwd"] / "sim_rank_rows_nofp_ours.npz"
+    assert os.environ["CASMI_E2_NOFP_OURS"] == str(p)
+    assert g["E2_NOFP_OURS_INFO"] == dict(kernel="kratosyan/casmi-e2rows-long", file="sim_rank_rows_nofp_ours.npz",
+                                          path=str(p), sha256=hashlib.sha256(p.read_bytes()).hexdigest(), shape=[20, 51])
+    import shutil
+    for case, match in (("megayak", "megayak"), ("megayak_file", "megayak"), ("two", "файл"), ("blocks", "блоки"),
+                        ("none", "файл"), ("clash", "find")):
+        tt = _e2nofp_inputs(tmp_path / case)
+        if case == "megayak":
+            (tt["inp"] / "datasets" / "megayak" / "casmi26-simulated-ranker-rows").mkdir(parents=True)
+        elif case == "megayak_file":
+            (tt["inp"] / "datasets" / "x").mkdir(parents=True)
+            (tt["inp"] / "datasets" / "x" / "sim_rank_rows_nofp.npz").write_bytes(b"x")
+        elif case == "two":
+            (tt["rwd"] / "old").mkdir()
+            shutil.copy(tt["rwd"] / "sim_rank_rows_nofp_ours.npz", tt["rwd"] / "old")
+        elif case == "blocks":
+            z = dict(np.load(tt["rwd"] / "sim_rank_rows_nofp_ours.npz"))
+            np.savez(tt["rwd"] / "sim_rank_rows_nofp_ours.npz", **dict(z, blocks=np.array(["base", "libx", "fragx", "anapol"])))
+        elif case == "none":
+            (tt["rwd"] / "sim_rank_rows_nofp_ours.npz").unlink()
+        elif case == "clash":
+            (tt["rwd"] / "train.parquet").write_bytes(b"x")
+        with pytest.raises(AssertionError, match=match):
+            _run_e2nofp_cell(nb, tt, tmp_path / case / "working")
+
+
+@needs_src
+def test_e2_nofp_ours_engine_and_check():
+    """--e2-nofp-ours в исходниках Engine 2: E.main — строки из переменной окружения, единственный fit_* — fit_rankers на
+    _ours_rows(…, 'sim_rank_rows_nofp_ours.npz') (строки megayak — assert); check_e2_nofp_ours ловит find() megayak,
+    вторую ячейку, ячейку после Engine 2 и чужой кернел; без флага --e2-nofp прежний."""
+    nb, _ = _build(M7 + ["--e2-nofp-ours", "kartu72/casmi-e2rows-long"])
+    src = _eng_sources(nb)
+    assert "os.environ['CASMI_E2_NOFP_OURS'], None, fp_models," in src["eng_runner.py"]
+    assert "E.find('sim_rank_rows_nofp.npz')" not in src["eng_runner.py"]
+    ns = {"os": os}
+    fn = next(n for n in ast.parse(src["casmi_engine.py"]).body if isinstance(n, ast.FunctionDef) and n.name == "_ours_rows")
+    exec(compile(ast.Module([fn], []), "ours_rows", "exec"), ns)
+    with pytest.raises(AssertionError, match="E2-NOFP-OURS: строки не наши"):
+        ns["_ours_rows"]("/x/sim_rank_rows_nofp.npz", "sim_rank_rows_nofp_ours.npz")
+    pk.check_e2_nofp_ours(nb, "kartu72/casmi-e2rows-long")
+    with pytest.raises(ValueError, match="ячейка ищет"):
+        pk.check_e2_nofp_ours(nb, "kratosyan/casmi-e2rows-long")
+    bad = _swap_literal(nb, "os.environ['CASMI_E2_NOFP_OURS'], None", "os.environ['CASMI_E2_NOFP_OURS'], None",
+                        "E.find('sim_rank_rows_nofp.npz'), None")
+    with pytest.raises(ValueError, match="не на наших строках"):
+        pk.check_e2_nofp_ours(bad, "kartu72/casmi-e2rows-long")
+    bad = copy.deepcopy(nb)
+    i = _code_ix(bad, pk.E2NOFP_OURS_MARK)[0]
+    bad["cells"].insert(_code_ix(bad, "ENG_FILES = {")[0] + 1, bad["cells"].pop(i))
+    with pytest.raises(ValueError, match="E2-NOFP-OURS"):
+        pk.check_e2_nofp_ours(bad, "kartu72/casmi-e2rows-long")
+    nb0, _ = _build(M7)
+    assert "E.find('sim_rank_rows_nofp.npz'), None, fp_models," in _eng_sources(nb0)["eng_runner.py"]
+
+
+def _toy_dump_scope(tmp_path, keys_mode="offline"):
+    """Глобальные имена ноутбука к ячейке дампа: списки движков, файлы сабмитов и pc_lists.json (PubChem до перестановки
+    ICE) в /kaggle/working, ICE / GL, BASE, te, chem (score_key, __file__), _form2, metric_identity с записью
+    PSEUDO-IDENT, модули gl_fuse / fuse с исходниками, константы."""
+    import importlib.util
+    work = tmp_path / "working"
+    work.mkdir()
+    mods = {}
+    for name in ("gl_fuse", "fuse"):
+        p = tmp_path / f"{name}.py"
+        p.write_text(f"def f():\n    return {name!r}\n")
+        spec = importlib.util.spec_from_file_location(f"toy_{name}", p)
+        mods[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mods[name])
+    chem_py = tmp_path / "chem.py"
+    chem_py.write_text("# chem порта\n")
+    calls = []
+
+    def ident(s):
+        calls.append(s)
+        return None if s == "bad" else (s.upper().replace("@", "").replace("/", "")[:14], (("C", len(s)),))
+    g = {"pd": pd, "json": json, "os": os, "time": time, "metric_identity": ident}
+    exec(compile(pk.PSEUDO_IDENT_CELL, "ident", "exec"), g)
+    for s in ("a", "b@", "e", "x", "bad"):                              # финальный проход уже посчитал эти ключи
+        g["metric_identity"](s)
+    pd.DataFrame(dict(molecule_id=["m1", "m2"], smiles=["a;b@;e", "x;y"])).to_csv(work / "submission.csv", index=False)
+    pd.DataFrame(dict(molecule_id=["m1", "m2"], smiles=["a;b@", "x"])).to_csv(work / "submission_reference.csv", index=False)
+    pd.DataFrame(dict(molecule_id=["m1", "m2"], smiles=["a", "x"])).to_csv(work / "submission_e004_control.csv",
+                                                                           index=False)
+    (work / "pc_lists.json").write_text(json.dumps({"m1": {"pc": ["p1", "p2"], "pc_keys": ["KP1", "KP2"],
+                                                           "pc_fz": [3.0, 2.0]}}))
+    (work / "ice_work").mkdir()
+    (work / "ice_work" / "ice_out.json.meta.json").write_text(json.dumps(dict(status="ok", n_mols_scored=1)))
+    g.update(PREFUSION_LISTS={"m1": ["a", "b@"], "m2": ["x"]}, BASE_TAIL_CANDIDATES={"m1": ["a", "b@", "c"], "m2": ["x"]},
+             FUSION_OVERFLOW={"m1": ["d/"]}, OURS={"m1": ["e", "a"]}, OURS_CONF={"m1": {"p1": 0.5, "margin": 1.0}},
+             ENG={"m1": {"smiles": ["b@", "z"], "keys": ["KB", "KZ"]}, "m2": {"smiles": [], "keys": []}},
+             PC={"m1": {"pc": ["p2", "p1"], "pc_keys": ["KP2", "KP1"], "pc_fz": [3.0, 2.0], "fz_top": 3.0,
+                        "best_pool_fz": 1.0, "S": 6.5, "top_pop": 5.0}},
+             te=pd.DataFrame(dict(molecule_id=["m1", "m1", "m2"], adduct=["[M+H]+", "[M-H]-", "[M-H]-"])),
+             ICE_SCORES={"m1": {"a": 1.0, "b@": None}}, GL_SCORES={"m1": {"a": 0.5}}, gl_of=lambda m: {"a": 0.5} if m == "m1" else {},
+             BASE={"m1": (["a", "b@"], ["KA", "KB"], 0.95), "m2": (["x"], ["KX"], 0.2)},
+             cands={"m1": ["a", "b@", "c"], "m2": ["x"]},
+             ALPHA=0.6, KRR=3.0, ICE_LAM=1.0, GL_LAM=1.0, LIB_TAU=0.9, OURS_GAP_BETA=1.0, REL_TH=600.0,
+             PC_E1_INFO={"rel_promo": 150.0}, GL_COVERED_ONLY="final", S_TAU=6.0, POP_TAU=5.0, SLOTS_AGG=[2, 4],
+             SLOTS_GENTLE=[4, 8], TOPN=60, POOLPOP_MU=0.15, CELL19_ICE=False, BASE_ICE=False, ICE_PC=True,
+             FACTORIAL_REPORT={"window": 40, "ice_fallback": True},
+             chem=SimpleNamespace(score_key=lambda s: "SK_" + s, __file__=str(chem_py)), _form2=lambda s: "F_" + s,
+             gl_fuse=mods["gl_fuse"], ice_fuse=mods["fuse"], rdkit=SimpleNamespace(__version__="2026.03.3"),
+             sha256=lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest())
+    return g, work, calls
+
+
+@needs_src
+@pytest.mark.parametrize("keys_mode", ["offline", "kernel"])
+def test_dump_cells_run_on_toy_scope(keys_mode, tmp_path, monkeypatch):
+    """Ячейки дампа K3 сборки m4-pseudo на игрушечных списках: ключи offline — даровые (Engine 2, PubChem и его выход до
+    перестановки), ident[0] у SMILES без стереометок, у прочих null (kernel — все в ядре); pc_raw — порядок раннера;
+    eng_keys, base_keys, ours_conf, ice_meta (порядок бюджета ICE по lib_max, вход ICE), gl_meta ([M+H]+), meta
+    (chem_sha256 — того chem.py, что импортирован), константы и исходники ячеек слияния; итоговый дамп — сабмит после
+    rank2."""
+    flags = M4 + PSEUDO + (["--dump-keys", "kernel"] if keys_mode == "kernel" else [])
+    nb, _ = _build(flags)
+    g, work, calls = _toy_dump_scope(tmp_path)
+    monkeypatch.chdir(work)
+    exec(compile(_cell(nb, DUMP_TAGS[0]).replace("/kaggle/working", str(work)), "dump", "exec"), g)
+    d, run = json.load(open(work / "pseudo_dump.json")), json.load(open(work / "pseudo_dump_run.json"))
+    sm = d["smiles"]
+    assert sorted(sm) == ["a", "b@", "c", "d/", "e", "p1", "p2", "x", "y", "z"]
+    if keys_mode == "offline":
+        assert {s: v["key"] for s, v in sm.items()} == {"a": "A", "b@": "KB", "c": None, "d/": None, "e": "E", "p1": "KP1",
+                                                        "p2": "KP2", "x": "X", "y": None, "z": "KZ"}
+        assert sm["c"]["ident"] is None and sm["b@"]["ident"] == ["B", [["C", 2]]]
+        assert run["keys"] == dict(smiles=10, free=4, from_ident=3, kernel_key=0, kernel_ident=0, ident=4, null_key=3)
+    else:
+        assert sm["c"]["key"] == "SK_c" and sm["d/"]["key"] == "SK_d/" and sm["a"]["key"] == "A"
+        assert sm["c"]["ident"] == ["C", [["C", 1]]] and set(calls) >= {"c", "d/", "y", "p1"}
+    assert all(v["formula"] == "F_" + s for s, v in sm.items())
+    assert d["lists"]["pubchem"] == {"m1": ["p2", "p1"]} and d["pc_raw"] == {"m1": ["p1", "p2"]}
+    assert d["pc_raw_fz"] == {"m1": [3.0, 2.0]} and d["eng_keys"] == {"m1": ["KB", "KZ"], "m2": []}
+    assert d["base_keys"] == {"m1": ["KA", "KB"], "m2": ["KX"]} and d["ours_conf"] == {"m1": {"p1": 0.5, "margin": 1.0}}
+    assert d["ice_meta"] == {"m1": dict(order=1, n_input=3, n_scored=2, n_finite=1),
+                             "m2": dict(order=0, n_input=1, n_scored=0, n_finite=0)}
+    assert d["gl_meta"] == {"m1": dict(mh=True, n_scored=1, n_finite=1), "m2": dict(mh=False, n_scored=0, n_finite=0)}
+    assert run["stage_meta"]["ice"] == dict(status="ok", n_mols_scored=1) and run["stage_meta"]["glacier"]["status"] == "missing"
+    assert d["meta"] == dict(keys_mode=keys_mode, chem_sha256=hashlib.sha256("# chem порта\n".encode()).hexdigest(),
+                             rdkit="2026.03.3", bench=False, holdout_models=False)
+    assert run["chem_file"] == str(tmp_path / "chem.py") and run["bench"] is None
+    assert set(d) == {"lists", "smiles", "ice", "gl", "lib_max", "pc_meta", "consts", "sources", "meta", "eng_keys",
+                      "base_keys", "pc_raw", "pc_raw_fz", "ours_conf", "ice_meta", "gl_meta"}
+    c = d["consts"]
+    assert (c["PC_REL_PROMO"], c["RANK2_MODE"], c["WINDOW"], c["ICE_FALLBACK"], c["REL_TH"], c["GL_COVERED_ONLY"]) == (
+        150.0, "rank2", 40, True, 600.0, "final")
+    assert (c["S_TAU"], c["POP_TAU"], c["SLOTS_AGG"], c["TOPN"], c["POOLPOP_MU"], c["CELL19_ICE"], c["BASE_ICE"]) == (
+        6.0, 5.0, [2, 4], 60, 0.15, False, False)
+    assert d["sources"]["gl_covered_cell"] == pk.GL_COVERED_CELL and d["sources"]["e2rank2_cell"] == pk.E2RANK2_CELL
+    assert d["sources"]["gl_fuse"] == "def f():\n    return 'gl_fuse'\n"
+    assert d["lists"]["submission.csv"] == {"m1": ["a", "b@", "e"], "m2": ["x", "y"]}
+    g["_st"] = dict(rows=2, guess=1)                                      # rank2 упал (--robust): _st частичный, файла нет
+    exec(compile(_cell(nb, DUMP_TAGS[2]).replace("/kaggle/working", str(work)), "final", "exec"), g)
+    assert json.load(open(work / "pseudo_dump_final.json")) == dict(
+        lists=dict(final={"m1": ["a", "b@", "e"], "m2": ["x", "y"]}), rank2_applied=False,
+        stats=dict(rank2=dict(rows=2, guess=1)))
+    (work / "probe_applied.txt").write_text(json.dumps(g["_st"]))        # ячейка rank2 дошла до конца
+    exec(compile(_cell(nb, DUMP_TAGS[2]).replace("/kaggle/working", str(work)), "final", "exec"), g)
+    assert json.load(open(work / "pseudo_dump_final.json"))["rank2_applied"] is True
+    assert "base_tail_keys" not in d                                      # снимок — только ячейкой контроля бенчмарка
+    g.update(BASE_TAIL_KEYS={"m1": ["KA", "KB", "KC"], "m2": ["KX"]}, BASE_GEN={"m1": ["KC"], "m2": []})
+    exec(compile(_cell(nb, DUMP_TAGS[0]).replace("/kaggle/working", str(work)), "dump", "exec"), g)
+    d = json.load(open(work / "pseudo_dump.json"))
+    assert d["base_tail_keys"] == {"m1": ["KA", "KB", "KC"], "m2": ["KX"]} and d["base_gen"] == {"m1": ["KC"], "m2": []}
+    assert d["base_keys"] == {"m1": ["KA", "KB"], "m2": ["KX"]}
+
+
+def test_pseudo_ident_cell_records():
+    """PSEUDO-IDENT: обёртка metric_identity возвращает то же и записывает результат (в т. ч. None); второго
+    «def metric_identity(» нет (scripts/pseudo_keys.py --nb берёт ячейку метрики как единственную с ним)."""
+    assert "def metric_identity(" not in pk.PSEUDO_IDENT_CELL and "def metric_identity(" in pk.PSEUDO_IDENT_AT
+    g = {"metric_identity": lambda s: None if s == "bad" else (s, ())}
+    exec(compile(pk.PSEUDO_IDENT_CELL, "ident", "exec"), g)
+    assert g["metric_identity"] is g["_pseudo_ident"]
+    assert g["metric_identity"]("a") == ("a", ()) and g["metric_identity"]("bad") is None
+    assert g["PSEUDO_IDENT"] == {"a": ("a", ()), "bad": None}

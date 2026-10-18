@@ -125,6 +125,37 @@ N кандидатов PubChem-канала (структуры вне пула)
    fp-models-v2 / ranker-features и megayak casmi26-simulated-ranker-rows отключены (и без --clean); check_clean — без
    строк megayak (allowlist, E2OWN_FORBIDDEN) + check_e2_own_fp (любая сборка с флагом). Несовместим с --e2-nofp.
 Без новых флагов сборка побайтно прежняя (c4/c10 — tests/test_prepare_e006.py).
+Офлайн-бенчмарк (docs/benchmark-plan.md, BM2 + ядро BM3; контракты K1–K3 там же):
+--bench KERNEL ('<owner>/<слаг>' или слаг; только с --clean, не с --pseudo и --pc-ours; модели — не видевшие структур
+   бенчмарка: с --e1-own / --pc-e1 — только с --holdout-models, не с --e1-bank, с --e2-nofp — только с --e2-nofp-ours):
+   прогон на бенчмарке из структур train — выходе CPU-кернела KERNEL (scripts/prepare_kaggle_bench.py: bench_test.parquet,
+   bench_sample_submission.csv, bench_drop.json, bench_mask.json, bench_info.json; ответы bench_answers.csv ноутбук не
+   читает). Машинерия PSEUDO (COMP → /kaggle/working/pseudo_comp, PSEUDO_PRE, PSEUDO_ENG_FILL, дамп), но train.parquet —
+   отфильтрованная копия (поток row group'ов pyarrow в /tmp; строка уходит, если её inchikey14 в drop['all'] или
+   (ingest_lib, inchikey14) в drop['by_lib']; assert по копии с диска: ни одной такой не осталось; счётчики удаления —
+   как у кернела бенчмарка, проверившего его по ключу метрики), а маски bench_mask.json (c2b — вне всех пулов, кроме
+   PubChem; c3 — вне всех; необязательная v2 — вне производных пула v2) — в каждом движке: Engine 1 (окна пула v2 без
+   строк c2b ∪ c3 ∪ v2, как DropPool casmi.e1.sim), PubChem-канал E006 (pool_keys: c2b и v2 — из пула, c3 — в
+   исключения; best_pool_fz — без строк c2b ∪ c3 ∪ v2), Engine 2 (пул без c2b ∪ c3 и они же сняты с выхода раннера),
+   OURS (COCONUT без c2b ∪ c3, литслой PubChem — без c3). Подпроцессам маска — файлом (CASMI_BENCH_MASK), каждая правка
+   встроенного кода — по якорю (ровно одно вхождение). Бюджеты ICE / GLACIER — × (молекул бенчмарка / BENCH_REF_MOLS):
+   покрыта та же доля молекул, что на скрытом тесте. Сразу после каждого движка-подпроцесса — BENCH-HEALTH (assert:
+   движок отработал — список у доли ≥ BENCH_MIN_LISTS молекул, отчёт раннера о маске; сбой подпроцесса ячейки движков
+   глотают). Ячейка контроля после BASE: кандидаты движков с маскированным ключом — assert 0 (сгенерированные Engine 1 —
+   только печать), снимок ключей хвоста BASE и сгенерированных — в дамп (base_tail_keys / base_gen).
+--holdout-models (только с --e1-own и --pc-e1, не с --e1-bank): банк Engine 1 — только H (H/holdout_H.pt выхода
+   первого кернела --e1-own: без фолда 0 и наших сплитов), PubChem-канал — H в обоих слотах (первый кернел --pc-e1; раннер
+   ждёт ровно два fpnet_*.pt — среднее двух копий есть H; assert «разные sha256» — только под этим флагом наоборот).
+--e2-nofp-ours [KERNEL] (только с --e2-nofp; по умолчанию casmi-e2rows-long): nofp-ранкер Engine 2 обучается на наших
+   строках sim_rank_rows_nofp_ours.npz выхода KERNEL (ячейка E2-NOFP-OURS: ровно один файл, формат по заголовкам npz,
+   путь — CASMI_E2_NOFP_OURS) вместо строк megayak (в их запросах — все структуры npx); датасет megayak отключён.
+--dump-keys offline|kernel (с --pseudo / --bench; по умолчанию offline): ключи SMILES дампа. Дамп (K3) — pseudo_dump.json
+   (списки до rank2, pc_raw, eng_keys, base_keys, ours_conf, ice_meta / gl_meta, meta, исходники ячеек слияния),
+   pseudo_dump_final.json (последней ячейкой — после rank2 и FILL: итоговый сабмит и rank2_applied — дошла ли ячейка
+   rank2 до конца) и pseudo_dump_run.json (прогон целиком: у шардов разное, а в дампе — только поля по молекулам и
+   общие). 'offline' — в ядре только даровые ключи
+   (pc_keys, ключи Engine 2, ключ метрики, уже посчитанный финальным проходом), прочие — scripts/pseudo_keys.py.
+   Сборки --pseudo меняются только этим дампом (их эталоны в тестах пересчитаны намеренно).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
    папка models/ (в results/ — одноимённый файл оценки, find нашего ноутбука взял бы первое совпадение).
@@ -156,15 +187,19 @@ N кандидатов PubChem-канала (структуры вне пула)
       [--pseudo kratosyan/casmi-pseudo --slug casmi26-clean-m6-pseudo --out clean_m6_pseudo]   # ворота: против m5a-pseudo
   python scripts/prepare_kaggle_e006.py ... <флаги m5a, --e2-nofp → --e2-own-fp> \\
       --slug casmi26-clean-m6a --out clean_m6a_kernel                   # m6 без PairTail (вклад PairTail — m6 − m6a)
+  python scripts/prepare_kaggle_e006.py ... <флаги m7> --bench kratosyan/casmi-bench --holdout-models \\
+      --e2-nofp-ours casmi-e2rows-long --slug casmi26-clean-m7-bench --out clean_m7_bench   # m7-H на бенчмарке (BM6)
 """
 from __future__ import annotations
 
 import argparse
 import ast
+import base64
 import json
 import re
 import sys
 import textwrap
+import zlib
 from pathlib import Path
 
 from casmi import config
@@ -385,8 +420,17 @@ print('PSEUDO: Engine 2 без списка:', len(_miss), _miss[:10], flush=Tru
 """
 PSEUDO_PRE_OLD = "    assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}\n"
 PSEUDO_PRE_NEW = "    assert comp == '/kaggle/working/pseudo_comp', comp   # PSEUDO: псевдотест\n"
-PSEUDO_DUMP = r'''# PSEUDO-DUMP (kratosyan): всё для офлайн-оценки вариантов финального слияния (scripts/pseudo_eval.py)
-import inspect
+PSEUDO_DUMP = r'''# PSEUDO-DUMP (kratosyan): всё для офлайн-оценки вариантов финального слияния (scripts/pseudo_eval.py; формат — K3 в
+# docs/benchmark-plan.md): списки до rank2, список PubChem до перестановки ICE / GL (pc_raw), ключи Engine 2 и BASE (на
+# бенчмарке — и хвоста BASE со сгенерированными Engine 1: base_tail_keys / base_gen), OURS_CONF, покрытие ICE / GL,
+# константы и исходники ячеек слияния. Ключи SMILES — по keys_mode: 'offline' — в ядре
+# только даровые (pc_keys PubChem-канала и ключи Engine 2 — тот же score_key; key = ident[0] у SMILES без стереометок
+# @ / \, если ключ метрики уже посчитан финальным проходом — PSEUDO_IDENT), прочие null: их досчитывает
+# scripts/pseudo_keys.py (RDKit 2026.3.3, chem.py с sha256 meta.chem_sha256); 'kernel' — недостающие считаются здесь
+# (~0.5 с на SMILES: на 141 молекуле было больше часа). Итоговый сабмит (после rank2 и FILL) — pseudo_dump_final.json,
+# сведения о прогоне целиком (счётчики ключей, мета ICE / GLACIER, BENCH_INFO) — pseudo_dump_run.json.
+import inspect, base64, math, zlib
+PSEUDO_KEYS_MODE = __KEYS_MODE__
 _lists = {}
 for _name, _d in (('prefusion', PREFUSION_LISTS), ('base_tail', BASE_TAIL_CANDIDATES), ('fusion_overflow', FUSION_OVERFLOW),
                   ('ours', globals().get('OURS', {}))):
@@ -395,10 +439,42 @@ _lists['engine'] = {str(k): v['smiles'] for k, v in ENG.items()}
 _lists['pubchem'] = {str(k): list(v.get('pc', [])) for k, v in PC.items()}
 for _f in ('submission.csv', 'submission_reference.csv', 'submission_e004_control.csv'):
     _lists[_f] = {str(r.molecule_id): str(r.smiles).split(';') for r in pd.read_csv(_f).itertuples(index=False)}
-_all = sorted({s for _d in _lists.values() for v in _d.values() for s in v if s})
+_pc_raw = {}                              # выход раннера PubChem: ячейка ICEBERG переставляет PC[m]['pc'] на месте
+if PC:
+    try:
+        _pc_raw = json.load(open('/kaggle/working/pc_lists.json'))
+    except Exception as _e:
+        print('PSEUDO-DUMP: pc_lists.json not read -> pc_raw empty:', repr(_e), flush=True)
+_free = {}                                # даровые ключи: их уже посчитали PubChem-канал и Engine 2
+_pairs = [(_v.get('pc') or [], _v.get('pc_keys') or []) for _v in list(PC.values()) + list(_pc_raw.values())]
+_pairs += [(_v.get('smiles') or [], _v.get('keys') or []) for _v in ENG.values()]
+for _ss, _ks in _pairs:
+    for _s, _k in zip(_ss, _ks):
+        if _s and _k:
+            _free.setdefault(_s, _k)
+_all = sorted({s for _d in list(_lists.values()) + [{k: v.get('pc') or [] for k, v in _pc_raw.items()}]
+               for v in _d.values() for s in v if s})
+_seen = globals().get('PSEUDO_IDENT') or {}
 _t0 = time.time()
-_smi = {s: dict(key=chem.score_key(s), formula=_form2(s), ident=metric_identity(s)) for s in _all}
-print('PSEUDO-DUMP: SMILES', len(_all), f'{time.time() - _t0:.0f}s', flush=True)
+_smi, _kst = {}, dict(smiles=len(_all), free=0, from_ident=0, kernel_key=0, kernel_ident=0, ident=0, null_key=0)
+for _s in _all:
+    _id, _k = _seen.get(_s), _free.get(_s)
+    _kst['free'] += _k is not None
+    if _k is None and _id is not None and not any(_c in _s for _c in '@/\\'):
+        _k = _id[0]
+        _kst['from_ident'] += 1
+    if PSEUDO_KEYS_MODE == 'kernel':
+        if _k is None:
+            _k = chem.score_key(_s)
+            _kst['kernel_key'] += 1
+        if _s not in _seen:
+            _id = metric_identity(_s)
+            _kst['kernel_ident'] += 1
+    _kst['ident'] += _id is not None
+    _kst['null_key'] += _k is None
+    _smi[_s] = dict(key=_k, formula=_form2(_s), ident=_id)
+print('PSEUDO-DUMP: SMILES', len(_all), '| keys_mode', PSEUDO_KEYS_MODE, json.dumps(_kst), f'{time.time() - _t0:.0f}s',
+      flush=True)
 _mols = sorted(set(te.molecule_id.astype(str)))
 _dump = dict(lists=_lists, smiles=_smi, ice={m: ICE_SCORES.get(m, {}) for m in _mols} if isinstance(ICE_SCORES, dict) else {},
              gl={m: gl_of(m) for m in _mols}, lib_max={str(k): float(v[2]) for k, v in BASE.items()},
@@ -406,13 +482,91 @@ _dump = dict(lists=_lists, smiles=_smi, ice={m: ICE_SCORES.get(m, {}) for m in _
              consts=dict(ALPHA=ALPHA, KRR=KRR, ICE_LAM=ICE_LAM, GL_LAM=GL_LAM, LIB_TAU=LIB_TAU,
                          OURS_GAP_BETA=globals().get('OURS_GAP_BETA')),
              sources={n: inspect.getsource(mod) for n, mod in (('gl_fuse', gl_fuse), ('ice_fuse', ice_fuse))})
+_fr = globals().get('FACTORIAL_REPORT') or {}   # окно и запасной ICE оверлея E006 (run_overlay)
+_dump['consts'].update(S_TAU=globals().get('S_TAU'), POP_TAU=globals().get('POP_TAU'), SLOTS_AGG=globals().get('SLOTS_AGG'),
+                       SLOTS_GENTLE=globals().get('SLOTS_GENTLE'), REL_TH=globals().get('REL_TH'),
+                       PC_REL_PROMO=globals().get('PC_REL_PROMO', __PC_REL_PROMO__), TOPN=globals().get('TOPN'),
+                       POOLPOP_MU=globals().get('POOLPOP_MU'), CELL19_ICE=globals().get('CELL19_ICE'),
+                       BASE_ICE=globals().get('BASE_ICE'), ICE_PC=globals().get('ICE_PC'),
+                       OURS_ALL_BETA=globals().get('OURS_ALL_BETA'), OURS_NOGL_BETA=globals().get('OURS_NOGL_BETA'),
+                       RANK2_MODE=__RANK2_MODE__, WINDOW=_fr.get('window'), ICE_FALLBACK=_fr.get('ice_fallback'))
+# исходники ячеек слияния сборщика (перестановка только покрытых, rank2) — переигровка берёт их отсюда, не из сборщика
+_dump['sources'].update({_n: zlib.decompress(base64.b64decode(_b)).decode() for _n, _b in __SOURCES__.items()})
+def _nfin(d):
+    """Число конечных скоров симулятора в {SMILES | ключ: скор | None}."""
+    n = 0
+    for v in (d or {}).values():
+        try:
+            n += v is not None and math.isfinite(float(v))
+        except (TypeError, ValueError):
+            pass
+    return n
+_ice_in = globals().get('cands') if isinstance(globals().get('cands'), dict) else {}     # вход ICE (ячейка ICEBERG)
+_ice_order = {str(m): i for i, m in enumerate(sorted(BASE, key=lambda m: BASE[m][2]))}   # её порядок под бюджет
+_ice_d = ICE_SCORES if isinstance(ICE_SCORES, dict) else {}
+_gl_d = GL_SCORES if isinstance(GL_SCORES, dict) else {}
+_mh = set(te.loc[te.adduct == '[M+H]+', 'molecule_id'].astype(str))
+_stage = {}
+for _sn, _p in (('ice', 'ice_work/ice_out.json.meta.json'), ('glacier', 'gl_work/gl_out.json.meta.json')):
+    try:
+        _stage[_sn] = json.load(open(_p))
+    except Exception as _e:
+        _stage[_sn] = dict(status='missing', error=repr(_e))
+_cf = getattr(chem, '__file__', None)     # chem.py, которым посчитаны ключи (Engine 1: MIT-порт)
+_dump.update(
+    meta=dict(keys_mode=PSEUDO_KEYS_MODE, chem_sha256=sha256(_cf) if _cf and os.path.isfile(_cf) else None,
+              rdkit=rdkit.__version__, bench=__BENCH__, holdout_models=__HOLDOUT__),
+    eng_keys={str(k): list(v.get('keys') or []) for k, v in ENG.items()},
+    base_keys={str(k): list(v[1]) for k, v in BASE.items()},
+    pc_raw={str(k): list(v.get('pc') or []) for k, v in _pc_raw.items()},
+    pc_raw_fz={str(k): list(v.get('pc_fz') or []) for k, v in _pc_raw.items()},
+    ours_conf={str(k): v for k, v in (globals().get('OURS_CONF') or {}).items()},
+    ice_meta={m: dict(order=_ice_order.get(m), n_input=len(_ice_in.get(m) or []), n_scored=len(_ice_d.get(m) or {}),
+                      n_finite=_nfin(_ice_d.get(m))) for m in _mols},
+    gl_meta={m: dict(mh=m in _mh, n_scored=len(_gl_d.get(m) or {}), n_finite=_nfin(_gl_d.get(m))) for m in _mols})
+_btk = globals().get('BASE_TAIL_KEYS')          # бенчмарк: снимок ячейки контроля — до обрезки BASE ячейкой ICE до 25
+if _btk is not None:                            # ключи хвоста BASE и сгенерированные Engine 1
+    _dump.update(base_tail_keys=_btk, base_gen=globals().get('BASE_GEN'))
 def _jd(o):
     try:
         return float(o)
     except Exception:
         return str(o)
 json.dump(_dump, open('/kaggle/working/pseudo_dump.json', 'w'), default=_jd)
+# прогон целиком (у шардов одного бенчмарка — разное, в дампе поля по молекулам и общие) — отдельным файлом: счётчики
+# ключей, chem.py, мета ICE / GLACIER, BENCH_INFO (фильтр train, маски, контроль)
+json.dump(dict(keys=_kst, chem_file=_cf, stage_meta=_stage, bench=globals().get('BENCH_INFO')),
+          open('/kaggle/working/pseudo_dump_run.json', 'w'), default=_jd)
 print('PSEUDO-DUMP written', os.path.getsize('/kaggle/working/pseudo_dump.json') // 1024, 'KB', flush=True)
+'''
+PSEUDO_DUMP_KEYS = ("offline", "kernel")   # keys_mode дампа (--dump-keys; по умолчанию offline)
+# метка ячейки, после которой встаёт PSEUDO-IDENT (ячейка метрики финального прохода: lru_cache metric_identity)
+PSEUDO_IDENT_AT = "@lru_cache(maxsize=150000)\ndef metric_identity(smiles):\n"
+PSEUDO_IDENT_CELL = r'''# PSEUDO-IDENT (kratosyan): metric_identity с записью результатов — дамп (PSEUDO-DUMP, keys_mode 'offline') берёт уже
+# посчитанные ключи метрики даром, а не считает их заново (канонизация таутомеров — ~0.5 с на SMILES). Поведение то же:
+# внутри — тот же lru_cache ячейки метрики; safe_extend / first_ranks, оверлей и rerank_row зовут metric_identity по
+# глобальному имени, то есть уже эту обёртку. Обёртка — присваиванием, не вторым def: scripts/pseudo_keys.py --nb берёт
+# ячейку метрики как единственную с определением metric_identity.
+PSEUDO_IDENT = {}
+_pseudo_metric_identity = metric_identity
+def _pseudo_ident(smiles):
+    out = _pseudo_metric_identity(smiles)
+    PSEUDO_IDENT[smiles] = out
+    return out
+metric_identity = _pseudo_ident
+print('PSEUDO-IDENT: metric_identity records its results for the dump', flush=True)
+'''
+PSEUDO_DUMP_FINAL = r'''# PSEUDO-DUMP-FINAL (kratosyan): итоговый submission.csv — после rank2 и предохранителя FILL, то есть ровно то, что уходит
+# в сабмит (K3): pseudo_dump_final.json {lists: {final: {mid: [SMILES]}}}; pseudo_eval.Replay.verify сверяет с ним
+# переигровку всей цепочки (PSEUDO-DUMP — список до rank2). rank2_applied — ячейка rank2 дошла до конца (последним шагом
+# пишет probe_applied.txt): при её сбое --robust возвращает submission.csv E006 (на бенчмарке IS_RERUN — сбой не роняет
+# прогон), файла нет, а _st — частичный; переигровка тогда берёт режим rank2 'off', а не RANK2_MODE сборки.
+_fin = {str(r.molecule_id): str(r.smiles).split(';') for r in pd.read_csv('submission.csv').itertuples(index=False)}
+_r2 = os.path.exists('probe_applied.txt')
+json.dump(dict(lists=dict(final=_fin), rank2_applied=_r2, stats=dict(rank2=globals().get('_st'))),
+          open('/kaggle/working/pseudo_dump_final.json', 'w'), default=str)
+print('PSEUDO-DUMP-FINAL written', len(_fin), 'rows | rank2 applied', _r2,
+      os.path.getsize('/kaggle/working/pseudo_dump_final.json') // 1024, 'KB', flush=True)
 '''
 
 
@@ -2002,6 +2156,463 @@ ATTRIBUTION_PC_E1 = """- dmitriigluzdov: PubChem popularity prior (`casmi26-pubc
   the casmi modules fpnet / chem / spectra are our MIT port of ahmedberatozer's code (`casmi-e1fpnet-code`).
 """
 
+# ---- --bench (BM2, docs/benchmark-plan.md; контракты K1–K3): прогон на бенчмарке из структур train --------------------
+# Вход — выход CPU-кернела <owner>/casmi-bench (scripts/prepare_kaggle_bench.py, K1). Машинерия PSEUDO (COMP →
+# /kaggle/working/pseudo_comp, PSEUDO_PRE, PSEUDO_ENG_FILL, дамп K3), но train.parquet — отфильтрованная копия (поток
+# row group'ов pyarrow в /tmp, не в выход кернела), а маски пулов bench_mask.json — в каждом движке: в ядре — BENCH_MASK
+# (Engine 1), подпроцессам — файл CASMI_BENCH_MASK (Engine 2, OURS, PubChem-канал E006). Правки встроенного кода — по
+# якорям (patch_literal / _subst: ровно одно вхождение), сами движки не переписываются. Маска v2 (необязательна,
+# расширение K1) — молекулы класса 2 без копии в COCONUT: в продакшне структуры вне train и COCONUT в пуле v2 нет, а тут у
+# неё осталась строка train-части статичного пула — она снимается только из производных пула v2 (окна Engine 1,
+# best_pool_fz и pool_keys PubChem-канала — как c2b); Engine 2 и OURS (bio, литслой) находят её законно.
+BENCH_FILES = ("bench_test.parquet", "bench_sample_submission.csv", "bench_drop.json", "bench_mask.json", "bench_info.json")
+BENCH_MASK_ENV = "CASMI_BENCH_MASK"
+BENCH_TRAIN = "/tmp/casmi_bench/train.parquet"             # копия train без структур бенчмарка (удаляется в конце)
+BENCH_REF_MOLS = 400                                       # молекул скрытого теста (CLAUDE.md): мера бюджетов ICE / GL
+BENCH_MIN_LISTS = 0.9                                      # доля молекул со списком движка (псевдотест: 95–99 %)
+BENCH_ICE_AT = "TOPN, ICE_LAM, ICE_BUDGET, ICE_PC = 60, 1.0, 5400, True\n"   # бюджет ICE — в ячейке настройки до COMP
+BENCH_COMP_MARK = "# BENCH (kratosyan): бенчмарк из структур train"
+BENCH_COMP_NEW = PSEUDO_COMP_OLD + r"""# BENCH (kratosyan): бенчмарк из структур train вместо test.parquet (выход CPU-кернела BENCH_KERNEL —
+# scripts/prepare_kaggle_bench.py; формат — K1 в docs/benchmark-plan.md): bench_test.parquet и bench_sample_submission.csv
+# — в pseudo_comp, как у PSEUDO; train.parquet — отфильтрованная копия без строк структур бенчмарка (bench_drop.json;
+# копия в /tmp — не в выход кернела, последняя ячейка её удаляет); маски пулов bench_mask.json (c2b — вне всех пулов,
+# кроме PubChem; c3 — вне всех; v2, если есть, — вне производных пула v2) — движкам: BENCH_MASK здесь (Engine 1), файл
+# CASMI_BENCH_MASK — подпроцессам (Engine 2, OURS, PubChem-канал). Бюджеты ICE / GLACIER — по размеру бенчмарка (доля
+# покрытых молекул как у скрытого теста из BENCH_REF_MOLS: ICE идёт по lib_max до конца бюджета). Ответы
+# bench_answers.csv ноутбук не читает. assert вне try: нет выхода кернела или файла, в нём имена, которые find() ищет по
+# всем датасетам, в копии train осталась строка бенчмарка, удаление разошлось со счётчиками кернела бенчмарка.
+import shutil
+import pyarrow.parquet as _bpq
+BENCH_KERNEL, BENCH_FILES, BENCH_FIND_NAMES = __KERNEL__, __FILES__, __FIND_NAMES__
+BENCH_TRAIN, BENCH_MASK_JSON = __TRAIN__, '/kaggle/working/bench_mask.json'
+BENCH_REF_MOLS, BENCH_MIN_LISTS = __REF_MOLS__, __MIN_LISTS__
+def _bench_input(ref):
+    '''Каталог выхода кернела ref ('<owner>/<slug>') в /kaggle/input (обе раскладки путей Kaggle): с владельцем в пути —
+    ровно один; без него — только если каталог со слагом один (иначе не ясно, чей). Нет или неоднозначно — assert.'''
+    _o, _s = ref.split('/')
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=_s)) if os.path.isdir(h)}, key=len)
+    assert _h, ('BENCH: не подключён', ref)
+    _own = [h for h in _h if h.rstrip('/').endswith('/' + _o + '/' + _s)]
+    assert len(_own) == 1 or (not _own and len(_h) == 1), ('BENCH: выход кернела неоднозначен', ref, _h)
+    return (_own or _h)[0]
+def _bench_filter_train(src, dst, drop):
+    '''Копия train.parquet без строк бенчмарка (K1): строка уходит, если её inchikey14 в drop['all'] или пара
+    (ingest_lib, inchikey14) в drop['by_lib']. Поток по row group'ам pyarrow: группа источника — одна группа копии
+    (читатели train идут по группам), в памяти — одна группа; колонки-словари (pandas category) сверяются по значениям.
+    → счётчики; assert по копии, перечитанной с диска: в ней нет ни одного inchikey14 из drop['all'] и ни одной пары из
+    by_lib, строк — сколько оставлено, строки сходятся.'''
+    import pyarrow as _pa, pyarrow.compute as _pc, pyarrow.parquet as _pq
+    def _plain(col):
+        return col.cast(col.type.value_type) if _pa.types.is_dictionary(col.type) else col
+    def _isin(col, values):
+        return _pc.fill_null(_pc.is_in(col, value_set=_pa.array(sorted(set(values)), col.type)), False)
+    def _hits(t):
+        ik, lib = _plain(t.column('inchikey14')), _plain(t.column('ingest_lib'))
+        m_all, m_lib = _isin(ik, drop['all']), None
+        for _l, _v in sorted((drop.get('by_lib') or {}).items()):
+            _x = _pc.and_(_pc.fill_null(_pc.equal(lib, _l), False), _isin(ik, _v))
+            m_lib = _x if m_lib is None else _pc.or_(m_lib, _x)
+        return m_all, m_lib
+    def _n(m):
+        return 0 if m is None else int(_pc.sum(m).as_py() or 0)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    pf = _pq.ParquetFile(src)
+    st = dict(row_groups=pf.num_row_groups, rows=0, kept=0, removed=0, removed_all=0, removed_by_lib_only=0, written=0,
+              left=0)
+    with _pq.ParquetWriter(dst, pf.schema_arrow, compression='zstd') as w:
+        for i in range(pf.num_row_groups):
+            t = pf.read_row_group(i)
+            m_all, m_lib = _hits(t)
+            m = m_all if m_lib is None else _pc.or_(m_all, m_lib)
+            t2 = t.filter(_pc.invert(m))
+            st['rows'] += t.num_rows
+            st['kept'] += t2.num_rows
+            st['removed'] += _n(m)
+            st['removed_all'] += _n(m_all)
+            if t2.num_rows:
+                w.write_table(t2, row_group_size=t2.num_rows)
+    st['removed_by_lib_only'] = st['removed'] - st['removed_all']
+    out = _pq.ParquetFile(dst)                    # копия с диска (две колонки): то, что прочтут движки
+    st['written'] = out.metadata.num_rows
+    st['left'] = sum(_n(_m) for i in range(out.num_row_groups)
+                     for _m in _hits(out.read_row_group(i, columns=['inchikey14', 'ingest_lib'])))
+    assert st['left'] == 0 and st['written'] == st['kept'] and st['kept'] + st['removed'] == st['rows'], \
+        ('BENCH: в копии train остались строки бенчмарка', st)
+    return st
+def bench_health(name, lists, report=None, need=(), zero=()):
+    '''Движок name отработал на бенчмарке: список (значение lists[mid]) непуст у доли ≥ BENCH_MIN_LISTS молекул
+    бенчмарка, отчёт раннера о маске report (файл <выход>_bench.json) прочитан, поля need в нём есть, поля zero — нули.
+    Ячейки движков глотают сбой подпроцесса (ENGINE / OURS / PUBCHEM CHANNEL FAILED → пустые списки), а дамп без движка —
+    не та конфигурация, что уходит в сабмит: assert сразу после движка. Сводка — BENCH_INFO['health'][name].'''
+    _r = None
+    if report is not None:
+        try:
+            _r = json.load(open(report))
+        except Exception as _e:
+            _r = dict(error=repr(_e))
+    _n = sum(bool(lists.get(_m)) for _m in BENCH_MOLS)
+    _h = BENCH_INFO.setdefault('health', {})[name] = dict(lists=_n, molecules=len(BENCH_MOLS), report=_r)
+    print('BENCH: health', name, json.dumps(_h, default=str), flush=True)
+    assert (_n >= BENCH_MIN_LISTS * len(BENCH_MOLS) and all((_r or {}).get(_f) is not None for _f in need)
+            and all((_r or {}).get(_f) == 0 for _f in zero)), ('BENCH: движок не отработал на бенчмарке', name, _h)
+    return _h
+_bd = _bench_input(BENCH_KERNEL)
+_bf = {}
+for _f in BENCH_FILES:
+    _h = glob.glob(os.path.join(_bd, '**', _f), recursive=True)
+    assert len(_h) == 1 and os.path.isfile(_h[0]), ('BENCH: файл', _f, _bd, _h)
+    _bf[_f] = _h[0]
+_clash = sorted(os.path.relpath(p, _bd) for p in glob.glob(os.path.join(_bd, '**', '*'), recursive=True)
+                if os.path.basename(p) in BENCH_FIND_NAMES)
+assert not _clash, ('BENCH: в выходе бенчмарка имена, которые find() ищет по всем датасетам', _clash)
+_drop, _mask = json.load(open(_bf['bench_drop.json'])), json.load(open(_bf['bench_mask.json']))
+assert {'all', 'by_lib'} <= set(_drop) and {'c2b', 'c3'} <= set(_mask), ('BENCH: формат drop / mask', sorted(_drop),
+                                                                          sorted(_mask))
+BENCH_MASK = {_k: {str(_x) for _x in _mask.get(_k) or ()} for _k in ('c2b', 'c3', 'v2')}
+BENCH_MOLS = sorted({str(_m) for _m in _bpq.read_table(_bf['bench_test.parquet'],
+                                                     columns=['molecule_id']).column(0).to_pylist()})
+BENCH_INFO = dict(kernel=BENCH_KERNEL, dir=_bd, sha256={_f: sha256(_p) for _f, _p in _bf.items()},
+                  drop=dict(all=len(_drop['all']), by_lib={_k: len(_v) for _k, _v in _drop['by_lib'].items()}),
+                  mask={_k: len(_v) for _k, _v in BENCH_MASK.items()}, info=json.load(open(_bf['bench_info.json'])))
+_t0 = time.time()
+BENCH_INFO['train'] = dict(_bench_filter_train(os.path.join(COMP, 'train.parquet'), BENCH_TRAIN, _drop),
+                           secs=round(time.time() - _t0))
+# удаление по ключу метрики проверил кернел бенчмарка (check_drop: ни одной строки структур 2/2b/3 по structures.parquet)
+# на том же train.parquet; здесь — то же удаление: счётчики строк совпадают (assert выше сверяет копию с drop, а не drop
+# с ключами метрики)
+_ref = BENCH_INFO['info'].get('drop') or {}
+_got = tuple(BENCH_INFO['train'][_k] for _k in ('rows', 'removed', 'removed_by_lib_only'))
+assert _got == tuple(_ref.get(_k) for _k in ('rows', 'removed', 'removed_by_lib')), \
+    ('BENCH: удаление строк train разошлось с кернелом бенчмарка (bench_info.json: drop)', _got, _ref)
+BENCH_BUDGET_SCALE = len(BENCH_MOLS) / BENCH_REF_MOLS     # ICE и GLACIER покрывают ту же долю молекул, что в продакшне
+ICE_BUDGET = round(ICE_BUDGET * BENCH_BUDGET_SCALE)
+BENCH_INFO['budget'] = dict(molecules=len(BENCH_MOLS), ref_molecules=BENCH_REF_MOLS, scale=BENCH_BUDGET_SCALE,
+                            ice=ICE_BUDGET)
+_pd = '/kaggle/working/pseudo_comp'; os.makedirs(_pd, exist_ok=True)
+if os.path.lexists(os.path.join(_pd, 'train.parquet')):
+    os.remove(os.path.join(_pd, 'train.parquet'))
+os.symlink(BENCH_TRAIN, os.path.join(_pd, 'train.parquet'))
+shutil.copy(_bf['bench_test.parquet'], os.path.join(_pd, 'test.parquet'))
+shutil.copy(_bf['bench_sample_submission.csv'], os.path.join(_pd, 'sample_submission.csv'))
+with open(BENCH_MASK_JSON, 'w') as _f:
+    json.dump({_k: sorted(_v) for _k, _v in BENCH_MASK.items()}, _f)
+os.environ['CASMI_BENCH_MASK'] = BENCH_MASK_JSON
+COMP = _pd
+print('BENCH: COMP ->', COMP, '| train', json.dumps(BENCH_INFO['train']), '| mask', BENCH_INFO['mask'], '| budget',
+      json.dumps(BENCH_INFO['budget']), flush=True)
+"""
+# Engine 1 (ячейка движка, в ядре): окна пула v2 без строк масок — как DropPool симуляции casmi.e1.sim
+BENCH_E1_AT = "L = Library('work'); P = Pool('work')\n"
+BENCH_E1_POOL = BENCH_E1_AT + r"""# BENCH (kratosyan): маски бенчмарка c2b ∪ c3 ∪ v2 (BENCH_MASK ячейки настройки) — строки пула v2 с этими ключами
+# выпадают из окон Engine (Engine.run, candidates и generate берут окна только через pool.window — как DropPool
+# casmi.e1.sim); сами строки не удаляются (POOL_POP выровнен по строкам пула); пустое после маски окно ±10 ppm даёт
+# запасное ±30 ppm
+class _BenchPool:
+    def __init__(self, pool, drop):
+        self._pool = pool
+        self.drop = np.unique(np.asarray(drop, np.int64))
+    def window(self, target, ppm):
+        w = self._pool.window(target, ppm)
+        return w[~np.isin(w, self.drop)] if len(self.drop) else w
+    def __getattr__(self, name):
+        return getattr(self._pool, name)
+_bm = BENCH_MASK['c2b'] | BENCH_MASK['c3'] | BENCH_MASK['v2']
+BENCH_E1_DROP = np.array([_i for _i, _k in enumerate(P.key) if _k in _bm], np.int64)
+P = _BenchPool(P, BENCH_E1_DROP)
+BENCH_INFO['e1_pool_rows_masked'] = int(len(BENCH_E1_DROP))
+BENCH_E1_GEN = {}                                     # ключи сгенерированных кандидатов BASE по молекулам (ячейка BASE)
+print('BENCH: E1 pool rows masked (c2b + c3 + v2)', len(BENCH_E1_DROP), flush=True)
+"""
+# ячейка BASE (E1-lite): ключи сгенерированных кандидатов (pid < 0) — до перестановки POOLPOP, для ячейки контроля
+BENCH_E1_BASE_AT = "    if POOLPOP_MU > 0 and len(scs) > 1:"
+BENCH_E1_BASE = [(BENCH_E1_BASE_AT, "    BENCH_E1_GEN[str(mid)] = sorted({k for k, p in zip(keys, pids_) if p < 0})   "
+                                    "# BENCH (kratosyan): сгенерированные\n" + BENCH_E1_BASE_AT)]
+# Engine 2 (casmi_engine.py литерала ENG_FILES): пул COCONUT ∪ BIO ∪ train без структур масок
+BENCH_E2_POOL = [("    good = np.isfinite(mass)\n", """\
+    # BENCH (kratosyan): структуры масок бенчмарка c2b ∪ c3 (файл CASMI_BENCH_MASK) — вне пула Engine 2 (COCONUT, BIO;
+    # train уже без них); сверка — по ключам пула (InChIKey14 COCONUT / BIO, inchikey14 train)
+    _bench = np.zeros(len(keys), bool)
+    if os.environ.get("CASMI_BENCH_MASK"):
+        import json as _json
+        _bm = _json.load(open(os.environ["CASMI_BENCH_MASK"]))
+        _bench = pd.Series(keys, dtype=object).isin(set(_bm["c2b"]) | set(_bm["c3"])).to_numpy()
+    globals()["BENCH_POOL_MASKED"] = int(_bench.sum())
+    log(f"BENCH: masked pool structures {int(_bench.sum()):,}")
+    good = np.isfinite(mass) & ~_bench
+""")]
+# eng_runner.py: структура масок под ключом другой записи пула — и с выхода (страховка; счётчик — <out>_bench.json)
+BENCH_E2_RUNNER = [
+    ("    E.find = _find\n", """\
+    E.find = _find
+    # BENCH (kratosyan): ключи масок бенчмарка c2b ∪ c3 (файл CASMI_BENCH_MASK): пул Engine 2 — без них (build_pool), а
+    # структура под ключом другой записи пула снимается и с выхода; счётчики — в <out>_bench.json (ячейка BENCH ноутбука)
+    BENCH_KEYS, BENCH_DROPPED = set(), 0
+    if os.environ.get('CASMI_BENCH_MASK'):
+        _bm = json.load(open(os.environ['CASMI_BENCH_MASK']))
+        BENCH_KEYS = set(_bm['c2b']) | set(_bm['c3'])
+"""),
+    ("            if k is None or k in seen:\n", """\
+            if k is not None and k in BENCH_KEYS:   # BENCH (kratosyan)
+                BENCH_DROPPED += 1
+                continue
+            if k is None or k in seen:
+"""),
+    ("    json.dump(res, open(out, 'w'))\n", """\
+    json.dump(res, open(out, 'w'))
+    json.dump(dict(pool_masked=getattr(E, 'BENCH_POOL_MASKED', None), dropped=BENCH_DROPPED, mask=len(BENCH_KEYS)),
+              open(out.replace('.json', '_bench.json'), 'w'))   # BENCH (kratosyan)
+"""),
+]
+# PubChem-канал E006 (--pc-e1): pc_runner — best_pool_fz без строк масок; V17_PATCH — pool_keys воркеров
+BENCH_PC_RUNNER = [
+    ("    pfp = np.load(os.path.join(POOL_DIR, 'pool_fp.npy'), mmap_mode='r')\n", """\
+    pfp = np.load(os.path.join(POOL_DIR, 'pool_fp.npy'), mmap_mode='r')
+    # BENCH (kratosyan): строки пула v2 с ключами масок бенчмарка c2b ∪ c3 ∪ v2 (файл CASMI_BENCH_MASK) — не в
+    # best_pool_fz (у Engine 1 их в окнах нет); окно ±10 ppm из одних таких строк — как пустое (запасное ±30 ppm)
+    BENCH_ROWS = np.zeros(len(pmass), bool)
+    if os.environ.get('CASMI_BENCH_MASK'):
+        _bm = json.load(open(os.environ['CASMI_BENCH_MASK']))
+        BENCH_ROWS = pd.read_parquet(os.path.join(POOL_DIR, 'pool_meta.parquet'), columns=['key']).key.isin(
+            set(_bm['c2b']) | set(_bm['c3']) | set(_bm.get('v2') or ())).to_numpy()
+    print('BENCH: pool rows masked for best_pool_fz', int(BENCH_ROWS.sum()), flush=True)
+"""),
+    ("        if b <= a:\n", "        if b <= a or BENCH_ROWS[a:b].all():   # BENCH (kratosyan): окно из одних строк масок\n"),
+    ("        if b > a:\n            F = np.unpackbits(np.asarray(pfp[a:b]), axis=1)",
+     "        if b > a and not BENCH_ROWS[a:b].all():   # BENCH (kratosyan): без строк масок\n"
+     "            F = np.unpackbits(np.asarray(pfp[a:b])[~BENCH_ROWS[a:b]], axis=1)"),
+    ("    json.dump(res, open(OUT, 'w'))\n", """\
+    json.dump(res, open(OUT, 'w'))
+    json.dump(dict(pool_rows_masked=int(BENCH_ROWS.sum())), open(OUT.replace('.json', '_bench.json'), 'w'))   # BENCH
+"""),
+]
+BENCH_PC_V17 = [("    _init_worker0(pc_dir, bits_path, pool_meta_path, code_dir)\n", """\
+    _init_worker0(pc_dir, bits_path, pool_meta_path, code_dir)
+    if os.environ.get('CASMI_BENCH_MASK'):   # BENCH (kratosyan): c2b, v2 — не в пуле (кандидат PubChem), c3 — нигде
+        import json as _json
+        _bm = _json.load(open(os.environ['CASMI_BENCH_MASK']))
+        _W['pool_keys'] = (_W['pool_keys'] - set(_bm['c2b']) - set(_bm.get('v2') or ())) | set(_bm['c3'])
+""")]
+# OURS (литерал OURS_SRC): внешний пул без масок (литслой — только без c3), счётчики пула — <OURS_OUT>_bench.json
+BENCH_OURS_AT = "        pool = features.build_pool(cache, None, external, struct_meta)\n"
+BENCH_OURS = [(BENCH_OURS_AT, """\
+        # BENCH (kratosyan): маски бенчмарка (файл CASMI_BENCH_MASK): c2b ∪ c3 — вне COCONUT (train уже без них), c3 — ещё
+        # и вне литслоя PubChem (metric_key 'PC:<ik14>'); сверка по metric_key и inchikey14. structure_meta берёт копию
+        # литслоя только у структур вне COCONUT — у c2b из COCONUT она возвращается (c2b остаётся в PubChem-слое).
+        # Счётчики — в <OURS_OUT>_bench.json (контроль ячейки BENCH ноутбука: утечка в пуле — assert там)
+        _bm = json.load(open(os.environ['CASMI_BENCH_MASK'])) if os.environ.get('CASMI_BENCH_MASK') else None
+        if _bm is not None:
+            _bc2, _bc3 = set(_bm['c2b']), set(_bm['c3'])
+            def _bench_hit(keys, ik14, sets):
+                '''Записи масок: литслой ('PC:…') — по sets[1], прочие — по sets[0] (ключ метрики или inchikey14).'''
+                keys, ik14 = pd.Series(list(keys), dtype=object), pd.Series(list(ik14), dtype=object)
+                lit = keys.astype(str).str.startswith('PC:').to_numpy()
+                return np.where(lit, (keys.isin(sets[1]) | ik14.isin(sets[1])).to_numpy(),
+                                (keys.isin(sets[0]) | ik14.isin(sets[0])).to_numpy())
+            _bsets, _bext = (_bc2 | _bc3, _bc3), 0
+            if external is not None:
+                _hit = _bench_hit(external['metric_key'], external['inchikey14'] if 'inchikey14' in external.columns
+                                  else [None] * len(external), _bsets)
+                _bext, external = int(_hit.sum()), external[~_hit]
+            if lit is not None and external is not None and 'in_coconut' in lit.columns:
+                _cols = ['metric_key', 'inchikey14', 'smiles', 'formula', 'mass']
+                external = pd.concat([external, lit.loc[(lit['in_coconut'] == 1) & lit['inchikey14'].isin(_bc2), _cols]],
+                                     ignore_index=True)
+""" + BENCH_OURS_AT + """\
+        if _bm is not None:
+            _bleak = _bench_hit(pool.keys, pool.ik14, _bsets)
+            _blit = _bench_hit(pool.keys, pool.ik14, (_bc2, _bc2)) & pd.Series(list(pool.keys)).astype(str).str.startswith(
+                'PC:').to_numpy()
+            json.dump(dict(external_masked=_bext, pool=int(len(pool.keys)), leaks=int(_bleak.sum()), lit_c2b=int(_blit.sum())),
+                      open(os.environ['OURS_OUT'].replace('.json', '_bench.json'), 'w'))
+            print('BENCH: OURS external masked', _bext, '| pool', len(pool.keys), '| leaks', int(_bleak.sum()),
+                  '| c2b in the PubChem literature layer', int(_blit.sum()), flush=True)
+""")]
+# ячейка контроля — сразу после ячейки BASE (все списки уже есть: Engine 2, OURS, PubChem, BASE; до ICE)
+BENCH_CHECK_AT = "BASE_TAIL_CANDIDATES = {str(k): list(v[0]) for k, v in BASE.items()}\n"
+BENCH_CHECK_MARK = "# BENCH (kratosyan): контроль масок"
+BENCH_CHECK_CELL = r"""# BENCH (kratosyan): контроль масок бенчмарка, когда все списки уже есть (Engine 2, OURS, PubChem, BASE): кандидаты с
+# ключом из масок — у каждого движка своим ключом (Engine 2 и PubChem — канонический таутомер, Engine 1 — ключ строки пула
+# v2, OURS — ключ метрики и inchikey14 пула внутри раннера; точная сверка по ключу метрики — офлайн, по дампу). Engine 2 и
+# OURS — c2b ∪ c3, пул Engine 1 — c2b ∪ c3 ∪ v2; PubChem — только c3 (c2b и v2 там и должны быть). Сгенерированные
+# Engine 1 (BENCH_E1_GEN ячейки BASE: pid < 0) и снятые раннером Engine 2 с выхода (ключ другой записи пула) — только
+# печать. Каждый движок обязан отчитаться о маске (Engine 1 — BENCH_INFO, подпроцессы — файл <выход>_bench.json), и пустой
+# список его не освобождает: сбой подпроцесса ячейка движка глотает. BASE — список у доли ≥ BENCH_MIN_LISTS молекул.
+# Снимок для дампа (BASE_TAIL_KEYS, BASE_GEN): ключи хвоста BASE и сгенерированные — ячейка ICE обрежет BASE до 25 и
+# потеряет метку '|gen', а офлайн-сверке масок по ключу метрики они нужны. assert вне try: утечка маски портит бенчмарк,
+# а падение здесь дешевле полного прогона.
+def _bench_side(path):
+    try:
+        return json.load(open(path))
+    except Exception as _e:
+        return dict(error=repr(_e))
+_bm, _b3 = BENCH_MASK['c2b'] | BENCH_MASK['c3'], BENCH_MASK['c3']
+_b1 = _bm | BENCH_MASK['v2']
+_gen = globals().get('BENCH_E1_GEN')
+_bgen = [(_k in _b1, _k in set(_gen.get(str(_m)) or ()) if _gen is not None else str(_f).endswith('|gen'))
+         for _m, _v in BASE.items() for _k, _f in zip(_v[1], _v[4])]
+BASE_TAIL_KEYS = {str(_m): list(_v[1]) for _m, _v in BASE.items()}
+BASE_GEN = {str(_m): sorted(set(_gen.get(str(_m)) or ())) if _gen is not None else
+            sorted({_k for _k, _f in zip(_v[1], _v[4]) if str(_f).endswith('|gen')}) for _m, _v in BASE.items()}
+_lk = dict(engine2=sum(_k in _bm for _v in ENG.values() for _k in (_v.get('keys') or [])),
+           pubchem=sum(_k in _b3 for _v in PC.values() for _k in (_v.get('pc_keys') or [])),
+           engine1=sum(_m and not _g for _m, _g in _bgen))
+_info = dict(engine2_runner=_bench_side('/kaggle/working/eng_lists_bench.json'),
+             ours_runner=_bench_side('/kaggle/working/ours_lists_bench.json'),
+             pubchem_runner=_bench_side('/kaggle/working/pc_lists_bench.json'),
+             pubchem_c2b=sum(_k in BENCH_MASK['c2b'] for _v in PC.values() for _k in (_v.get('pc_keys') or [])),
+             pubchem_v2=sum(_k in BENCH_MASK['v2'] for _v in PC.values() for _k in (_v.get('pc_keys') or [])),
+             engine1_generated=sum(_m and _g for _m, _g in _bgen), engine1_errors=globals().get('n_err'))
+_lk['ours'] = _info['ours_runner'].get('leaks') if 'OURS_SRC' in globals() else 0
+_rep = dict(engine2=_info['engine2_runner'].get('pool_masked') is not None,
+            pubchem=globals().get('PC_E1_INFO') is None or 'pool_rows_masked' in _info['pubchem_runner'],
+            engine1=globals().get('E1_OWN_INFO') is None or ('e1_pool_rows_masked' in BENCH_INFO and _gen is not None))
+BENCH_INFO.update(leaks=_lk, check=_info)
+print('BENCH: candidates with a masked key per engine', json.dumps(_lk), '|', json.dumps(_info, default=str), flush=True)
+assert _lk == dict(engine2=0, pubchem=0, engine1=0, ours=0) and all(_rep.values()), \
+    ('BENCH: кандидаты с маскированным ключом или подпроцесс без маски', _lk, _rep, _info)
+bench_health('base', {str(_m): _v[0] for _m, _v in BASE.items()})
+"""
+# сразу после ячейки движка (Engine 2 — после PSEUDO_ENG_FILL): движок отработал — сбой подпроцесса ячейка глотает, а
+# падение сразу дешевле, чем после Engine 1 (~1.5 ч прогона); движок → (метка ячейки движка, вызов bench_health)
+BENCH_HEALTH_MARK = "# BENCH-HEALTH (kratosyan)"
+BENCH_HEALTH = {
+    "engine2": ("ENG_FILES = {", "bench_health('engine2', {_m: _v.get('smiles') for _m, _v in ENG.items()}, "
+                                 "'/kaggle/working/eng_lists_bench.json', need=('pool_masked',))"),
+    "ours": ("OURS_SRC = ", "bench_health('ours', OURS, '/kaggle/working/ours_lists_bench.json', need=('leaks',), "
+                            "zero=('leaks',))"),
+    "pubchem": (PC_RUN_OLD, "bench_health('pubchem', PC, '/kaggle/working/pc_lists_bench.json', "
+                            "need=('pool_rows_masked',))"),
+}
+BENCH_HEALTH_CELL = (BENCH_HEALTH_MARK + ": {name} отработал на бенчмарке (списки у доли ≥ BENCH_MIN_LISTS молекул, "
+                     "отчёт раннера о маске) — ячейка выше\n# глотает сбой подпроцесса, а дамп без движка — не та "
+                     "конфигурация, что уходит в сабмит\n{call}\n")
+# ячейка ICEBERG + GLACIER: бюджет GLACIER — по размеру бенчмарка (ICE — в ячейке настройки), в BENCH_INFO
+BENCH_GL_AT = ("GL_SCORES, gl_stats, GL_LAM, GL_BUDGET = {}, dict(molecules=0, changed_vs_ice_top25=0, "
+               "changed_vs_ice_top1=0), 1.0, 4000\n")
+BENCH_GL = [(BENCH_GL_AT, BENCH_GL_AT + "GL_BUDGET = round(GL_BUDGET * BENCH_BUDGET_SCALE)   # BENCH (kratosyan): доля "
+                                        "покрытых — как на скрытом тесте\nBENCH_INFO['budget']['gl'] = GL_BUDGET\n")]
+# последней ячейкой (после итогового дампа): отфильтрованная копия train больше не нужна
+BENCH_CLEANUP = r"""# BENCH (kratosyan): отфильтрованная копия train (в /tmp, не в выходе кернела) больше не нужна — ссылка и файл удаляются
+_bt = os.path.join(COMP, 'train.parquet')
+if os.path.islink(_bt) and os.path.realpath(_bt) == os.path.realpath(BENCH_TRAIN):
+    os.remove(_bt)
+    os.remove(BENCH_TRAIN)
+print('BENCH: filtered train copy removed', not os.path.exists(BENCH_TRAIN), flush=True)
+"""
+BENCH_NOTE = ("BENCH run on {ref} (train structures as a test-like benchmark, scripts/prepare_kaggle_bench.py: train.parquet "
+              "filtered of their rows, candidate-pool masks c2b / c3 in every engine, ICEBERG / GLACIER budgets scaled to "
+              "its size) with a dump for offline evaluation")
+
+# ---- --holdout-models (BM2): банк Engine 1 и PubChem-канал на одной H (S0 и S1 видели весь train, H — без фолда 0 и
+# наших сплитов: research-provenance.md) — для бенчмарка из структур сплитов
+HOLDOUT_FILE = E1_BANK_FILES["H"]                       # H/holdout_H.pt выхода первого кернела --e1-own / --pc-e1
+HOLDOUT_E1_ENGINE = [
+    ("FP bank\n= our S0 only (no fallback)", "FP bank\n= our H only (no fallback)"),
+    ("assert (os.path.basename(_s0) == 'fpnet_S0.pt' and", "assert (os.path.basename(_s0) == 'holdout_H.pt' and"),
+    ("('E1-OWN: банк FPNet не наш S0', _s0)", "('E1-OWN: банк FPNet не наш H', _s0)"),
+    ("# ровно наш S0: запасного пути нет", "# ровно наш H (--holdout-models): запасного пути нет"),
+    ("('E1-OWN: банк S0 не под пул'", "('E1-OWN: банк H не под пул'"),
+    ("print('engine FP bank: our S0', _s0, flush=True)", "print('engine FP bank: our holdout H', _s0, flush=True)"),
+]
+HOLDOUT_E1_DOC = (E1_BANK_DOC_OLD + " and its ranker is our LightGBM E1-lite (`casmi-e1rank`, trained on our simulation "
+                  "of this\nengine). ",
+                  "Its FPNet bank is our holdout model\nH (`casmi-e1fpnet-hs0`, our training loop on `train.parquet` without "
+                  "fold 0 and our validation splits; --holdout-models)\nand its ranker is our LightGBM E1-lite "
+                  "(`casmi-e1rank`, trained on our simulation of this engine).\n")
+HOLDOUT_E1_BASE_DOC = ("our FPNet S0", "our holdout FPNet H")
+HOLDOUT_E1_ATTR = ("with our holdout FPNet H\n  (`__S0__`, our training loop on train.parquet without fold 0 and our "
+                   "validation splits)\n  as its FP bank")
+HOLDOUT_E1_CREDITS = "on our holdout FPNet H and our ranker"
+HOLDOUT_PC_SHA_OLD = ("assert len({m['sha256'] for m in PC_E1_INFO['models'].values()}) == 2, ('PC-E1: fpnet_0 и fpnet_1 — "
+                      "один файл', PC_E1_INFO)\n")
+HOLDOUT_PC_SHA_NEW = ("# HOLDOUT (kratosyan, --holdout-models): оба слота — одна модель H (раннер ждёт ровно два fpnet_*.pt: "
+                      "среднее двух\n# копий есть H); S0 и S1 видели весь train — на бенчмарке из его структур их нет\n"
+                      "assert len({m['sha256'] for m in PC_E1_INFO['models'].values()}) == 1 and all(\n"
+                      "    m['file'] == " + repr(HOLDOUT_FILE) + " for m in PC_E1_INFO['models'].values()), "
+                      "('PC-E1: слоты — не одна H', PC_E1_INFO)\n")
+HOLDOUT_PC_DOC = ("'''PubChem-only channel in its own process -- E006 code, unchanged; PC-E1 (kratosyan): V3CODE / V3MOD = "
+                  "our MIT port of the casmi modules and our holdout FPNet H in both slots (previous cell)'''\n")
+HOLDOUT_PC_ATTR = ("on our FPNet pair of the same architecture: fpnet_0 =\n  S0 and fpnet_1 = S1 from the outputs of our "
+                   "training notebooks\n",
+                   "on our holdout FPNet H of the same architecture in\n  both slots (fpnet_0 = fpnet_1 = H, without fold 0 "
+                   "and our validation splits) from the output of our training notebook\n")
+
+# ---- --e2-nofp-ours (BM2): nofp-ранкер Engine 2 (--e2-nofp) на НАШИХ строках вместо строк megayak ---------------------
+# Строки megayak (sim_rank_rows_nofp.npz) содержат все 250 структур npx как запросы (README датасета) — утечка на npx;
+# наши (casmi-e2rows-long, src/casmi/e2rows.py) — запросы вне наших сплитов, формат тот же (casmi.e2rows.merge).
+E2NOFP_OURS_KERNEL = "casmi-e2rows-long"                   # по умолчанию: выход кернела строк
+E2NOFP_OURS_ROWS = E2OWN_ROWS[1][1:]                       # (файл, ширина X, массивы npz, блоки) — как у E2-OWN-FP
+E2NOFP_OURS_ENV = "CASMI_E2_NOFP_OURS"
+E2NOFP_OURS_DROPPED = E2OWN_MEGAYAK.split("/")[1]
+E2NOFP_OURS_MARK = "# E2-NOFP-OURS (kratosyan): nofp-ранкер Engine 2"
+E2NOFP_OURS_CELL = r"""# E2-NOFP-OURS (kratosyan): nofp-ранкер Engine 2 (--e2-nofp: без FPNet и pv-ранкера) обучается на НАШИХ строках
+# sim_rank_rows_nofp_ours.npz (выход кернела строк: наша симуляция запросов поверх движка E006, src/casmi/e2rows.py;
+# запросы — вне наших сплитов) вместо строк megayak (в их запросах — все 250 структур npx, README датасета; датасет не
+# подключён — assert ниже). Файл — ровно один в выходе кернела, формат — по заголовкам npz (массивы, ширина X, блоки);
+# путь — в CASMI_E2_NOFP_OURS: раннер Engine 2 берёт его оттуда, а не через find(). assert вне try: на скрытом прогоне
+# входы те же, что на коммите; в run_manifest.json — E2_NOFP_OURS_INFO (sha256, форма).
+import zipfile
+import numpy as np
+E2_NOFP_OURS_KERNEL, E2_NOFP_OURS_ROWS, E2_NOFP_OURS_DROPPED = __KERNEL__, __ROWS__, __DROPPED__
+E2_NOFP_OURS_FIND_NAMES = __FIND_NAMES__
+def _e2nofp_input(ref):
+    '''Каталог выхода кернела ref ('<owner>/<slug>') в /kaggle/input (обе раскладки путей Kaggle): с владельцем в пути —
+    ровно один; без него — только если каталог со слагом один. Нет или неоднозначно — assert.'''
+    _o, _s = ref.split('/')
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=_s)) if os.path.isdir(h)}, key=len)
+    assert _h, ('E2-NOFP-OURS: не подключён', ref)
+    _own = [h for h in _h if h.rstrip('/').endswith('/' + _o + '/' + _s)]
+    assert len(_own) == 1 or (not _own and len(_h) == 1), ('E2-NOFP-OURS: выход кернела неоднозначен', ref, _h)
+    return (_own or _h)[0]
+_w = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+             for h in glob.glob(pat.format(s=E2_NOFP_OURS_DROPPED))})
+_w += sorted(glob.glob(os.path.join('/kaggle/input', '**', 'sim_rank_rows_nofp.npz'), recursive=True))
+assert not _w, ('E2-NOFP-OURS: подключены строки megayak', _w)
+_rd = _e2nofp_input(E2_NOFP_OURS_KERNEL)
+_clash = sorted(os.path.relpath(p, _rd) for p in glob.glob(os.path.join(_rd, '**', '*'), recursive=True)
+                if os.path.basename(p) in E2_NOFP_OURS_FIND_NAMES or p.endswith('.whl'))
+assert not _clash, ('E2-NOFP-OURS: в выходе кернела строк имена, которые find() ищет по всем датасетам', _clash)
+_name, _width, _keys, _blocks = E2_NOFP_OURS_ROWS
+_hits = glob.glob(os.path.join(_rd, '**', _name), recursive=True)
+assert len(_hits) == 1 and os.path.isfile(_hits[0]), ('E2-NOFP-OURS: файл', _name, _rd, _hits)
+_sh = {}
+with zipfile.ZipFile(_hits[0]) as _zf:                   # формы массивов — по заголовкам .npy, данные не читаются
+    for _m in _zf.namelist():
+        with _zf.open(_m) as _f:
+            _v = np.lib.format.read_magic(_f)
+            _hd = (np.lib.format.read_array_header_1_0(_f) if _v == (1, 0)
+                   else np.lib.format.read_array_header_2_0(_f))
+        _sh[_m[:-len('.npy')] if _m.endswith('.npy') else _m] = tuple(int(_x) for _x in _hd[0])
+_n = _sh['X'][0] if len(_sh.get('X', ())) == 2 else 0
+assert (sorted(_sh) == sorted(_keys) and _n > 0 and _sh['X'][1] == _width
+        and all(_sh[_a] == (_n,) for _a in _keys if _a not in ('X', 'blocks'))), ('E2-NOFP-OURS: формат строк', _name, _sh)
+with np.load(_hits[0]) as _z:
+    _b = [str(_x) for _x in _z['blocks']]
+assert _b == list(_blocks), ('E2-NOFP-OURS: блоки строк', _name, _b)
+E2_NOFP_OURS_INFO = dict(kernel=E2_NOFP_OURS_KERNEL, file=_name, path=_hits[0], sha256=sha256(_hits[0]),
+                         shape=list(_sh['X']))
+os.environ['CASMI_E2_NOFP_OURS'] = _hits[0]
+print('E2-NOFP-OURS: nofp ranker rows', _hits[0], E2_NOFP_OURS_INFO['shape'], f'{time.time()-T0:.0f}s', flush=True)
+"""
+# eng_runner.py: строки nofp-ранкера — путь из ячейки E2-NOFP-OURS; casmi_engine.py: fit_rankers — только на нашем файле
+E2NOFP_OURS_RUNNER = [("E.find('sim_rank_rows_nofp.npz'), None, fp_models,",
+                       "os.environ['CASMI_E2_NOFP_OURS'], None, fp_models,")]
+E2NOFP_OURS_ENGINE = [("def fit_rankers(rank_train_path):\n",
+                       E2OWN_ROWS_FN.replace("E2-OWN-FP", "E2-NOFP-OURS") + "def fit_rankers(rank_train_path):\n"),
+                      ("    ours, blocks = fit_rankers(our_rank_path)\n",
+                       '    ours, blocks = fit_rankers(_ours_rows(our_rank_path, "sim_rank_rows_nofp_ours.npz"))   '
+                       '# E2-NOFP-OURS (kratosyan)\n')]
+E2NOFP_OURS_DOC = ("- **Ranking** uses one gradient-boosted ranker, trained in the notebook on our simulated rows without "
+                   "fingerprint features (`sim_rank_rows_nofp_ours.npz` from `__KERNEL__`); megayak's rows and prvsiyan's "
+                   "ranker on `rank_train.npz` are off.\n")
+E2NOFP_OURS_MANIFEST_ADD = ("               e2_nofp_ours=E2_NOFP_OURS_INFO,   # E2-NOFP-OURS (kratosyan): наши строки "
+                            "nofp-ранкера\n")
+E2NOFP_OURS_ATTR = ("- Engine 2 nofp ranker rows (this build): ours, `sim_rank_rows_nofp_ours.npz` from `__KERNEL__` (our "
+                    "simulation of\n  this engine on train.parquet after megayak's recipe, queries outside our validation "
+                    "splits).\n")
+
 
 def replace_cell(nb: dict, marker: str, source: str) -> None:
     """Ячейка кода с marker (ровно одна) целиком заменяется на source."""
@@ -2033,10 +2644,11 @@ def drop_dreams_tail(nb: dict) -> None:
     patch_cell(nb, DREAMS_GLOB_OLD, [(DREAMS_GLOB_OLD, DREAMS_GLOB_NEW), (DREAMS_BLOCK_OLD, "")])
 
 
-def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, e2_own_fp: bool = False) -> set[str]:
+def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, e2_own_fp: bool = False,
+                  e2_nofp_ours: bool = False) -> set[str]:
     """Allowlist датасетов чистой сборки. С явным --bio-src (sergiomalv / none) ChEBI / LIPID MAPS prvsiyan
-    (CC BY-NC-SA) вне списка; с --e2-own-fp — и строки megayak (наши строки вместо них); без флагов — прежние сборки,
-    как были."""
+    (CC BY-NC-SA) вне списка; с --e2-own-fp или --e2-nofp-ours — и строки megayak (наши строки вместо них); без флагов —
+    прежние сборки, как были."""
     allowed = {d.format(user=user) for d in CLEAN_ALLOWED}
     if pc_ours:
         allowed -= set(PC_OURS_DROP)
@@ -2044,6 +2656,8 @@ def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, 
         allowed.discard(BIO_DATASETS["prvsiyan"])
     if e2_own_fp:
         allowed -= set(E2OWN_DROP)
+    if e2_nofp_ours:
+        allowed.discard(E2OWN_MEGAYAK)
     return allowed
 
 
@@ -2053,27 +2667,35 @@ def _stored_names(src: str) -> set[str]:
 
 
 def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: bool = False,
-                bio_src: str | None = None, e1_own: bool = False, e2_own_fp=None) -> None:
+                bio_src: str | None = None, e1_own: bool = False, e2_own_fp=None, e2_nofp_ours: str | None = None,
+                bench: str | None = None) -> None:
     """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
     недопустимых весов (CLEAN_FORBIDDEN). --pc-e1: раннер E006 и V3MOD законны, но V3MOD / V3CODE задаёт только
     ячейка PC-E1 (наши модели и MIT-порт; casmi26-v3-models не подключён — allowlist). ChEBI / LIPID MAPS — не больше
     одного датасета. --e1-own: ещё check_e1_own (пути V1FE / v4n нет, банк — только наш S0). e2_own_fp — ссылки
     кернелов --e2-own-fp (FPNet, строки): они законны и с другим владельцем, но только из команды (E2OWN_TEAM и user),
-    строк megayak нет (allowlist, E2OWN_FORBIDDEN), ещё check_e2_own_fp."""
+    строк megayak нет (allowlist, E2OWN_FORBIDDEN), ещё check_e2_own_fp. e2_nofp_ours / bench — ссылки кернелов
+    --e2-nofp-ours (строки nofp: megayak нет, ещё check_e2_nofp_ours) и --bench: тоже только из команды."""
     if e1_own:
         check_e1_own(nb)
-    if e2_own_fp:
-        alien = [k for k in e2_own_fp if k.split("/")[0] not in set(E2OWN_TEAM) | {user}]
+    extra = tuple(k for k in (e2_nofp_ours, bench) if k)
+    if e2_own_fp or extra:
+        alien = [k for k in tuple(e2_own_fp or ()) + extra if k.split("/")[0] not in set(E2OWN_TEAM) | {user}]
         if alien:
-            raise ValueError(f"--clean: ядра --e2-own-fp не из команды {sorted(set(E2OWN_TEAM) | {user})}: {alien}")
+            raise ValueError(f"--clean: ядра --e2-own-fp / --e2-nofp-ours / --bench не из команды "
+                             f"{sorted(set(E2OWN_TEAM) | {user})}: {alien}")
+    if e2_own_fp:
         check_e2_own_fp(nb, e2_own_fp)
-    bad = [d for d in meta["dataset_sources"] if d not in clean_allowed(user, pc_ours, bio_src, bool(e2_own_fp))]
+    if e2_nofp_ours:
+        check_e2_nofp_ours(nb, e2_nofp_ours)
+    bad = [d for d in meta["dataset_sources"]
+           if d not in clean_allowed(user, pc_ours, bio_src, bool(e2_own_fp), bool(e2_nofp_ours))]
     if bad:
         raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
     bio = [d for d in meta["dataset_sources"] if d in BIO_DATASETS.values()]
     if len(bio) > 1:
         raise ValueError(f"--clean: два датасета ChEBI / LIPID MAPS (find() возьмёт короткий путь): {bio}")
-    bad = ([k for k in meta["kernel_sources"] if not k.startswith(f"{user}/") and k not in tuple(e2_own_fp or ())]
+    bad = ([k for k in meta["kernel_sources"] if not k.startswith(f"{user}/") and k not in tuple(e2_own_fp or ()) + extra]
            + list(meta["model_sources"]))
     if bad:
         raise ValueError(f"--clean: чужие ядра или модели: {bad}")
@@ -2083,7 +2705,7 @@ def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: b
             s = "".join(c["source"])
             cells.append(s)
             code += [s] + [n.value for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    bad = [t for t in CLEAN_FORBIDDEN + (E2OWN_FORBIDDEN if e2_own_fp else [])
+    bad = [t for t in CLEAN_FORBIDDEN + (E2OWN_FORBIDDEN if e2_own_fp or e2_nofp_ours else [])
            if not (pc_e1 and t in PC_E1_TOKENS) and any(t in s for s in code)]
     if bad:
         raise ValueError(f"--clean: в ноутбуке осталась загрузка недопустимых весов: {bad}")
@@ -2178,20 +2800,26 @@ def patch_pc_e1(nb: dict, args) -> tuple[list[str], str]:
     V3MOD: две наши модели, громкие assert); в самой ячейке канала меняется только строка-описание. Без --clean из ячейки
     настройки убираются пути v3 (с --clean это делает C7_V_OLD). Пороги — E006 (REL_TH 600; rel 250 или --pc-rel), в
     run_manifest — PC_E1_INFO. → (датасеты, заметка)."""
-    kernels = tuple(args.pc_e1)
+    kernels = pc_e1_kernels(args)
+    holdout = getattr(args, "holdout_models", False)   # --holdout-models: оба слота — H первого кернела
+    models = (HOLDOUT_FILE, HOLDOUT_FILE) if holdout else PC_E1_MODELS
     i_pc = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and PC_RUN_OLD in "".join(c["source"]))
-    cell = fill(PC_E1_CELL, {"__KERNELS__": repr(kernels), "__MODELS__": repr(PC_E1_MODELS), "__CODE__": repr(PC_E1_CODE),
+    cell = fill(PC_E1_CELL, {"__KERNELS__": repr(kernels), "__MODELS__": repr(models), "__CODE__": repr(PC_E1_CODE),
                              "__REL_PROMO__": repr(float(250.0 if args.pc_rel is None else args.pc_rel))})
+    if holdout:
+        cell = _subst(cell, [(HOLDOUT_PC_SHA_OLD, HOLDOUT_PC_SHA_NEW)])
     assert cell.startswith(PC_E1_MARK)
     nb["cells"].insert(i_pc, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                               "source": cell.splitlines(keepends=True)})
-    patch_cell(nb, PC_RUN_OLD, [(PC_E1_DOC_OLD, PC_E1_DOC_NEW)])
+    patch_cell(nb, PC_RUN_OLD, [(PC_E1_DOC_OLD, HOLDOUT_PC_DOC if holdout else PC_E1_DOC_NEW)])
     if not args.clean:
         patch_cell(nb, PC_OURS_TH_OLD, [(PC_OURS_V3_OLD, PC_E1_V3_NEW), PC_OURS_V3_PRINT])
     patch_cell(nb, PC_REL_OLD, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + PC_E1_MANIFEST_ADD)])
     note = (f"E006's PubChem-only channel unchanged (pc_runner, probe core, V17 popularity patch) on our FPNet pair of the "
-            f"same architecture instead of ahmedberatozer's FPNet A+B: fpnet_0 = {PC_E1_MODELS[0]} ({kernels[0]}), "
-            f"fpnet_1 = {PC_E1_MODELS[1]} ({kernels[1]}), trained with our own loop on train.parquet; its casmi modules "
+            f"same architecture instead of ahmedberatozer's FPNet A+B: fpnet_0 = {models[0]} ({kernels[0]}), "
+            f"fpnet_1 = {models[1]} ({kernels[1]}), "
+            + ("both our holdout model H without fold 0 and our validation splits (--holdout-models), " if holdout else "")
+            + f"trained with our own loop on train.parquet; its casmi modules "
             f"come from our MIT port {args.user}/{PC_E1_CODE}; gate thresholds as in E006 (REL_TH 600, promotion "
             f"rel > {250.0 if args.pc_rel is None else args.pc_rel:g})")
     return [f"{args.user}/{PC_E1_CODE}"], note
@@ -2240,9 +2868,12 @@ def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
     второй кернел и имя pickle ранкера (args.e1_rank_file). Без этих флагов — побайтно прежнее. Описание раздела 5
     называет кернелы args.e1_own как есть (со слагами по умолчанию — текст E1_OWN_DOC). → (датасеты, заметка)."""
     kernels = tuple(args.e1_own)
-    files = (E1_OWN_FILES[0], getattr(args, "e1_rank_file", None) or E1_OWN_FILES[1])
+    holdout = getattr(args, "holdout_models", False)   # --holdout-models: банк — H того же кернела вместо S0
+    files = (HOLDOUT_FILE if holdout else E1_OWN_FILES[0], getattr(args, "e1_rank_file", None) or E1_OWN_FILES[1])
     bank, label = e1_bank_spec(args), e1_bank_label(args)
     doc = E1_OWN_DOC
+    if holdout:
+        doc = _subst(doc, [HOLDOUT_E1_DOC])
     if label:
         doc = _subst(doc, [(E1_BANK_DOC_OLD, f"Its FPNet bank averages our models {label} ("
                             + ", ".join(f"`{k}`" for k in e1_bank_kernels(args)) + ";\nour training loop on "
@@ -2266,9 +2897,12 @@ def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
     patch_cell(nb, "from casmi.build import build_spec_cache", E1_OWN_CACHE)
     replace_cell(nb, "import v1engine", _subst(E1_OWN_ENGINE, [
         ("= our S0 only (no fallback)", f"= our {label} (logits averaged; no fallback)"),
-        (E1_BANK_ENGINE_OLD, E1_BANK_ENGINE_NEW)]) if label else E1_OWN_ENGINE)
+        (E1_BANK_ENGINE_OLD, E1_BANK_ENGINE_NEW)]) if label else
+        _subst(E1_OWN_ENGINE, HOLDOUT_E1_ENGINE) if holdout else E1_OWN_ENGINE)
     patch_cell(nb, "## 6. Main candidate lists", [(E1_OWN_BASE_DOC[0][0], E1_OWN_BASE_DOC[0][1].replace(
-        "our FPNet S0", f"our FPNets {label} with averaged logits")), E1_OWN_BASE_DOC[1]] if label else E1_OWN_BASE_DOC)
+        "our FPNet S0", f"our FPNets {label} with averaged logits")), E1_OWN_BASE_DOC[1]] if label else
+        [(E1_OWN_BASE_DOC[0][0], _subst(E1_OWN_BASE_DOC[0][1], [HOLDOUT_E1_BASE_DOC])), E1_OWN_BASE_DOC[1]] if holdout
+        else E1_OWN_BASE_DOC)
     patch_cell(nb, "POOLPOP_MU = 0.15", E1_OWN_BASE)
     patch_cell(nb, NO_E1_DEL_OLD, [(NO_E1_DEL_OLD, E1_OWN_DEL_NEW)])
     patch_cell(nb, NO_E1_MAN_OLD, [(NO_E1_MAN_OLD, E1_OWN_MAN_NEW)])
@@ -2279,7 +2913,8 @@ def patch_e1_own(nb: dict, args) -> tuple[list[str], str]:
                 + (f" ({' and '.join(nobce)} trained without the BCE term, --w-bce 0: its raw logits are not anchored "
                    "as probability logits and may dominate the plain mean, while the E1-lite ranker was trained on "
                    "simulation rows of H alone)"
-                   if nobce else "") if label else f"{files[0]} ({kernels[0]})")
+                   if nobce else "") if label else f"{files[0]} ({kernels[0]})"
+                + (", our holdout model without fold 0 and our validation splits (--holdout-models)" if holdout else ""))
     note = (f"engine 1 as E1-lite on our weights instead of ahmedberatozer's v4n: his v1 engine code (MIT) from our port "
             f"{args.user}/{PC_E1_CODE}, FPNet bank = our {bank_txt}, ranker = our LightGBM E1-lite "
             f"on the engine's 94 features ({files[1]}, {kernels[1]}); no fe_v4 feature families, no FPNet A/B/D, "
@@ -2605,6 +3240,184 @@ def patch_l0(nb: dict, args) -> list[str]:
     return notes
 
 
+def bench_ref(args) -> str:
+    """Кернел --bench как ссылка kernel_sources: слаг без владельца — '<user>/<слаг>', '<owner>/<слаг>' — как есть."""
+    return args.bench if "/" in args.bench else f"{args.user}/{args.bench}"
+
+
+def e2nofp_ours_ref(args) -> str:
+    """Кернел --e2-nofp-ours как ссылка kernel_sources (как bench_ref)."""
+    return args.e2_nofp_ours if "/" in args.e2_nofp_ours else f"{args.user}/{args.e2_nofp_ours}"
+
+
+def pc_e1_kernels(args) -> tuple[str, str]:
+    """Кернелы слотов PubChem-канала --pc-e1: как заданы; с --holdout-models — оба слота из первого (его H)."""
+    return (args.pc_e1[0], args.pc_e1[0]) if getattr(args, "holdout_models", False) else tuple(args.pc_e1)
+
+
+def dump_sources() -> str:
+    """__SOURCES__ дампа: исходники ячеек слияния сборщика (GL-COVERED, rank2) — base64(zlib): текст ячеек не повторяется
+    в ноутбуке буквально (маркеры ячеек и проверки сборки ищут его по вхождению); дамп хранит их открытым текстом."""
+    return repr({n: base64.b64encode(zlib.compress(s.encode(), 9)).decode()
+                 for n, s in (("gl_covered_cell", GL_COVERED_CELL), ("e2rank2_cell", E2RANK2_CELL))})
+
+
+def bench_engines(nb: dict, args) -> list[str]:
+    """Движки сборки --bench с проверкой BENCH-HEALTH: Engine 2 всегда, OURS — если есть его ячейка, PubChem — при
+    --pc-e1 (без канала PubChem выключен)."""
+    has_ours = any(c["cell_type"] == "code" and "OURS_SRC = " in "".join(c["source"]) for c in nb["cells"])
+    return ["engine2"] + (["ours"] if has_ours else []) + (["pubchem"] if args.pc_e1 else [])
+
+
+def patch_bench(nb: dict, args) -> None:
+    """--bench: маски бенчмарка в движках — Engine 2 (пул build_pool и выход раннера), OURS (внешний пул и счётчики
+    раннера), PubChem-канал E006 при --pc-e1 (best_pool_fz раннера, pool_keys воркеров), Engine 1 при --e1-own (окна
+    пула: _BenchPool в ячейке движка, сгенерированные ключи BASE — BENCH_E1_GEN); бюджет GLACIER — по размеру бенчмарка
+    (ICE — в ячейке настройки); ячейка BENCH-HEALTH — сразу после ячейки каждого движка-подпроцесса (Engine 2 — после
+    PSEUDO_ENG_FILL, её build вставит между), ячейка контроля — сразу после ячейки BASE. Каждая правка — по якорю (ровно
+    одно вхождение, иначе AssertionError): встроенный чужой код не переписывается."""
+    patch_literal(nb, "ENG_FILES = {", "def build_pool(", BENCH_E2_POOL)
+    patch_literal(nb, "ENG_FILES = {", "E.find = _find", BENCH_E2_RUNNER)
+    engines = bench_engines(nb, args)
+    if "ours" in engines:
+        patch_literal(nb, "OURS_SRC = ", BENCH_OURS_AT, BENCH_OURS)
+    if args.pc_e1:
+        patch_literal(nb, PC_RUN_OLD, "usage: python pc_runner.py", BENCH_PC_RUNNER)
+        patch_literal(nb, PC_RUN_OLD, "_init_worker0 = init_worker", BENCH_PC_V17)
+    if args.e1_own:
+        patch_cell(nb, BENCH_E1_AT, [(BENCH_E1_AT, BENCH_E1_POOL)])
+        patch_cell(nb, "POOLPOP_MU = 0.15", BENCH_E1_BASE)
+    patch_cell(nb, BENCH_GL_AT, BENCH_GL)
+    for name in engines:
+        marker, call = BENCH_HEALTH[name]
+        i_eng = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and marker in "".join(c["source"])]
+        assert len(i_eng) == 1, ("BENCH: ячейка движка", name, i_eng)
+        cell = BENCH_HEALTH_CELL.format(name=name, call=call)
+        nb["cells"].insert(i_eng[0] + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                          "source": cell.splitlines(keepends=True)})
+    i_base = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and BENCH_CHECK_AT in "".join(c["source"])]
+    assert len(i_base) == 1, ("BENCH: ячейка BASE", i_base)
+    nb["cells"].insert(i_base[0] + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                       "source": BENCH_CHECK_CELL.splitlines(keepends=True)})
+
+
+def _bench_fail(msg: str) -> None:
+    raise ValueError(f"--bench: {msg}")
+
+
+def check_bench(nb: dict, meta: dict, args) -> None:
+    """--bench: модели, не видевшие структур бенчмарка (нет S0 / S1 FPNet Engine 1 и PubChem-канала — ни кернела
+    casmi-e1fpnet-s1, ни их файлов в коде; нет строк megayak — ни датасета, ни их файла в find()); ровно одна подмена COMP
+    на бенчмарк (ячейка настройки, после бюджета ICE, до проверки входа и переключателя smoke); маски в каждом движке
+    (Engine 2 — пул и выход раннера; OURS; PubChem-канал E006 при --pc-e1; Engine 1 при --e1-own); бюджет GLACIER — по
+    размеру бенчмарка; BENCH-HEALTH сразу после каждого движка-подпроцесса (Engine 2 — после PSEUDO_ENG_FILL); ячейка
+    контроля — сразу после BASE; дамп — до rank2, итоговый дамп — последней ячейкой (после rank2 и FILL), PSEUDO-IDENT —
+    сразу после ячейки метрики. Иначе ValueError."""
+    cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+
+    def at(marker):
+        return [i for i, s in cells if marker in s]
+
+    def lits(i):
+        return [n.value for n in ast.walk(ast.parse(dict(cells)[i])) if isinstance(n, ast.Constant)
+                and isinstance(n.value, str)]
+
+    def prev(i):
+        return [j for j, _ in cells if j < i][-1:]
+    leaky = [f.split("/")[-1] for f in PC_E1_MODELS]          # S0 и S1 видели весь train (research-provenance.md)
+    text = [s for _, s in cells] + [v for i, _ in cells for v in lits(i)]
+    bad = ([k for k in meta["kernel_sources"] if k.split("/")[-1] == PC_E1_KERNELS[1]]
+           + [d for d in meta["dataset_sources"] if d == E2OWN_MEGAYAK]
+           + [t for t in leaky + ["E.find('sim_rank_rows_nofp.npz')"] if any(t in s for s in text)])
+    if bad:
+        _bench_fail(f"модели, видевшие структуры бенчмарка (нужны --holdout-models / --e2-nofp-ours): {bad}")
+    # ответы бенчмарка лежат в том же выходе кернела casmi-bench, что и его входы: ни одна строковая константа кода
+    # (путь, шаблон find / glob) не должна их называть; комментарии не в счёт
+    if any("bench_answers" in v for i, _ in cells for v in lits(i)):
+        _bench_fail("ноутбук обращается к bench_answers.csv (ответы бенчмарка)")
+    comp, pre, smoke = at(BENCH_COMP_MARK), at(PSEUDO_PRE_NEW), at("SMOKE switch")
+    if [len(comp), len(pre), len(smoke)] != [1, 1, 1] or not comp[0] < pre[0] < smoke[0] or at(PSEUDO_COMP_NEW):
+        _bench_fail(f"подмена COMP: бенчмарк {comp}, проверка входа {pre}, smoke {smoke}")
+    setup = dict(cells)[comp[0]]
+    if not 0 <= setup.find(BENCH_ICE_AT) < setup.find(BENCH_COMP_MARK) or len(at(BENCH_GL[0][1])) != 1:
+        _bench_fail("бюджеты ICE / GLACIER не по размеру бенчмарка (ICE_BUDGET до блока BENCH, GL_BUDGET в ячейке ICE)")
+    for name in bench_engines(nb, args):
+        marker, call = BENCH_HEALTH[name]
+        hc, eng = at(BENCH_HEALTH_CELL.format(name=name, call=call)), at(marker)
+        host = prev(hc[0]) if len(hc) == 1 else []
+        if name == "engine2" and host and dict(cells)[host[0]] == PSEUDO_ENG_FILL:
+            host = prev(host[0])
+        if len(hc) != 1 or len(eng) != 1 or host != eng:
+            _bench_fail(f"BENCH-HEALTH {name} {hc} не сразу после ячейки движка {eng}")
+    _, src = eng_sources(nb)
+    if (BENCH_E2_POOL[0][1] not in src["casmi_engine.py"]
+            or not all(new in src["eng_runner.py"] for _, new in BENCH_E2_RUNNER)):
+        _bench_fail("нет маски в Engine 2 (build_pool / выход раннера)")
+    ours = at("OURS_SRC = ")
+    if ours and not any(BENCH_OURS[0][1] in v for v in lits(ours[0])):
+        _bench_fail("нет маски в OURS")
+    if args.pc_e1:
+        pc = at(PC_RUN_OLD)
+        if len(pc) != 1 or not all(any(new in v for v in lits(pc[0])) for _, new in BENCH_PC_RUNNER + BENCH_PC_V17):
+            _bench_fail("нет маски в PubChem-канале (pc_runner / V17_PATCH)")
+    if args.e1_own and (at(BENCH_E1_POOL) != at("E = Engine(L, P, tfp,") or len(at(BENCH_E1_POOL)) != 1
+                        or at(BENCH_E1_BASE[0][1]) != at("POOLPOP_MU = 0.15")):
+        _bench_fail("нет маски в ячейке движка Engine 1 или учёта сгенерированных в ячейке BASE")
+    check = at(BENCH_CHECK_MARK)
+    if len(check) != 1 or [i for i, _ in cells if i < check[0]][-1:] != at(BENCH_CHECK_AT):
+        _bench_fail(f"ячейка контроля {check} не сразу после BASE {at(BENCH_CHECK_AT)}")
+    dump, final, ident = at("# PSEUDO-DUMP (kratosyan)"), at("# PSEUDO-DUMP-FINAL (kratosyan)"), at(PSEUDO_IDENT_CELL)
+    rank2, fill_ = at("E2RANK2 (kratosyan fork)"), at(FILL_GUARD_CELL)
+    order = dump + rank2 + fill_ + final
+    if (len(dump) != 1 or final != [cells[-1][0]] or order != sorted(order) or len(ident) != 1
+            or [i for i, _ in cells if i < ident[0]][-1:] != at(PSEUDO_IDENT_AT)):
+        _bench_fail(f"порядок дампов: дамп {dump}, rank2 {rank2}, FILL {fill_}, итоговый {final}, ячеек {cells[-1][0] + 1}; "
+                    f"PSEUDO-IDENT {ident} после метрики {at(PSEUDO_IDENT_AT)}")
+
+
+def patch_e2_nofp_ours(nb: dict, args) -> tuple[str, str]:
+    """--e2-nofp-ours (с --e2-nofp): перед ячейкой Engine 2 — ячейка E2-NOFP-OURS (наши строки nofp-ранкера: ровно один
+    файл, формат по заголовкам npz, строк megayak нет; путь — CASMI_E2_NOFP_OURS); в eng_runner — строки из переменной
+    окружения (не find()), в casmi_engine — fit_rankers на _ours_rows; run_manifest — E2_NOFP_OURS_INFO. → (ядро, заметка)."""
+    ref = e2nofp_ours_ref(args)
+    patch_literal(nb, "ENG_FILES = {", "E.find('sim_rank_rows_nofp.npz')", E2NOFP_OURS_RUNNER)
+    patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2NOFP_OURS_ENGINE)
+    cell = fill(E2NOFP_OURS_CELL, {"__KERNEL__": repr(ref), "__ROWS__": repr(E2NOFP_OURS_ROWS),
+                                   "__DROPPED__": repr(E2NOFP_OURS_DROPPED), "__FIND_NAMES__": repr(e2own_find_names())})
+    assert cell.startswith(E2NOFP_OURS_MARK)
+    i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+    nb["cells"].insert(i_eng, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                               "source": cell.splitlines(keepends=True)})
+    patch_cell(nb, PC_OURS_MANIFEST_AT, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + E2NOFP_OURS_MANIFEST_ADD)])
+    return ref, (f"engine 2's nofp ranker trained on our simulated rows sim_rank_rows_nofp_ours.npz ({ref}; queries outside "
+                 "our validation splits) instead of megayak's rows (their queries include all np-examples structures)")
+
+
+def check_e2_nofp_ours(nb: dict, ref: str) -> None:
+    """--e2-nofp-ours: ровно одна ячейка E2-NOFP-OURS, перед Engine 2, и только она задаёт CASMI_E2_NOFP_OURS; её кернел —
+    ref; eng_runner передаёт E.main строки nofp из переменной окружения (не find()), единственный fit_* движка —
+    fit_rankers на _ours_rows(…, 'sim_rank_rows_nofp_ours.npz'). Иначе ValueError."""
+    cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+    hosts = [i for i, s in cells if s.startswith(E2NOFP_OURS_MARK)]
+    setters = [i for i, s in cells for n in ast.walk(ast.parse(s)) if isinstance(n, ast.Assign)
+               and any(ast.unparse(t) == f"os.environ[{E2NOFP_OURS_ENV!r}]" for t in n.targets)]
+    eng = [i for i, s in cells if "ENG_FILES = {" in s]
+    if len(hosts) != 1 or setters != hosts or len(eng) != 1 or not hosts[0] < eng[0]:
+        raise ValueError(f"--e2-nofp-ours: ячейка E2-NOFP-OURS {hosts}, CASMI_E2_NOFP_OURS задают {setters}, Engine 2 {eng}")
+    got = [ast.literal_eval(n.value) for n in ast.parse(dict(cells)[hosts[0]]).body if isinstance(n, ast.Assign)
+           and ast.unparse(n.targets[0]) == "(E2_NOFP_OURS_KERNEL, E2_NOFP_OURS_ROWS, E2_NOFP_OURS_DROPPED)"]
+    if got != [(ref, E2NOFP_OURS_ROWS, E2NOFP_OURS_DROPPED)]:
+        raise ValueError(f"--e2-nofp-ours: ячейка ищет {got}, ожидалось {(ref, E2NOFP_OURS_ROWS, E2NOFP_OURS_DROPPED)}")
+    _, src = eng_sources(nb)
+    mains = [n for n in ast.walk(ast.parse(src["eng_runner.py"])) if isinstance(n, ast.Call) and ast.unparse(n.func) == "E.main"]
+    main_args = [ast.unparse(a) for a in mains[0].args[3:6]] if len(mains) == 1 else None
+    calls = [ast.unparse(n) for n in ast.walk(ast.parse(src["casmi_engine.py"])) if isinstance(n, ast.Call)
+             and ast.unparse(n.func) in ("fit_rankers", "fit_pv_rankers", "fit_lambda_rankers")]
+    if (main_args != [f"os.environ[{E2NOFP_OURS_ENV!r}]", "None", "fp_models"]
+            or calls != ["fit_rankers(_ours_rows(our_rank_path, 'sim_rank_rows_nofp_ours.npz'))"]):
+        raise ValueError(f"--e2-nofp-ours: Engine 2 обучает nofp-ранкер не на наших строках: E.main(…{main_args}…), {calls}")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
@@ -2691,6 +3504,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          f"({', '.join(f'{k}: {v}' for k, v in E2OWN_ROWS_FAMILY.items())}); FPNet и "
                          "строки prvsiyan, строки megayak отключаются; несовместим с --e2-nofp, с --clean разрешает "
                          "--pairtail (на наших строках)")
+    ap.add_argument("--bench", default=None, metavar="KERNEL",
+                    help="прогон на офлайн-бенчмарке (docs/benchmark-plan.md, K1–K3): выход CPU-кернела KERNEL "
+                         "(scripts/prepare_kaggle_bench.py; слаг или '<owner>/<слаг>') вместо теста, train.parquet без "
+                         "структур бенчмарка, маски пулов c2b / c3 в каждом движке, дамп; только с --clean, не с --pseudo "
+                         "и --pc-ours")
+    ap.add_argument("--holdout-models", action="store_true",
+                    help=f"банк Engine 1 — только H ({HOLDOUT_FILE} первого кернела --e1-own), PubChem-канал — H в обоих "
+                         "слотах (первый кернел --pc-e1): S0 и S1 видели весь train; только с --e1-own и --pc-e1, не с "
+                         "--e1-bank")
+    ap.add_argument("--e2-nofp-ours", nargs="?", const=E2NOFP_OURS_KERNEL, default=None, metavar="KERNEL",
+                    help="с --e2-nofp: nofp-ранкер Engine 2 на наших строках sim_rank_rows_nofp_ours.npz выхода KERNEL "
+                         f"(по умолчанию {E2NOFP_OURS_KERNEL}) вместо строк megayak (датасет отключается)")
+    ap.add_argument("--dump-keys", choices=PSEUDO_DUMP_KEYS, default=None,
+                    help="ключи SMILES дампа --pseudo / --bench: offline (по умолчанию: в ядре только даровые, прочие — "
+                         "scripts/pseudo_keys.py) или kernel (все в ядре, медленно)")
     ap.add_argument("--docker-image", default=GOOD_IMAGE)
     ap.add_argument("--slug", required=True)
     ap.add_argument("--out", required=True)
@@ -2788,6 +3616,41 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.clean and args.bio_src == "prvsiyan":
         ap.error("--clean --bio-src prvsiyan: ChEBI/LIPID MAPS prvsiyan — CC BY-NC-SA (E2-8); чистая сборка — sergiomalv "
                  "или none")
+    if args.bench is not None:
+        if not args.clean:
+            ap.error("--bench требует --clean: бенчмарк — для чистой линии (веса с кодом обучения)")
+        if args.pseudo:
+            ap.error("--bench и --pseudo: тест подменяется либо бенчмарком, либо псевдотестом")
+        if args.pc_ours:
+            ap.error("--bench с --pc-ours: маски PubChem-канала написаны для канала E006 (--pc-e1)")
+        if not E2OWN_REF_RE.fullmatch(args.bench):
+            ap.error(f"--bench: слаг кернела бенчмарка или '<owner>/<слаг>': {args.bench!r}")
+        if "/" in args.bench and args.bench.split("/")[0] not in set(E2OWN_TEAM) | {args.user}:
+            ap.error(f"--bench: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
+        if args.e1_bank is not None:            # модели, видевшие структуры бенчмарка (research-provenance.md)
+            ap.error("--bench и --e1-bank: банки FPNet Engine 1 с S0 / S1 видели весь train (только H — "
+                     "--holdout-models)")
+        if (args.e1_own is not None or args.pc_e1 is not None) and not args.holdout_models:
+            ap.error("--bench с --e1-own / --pc-e1 требует --holdout-models: S0 и S1 (банк Engine 1, PubChem-канал) "
+                     "видели весь train, в том числе структуры бенчмарка")
+        if args.e2_nofp and args.e2_nofp_ours is None:
+            ap.error("--bench с --e2-nofp требует --e2-nofp-ours: в запросах строк megayak — все структуры npx")
+    if args.holdout_models:
+        if args.e1_own is None or args.pc_e1 is None:
+            ap.error("--holdout-models меняет банк Engine 1 (--e1-own) и модели PubChem-канала (--pc-e1): нужны оба")
+        if args.e1_bank is not None:
+            ap.error("--holdout-models и --e1-bank: банк Engine 1 — только H")
+    if args.e2_nofp_ours is not None:
+        if not args.e2_nofp:
+            ap.error("--e2-nofp-ours — только с --e2-nofp (nofp-ранкер Engine 2 без FPNet)")
+        if not E2OWN_REF_RE.fullmatch(args.e2_nofp_ours) or re.search(r"-hold\d*$", args.e2_nofp_ours):
+            ap.error(f"--e2-nofp-ours: слаг кернела строк или '<owner>/<слаг>': {args.e2_nofp_ours!r}")
+        if "/" in args.e2_nofp_ours and args.e2_nofp_ours.split("/")[0] not in set(E2OWN_TEAM) | {args.user}:
+            ap.error(f"--e2-nofp-ours: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
+    if args.dump_keys is not None and not (args.pseudo or args.bench):
+        ap.error("--dump-keys — только с --pseudo или --bench (дамп)")
+    if (args.pseudo or args.bench) and args.dump_keys is None:
+        args.dump_keys = PSEUDO_DUMP_KEYS[0]
     if args.no_e1 and args.base_src is None:
         args.base_src = "ours"
     return args
@@ -2817,8 +3680,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.e2_nofp:                            # WP3 (a, b) — исходники Engine 2; (d) — датасеты ниже; (e) — DreaMS
         patch_literal(nb, "ENG_FILES = {", "fp_models = sorted(p for p in glob.glob(", E2NOFP_RUNNER)
         patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(", E2NOFP_ENGINE)
-        notes.append("engine 2 without fingerprint models: only the megayak nofp ranker (no prvsiyan FPNet, no pv ranker "
-                     "on rank_train.npz, no PairTail)")
+        notes.append("engine 2 without fingerprint models: only the " + ("nofp ranker" if args.e2_nofp_ours else
+                                                                          "megayak nofp ranker")
+                     + " (no prvsiyan FPNet, no pv ranker on rank_train.npz, no PairTail)")
+    nofp_ref = None
+    if args.e2_nofp_ours:                       # BM2: nofp-ранкер на наших строках вместо строк megayak
+        nofp_ref, nofp_note = patch_e2_nofp_ours(nb, args)
+        notes.append(nofp_note)
     if args.e2_depth is not None:               # m5: глубина HGB-ранкеров Engine 2 (dmitriigluzdov v51)
         notes.append(patch_e2_depth(nb, args))
     e2_ks = []
@@ -2892,8 +3760,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             "__PC_OFF__", ", but the PubChem channel that uses them is off" if pc_off else
             " and passed to our PubChem-channel runner" if args.pc_ours else
             " and passed to E006's PubChem-channel runner (on our FPNet pair)" if args.pc_e1 else ""))
-    if args.e2_nofp:
-        patch_cell(nb, ENG_DOC_OLD[0][0], ENG_DOC_OLD)
+    if args.e2_nofp:                            # --e2-nofp-ours: ранкер — на наших строках (описание яч. 3)
+        patch_cell(nb, ENG_DOC_OLD[0][0], ENG_DOC_OLD[:2] + [(ENG_DOC_OLD[2][0], E2NOFP_OURS_DOC.replace(
+            "__KERNEL__", args.e2_nofp_ours))] if args.e2_nofp_ours else ENG_DOC_OLD)
     if args.bio_src in ("sergiomalv", "none"):  # ChEBI / LIPID MAPS не prvsiyan (датасеты — ниже)
         notes.append(patch_bio(nb, args))
     if pc_off:                               # FPNet A+B (v3) отключён, своего канала нет — PubChem выключен
@@ -2927,9 +3796,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
                      "(seyitkaangunes/casmi26-e006-pubchem-promo-rel-150-lb-0-446)")
-    pseudo_ds = []
-    if args.pseudo:
-        dump = PSEUDO_DUMP
+    pseudo_ds, bref = [], None
+    if args.pseudo or args.bench:               # дамп K3: ключи по --dump-keys, исходники ячеек слияния, мета прогона
+        dump = fill(PSEUDO_DUMP, {
+            "__KEYS_MODE__": repr(args.dump_keys), "__RANK2_MODE__": repr("rank2" if args.e2rank2 else None),
+            "__PC_REL_PROMO__": repr(float(250.0 if args.pc_rel is None else args.pc_rel)),
+            "__SOURCES__": dump_sources(), "__BENCH__": repr(bool(args.bench)),
+            "__HOLDOUT__": repr(bool(args.holdout_models))})
         if args.no_e1:                          # + библиотечное сходство нашего пайплайна (калибровка LIB_TAU)
             assert dump.count(PSEUDO_DUMP_NOE1_OLD) == 1
             dump = dump.replace(PSEUDO_DUMP_NOE1_OLD, PSEUDO_DUMP_NOE1_NEW)
@@ -2942,15 +3815,31 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.gl_covered_only or args.fill_empty_ours:   # + флаги шага 0: pseudo_eval сверяет с ними контроль
             assert dump.count(PSEUDO_DUMP_L0_OLD) == 1
             dump = dump.replace(PSEUDO_DUMP_L0_OLD, PSEUDO_DUMP_L0_NEW)
-        patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
+        if args.bench:                          # бенчмарк: тест, отфильтрованный train, маски — в каждом движке
+            bref = bench_ref(args)
+            patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, fill(BENCH_COMP_NEW, {
+                "__KERNEL__": repr(bref), "__FILES__": repr(BENCH_FILES), "__FIND_NAMES__": repr(e2own_find_names()),
+                "__TRAIN__": repr(BENCH_TRAIN), "__REF_MOLS__": repr(BENCH_REF_MOLS),
+                "__MIN_LISTS__": repr(BENCH_MIN_LISTS)}))])
+            patch_bench(nb, args)
+        else:
+            patch_cell(nb, PSEUDO_COMP_OLD, [(PSEUDO_COMP_OLD, PSEUDO_COMP_NEW)])
         patch_cell(nb, PSEUDO_PRE_OLD, [(PSEUDO_PRE_OLD, PSEUDO_PRE_NEW)])
+        i_mi = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and PSEUDO_IDENT_AT in "".join(c["source"])]
+        assert len(i_mi) == 1, ("PSEUDO-IDENT: ячейка метрики", i_mi)
+        nb["cells"].insert(i_mi[0] + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                         "source": PSEUDO_IDENT_CELL.splitlines(keepends=True)})
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": dump.splitlines(keepends=True)})
         i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
         nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                        "source": PSEUDO_ENG_FILL.splitlines(keepends=True)})
-        pseudo_ds = [args.pseudo]
-        notes.append(f"PSEUDO run on {args.pseudo} (MassBank structures outside train) with a dump for offline evaluation")
+        if args.pseudo:
+            pseudo_ds = [args.pseudo]
+            notes.append(f"PSEUDO run on {args.pseudo} (MassBank structures outside train) with a dump for offline "
+                         "evaluation")
+        else:
+            notes.append(BENCH_NOTE.format(ref=bref))
     if args.e2rank2:                            # после PSEUDO_DUMP: дамп — вывод слияния до хеджа (pseudo_eval)
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": E2RANK2_CELL.splitlines(keepends=True)})
@@ -2959,6 +3848,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.fill_empty_ours:                    # последней ячейкой: после rank2 (если есть), перед итоговым сабмитом
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": FILL_GUARD_CELL.splitlines(keepends=True)})
+    if args.pseudo or args.bench:               # K3: итоговый сабмит — после rank2 и FILL; бенчмарк: копия train — прочь
+        nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                            "source": (PSEUDO_DUMP_FINAL + (BENCH_CLEANUP if args.bench else "")).splitlines(keepends=True)})
     if args.robust:                             # после всех ячеек: rank2 уже на месте, встроенный код окончательный
         notes += patch_robust(nb)
     attribution = []
@@ -2969,7 +3861,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             credits.append((CREDITS_E1[0], (CREDITS_E1_OWN if args.e1_own else CREDITS_E1[1]).replace(
                 "__PC_FP__", ", nor the FPNet A+B of the PubChem channel" if args.clean or args.pc_ours or args.pc_e1
                 else "; the PubChem channel still uses his FPNet A+B").replace(
-                E1_BANK_CREDITS_OLD, f"on our FPNets {label} and our ranker" if label else E1_BANK_CREDITS_OLD)))
+                E1_BANK_CREDITS_OLD, f"on our FPNets {label} and our ranker" if label else
+                HOLDOUT_E1_CREDITS if args.holdout_models else E1_BANK_CREDITS_OLD)))
         if args.e2_nofp:
             credits.append(CREDITS_PV)
         if args.e2_own_fp:                      # FPNet и строки prvsiyan не грузятся: Engine 2 — на наших
@@ -2982,10 +3875,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.pc_ours:
             assert attribution[0].count(ATTRIBUTION_PC_AT) == 1
             attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, ATTRIBUTION_PC)]
-        if args.pc_e1:
+        if args.pc_e1:                          # --holdout-models: оба слота — H одного кернела
             assert attribution[0].count(ATTRIBUTION_PC_AT) == 1
-            attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, ATTRIBUTION_PC_E1.replace(
-                "__KERNELS__", " and ".join(f"`{k}`" for k in dict.fromkeys(args.pc_e1))))]
+            att_pc = _subst(ATTRIBUTION_PC_E1, [HOLDOUT_PC_ATTR]) if args.holdout_models else ATTRIBUTION_PC_E1
+            attribution = [attribution[0].replace(ATTRIBUTION_PC_AT, att_pc.replace(
+                "__KERNELS__", " and ".join(f"`{k}`" for k in dict.fromkeys(pc_e1_kernels(args)))))]
         if args.bio_src in BIO_ATTR_NEW:
             assert attribution[0].count(BIO_ATTR_OLD) == 1
             attribution = [attribution[0].replace(BIO_ATTR_OLD, BIO_ATTR_NEW[args.bio_src])]
@@ -2996,6 +3890,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                 att_e1 = _subst(att_e1, [(E1_BANK_ATTR_OLD, f"with our FPNets {e1_bank_label(args)}\n  ("
                                           + ", ".join(f"`{k}`" for k in e1_bank_kernels(args))
                                           + "; our training loop, train.parquet only; logits averaged) as its FP bank")])
+            if args.holdout_models:                 # --holdout-models: банк — одна H
+                att_e1 = _subst(att_e1, [(E1_BANK_ATTR_OLD, HOLDOUT_E1_ATTR)])
             attribution = [attribution[0].replace(ATTRIBUTION_E1_AT, att_e1.replace(
                 "__S0__", args.e1_own[0]).replace("__RANK__", args.e1_own[1]) + ATTRIBUTION_E1_AT)]
         if args.e2_depth is not None:           # --e2-depth: источник правки (dmitriigluzdov v51) — и в атрибуции
@@ -3009,6 +3905,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                    .replace("__FILES__", ", ".join(f"`{r[1]}`" for r in e2own_rows(args.pairtail)))
                    .replace("__PT__", E2OWN_ATTR_PT if args.pairtail else ""))
             attribution = [_subst(attribution[0], [E2OWN_ATTR_MEGAYAK, (E2_DEPTH_ATTR_AT, att + E2_DEPTH_ATTR_AT)])]
+        if args.e2_nofp_ours:                   # --e2-nofp-ours: строки megayak не используются; наши строки nofp
+            attribution = [_subst(attribution[0], [E2OWN_ATTR_MEGAYAK, (E2_DEPTH_ATTR_AT, E2NOFP_OURS_ATTR.replace(
+                "__KERNEL__", args.e2_nofp_ours) + E2_DEPTH_ATTR_AT)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -3027,23 +3926,24 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             raise ValueError(f"--bio-src sergiomalv: в списке датасетов src_meta нет {old} — заменять нечего")
     if args.clean:
         drop = (set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
-                | (set(E2OWN_DROP) if args.e2_own_fp else set()))
+                | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
         datasets = [d for d in datasets if d not in drop]
     elif args.e2_nofp or args.pc_ours or args.pc_e1 or args.e1_own or args.e2_own_fp:
         drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
                 | (set(PC_E1_DROP) if args.pc_e1 else set()) | (set(E1_OWN_DROP) if args.e1_own else set())
-                | (set(E2OWN_DROP) if args.e2_own_fp else set()))
+                | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
         datasets = [d for d in datasets if d not in drop]
     bio = [d for d in datasets if d in BIO_DATASETS.values()]
     if len(bio) > 1:
         raise ValueError(f"два датасета ChEBI / LIPID MAPS: {bio} — find() Engine 2 возьмёт один из них по длине пути")
     kernels = [f"{args.user}/{args.ours_kernel}"] if args.ours_kernel else []
-    if args.pc_e1:                              # выходы кернелов обучения S0 / S1 (наши веса)
-        kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.pc_e1) if f"{args.user}/{k}" not in kernels]
+    if args.pc_e1:                              # выходы кернелов обучения S0 / S1 (наши веса; --holdout-models — H)
+        kernels += [f"{args.user}/{k}" for k in dict.fromkeys(pc_e1_kernels(args)) if f"{args.user}/{k}" not in kernels]
     if args.e1_own:                             # банк S0 и ранкер E1-lite (наши веса)
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.e1_own) if f"{args.user}/{k}" not in kernels]
         kernels += [f"{args.user}/{k}" for k in e1_bank_kernels(args) if f"{args.user}/{k}" not in kernels]   # --e1-bank
     kernels += [k for k in dict.fromkeys(e2_ks) if k not in kernels]   # --e2-own-fp: FPNet и строки (наши / сокомандника)
+    kernels += [k for k in (nofp_ref, bref) if k and k not in kernels]   # строки nofp (--e2-nofp-ours), бенчмарк
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -3055,9 +3955,13 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_e1_own(nb)
     if args.e2_own_fp:                          # и без --clean: FPNet и строки Engine 2 — только из ячейки E2-OWN-FP
         check_e2_own_fp(nb, e2_ks)
+    if args.e2_nofp_ours:                       # строки nofp-ранкера — только из ячейки E2-NOFP-OURS
+        check_e2_nofp_ours(nb, nofp_ref)
+    if args.bench:                              # модели без структур бенчмарка, подмена COMP, маски, проверки, дампы
+        check_bench(nb, meta, args)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
-                    e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None)
+                    e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref)
     return nb, meta
 
 
@@ -3085,7 +3989,11 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; банк E1: {e1_bank_label(args)}" if args.e1_own and e1_bank_label(args) else "")
           + (f"; ранкер E1: {args.e1_rank_file}" if args.e1_own and args.e1_rank_file != E1_OWN_FILES[1] else "")
           + (f"; E2 max_depth {args.e2_depth}" if args.e2_depth is not None else "")
-          + (f"; E2 — наши FPNet и строки ({', '.join(args.e2_own_fp)})" if args.e2_own_fp else ""))
+          + (f"; E2 — наши FPNet и строки ({', '.join(args.e2_own_fp)})" if args.e2_own_fp else "")
+          + (f"; nofp-ранкер E2 — наши строки ({args.e2_nofp_ours})" if args.e2_nofp_ours else "")
+          + ("; модели — H (банк E1 и PubChem)" if args.holdout_models else "")
+          + (f"; БЕНЧМАРК {args.bench}" if args.bench else "")
+          + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 
 if __name__ == "__main__":

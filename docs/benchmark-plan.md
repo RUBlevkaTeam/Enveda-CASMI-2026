@@ -76,3 +76,25 @@ rank2 (LB +0.007 вместе с rel150, псевдотест −0.006), m0→m3
 - Риски: (1) мало настоящего timsTOF NP (~60), известные структуры популярны — константы потянет к «популярное и
   библиотека»; (2) неполная подмена моделей завысит движок, Optuna его перевесит; (3) N ≈ 300 — SE MRR ≈ 0.02, парные
   разности точнее; (4) бенчмарк может провалить ворота, как MassBank.
+
+## 5. Реализация (18.10) и порядок запуска
+
+Сделано: `scripts/build_bench.py` + `scripts/prepare_kaggle_bench.py` (кернел данных `casmi-bench`, CPU),
+`scripts/prepare_kaggle_e006.py --bench / --holdout-models / --e2-nofp-ours` (маски в каждом движке, отфильтрованный
+train, BENCH-HEALTH после каждого движка, контроль масок, дамп с ключами офлайн и итоговый дамп после rank2),
+`scripts/pseudo_keys.py` (ключи офлайн, кэш `artifacts/pseudo/keycache.parquet`), `scripts/pseudo_eval.py` (полная
+переигровка: гейт PubChem → prefusion, переупорядочивание PubChem по ICE/GL из pc_raw, опорный список, финал, rank2;
+`verify()` побайтно; `mask_check`), `scripts/fusion_tune.py` (Optuna, ворота g1–g4, вложенные половины, бутстрап с
+поправкой Бонферрони, проверка утечек по ключу метрики, правило решения). Ревью: 2 рецензента на компонент, исправления,
+общий прогон тестов. Маски бенчмарка — уровни c2b, c3 и необязательный v2 (класс 2 только из bio: вне пула v2).
+
+1. `python scripts/prepare_kaggle_bench.py --user kratosyan` → `kaggle kernels push -p artifacts/kaggle/casmi-bench`
+   (CPU, ~15–30 мин); проверить `bench_info.json`: selection / shortfall / excluded / pubchem / test.shift_check.
+2. `python scripts/prepare_kaggle_e006.py --user kratosyan --src artifacts/kaggle/e006_src/casmi26-e006-window-40-ice-fallback-true.ipynb
+   --src-meta artifacts/kaggle/e006_src/kernel-metadata.json <флаги m7> --bench kratosyan/casmi-bench --holdout-models
+   --e2-nofp-ours casmi-e2rows-long --slug casmi26-bench-m7h --out bench_m7h_kernel` → push с `--accelerator NvidiaTeslaT4`.
+3. Скачать только `pseudo_dump.json`, `pseudo_dump_final.json`, `pseudo_dump_run.json`, `run_manifest.json` (диск!);
+   `python scripts/pseudo_keys.py <dump>` → `python scripts/pseudo_eval.py --dump … --answers bench_answers.csv
+   --answer-key-col metric_key --mask bench_mask.json` (verify + MRR до/после rank2 + утечки).
+4. `python scripts/fusion_tune.py --dump … --answers … --answer-key-col metric_key --mask bench_mask.json --strata cls
+   source_split polarity` → ворота; при PASS — подбор этапа A, отчёт; в LB — один вариант по правилу решения.
