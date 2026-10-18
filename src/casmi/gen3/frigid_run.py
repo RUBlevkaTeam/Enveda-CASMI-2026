@@ -254,8 +254,9 @@ def load_inputs(prep_globs) -> tuple[pd.DataFrame, dict, dict]:
     Z = {}
     for f in files:
         if os.path.basename(f).startswith("c3_z_"):
-            d = np.load(f)
-            Z.update({int(g): d["z"][i] for i, g in enumerate(d["gid"])})
+            with np.load(f) as d:     # d["z"] распаковывает весь массив при каждом обращении: читать один раз
+                z, gids = d["z"], d["gid"]   # (в цикле — копия на запрос, ~1300 × 26 МБ → SIGKILL в A2-0 v1)
+            Z.update({int(g): z[i] for i, g in enumerate(gids)})
     win = defaultdict(set)
     for f in files:
         if os.path.basename(f).startswith("c3_window_"):

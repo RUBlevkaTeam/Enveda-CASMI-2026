@@ -465,7 +465,8 @@ else:                                            # вывод F0 старой в
 pool = os.path.dirname(find("pool_meta.parquet", lambda p: os.path.exists(os.path.join(os.path.dirname(p), "fp_bits.npy"))))
 PREP = [f"{INPUT}/**/c3_queries_s*.parquet", f"{INPUT}/**/c3_z_s*.npz", f"{INPUT}/**/c3_window_s*.parquet"]
 env = dict(os.environ, PYTHONPATH=f"{SITE}:{SRC}/src:{ovl}", HF_HOME=HF, HF_HUB_OFFLINE="1",
-           TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false", PYTHONDONTWRITEBYTECODE="1")
+           TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false", PYTHONDONTWRITEBYTECODE="1",
+           PYTHONUNBUFFERED="1")           # вывод frigid_run в файл без буфера: при SIGKILL лог не теряется
 sys.path.insert(0, ovl)
 import pandas as pd
 from casmi.gen3 import frigid_run as fr      # только numpy/pandas: сводки K2/K4 тем же кодом, что и A3
