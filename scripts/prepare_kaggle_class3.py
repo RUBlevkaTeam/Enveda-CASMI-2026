@@ -475,13 +475,22 @@ log("ассеты:", A, "| ckpt:", CKPT, "| пул:", pool)
 
 
 def frigid(tag, gpu, *extra, wait=True):
+    # вывод процесса — в файл: в лог кернела-скрипта Kaggle вывод дочерних процессов не попадает (A2-0 v1 упал вслепую)
     cmd = BASE + ["--out", OUT, "--tag", tag, *extra]
     e = dict(env, CUDA_VISIBLE_DEVICES=str(gpu))
     log("frigid:", tag, "gpu", gpu, " ".join(extra))
-    p = subprocess.Popen(cmd, env=e)
+    fo = open(f"{OUT}/frigid_{tag}.out", "w")
+    p = subprocess.Popen(cmd, env=e, stdout=fo, stderr=subprocess.STDOUT)
+    p.out_path = fo.name
     if wait:
         p.wait()
+        fo.close()
+        frigid_tail(p)
     return p
+
+
+def frigid_tail(p, n=2500):
+    log(f"frigid {os.path.basename(p.out_path)}: код {p.returncode}\n" + open(p.out_path, errors="replace").read()[-n:])
 
 
 def summary(tag):
@@ -513,13 +522,22 @@ N_SPEED, N_ORACLE, K1_SEC, K2_TOP1, FP16_AGREE = __N_SPEED__, __N_ORACLE__, __K1
 rule, rules = cond_rule()
 log("правило условия (лучшее на контролях):", rule, json.dumps(rules))
 chk = dict(cond_rule=rule, cond_rules=rules)
-frigid("spd32", 0, "--sets", "clean", "--n-per-set", str(N_SPEED), "--variants", "oracle", "--hours", "0.5")
-frigid("spd16", 0, "--sets", "clean", "--n-per-set", str(N_SPEED), "--variants", "oracle", "--hours", "0.5", "--fp16")
+import torch
+DEV = ["--device", "cuda"] if torch.cuda.is_available() else ["--device", "cpu", "--budget", "16"]   # cpu — отладка
+chk["device"] = DEV
+p32 = frigid("spd32", 0, "--sets", "clean", "--n-per-set", str(N_SPEED), "--variants", "oracle", "--hours", "0.5", *DEV)
+if p32.returncode != 0 or not len(samples(["spd32"])[0]):
+    chk["error"] = dict(stage="spd32", returncode=p32.returncode, tail=open(p32.out_path, errors="replace").read()[-3000:])
+    json.dump(chk, open(f"{OUT}/frigid0_check.json", "w"), indent=1, ensure_ascii=False)
+    raise SystemExit("A2-0: spd32 без сэмплов — см. frigid_spd32.out")
+if DEV[1] == "cuda":
+    frigid("spd16", 0, "--sets", "clean", "--n-per-set", str(N_SPEED), "--variants", "oracle", "--hours", "0.5", "--fp16")
 s32, s16 = summary("spd32"), summary("spd16")
 chk["sec_fp32"] = (s32.get("sec_per_call") or {}).get("mean")
 chk["sec_fp16"] = (s16.get("sec_per_call") or {}).get("mean")
 chk["sec_parts"] = dict(fp32=s32.get("sec_parts"), fp16=s16.get("sec_parts"))
-a, b = fr.top1_keys(samples(["spd32"])[0]), fr.top1_keys(samples(["spd16"])[0])
+S16 = samples(["spd16"])[0]
+a, b = fr.top1_keys(samples(["spd32"])[0]), (fr.top1_keys(S16) if len(S16) else {})
 common = set(a) & set(b)
 chk["fp16_top1_agree"] = sum(a[g] == b[g] for g in common) / len(common) if common else None
 use16 = chk["fp16_top1_agree"] is not None and chk["fp16_top1_agree"] >= FP16_AGREE and (chk["sec_fp16"] or 1e9) < (chk["sec_fp32"] or 1e9)
@@ -528,7 +546,7 @@ sec = chk["sec_fp16"] if use16 else chk["sec_fp32"]
 chk["K1"] = dict(ok=sec is not None and sec <= K1_SEC, sec_per_call=sec, limit=K1_SEC, note="генерация + оценка сэмплов")
 if chk["K1"]["ok"]:
     frigid("orc", 0, "--sets", "clean", "--n-per-set", str(N_ORACLE), "--variants", "oracle", "--hours", "0.6",
-           *(["--fp16"] if use16 else []))
+           *(["--fp16"] if use16 else []), *DEV)
     S, C = samples(["orc"])
     r = fr.top1_rate(S, C, "oracle") if len(C) else {}
     chk["K2"] = dict(ok=r.get("tan", 0.0) >= K2_TOP1, oracle_top1=r.get("tan"), by_order=r, limit=K2_TOP1,
@@ -570,7 +588,9 @@ def stage(tag, sets, variants, n_per, *extra):
         return
     ps = [frigid(f"{tag}_{i}", i, "--part", f"{i}/2", "--sets", *sets, "--n-per-set", str(n_per), "--variants",
                  *variants, "--hours", f"{h:.3f}", *common, *extra, wait=False) for i in (0, 1)]
-    [p.wait() for p in ps]
+    for p in ps:
+        p.wait()
+        frigid_tail(p, 1200)
     res["stages"].append(dict(tag=tag, sets=sets, variants=variants, n_per_gpu=n_per, hours_left=round(left_h(), 2)))
 
 
@@ -718,8 +738,10 @@ def build(args) -> list[Path]:
             run = fill(RUN_FRIGID1, HOURS=args.hours, K4_TOP1=0.03, N_K4=max(1, args.n_k4 // 2),
                        N_CLEAN=max(1, args.n_clean1 // 2), N_NEG=max(1, args.n_neg1 // 2),
                        N_ORACLE=max(1, args.n_oracle1 // 2), N_SEEN=max(1, args.n_oracle_seen // 2), FORCE=args.force, **g3)
-        slug = f"{args.prefix}-{st}"
-        out.append(write(root, slug, run, kernel_meta(u, slug, datasets, kernels, image, False, gpu=True)))
+        # --cpu-debug: тот же A2-0 на CPU (бюджет 16 сэмплов, без fp16) — отладка без GPU-квоты, кернел <prefix>-frigid0-cpu
+        dbg = st == "frigid0" and args.cpu_debug
+        slug = f"{args.prefix}-{st}" + ("-cpu" if dbg else "")
+        out.append(write(root, slug, run, kernel_meta(u, slug, datasets, kernels, image, False, gpu=not dbg)))
     elif st == "eval":
         from casmi.gen3 import a3 as a3mod
 
@@ -758,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--answers", default=None, help="answers.csv псевдотеста (metric_key)")
     ap.add_argument("--no-pseudo", action="store_true")
     ap.add_argument("--n-speed", type=int, default=20)
+    ap.add_argument("--cpu-debug", action="store_true", help="frigid0: отладочный кернел на CPU (<prefix>-frigid0-cpu)")
     ap.add_argument("--n-oracle0", type=int, default=50)
     ap.add_argument("--n-k4", type=int, default=100, help="A2-1: clean для K4 (на обе карты)")
     ap.add_argument("--n-clean1", type=int, default=300, help="A2-1: потолок clean (ours и ours_truef)")
