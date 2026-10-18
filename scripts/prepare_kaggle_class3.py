@@ -362,8 +362,10 @@ assert man["smoke"]["ok"], "дымовой тест FRIGID не прошёл"
 # 6. один архив вместо тысяч мелких файлов вывода; exclude-list и лицензия — отдельно (нужны этапу P без распаковки)
 os.makedirs(f"{OUT}/frigid_exclude", exist_ok=True)
 shutil.copy(ex, f"{OUT}/frigid_exclude/exclude_inchikeys.csv")
-for lic in ("LICENSE", "README.md"):
-    if os.path.exists(f"{SRC}/{lic}"):
+for lic in ("LICENSE", "README.md"):   # LICENSE в репозитории FRIGID — папка (license_code.txt, 3rd_party/)
+    if os.path.isdir(f"{SRC}/{lic}"):
+        shutil.copytree(f"{SRC}/{lic}", f"{OUT}/frigid_exclude/{lic}", dirs_exist_ok=True)
+    elif os.path.exists(f"{SRC}/{lic}"):
         shutil.copy(f"{SRC}/{lic}", f"{OUT}/frigid_exclude/{lic}")
 n_files = sum(len(fs) for d in (SITE, SRC, HF) for _, _, fs in os.walk(d))
 subprocess.run(["tar", "-cf", f"{OUT}/frigid_env.tar", "-C", OUT, "frigid_site", "frigid_src", "frigid_hf"], check=True)
