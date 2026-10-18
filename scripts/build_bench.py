@@ -140,8 +140,8 @@ class BenchCfg:
     seed: int = 0
     targets: dict = field(default_factory=lambda: {"1": 60, "2": 170, "2b": 30, "3": 40})
     sources: dict = field(default_factory=lambda: {"1": ["npx"], "2": ["npx", "nph", "npo", "pcl"],
-                                                   "2b": ["npx", "pcl"], "3": ["npx", "nph", "npo", "pcl"]})
-    prefer: dict = field(default_factory=lambda: {"2": ["npx"], "2b": ["npx"]})
+                                                   "2b": ["npx", "nph", "npo", "pcl"], "3": ["npx", "nph", "npo", "pcl"]})
+    prefer: dict = field(default_factory=lambda: {"2": ["npx"], "2b": ["npx", "pcl"]})
     order: tuple = ("2b", "2", "1", "3")
     f_mh: float = 0.85              # доля молекул с [M+H]+
     min_nomhna: int = 30            # молекул без [M+H]+ и без [M+Na]+ на весь набор (если есть)
@@ -160,6 +160,9 @@ class BenchCfg:
     shift_min_rows: int = 30        # auto: строк [M+H]+ для оценки меньше — сдвиг, как в K1
     multi_frag: bool = False        # ответ из нескольких фрагментов (соль) допустим
     v2_mask: bool = True            # маска v2: молекулы класса 2 вне COCONUT — без строк пула v2
+    # класс 2b из молекул COCONUT/bio: их записи там прячет маска c2b (сверка check_masks по метрической идентичности).
+    # Естественных 2b (вне MSG, вне COCONUT/bio, в PubChem) в наших NP-сплитах нет: кернел casmi-bench v1 — 0 пригодных
+    c2b_masked: bool = True
     max_rounds: int = 200           # раундов отбора (снятие конфликтных молекул)
 
 
@@ -710,7 +713,7 @@ def eligible(mol: pd.DataFrame, c: str, cfg: BenchCfg) -> np.ndarray:
     if c == "2":
         return src & ~msg & (coco | bio)
     if c == "2b":
-        return src & ~msg & ~coco & ~bio & pc
+        return src & ~msg & pc & ((~coco & ~bio) | cfg.c2b_masked)
     if c == "3":
         return src
     raise ValueError(c)
@@ -726,6 +729,8 @@ def queue(cand: pd.DataFrame, c: str, cfg: BenchCfg) -> np.ndarray:
     pool = cand["in_coconut"].to_numpy(bool) | cand["in_bio"].to_numpy(bool) if c3 else z
     lit = cand["in_lit"].to_numpy(bool) if c3 and "in_lit" in cand else z
     pc = np.array([_yes(v) for v in cand["in_pubchem"]], bool) | lit if c3 else z
+    if c == "2b":                   # 2b: естественные (вне COCONUT/bio) — вперёд маскированных
+        pool = cand["in_coconut"].to_numpy(bool) | cand["in_bio"].to_numpy(bool)
     few = (cand["source"] != "npx").to_numpy() & (cand["n_spec"].to_numpy() < cfg.min_spec)
     rnd = np.array([_seed_of("queue", cfg.seed, c, k) for k in cand.index], np.float64)
     return np.lexsort((rnd, few, pc, pool, msg, pref))
@@ -890,14 +895,14 @@ def check_masks(bench: pd.DataFrame, mask: dict, P: dict, ident: MetricId, cfg: 
     маскирует (protected); (2) ids молекул уровня (K, IK14, v14) — в маске; (3) записанная маска сверяется с самими
     пулами по метрической идентичности (окно ±mask_ppm): родной ключ каждой записи пулов SCAN[уровень] с ключом v14
     молекулы — в маске (запись под чужим ключом — таутомер, стерео, протомер — ловится, даже если сборка её упустила);
-    (4) молекулы 2b — не в COCONUT/bio. Нарушение — AssertionError. → записи пулов той же идентичности по уровням и
-    таблицам (сверено)."""
+    (4) молекулы 2b — не в COCONUT/bio (при c2b_masked их записи там проверяет (3): маска c2b). Нарушение —
+    AssertionError. → записи пулов той же идентичности по уровням и таблицам (сверено)."""
     lev, prot, ids = mask_levels(bench, cfg), protected(bench, P, cfg), full_ids(bench)
     for L, v in mask.items():
         bad = sorted(set(v) & prot[L])
         assert not bad, f"{L}: маска задевает молекулы, которых уровень не маскирует: {bad[:5]}"
     b2 = bench[bench["cls"] == "2b"]
-    assert not (b2["in_coconut"].any() or b2["in_bio"].any()), "молекула 2b в COCONUT/bio"
+    assert cfg.c2b_masked or not (b2["in_coconut"].any() or b2["in_bio"].any()), "молекула 2b в COCONUT/bio"
     rep = {}
     for L, v in mask.items():
         M = set(v)
@@ -1275,7 +1280,7 @@ def cfg_from_args(a) -> BenchCfg:
                    min_nomhna=a.min_nomhna, min_spec=a.min_spec, max_spec=a.max_spec, c3_avoid_msg=not a.c3_any_msg,
                    n_enveda=a.n_enveda, w_enveda=a.w_enveda, min_frac=a.min_frac, pc_ppm=a.pc_ppm, mask_ppm=a.mask_ppm,
                    pc_all=not a.no_pc_all, shift=a.shift, shift_min_rows=a.shift_min_rows,
-                   multi_frag=a.allow_multi_frag, v2_mask=not a.no_v2_mask)
+                   multi_frag=a.allow_multi_frag, v2_mask=not a.no_v2_mask, c2b_masked=not a.c2b_natural_only)
     for p in a.prefer or []:
         c, _, srcs = p.partition("=")
         assert c in CLASSES and srcs, f"--prefer: нужно КЛАСС=источник[,источник]: {p}"
@@ -1320,6 +1325,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--shift-min-rows", type=int, default=30)
     ap.add_argument("--allow-multi-frag", action="store_true", help="ответы из нескольких фрагментов (соли) допустимы")
     ap.add_argument("--no-v2-mask", action="store_true", help="без маски v2 у молекул класса 2 вне COCONUT")
+    ap.add_argument("--c2b-natural-only", action="store_true",
+                    help="класс 2b — только вне COCONUT/bio (без маскированных записей пулов)")
     return ap
 
 
@@ -1344,7 +1351,8 @@ def run(argv=None) -> dict:
     ident = MetricId()
     tier = PCTier(a.pc_dir) if a.pc_dir else None
     acc = {}
-    pre = mol.index[mol["source"].isin(cfg.sources["2b"]) & ~mol["in_msg"] & ~mol["in_coconut"] & ~mol["in_bio"]]
+    pre = mol.index[mol["source"].isin(cfg.sources["2b"]) & ~mol["in_msg"]
+                    & ((~mol["in_coconut"] & ~mol["in_bio"]) | cfg.c2b_masked)]
     flag_pubchem(mol, list(pre), tier, cfg, acc, ident)
     pc_pre = [k for k in pre if _yes(mol.at[k, "in_pubchem"])]
     seen = set()

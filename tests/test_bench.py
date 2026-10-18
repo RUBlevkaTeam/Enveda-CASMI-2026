@@ -238,8 +238,9 @@ def argv(w: dict, out, *extra) -> list:
          "--pc-dir", str(w["pc_dir"]), "--out", str(out)]
     for s, p in w["splits"].items():
         a += ["--split", f"{s}={p}"]
-    # цели мира; страты выключены (f_mh 1, min_nomhna 0) — их проверяют отдельные тесты
-    return a + TARGETS + ["--f-mh", "1.0", "--min-nomhna", "0", *extra]
+    # цели мира; страты выключены (f_mh 1, min_nomhna 0) — их проверяют отдельные тесты; 2b — только естественные
+    # (маскированный 2b из COCONUT/bio — test_c2b_masked)
+    return a + TARGETS + ["--f-mh", "1.0", "--min-nomhna", "0", "--c2b-natural-only", *extra]
 
 
 @pytest.fixture(scope="module")
@@ -742,3 +743,22 @@ def test_kernel_run_subprocess(world, tmp_path):
     r = subprocess.run([sys.executable, str(d / "run.py")], env=env, capture_output=True, text=True, timeout=600,
                        cwd=str(tmp))
     assert r.returncode != 0 and "build_bench.py повреждён" in r.stderr
+
+
+def test_c2b_masked(world, tmp_path):
+    """По умолчанию 2b берётся и из молекул COCONUT/bio (в наших NP-сплитах естественных 2b нет): ACAC (в PubChem, в bio
+    только енол) — 2b после естественных CAF и TBR, его запись bio (енол, чужой IK14) — в маске c2b; без маскированных
+    (--c2b-natural-only) ACAC — класс 2."""
+    out = tmp_path / "m"
+    a = [x for x in argv(world, out, "--n2b", "3") if x != "--c2b-natural-only"]
+    info = bb.main(a)
+    ans = pd.read_csv(out / "bench_answers.csv", dtype={"cls": str}).set_index("metric_key")
+    kac = metric.metric_ik14(ACAC)
+    assert ans.loc[kac, "cls"] == "2b" and bool(ans.loc[kac, "in_bio"])
+    assert info["shortfall"]["2b"] == 0 and info["selection"]["2b"]["got"] == 3
+    m2b = set(json.loads((out / "bench_mask.json").read_text())["c2b"])
+    assert ik(ACAC_E) in m2b and ik(ACAC) in m2b
+    bb.verify_outputs(out, world["test"])
+    info2 = bb.main(argv(world, tmp_path / "n", "--n2b", "3", "--min-frac", "0.5"))
+    ans2 = pd.read_csv(tmp_path / "n" / "bench_answers.csv", dtype={"cls": str}).set_index("metric_key")
+    assert ans2.loc[kac, "cls"] == "2" and info2["shortfall"]["2b"] == 1
