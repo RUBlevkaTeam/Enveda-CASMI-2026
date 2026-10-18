@@ -310,9 +310,21 @@ added = {p.lower() for p in man.get("auto_added", []) + unpinned}
 man["auto_added_versions"] = {k: v for k, v in man["site_freeze"].items() if k.replace("_", "-") in added}
 open(f"{OUT}/frigid_pins.txt", "w").write(" ".join(f"{k}=={v}" for k, v in sorted(man["auto_added_versions"].items())))
 
-# 4. токенайзер SAFE-GPT в HF-кэш (get_tokenizer FRIGID: сначала local_files_only, затем загрузка)
+# 4. токенайзер SAFE-GPT в HF-кэш (get_tokenizer FRIGID: сначала local_files_only, затем загрузка). v4 упал: в
+# окружении кернела transformers считал режим офлайн («Offline mode: forcing local_files_only=True») и при открытом
+# интернете — файл заранее явной загрузкой hf_hub_download, офлайн-флаги HF сброшены в "0"
+log("HF offline-переменные кернела:", {k: os.environ.get(k) for k in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE",
+                                                                       "HF_DATASETS_OFFLINE", "HF_HOME")})
+env_on = dict(env, HF_HUB_OFFLINE="0", TRANSFORMERS_OFFLINE="0")
+r = subprocess.run([sys.executable, "-c", "from huggingface_hub import hf_hub_download; "
+                    "print(hf_hub_download('datamol-io/safe-gpt', 'tokenizer.json'))"],
+                   env=env_on, capture_output=True, text=True)
+log("tokenizer.json:", r.stdout.strip(), r.stderr.strip()[-300:])
+assert r.returncode == 0, r.stderr[-2000:]
+man["tokenizer_file"] = os.path.relpath(r.stdout.strip().splitlines()[-1], HF)
 r = subprocess.run([sys.executable, "-c", "from dlm.utils.utils_data import get_tokenizer; t = get_tokenizer(); "
-                    "print(len(t))"], env=env, capture_output=True, text=True)
+                    "print(len(t))"], env=dict(env, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1"),
+                   capture_output=True, text=True)
 log("токенайзер:", r.stdout.strip(), r.stderr.strip()[-300:])
 assert r.returncode == 0, r.stderr[-2000:]
 
