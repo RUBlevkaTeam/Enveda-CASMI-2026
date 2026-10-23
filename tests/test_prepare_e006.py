@@ -29,6 +29,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import build_e2_banks as EB  # noqa: E402
 import prepare_kaggle_e006 as pk  # noqa: E402
 from prepare_kaggle_fusion import EXTRA_CODE, ours_runner_source  # noqa: E402
 
@@ -4573,3 +4574,270 @@ def test_ice_gl_budget():
                 ["--ice-budget", "9000", "--bench", "kratosyan/casmi-bench", "--holdout-models", "--e2-nofp-ours"]):
         with pytest.raises(SystemExit):
             _args(M7 + bad)
+
+
+# ---- --e2-banks (E2-BANKS): банки кандидатов Engine 2 — выход нашего кернела ----------------------------------------
+_BIO_IX = M7.index("--bio-src")
+M12 = M7[:_BIO_IX] + M7[_BIO_IX + 2:] + ["--e2-nofp-ours", "casmi-e2rows-ob", "--e2-banks"]    # m11 на наших банках
+C12 = ["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-ob", "--ours-gap-beta", "1.0", "--pc-rel", "150", "--e2rank2",
+       "--robust", "--e2-banks"]                                                                # c11 на наших банках
+BANKS_REF = "kratosyan/casmi-e2banks"
+
+
+@pytest.fixture(scope="module")
+def m12():
+    if SRC is None:
+        pytest.skip("нет скачанного E006 ($CASMI_E006_SRC)")
+    return _build(M12)
+
+
+def _check_clean_m12(nb, meta, **kw):
+    pk.check_clean(nb, meta, "kratosyan", pc_e1=True, e1_own=True, e2_nofp_ours="kratosyan/casmi-e2rows-ob",
+                   **dict(dict(e2_banks=BANKS_REF), **kw))
+
+
+@needs_src
+def test_e2_banks_build(m12):
+    """m12 = m7 без --bio-src + строки casmi-e2rows-ob + --e2-banks: три сторонних банка отключены, кернел банков — в
+    kernel_sources последним, код Engine 2 тот же; ячейка E2-BANKS ровно перед Engine 2 (после E2-NOFP-OURS);
+    run_manifest, описание, заметка, атрибуция (лицензии данных, megayak); имена, чистота; c12 (без --clean) — тоже."""
+    nb, meta = m12
+    nb0, meta0 = _build([f for f in M12 if f != "--e2-banks"])
+    assert set(meta0["dataset_sources"]) & set(pk.E2BANKS_DROP)            # без флага — банки prvsiyan
+    assert meta["dataset_sources"] == [d for d in meta0["dataset_sources"] if d not in pk.E2BANKS_DROP]
+    assert meta["kernel_sources"][-2:] == ["kratosyan/casmi-e2rows-ob", BANKS_REF]
+    assert meta["kernel_sources"][:-1] == meta0["kernel_sources"]
+    assert _eng_sources(nb) == _eng_sources(nb0)                            # код Engine 2 не меняется
+    i_nofp, i_bank, i_eng = (_code_ix(nb, m)[0] for m in (pk.E2NOFP_OURS_MARK, pk.E2BANKS_MARK, "ENG_FILES = {"))
+    assert i_nofp < i_bank < i_eng and _prev_code(nb, i_eng) == i_bank and len(_code_ix(nb, pk.E2BANKS_MARK)) == 1
+    assert "e2_banks=E2_BANKS_INFO" in _cell(nb, pk.PC_OURS_MANIFEST_AT)
+    assert "e2_nofp_ours=E2_NOFP_OURS_INFO" in _cell(nb, pk.PC_OURS_MANIFEST_AT)
+    doc = _cell(nb, "## 3. Engine 2")
+    assert "`kratosyan/casmi-e2banks`" in doc and pk.BIO_DOC_OLD not in doc
+    head = "".join(nb["cells"][0]["source"])
+    assert "engine 2's candidate banks (COCONUT coco_* with fp_bits, ChEBI/LIPID MAPS bio_*) from our kernel " \
+           "kratosyan/casmi-e2banks" in head
+    assert pk.E2BANKS_ATTR_ENG in head and pk.E2BANKS_ATTR.replace("__KERNEL__", "casmi-e2banks") in head
+    assert "COCONUT (CC0)" in head and "simulation recipe" in head and pk.BIO_ATTR_OLD not in head
+    # источник рецепта COCONUT (cubres, Apache-2.0); правило fp_bits — обе ветки select_bits; код банков не «public»
+    flat = " ".join(head.split())
+    assert "after cubres/enveda-casmi-2026 reproduction/legacy-v2 build_coconut.py (Apache-2.0)" in flat
+    assert "frequency in 0.005-0.995 (cubres legacy-v2 rule); if that rule does not give exactly 6,930 bits, the 6,930 " \
+           "bits with the largest min(f, 1-f)" in flat and "prvsiyan's published rule" not in flat
+    for t in (flat, " ".join(doc.split())):
+        assert "our public" not in t and "public code" not in t and "public builder" not in t
+    assert "our code scripts/build_e2_banks.py" in flat and "our builder scripts/build_e2_banks.py" in flat
+    assert "COCONUT (CC BY 4.0)" not in head
+    # ровно: + ячейка банков, описание Engine 2, run_manifest, первая ячейка
+    c0, c1 = _code(nb0), [c for c in _code(nb) if not c.startswith(pk.E2BANKS_MARK)]
+    assert len(c1) == len(c0) and len([1 for a, b in zip(c0, c1) if a != b]) == 2
+    assert _name_errors(_code(nb)) == []
+    _check_clean_m12(nb, meta)
+    pk.check_e2_banks(nb, meta, BANKS_REF)
+    nbc, metac = _build(C12)
+    assert not set(metac["dataset_sources"]) & set(pk.E2BANKS_DROP) and metac["kernel_sources"][-1] == BANKS_REF
+    assert metac["kernel_sources"] == ["kratosyan/casmi-e2rows-ob", BANKS_REF]
+    pk.check_e2_banks(nbc, metac, BANKS_REF)
+    assert _name_errors(_code(nbc)) == [] and _eng_sources(nbc) == _eng_sources(_build([f for f in C12
+                                                                                        if f != "--e2-banks"])[0])
+
+
+def test_e2_banks_parse_errors(capsys):
+    """--e2-banks — только с --e2-nofp и --e2-nofp-ours (строки на наших банках, не casmi-e2rows / -lib / -long), без
+    --bio-src и --bench; кернел — слаг или '<owner>/<слаг>' команды; по умолчанию casmi-e2banks."""
+    base = ["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-ob", "--e2-banks"]
+    for flags, match in (
+            (["--e2-nofp", "--e2-banks"], "только с --e2-nofp и --e2-nofp-ours"),
+            (["--e2-banks"], "только с --e2-nofp и --e2-nofp-ours"),
+            (["--e2-nofp-ours", "casmi-e2rows-ob", "--e2-banks"], "только с --e2-nofp"),
+            (base + ["--bio-src", "sergiomalv"], "заменяет и ChEBI / LIPID MAPS"),
+            (base + ["--bio-src", "none"], "заменяет и ChEBI / LIPID MAPS"),
+            (base + ["--bio-src", "prvsiyan"], "заменяет и ChEBI / LIPID MAPS"),
+            (MIN0 + ["--bench", "casmi-bench", "--e2-nofp-ours", "casmi-e2rows-ob", "--e2-banks"], "--e2-banks и --bench"),
+            (["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-long", "--e2-banks"], "банках prvsiyan / sergiomalv"),
+            (["--e2-nofp", "--e2-nofp-ours", "kartu72/casmi-e2rows-lib", "--e2-banks"], "банках prvsiyan / sergiomalv"),
+            (["--e2-nofp", "--e2-nofp-ours", "--e2-banks"], "банках prvsiyan / sergiomalv"),   # по умолчанию -long
+            (["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-dev", "--e2-banks"], "банках prvsiyan / sergiomalv"),
+            (["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-nobanks-zz", "--e2-banks"], "слаг не *-ob"),   # allowlist
+            (base + ["someone/x"], "владелец"), (base + ["a/b/c"], "слаг")):
+        with pytest.raises(SystemExit):
+            _pa(flags)
+        assert match in capsys.readouterr().err, flags
+    assert _pa(base).e2_banks == pk.E2BANKS_KERNEL == "casmi-e2banks"
+    assert pk.e2banks_ref(_pa(base)) == BANKS_REF
+    assert pk.e2banks_ref(_pa(["--e2-nofp", "--e2-nofp-ours", "kartu72/casmi-e2rows-ob", "--e2-banks",
+                               "kartu72/casmi-e2banks"])) == "kartu72/casmi-e2banks"
+    assert _pa(["--e2-nofp"]).e2_banks is None
+
+
+@needs_src
+def test_e2_banks_rows_allowlist(tmp_path, capsys):
+    """Строки nofp для --e2-banks — allowlist (e2banks_rows_error): папка кернела строк (id = ссылке) — BANKS её run.py
+    (prepare_kaggle_e2rows.py --banks) = кернел банков; папки нет — слаг *-ob; иначе отказ уже при сборке."""
+    import prepare_kaggle_e2rows as K2
+    common = ["--e006-src", str(SRC), "--shards", "3", "--no-pseudo", "--no-fp", "--merge-only"]
+    K2.main(["--user", "kratosyan", "--root", str(tmp_path), "--prefix", "rows-ob", "--banks", "casmi-e2banks", "--folds",
+             "0", "--data-kernel", "casmi-pvfp-data-ob"] + common)                    # merge на наших банках
+    K2.main(["--user", "kratosyan", "--root", str(tmp_path), "--prefix", "rows-plain-ob"] + common)   # без --banks
+    err = pk.e2banks_rows_error
+    assert err("kratosyan/rows-ob", BANKS_REF, tmp_path) is None
+    assert "на банках kratosyan/casmi-e2banks" in err("kratosyan/rows-ob", "kartu72/casmi-e2banks", tmp_path)
+    assert "без --banks" in err("kratosyan/rows-plain-ob", BANKS_REF, tmp_path)   # слаг *-ob не спасает: папка есть
+    assert err("kartu72/rows-plain-ob", BANKS_REF, tmp_path) is None              # папка — чужой id: по слагу
+    assert "слаг не *-ob" in err("kartu72/rows-plain", BANKS_REF, tmp_path)
+    assert "слаг не *-ob" in err("kratosyan/casmi-e2rows-dev", BANKS_REF, tmp_path)
+    assert err("kratosyan/casmi-e2rows-ob", BANKS_REF, tmp_path) is None          # нет папки, слаг *-ob
+    (tmp_path / "broken-ob").mkdir()
+    (tmp_path / "broken-ob" / "kernel-metadata.json").write_text(json.dumps({"id": "kratosyan/broken-ob"}))
+    (tmp_path / "broken-ob" / "run.py").write_text("BANKS = (\n")
+    assert "не разобрать" in err("kratosyan/broken-ob", BANKS_REF, tmp_path)
+    real = config.artifacts_dir() / "kaggle" / "casmi-e2rows-dev"                 # настоящая dev-папка (банки prvsiyan)
+    if (real / "run.py").is_file():
+        assert err("kratosyan/casmi-e2rows-dev", BANKS_REF) is not None
+
+
+def _e2banks_inputs(root, case="ok"):
+    """/kaggle/input для ячейки E2-BANKS: выход кернела банков (notebooks/kratosyan/casmi-e2banks: настоящие заголовки
+    .npy, meta, манифест EB.file_record), fp_bits.npy пула v2 (законно), выход кернела строк (e2rows_inputs.json,
+    e2rows_banks.json, файл строк) и подключённое по case."""
+    inp = root / "input"
+    bd = inp / "notebooks" / "kratosyan" / "casmi-e2banks"
+    bd.mkdir(parents=True)
+    nbits = 6000 if case == "width" else 6930
+    nbytes = (nbits + 7) // 8
+    np.save(bd / "coco_fp.npy", np.zeros((3, nbytes), np.float32 if case == "dtype" else np.uint8))
+    np.save(bd / "coco_mass.npy", np.array([100.0, 101.0, 102.0]))
+    np.save(bd / "bio_fp.npy", np.zeros((2, nbytes), np.uint8))
+    np.save(bd / "bio_mass.npy", np.array([110.0, 111.0]))
+    if case != "no_fp_bits":
+        np.save(bd / "fp_bits.npy", np.arange(nbits, dtype=np.int64))
+    for p, n in (("coco", 3), ("bio", 2)):
+        with open(bd / f"{p}_meta.pkl", "wb") as f:
+            pickle.dump({"keys": [f"{p.upper()}{i:011d}"[:14] for i in range(n)], "smiles": ["C"] * n, "nbits": 6930}, f)
+    man = {"format": EB.FORMAT, "nbits": 6930, "coco": {"rows": 3}, "bio": {"rows": 2},
+           "fp_bits": {"rule_used": "legacy"}, "sources": {"coconut": {"release": "r", "url": "u", "sha256": "s", "x": 1}},
+           "files": {f: EB.file_record(bd / f) for f in EB.BANK_FILES if (bd / f).exists()}}
+    (bd / EB.MANIFEST).write_text(json.dumps(man))
+    msha = hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest()
+    if case == "sha":
+        np.save(bd / "coco_mass.npy", np.array([100.0, 101.0, 103.0]))
+    if case == "clash":
+        (bd / "pool_meta.parquet").write_bytes(b"x")
+    v2 = inp / "datasets" / "ahmedberatozer" / "casmi26-v2-pool"
+    v2.mkdir(parents=True)
+    np.save(v2 / "fp_bits.npy", np.arange(10, dtype=np.int32))
+    third = {"prvsiyan_coco": "prvsiyan/coconut-casmi26-candidates", "sergiomalv": "sergiomalv/casmi-chebi-lmsd-structures",
+             "prvsiyan_chebi": "prvsiyan/chebi-lipidmaps-casmi26"}
+    if case in third:
+        (inp / "datasets" / third[case]).mkdir(parents=True)
+    if case == "extra_coco":
+        (inp / "x").mkdir()
+        (inp / "x" / "coco_fp.npy").write_bytes(b"x")
+    rd = inp / "notebooks" / "kratosyan" / "casmi-e2rows-ob"
+    rd.mkdir(parents=True)
+    (rd / "sim_rank_rows_nofp_ours.npz").write_bytes(b"x")
+    if case != "no_rows_banks":
+        (rd / "e2rows_banks.json").write_text(json.dumps(dict(kernel=BANKS_REF, manifest_sha256="0" * 64 if case ==
+                                                              "rows_other_banks" else msha)))
+    pool = dict(n=10, nbits=6930, unpacked=6930, n_bio=2, bio="/kaggle/input/notebooks/kratosyan/casmi-e2banks")
+    if case == "rows_bio_path":
+        pool["bio"] = "/kaggle/input/datasets/sergiomalv/casmi-chebi-lmsd-structures"
+    if case == "n_bio":
+        pool["n_bio"] = 3
+    if case == "unpacked":
+        pool["unpacked"] = 6000
+    (rd / "e2rows_inputs.json").write_text(json.dumps({f"e2rows_s{k}.json": {"pool": pool} for k in range(3)}))
+    return dict(inp=inp, bd=bd, rd=rd, msha=msha)
+
+
+def _run_e2banks_cell(nb, t):
+    src = _cell(nb, pk.E2BANKS_MARK).replace("/kaggle/input", str(t["inp"]))
+    g = {"os": os, "glob": glob, "json": json, "time": time, "T0": time.time(),
+         "sha256": lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest(),
+         "E2_NOFP_OURS_INFO": {"path": str(t["rd"] / "sim_rank_rows_nofp_ours.npz")}}
+    exec(compile(src, "e2banks", "exec"), g)
+    return g
+
+
+@needs_src
+@pytest.mark.parametrize("case,match", [
+    ("ok", None), ("prvsiyan_coco", "сторонние"), ("sergiomalv", "сторонние"), ("prvsiyan_chebi", "сторонние"),
+    ("extra_coco", "файл во входах"), ("no_fp_bits", "файл"), ("width", "fp_bits|формат"), ("dtype", "формат"),
+    ("sha", "sha256"), ("clash", "find"), ("rows_other_banks", "других банках"), ("rows_bio_path", "пул строк"),
+    ("n_bio", "пул строк"), ("unpacked", "пул строк"), ("no_rows_banks", "справки")])
+def test_e2_banks_cell(m12, case, match, tmp_path):
+    """Ячейка E2-BANKS на поддельном /kaggle/input: наши банки — E2_BANKS_INFO; сторонний банк, второй файл банка,
+    чужая ширина / dtype, файл ≠ манифесту, find-имя в выходе банков, строки nofp на других банках или с другим пулом,
+    нет справки строк — громкий assert."""
+    nb, _ = m12
+    t = _e2banks_inputs(tmp_path, case)
+    if match is None:
+        g = _run_e2banks_cell(nb, t)
+        info = g["E2_BANKS_INFO"]
+        assert info["kernel"] == BANKS_REF and info["dir"] == str(t["bd"]) and info["manifest_sha256"] == t["msha"]
+        assert info["rows"] == {"coco": 3, "bio": 2} and info["nbits"] == 6930 and info["fp_bits_rule"] == "legacy"
+        assert set(info["sha256"]) == set(pk.E2BANKS_FILES) and info["sources"] == {
+            "coconut": {"release": "r", "url": "u", "sha256": "s"}}
+    else:
+        with pytest.raises(AssertionError, match=match):
+            _run_e2banks_cell(nb, t)
+
+
+@needs_src
+@pytest.mark.parametrize("case", ["after_eng", "before_nofp", "dup", "ref", "bio_src", "engine_bio", "runner",
+                                  "meta_coco", "meta_kernel"])
+def test_check_e2_banks_rejects(m12, case):
+    """check_e2_banks ловит: ячейку E2-BANKS после Engine 2, до E2-NOFP-OURS или две; чужой кернел в ячейке; ячейку
+    BIO-SRC; Engine 2 без блока BIO или без подмены fp_bits в eng_runner; сторонний банк в датасетах; кернела банков нет
+    в kernel_sources."""
+    nb, meta = m12
+    pk.check_e2_banks(nb, meta, BANKS_REF)
+    bad, m = copy.deepcopy(nb), copy.deepcopy(meta)
+    i = _code_ix(bad, pk.E2BANKS_MARK)[0]
+    ref = BANKS_REF
+    if case == "after_eng":
+        cell = bad["cells"].pop(i)
+        bad["cells"].insert(_code_ix(bad, "ENG_FILES = {")[0] + 1, cell)
+    elif case == "before_nofp":
+        cell = bad["cells"].pop(i)
+        bad["cells"].insert(_code_ix(bad, pk.E2NOFP_OURS_MARK)[0], cell)
+    elif case == "dup":
+        bad["cells"].insert(i, copy.deepcopy(bad["cells"][i]))
+    elif case == "ref":
+        ref = "kartu72/casmi-e2banks"
+    elif case == "bio_src":
+        bad["cells"].insert(i, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                "source": pk.fill(pk.BIO_CHECK_CELL, {"__FIND_NAMES__": repr(pk.BIO_FIND_NAMES)})
+                                .splitlines(keepends=True)})
+    elif case == "engine_bio":
+        pk.patch_literal(bad, "ENG_FILES = {", "def build_pool(", [(pk.BIO_BLOCK_OLD, pk.BIO_BLOCK_NONE)])
+    elif case == "runner":
+        bad = _swap_literal(bad, "_orig_find('coco_fp.npy')", pk.E2BANKS_RUNNER_ANCHOR, "return _orig_find('fp_bits.npy')")
+    elif case == "meta_coco":
+        m["dataset_sources"].append("prvsiyan/coconut-casmi26-candidates")
+    elif case == "meta_kernel":
+        m["kernel_sources"].remove(BANKS_REF)
+    with pytest.raises(ValueError, match="--e2-banks"):
+        pk.check_e2_banks(bad, m, ref)
+
+
+@needs_src
+def test_allowlist_e2_banks(m12):
+    """clean_allowed(e2_banks=True) — без трёх сторонних банков, прежние флаги — как были; check_clean: кернел банков не
+    из команды — «не из команды», сторонний банк в датасетах — «allowlist»."""
+    for kw in ({}, {"bio_src": "sergiomalv"}, {"e2_nofp_ours": True}, {"pc_ours": True}):
+        a0, a1 = pk.clean_allowed("kratosyan", **kw), pk.clean_allowed("kratosyan", e2_banks=True, **kw)
+        assert a1 == a0 - set(pk.E2BANKS_DROP) and not a1 & set(pk.E2BANKS_DROP)
+    assert set(pk.E2BANKS_DROP) <= pk.clean_allowed("kratosyan")             # без флага — как прежде
+    assert BIO_S in pk.clean_allowed("kratosyan", bio_src="sergiomalv") and "prvsiyan/coconut-casmi26-candidates" in \
+        pk.clean_allowed("kratosyan", bio_src="sergiomalv", e2_nofp_ours=True)
+    nb, meta = m12
+    alien = "alien/casmi-e2banks"
+    with pytest.raises(ValueError, match="не из команды"):
+        _check_clean_m12(nb, dict(meta, kernel_sources=[alien if k == BANKS_REF else k for k in meta["kernel_sources"]]),
+                         e2_banks=alien)
+    for d in pk.E2BANKS_DROP:
+        with pytest.raises(ValueError, match="allowlist"):
+            _check_clean_m12(nb, dict(meta, dataset_sources=meta["dataset_sources"] + [d]))
+    with pytest.raises(ValueError, match="--e2-banks"):            # check_clean зовёт check_e2_banks
+        _check_clean_m12(nb, dict(meta, kernel_sources=[k for k in meta["kernel_sources"] if k != BANKS_REF]))

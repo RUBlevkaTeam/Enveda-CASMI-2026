@@ -17,6 +17,13 @@ megayak, Apache-2.0), без изменений. Датасет кода не н
     тот же пул, что у Engine 2 сборки m3 (--bio-src sergiomalv), иначе в окнах ±10 ppm рантайма были бы ложные
     кандидаты, которых ранкеры не видели; --no-bio — пул casmi-pvfp-data как есть (рецепт megayak: COCONUT ∪ train).
   Ключи псевдотеста (artifacts/pseudo/answers.csv) встраиваются: их структуры не берутся в запросы.
+  --banks KERNEL (E2-BANKS, только с --no-fp): банки Engine 2 — выход нашего кернела банков KERNEL
+    (scripts/prepare_kaggle_banks.py: coco_* + fp_bits + bio_* + e2banks_manifest.json) вместо prvsiyan / sergiomalv;
+    данные — кернел pvfp, собранный на них же (--data-kernel casmi-pvfp-data-ob: prepare_kaggle_pvfp.py --banks).
+    Шард (BANKS_BODY) проверяет: сторонних банков во входах нет, coco_fp / bio_fp — только из банка, sha256 файлов =
+    манифесту, ширина = --banks-nbits, pvfp/e2banks_ref.json — тот же манифест; справка e2rows_banks_s<k>.json (sha256
+    манифеста) — в выход. Сборка сверяет справки шардов (один манифест) → e2rows_banks.json, его сверяет ячейка E2-BANKS
+    ноутбука (prepare_kaggle_e006.py --e2-banks).
   Сверка данных: meta.data holdout-моделей ↔ pvfp/info.json (e2_rows.py run падает при расхождении; в --extra можно
   передать --allow-data-mismatch). Класс 1 enveda-запросов — --extra "--enveda-class1 lib" для A/B (по умолчанию query).
 Выход шарда: e2rows_s<k>_p<NNN>.npz + .groups.parquet, e2rows_s<k>.json (переписывается после каждой части: partial).
@@ -32,6 +39,8 @@ sim_rank_rows_nofp_ours.npz, e2rows_summary.json (CV по запросам: pv /
   for k in 0 1 2; do kaggle kernels push -p artifacts/kaggle/casmi-e2rows-s$k; done
   python scripts/prepare_kaggle_e2rows.py --user kratosyan --shards 3 --merge-only    # после шардов
   kaggle kernels push -p artifacts/kaggle/casmi-e2rows
+  python scripts/prepare_kaggle_e2rows.py --user kratosyan --prefix casmi-e2rows-ob --data-kernel casmi-pvfp-data-ob \
+      --banks casmi-e2banks --no-fp --folds 0 --shards 3 --n-queries 800 --hours 9.5 --merge --extra "--enveda-class1 lib"
 Проверка без Kaggle: tests/test_e2_rows.py запускает оба run.py на синтетике (E2_INPUT / E2_OUT / E2_TMP).
 """
 from __future__ import annotations
@@ -45,6 +54,7 @@ from pathlib import Path
 
 import pandas as pd
 
+import build_e2_banks as EB
 from casmi import config
 from casmi import e2rows as R
 
@@ -153,6 +163,59 @@ if CFG["fold"] is not None:
 if CFG["bio"]:
     assert s["pool"]["n_bio"] > 0, "bio подключён, но в пул не добавлено ни одной структуры"
 log("готово")
+'''
+
+# E2-BANKS (--banks): между COMMON и SHARD_BODY шарда / перед MERGE_BODY сборки
+BANKS_BODY = r'''
+import hashlib
+
+
+def sha256f(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+# E2-BANKS: банки Engine 2 — только выход CFG["banks"] (coco_* + fp_bits + bio_* + манифест), сторонних нет; данные
+# pvfp собраны на этих же банках (pvfp/e2banks_ref.json); справка шарда — e2rows_banks_s<k>.json (её сверяет сборка)
+_third = sorted({h for s in CFG["banks_dropped"] for pat in ("{i}/{s}", "{i}/*/{s}", "{i}/*/*/{s}")
+                 for h in glob.glob(pat.format(i=INPUT, s=s)) if os.path.isdir(h)})
+assert not _third, f"подключены сторонние банки Engine 2: {_third}"
+_man = glob.glob(f"{INPUT}/**/{CFG['banks_manifest']}", recursive=True)
+assert len(_man) == 1, f"манифест банков: {_man}"
+banks = os.path.dirname(_man[0])
+assert CFG["banks"].split("/")[1] in banks.split(os.sep), (banks, CFG["banks"])
+for _f in ("coco_fp.npy", "bio_fp.npy"):
+    _h = sorted(glob.glob(f"{INPUT}/**/{_f}", recursive=True))
+    assert _h == [os.path.join(banks, _f)], f"{_f} во входах: {_h}"
+manifest = json.load(open(_man[0]))
+_bad = [f for f, r in manifest["files"].items() if sha256f(os.path.join(banks, f)) != r["sha256"]]
+assert not _bad, f"sha256 банков ≠ манифесту: {_bad}"
+assert manifest["nbits"] == CFG["banks_nbits"], (manifest["nbits"], CFG["banks_nbits"])
+_pv = up2(one("ds/spec.npz", lambda p: os.path.exists(os.path.join(up2(p), "pool_fp.npy"))))
+_ref = json.load(open(os.path.join(_pv, "e2banks_ref.json")))
+_info = json.load(open(os.path.join(_pv, "info.json")))
+banks_rec = dict(kernel=CFG["banks"], dir=banks, manifest_sha256=sha256f(_man[0]), nbits=manifest["nbits"],
+                 coco_rows=manifest["coco"]["rows"], bio_rows=manifest["bio"]["rows"], pvfp=_pv)
+assert _ref["manifest_sha256"] == banks_rec["manifest_sha256"], f"pvfp собраны на других банках: {_ref}"
+assert (_info["pool_coconut"] == banks_rec["coco_rows"] and _info["pool_bio"] == 0
+        and _info["nbits"] == banks_rec["nbits"]), {k: _info.get(k) for k in ("pool_coconut", "pool_bio", "nbits")}
+with open(os.path.join(OUT, f"e2rows_banks_s{SHARD}.json"), "w") as f:
+    json.dump(banks_rec, f, indent=1)
+log("банки:", json.dumps(banks_rec, ensure_ascii=False))
+'''
+
+BANKS_MERGE_BODY = r'''
+_bj = sorted(glob.glob(f"{INPUT}/**/e2rows_banks_s*.json", recursive=True))
+_b = {os.path.basename(p): json.load(open(p)) for p in _bj}
+assert len(_b) == N_SHARDS, f"справок о банках {len(_b)} ≠ {N_SHARDS}: {_bj}"
+_sha = {v["manifest_sha256"] for v in _b.values()}
+assert len(_sha) == 1 and all(v["kernel"] == BANKS for v in _b.values()), f"шарды на разных банках: {_b}"
+with open(os.path.join(OUT, "e2rows_banks.json"), "w") as f:
+    json.dump(dict(kernel=BANKS, manifest_sha256=_sha.pop(), shards=_b), f, indent=1, ensure_ascii=False)
+log("банки шардов:", BANKS)
 '''
 
 MERGE_BODY = r'''
@@ -271,9 +334,15 @@ def main(argv=None) -> None:
     ap.add_argument("--holdout-fold", type=int, default=0)
     ap.add_argument("--no-fp", action="store_true", help="без FP-моделей: только nofp-строки (фолды — --folds)")
     ap.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3], help="--no-fp: фолды структур запросов")
-    ap.add_argument("--bio", default=BIO_DS, help="датасет ChEBI / LIPID MAPS (bio_*) для пула (как Engine 2 рантайма)")
+    ap.add_argument("--bio", default=None,
+                    help=f"датасет ChEBI / LIPID MAPS (bio_*) для пула (как Engine 2 рантайма; по умолчанию {BIO_DS})")
     ap.add_argument("--no-bio", action="store_true", help="без ChEBI / LIPID MAPS: пул casmi-pvfp-data как есть")
     ap.add_argument("--no-coco", action="store_true", help="без сверки fp_bits с COCONUT prvsiyan")
+    ap.add_argument("--banks", default=None, metavar="KERNEL",
+                    help="E2-BANKS: банки Engine 2 (COCONUT, fp_bits, ChEBI / LIPID MAPS) — выход нашего кернела банков "
+                         "(слаг или '<owner>/<слаг>'; scripts/prepare_kaggle_banks.py); только с --no-fp и "
+                         "--data-kernel, собранным на них же (prepare_kaggle_pvfp.py --banks)")
+    ap.add_argument("--banks-nbits", type=int, default=EB.NBITS, help="--banks: ширина fp_bits банков (тесты)")
     ap.add_argument("--rdkit-dataset", default="rdkit-wheel")
     ap.add_argument("--shards", type=int, default=3)
     ap.add_argument("--n-queries", type=int, default=1200, help="запросов на шард")
@@ -294,8 +363,23 @@ def main(argv=None) -> None:
     ap.add_argument("--docker-image", default=GOOD_IMAGE, help="образ ('' — по умолчанию Kaggle)")
     argv = list(sys.argv[1:] if argv is None else argv)
     args = ap.parse_args(argv)
+    bio_explicit = args.bio is not None
+    if args.bio is None:
+        args.bio = BIO_DS
     if args.no_bio:
         args.bio = None
+    banks_ref = None
+    if args.banks is not None:                  # E2-BANKS: банки Engine 2 — наш кернел
+        if not args.banks or len(args.banks.split("/")) > 2 or not all(args.banks.split("/")):
+            ap.error(f"--banks: слаг кернела банков или '<owner>/<слаг>': {args.banks!r}")
+        if not args.no_fp:
+            ap.error("--banks требует --no-fp: holdout-FPNet обучены на пуле prvsiyan (их биты — не биты наших банков)")
+        if args.no_bio or args.no_coco or bio_explicit:
+            ap.error("--banks: ChEBI / LIPID MAPS и COCONUT — из кернела банков (--no-bio, --no-coco, --bio с ним нельзя)")
+        if args.data_kernel.split("/")[-1] == "casmi-pvfp-data":
+            ap.error("--banks с --data-kernel casmi-pvfp-data: его пул — COCONUT prvsiyan; нужен кернел данных, собранный "
+                     "на этих банках (prepare_kaggle_pvfp.py --stage data --banks, casmi-pvfp-data-ob)")
+        banks_ref = args.banks if "/" in args.banks else f"{args.user}/{args.banks}"
     build_argv = build_argv_of(argv)
     root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
     image = args.docker_image or None
@@ -311,19 +395,28 @@ def main(argv=None) -> None:
         assert hours + OVERHEAD_H <= SESSION_H, f"{hours} ч + {OVERHEAD_H} ч подготовки > сессии {SESSION_H} ч"
         excl = [] if args.no_pseudo else load_pseudo_keys(args.answers)
         ra = run_args(args, n_q, hours)
-        cfg = dict(fold=None if args.no_fp else args.holdout_fold, bio=bool(args.bio), coco_check=not args.no_coco)
-        datasets = ([] if args.no_coco else [COCO_DS]) + [f"{u}/{args.rdkit_dataset}", RDKIT_DS] + \
-            ([args.bio] if args.bio else [])
-        kernels = [f"{u}/{args.data_kernel}"] + ([] if args.no_fp else [args.hold_kernel])
+        if banks_ref:                           # E2-BANKS: банки — kernel_sources, сторонних датасетов нет
+            cfg = dict(fold=None, bio=True, coco_check=True, banks=banks_ref, banks_nbits=args.banks_nbits,
+                       banks_dropped=list(EB.THIRD_PARTY_DIRS), banks_manifest=EB.MANIFEST)
+            datasets = [f"{u}/{args.rdkit_dataset}", RDKIT_DS]
+            kernels = [f"{u}/{args.data_kernel}", banks_ref]
+            assert not set(datasets) & set(EB.THIRD_PARTY), datasets
+        else:
+            cfg = dict(fold=None if args.no_fp else args.holdout_fold, bio=bool(args.bio), coco_check=not args.no_coco)
+            datasets = ([] if args.no_coco else [COCO_DS]) + [f"{u}/{args.rdkit_dataset}", RDKIT_DS] + \
+                ([args.bio] if args.bio else [])
+            kernels = [f"{u}/{args.data_kernel}"] + ([] if args.no_fp else [args.hold_kernel])
         slugs = [f"{args.prefix}-dev"] if args.dev else shard_slugs
         for k, slug in enumerate(slugs):
             doc = (f"Строки ранкеров Engine 2 (WP8b), шард {k} из {n_sh}: e2_rows.py run (casmi.e2rows, встроен) поверх "
                    "движка Engine 2 из ноутбука E006 (casmi_engine / pv / pv_fp — код prvsiyan и megayak, Apache-2.0, "
                    "без изменений) на holdout-FPNet "
                    + ("— нет (--no-fp)" if args.no_fp else f"{args.hold_kernel} (фолд {args.holdout_fold})")
+                   + (f"; банки Engine 2 — {banks_ref}" if banks_ref else "")
                    + ". Собран scripts/prepare_kaggle_e2rows.py.")
             run = head(doc, dict(BUILD_ARGV=build_argv, SOURCES=src, SHARD=k, N_SHARDS=n_sh, RUN_ARGS=ra, CFG=cfg,
-                                 EXCL_KEYS=excl, MAX_ERR_FRAC=0.02)) + COMMON + SHARD_BODY
+                                 EXCL_KEYS=excl, MAX_ERR_FRAC=0.02)) + COMMON + (BANKS_BODY if banks_ref else "") \
+                + SHARD_BODY
             d = write(root, slug, run, kernel_meta(u, slug, datasets, kernels, image, args.gpu))
             print(f"шард {k}/{n_sh}: {d}  →  kaggle kernels push -p {d}")
         print(f"запросов {n_q} × {len(slugs)}, бюджет {hours} ч, {'GPU' if args.gpu else 'CPU'}; FP: "
@@ -332,9 +425,13 @@ def main(argv=None) -> None:
         ma = shlex.split(args.merge_args)
         R.build_parser().parse_args(["merge", "--parts", "x", "--out", "o", *ma])
         doc = ("Сборка строк Engine 2 (WP8b): части шардов " + ", ".join(shard_slugs) + " → " + ", ".join(R.OUTPUT_NAMES)
-               + " (+ CV, время обучения ранкеров). Собран scripts/prepare_kaggle_e2rows.py.")
-        run = head(doc, dict(BUILD_ARGV=build_argv, SOURCES=src, N_SHARDS=args.shards, MERGE_ARGS=ma)) + COMMON + \
-            MERGE_BODY
+               + " (+ CV, время обучения ранкеров" + (f"; справки шардов о банках {banks_ref} → e2rows_banks.json"
+                                                       if banks_ref else "")
+               + "). Собран scripts/prepare_kaggle_e2rows.py.")
+        consts = dict(BUILD_ARGV=build_argv, SOURCES=src, N_SHARDS=args.shards, MERGE_ARGS=ma)
+        if banks_ref:                           # E2-BANKS: справки шардов о банках → e2rows_banks.json
+            consts["BANKS"] = banks_ref
+        run = head(doc, consts) + COMMON + (BANKS_MERGE_BODY if banks_ref else "") + MERGE_BODY
         meta = kernel_meta(u, args.prefix, [], [f"{u}/{s}" for s in shard_slugs], image, False, competition=False)
         d = write(root, args.prefix, run, meta)
         print(f"сборка: {d}  →  kaggle kernels push -p {d}  (после {shard_slugs[0]}…{shard_slugs[-1]})")

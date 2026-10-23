@@ -19,6 +19,7 @@ pytest.importorskip("rdkit")
 torch = pytest.importorskip("torch")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+import build_e2_banks as EB  # noqa: E402
 import build_pv_fpdata as B  # noqa: E402
 import prepare_kaggle_pvfp as K  # noqa: E402
 from rdkit import Chem  # noqa: E402
@@ -288,6 +289,76 @@ def test_kernel_builders(tmp_path):
     assert h[0]["name"] == "fp_merged_ours_h2" and "is_val_f2" in h[0]["args"] and h[0]["args"][-2:] == ["--steps", "9"]
     assert "--steps" not in jobs[0]["args"] and _consts(tmp_path / "pvfp_train")["CFG"]["interim"] is False
     assert _consts(tmp_path / "pvfp_train")["CFG"]["min_gpus"] == 0      # 2 × 110 мин друг за другом укладываются
+
+
+def test_kernel_builders_banks(tmp_path):
+    """--stage data --banks (E2-BANKS): новый кернел casmi-pvfp-data-ob, COCONUT и fp_bits — выход кернела банков
+    (kernel_sources), сторонних датасетов нет; --bio, --slug casmi-pvfp-data, --stage train — отказ; без флага — прежний."""
+    K.main(["--user", "u", "--stage", "data", "--root", str(tmp_path), "--banks", "casmi-e2banks"])
+    kd = tmp_path / "pvfp_data_ob"
+    md = json.loads((kd / "kernel-metadata.json").read_text())
+    assert md["id"] == "u/casmi-pvfp-data-ob" and not md["enable_gpu"] and not md["enable_internet"]
+    assert md["kernel_sources"] == ["u/casmi-train-base", "u/casmi-e2banks"]
+    assert md["dataset_sources"] == ["u/casmi-static", "u/casmi-gen-data", "u/rdkit-wheel", K.RDKIT_DS]
+    assert not set(md["dataset_sources"]) & set(EB.THIRD_PARTY)
+    run = (kd / "run.py").read_text()
+    compile(run, "run.py", "exec")
+    cfg = _consts(kd)["CFG"]
+    assert cfg["banks"] == "u/casmi-e2banks" and cfg["banks_manifest"] == EB.MANIFEST and not cfg["bio"]
+    assert cfg["banks_dropped"] == list(EB.THIRD_PARTY_DIRS) and "e2banks_ref.json" in run
+    assert run.index(K.BANKS_DATA_HEAD) < run.index(K.DATA_BODY) < run.index(K.BANKS_DATA_TAIL)
+    K.main(["--user", "u", "--stage", "data", "--root", str(tmp_path), "--banks", "kartu72/casmi-e2banks", "--slug",
+            "casmi-pvfp-data-ob2"])
+    assert json.loads((tmp_path / "pvfp_data_ob2" / "kernel-metadata.json").read_text())["kernel_sources"][-1] == \
+        "kartu72/casmi-e2banks"
+    for bad in (["--bio"], ["--slug", "casmi-pvfp-data"]):
+        with pytest.raises(SystemExit):
+            K.main(["--user", "u", "--stage", "data", "--root", str(tmp_path / "x"), "--banks", "casmi-e2banks", *bad])
+    with pytest.raises(SystemExit):
+        K.main(["--user", "u", "--stage", "train", "--root", str(tmp_path / "x"), "--banks", "casmi-e2banks"])
+    K.main(["--user", "u", "--stage", "data", "--root", str(tmp_path / "plain")])
+    plain = (tmp_path / "plain" / "pvfp_data" / "run.py").read_text()
+    assert "e2banks" not in plain and "banks" not in _consts(tmp_path / "plain" / "pvfp_data")["CFG"]
+    assert K.COCO_DS in json.loads((tmp_path / "plain" / "pvfp_data" / "kernel-metadata.json").read_text())[
+        "dataset_sources"]
+
+
+def test_data_kernel_on_banks_cpu(world, tmp_path):
+    """run.py кернела данных --banks на CPU: банк — настоящий выход build_e2_banks (train мира + синтетические источники)
+    в раскладке выхода кернела, COCONUT prvsiyan во входах нет → пул = банк COCONUT ∪ train, справка e2banks_ref.json."""
+    import shutil
+
+    from helpers import write_bank_sources
+    d = world["dir"]
+    inp = tmp_path / "in"
+    bd = inp / "notebooks" / "u" / "casmi-e2banks"
+    src = write_bank_sources(tmp_path / "src", [s for s, _ in TRAIN_SMI])
+    man = EB.main(["--train", str(d / "train.parquet"), "--coconut", str(src["coconut"]), "--chebi", str(src["chebi"]),
+                   "--lmsd", str(src["lmsd"]), "--out", str(bd), "--jobs", "1"])
+    (inp / "comp").mkdir()
+    for f in ("train.parquet", "structures.parquet", "splits__npx.parquet"):
+        shutil.copy(d / f, inp / "comp" / f)
+    shutil.copytree(d / "art", inp / "base" / "art")
+    kroot = tmp_path / "kernels"
+    K.main(["--user", "u", "--stage", "data", "--root", str(kroot), "--splits", "enveda", "npx", "--data-extra",
+            "--jobs 1", "--banks", "casmi-e2banks"])
+    env = dict(os.environ, PVFP_INPUT=str(inp), PVFP_WORKING=str(tmp_path / "w"), PVFP_TMP=str(tmp_path / "t"))
+    r = subprocess.run([sys.executable, str(kroot / "pvfp_data_ob" / "run.py")], env=env, capture_output=True, text=True,
+                       cwd=tmp_path)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    out = tmp_path / "w" / "pvfp"
+    info = json.loads((out / "info.json").read_text())
+    ref = json.loads((out / "e2banks_ref.json").read_text())
+    assert info["pool_coconut"] == man["coco"]["rows"] > 0 and info["pool_bio"] == 0 and info["nbits"] == 6930
+    assert info["pool_train_fp"] == man["train"]["valid_structures"] == len(TRAIN_SMI)
+    assert ref["manifest_sha256"] == hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest()
+    assert ref["kernel"] == "u/casmi-e2banks" and ref["dir"] == str(bd) and ref["pool"] == info["pool"]
+    # COCONUT prvsiyan во входах — отказ до сборки
+    (inp / "datasets" / "prvsiyan" / "coconut-casmi26-candidates").mkdir(parents=True)
+    env = dict(env, PVFP_WORKING=str(tmp_path / "w2"))
+    r = subprocess.run([sys.executable, str(kroot / "pvfp_data_ob" / "run.py")], env=env, capture_output=True, text=True,
+                       cwd=tmp_path)
+    assert r.returncode != 0 and "сторонние банки" in r.stderr and not (tmp_path / "w2" / "pvfp" / "info.json").exists()
 
 
 # Сборки по умолчанию (casmi-pvfp-train, -hold0): задания — ровно как у сборщика HEAD (обучение прежнее), байты run.py

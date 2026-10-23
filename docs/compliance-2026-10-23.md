@@ -49,8 +49,8 @@ intermediates as well». Код нужен не только для весов, 
 | ahmedberatozer/casmi26-v2-pool, casmi26-pubchem-tier | пул Engine 1, PubChem-канал | `casmi26-training-code` (§1) | ДОПУСК. Через v2-pool чисты и наши S0/S1, E1-lite |
 | ahmedberatozer/casmi26-iceberg, casmi26-glacier | официальные чекпойнты MSG + обёртки | веса — ms-pred (MIT), разрешены 16.10; у обёрток нет лицензии | ДОПУСК, лицензия обёрток — РИСК (SIM-4) |
 | megayak/casmi26-simulated-ranker-rows | `sim_rank_rows_nofp.npz` (m7), `sim_rank_rows_fppair.npz` (c10) | драйвера симуляции нет | **НЕДОПУСК** |
-| prvsiyan/coconut-casmi26-candidates | `coco_fp`, `coco_mass`, `coco_meta.pkl`, `fp_bits.npy` (пул Engine 2, 6 930 бит) | ingestion-кода нет; рецепт `fp_and_mass` публичен, правило выбора `fp_bits` не сохранено | **РИСК** (строго — недопуск) |
-| sergiomalv/casmi-chebi-lmsd-structures | `bio_fp`, `bio_mass`, `bio_meta.pkl` | нет (карточка + `stats.json`) | **РИСК** (строго — недопуск) |
+| prvsiyan/coconut-casmi26-candidates | `coco_fp`, `coco_mass`, `coco_meta.pkl`, `fp_bits.npy` (пул Engine 2, 6 930 бит) | ingestion-кода нет; рецепт `fp_and_mass` публичен, правило выбора `fp_bits` тоже (cubres legacy-v2: частота бита по структурам train в [0.005, 0.995], Apache-2.0) | **РИСК** (строго — недопуск); заменяется E2-BANKS (§4) |
+| sergiomalv/casmi-chebi-lmsd-structures | `bio_fp`, `bio_mass`, `bio_meta.pkl` | нет (карточка + `stats.json`) | **РИСК** (строго — недопуск); заменяется E2-BANKS (§4) |
 | prvsiyan/chebi-lipidmaps-casmi26 (c10) | `bio_*` | «producer not bound» | РИСК / НЕДОПУСК |
 | prvsiyan/casmi26-ranker-features (c10) | `rank_train.npz` | FP-колонки без производителя | РИСК, ближе к недопуску |
 | prvsiyan/casmi26-fp-models-v2 (c10) | FPNet Engine 2 | `train_fp3/4.py` (Apache-2.0), данные «unbound» | РИСК низкий |
@@ -74,3 +74,29 @@ sergiomalv. Поэтому их допуск равен допуску этих 
    своих банках.
 4. **SIM-4:** попросить ahmedberatozer объявить лицензию (MIT) на обёртки ICEBERG/GLACIER (пишет пользователь). Иначе —
    своя обёртка (3–5 дней).
+
+## 4. Свои банки Engine 2 (E2-BANKS)
+
+Оба банка кандидатов Engine 2 теперь собираются нашим кодом из официальных файлов источников. Код встроен в `run.py`
+кернела `casmi-e2banks`; публичным он станет вместе с кернелом (`prepare_kaggle_banks.py --public`, решение
+пользователя — до финалов). Пока кернел приватный, описания m12 / c12 называют код «our code», не «public»:
+
+- `scripts/build_e2_banks.py` — сборщик (numpy, pandas, pyarrow, RDKit):
+  - COCONUT 2026-09, полный CSV (CC0): нормализация по рецепту cubres `build_coconut.norm` (Apache-2.0);
+  - ChEBI rel255 (CC BY 4.0) и LIPID MAPS LMSD (CC BY 4.0): крупнейший органический фрагмент, нейтрализация, без `*` и
+    изотопов, ChEBI со звёздами ≥ 2;
+  - `fp_bits.npy` — правило E2B-BITS-1 (частота бита в [0.005, 0.995] по структурам train; если таких бит не ровно
+    6 930 — 6 930 бит с наибольшим min(f, 1 − f); какая ветка сработала — `fp_bits.rule_used` манифеста и
+    `e2_banks.fp_bits_rule` в run_manifest.json; атрибуция m12 / c12 называет обе ветки и cubres legacy-v2);
+  - оба банка без структур train, bio — ещё без ключей COCONUT; формат — ровно как у prvsiyan / sergiomalv;
+  - манифест `e2banks_manifest.json`: sha256 и даты источников, sha256 файлов, счётчики, лицензии; пишется
+    последним, только после `verify_banks` (до неё — `.tmp`), так что банк, не прошедший свой контракт, без манифеста
+    не примет ни один потребитель.
+- `scripts/prepare_kaggle_banks.py` — CPU-кернел `casmi-e2banks` (интернет, закреплённые URL и размеры).
+- Цепочка: `casmi-e2banks` → `casmi-pvfp-data-ob` (`prepare_kaggle_pvfp.py --banks`) → `casmi-e2rows-ob-s*` /
+  `casmi-e2rows-ob` (`prepare_kaggle_e2rows.py --banks --no-fp`) → ноутбуки m12 / c12 (`prepare_kaggle_e006.py --e2-banks`).
+  sha256 манифеста банков проверяется на каждом шаге (ячейка E2-BANKS ноутбука сверяет его со справкой строк). Ещё при
+  сборке m12 / c12 кернел строк `--e2-nofp-ours` проходит allowlist (`e2banks_rows_error`): константа `BANKS` в `run.py`
+  его локальной папки = кернел банков; папки нет — слаг `*-ob`; `casmi-e2rows` / `-lib` / `-long` / `-dev` — отказ.
+- Остаток: кернелы приватные (публикация кода — решение пользователя); LMSD без архива (снимок закреплён sha256 и датой);
+  `--bench` с `--e2-banks` пока запрещён (маски бенчмарка — по банкам prvsiyan / sergiomalv).

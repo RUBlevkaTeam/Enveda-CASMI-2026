@@ -25,3 +25,97 @@ def make_cache(rows: pd.DataFrame, peaks: list[tuple[list, list]]) -> RowCache:
                          np.concatenate(bins) if bins else np.zeros(0, np.int64),
                          np.concatenate(ws) if ws else np.zeros(0))
     return RowCache(rows, store)
+
+
+# ---- E2-BANKS: синтетические источники банков кандидатов Engine 2 (scripts/build_e2_banks.py) ----
+# COCONUT: (identifier, canonical_smiles, np_likeness, ожидание: причина отказа или «keep»); строки train — отдельно
+BANK_QUERCETIN = "O=c1c(O)c(-c2ccc(O)c(O)c2)oc2cc(O)cc(O)c12"
+BANK_IBU = ("CC(C)Cc1ccc([C@H](C)C(=O)O)cc1", "CC(C)Cc1ccc([C@@H](C)C(=O)O)cc1")   # один ik14, np_likeness 0.3 / 0.9
+BANK_COCO = [
+    ("CNP0000001.1", BANK_QUERCETIN, 0.5, "keep"),
+    ("CNP0000002.1", "CC(=O)Oc1ccccc1C(=O)O.Cl", 0.1, "keep"),          # соль: крупнейший фрагмент — аспирин
+    ("CNP0000003.1", "C[N+](C)(C)C", 0.2, "charged"),
+    ("CNP0000004.1", "CCO", 0.2, "heavy"),
+    ("CNP0000005.1", "CCCCC", 0.2, "mass"),
+    ("CNP0000006.1", "C" * 130, 0.2, "heavy"),                           # и тяжёлых атомов, и массы больше нормы
+    ("CNP0000007.1", "C1CC((", 0.2, "parse"),
+    ("CNP0000008.1", BANK_IBU[0], 0.3, "keep"),                          # проигрывает дубль ключа (0.3 < 0.9)
+    ("CNP0000009.1", BANK_IBU[1], 0.9, "keep"),
+    ("CNP0000011.1", "COc1cc(C=O)ccc1O", float("nan"), "keep"),          # np_likeness NaN → 0
+]
+BANK_PALMITIC, BANK_OLEIC = "CCCCCCCCCCCCCCCC(=O)O", "CCCCCCCC/C=C\\CCCCCCCC(=O)O"
+
+
+def _bank_good(smi: str) -> bool:
+    """Структура проходит норму COCONUT (5–120 тяжёлых атомов, 100–1300 Да, без заряда)."""
+    from rdkit import Chem
+    from rdkit.Chem.Descriptors import ExactMolWt
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    m = Chem.MolFromSmiles(smi) if isinstance(smi, str) else None
+    if m is None or "." in smi:
+        return False
+    f = CalcMolFormula(m)
+    return 5 <= m.GetNumHeavyAtoms() <= 120 and 100 <= ExactMolWt(m) <= 1300 and "+" not in f and "-" not in f
+
+
+def bank_train_picks(train_smiles) -> tuple[str, str]:
+    """Две разные структуры train, годные для COCONUT: первая — строка COCONUT, вторая — запись ChEBI (обе — в train)."""
+    good = list(dict.fromkeys(s for s in train_smiles if _bank_good(s)))
+    assert len(good) >= 2, good
+    return good[0], good[1]
+
+
+def _sdf_record(smi: str | None, fields: dict, molblock: str | None = None) -> str:
+    from rdkit import Chem
+    mb = molblock if molblock is not None else Chem.MolToMolBlock(Chem.MolFromSmiles(smi))
+    body = mb.rstrip("\n") + "\n\n" + "".join(f"> <{k}>\n{v}\n\n" for k, v in fields.items())
+    return body + "$$$$\n"
+
+
+def write_bank_sources(d, train_smiles) -> dict:
+    """Синтетические источники банков (как официальные файлы): coconut_csv-09-2026.zip (один CSV-член; лишняя колонка
+    name с запятой и переводом строки в кавычках), chebi.sdf.gz (поля ChEBI ID / STAR / SMILES) и LMSD.sdf.zip (член
+    structures.sdf, поле LM_ID). → {имя: путь}. Ожидания — BANK_COCO, bank_chebi(), bank_lmsd()."""
+    import gzip
+    import zipfile
+    from pathlib import Path
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    tr_coco, _ = bank_train_picks(train_smiles)
+    rows = BANK_COCO + [("CNP0000010.1", tr_coco, 0.4, "in_train")]
+    csv = pd.DataFrame({"identifier": [r[0] for r in rows], "canonical_smiles": [r[1] for r in rows],
+                        "name": ['quercetin, "flavonol"\nsecond line'] + [f"n{i}" for i in range(len(rows) - 1)],
+                        "np_likeness": [r[2] for r in rows]}).to_csv(index=False)
+    paths = {"coconut": d / "coconut_csv-09-2026.zip", "chebi": d / "chebi.sdf.gz", "lmsd": d / "LMSD.sdf.zip"}
+    with zipfile.ZipFile(paths["coconut"], "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("coconut_csv-09-2026.csv", csv)
+    with gzip.open(paths["chebi"], "wt", encoding="utf-8") as f:
+        for sid, smi, star, _, mb in bank_chebi(train_smiles):
+            f.write(_sdf_record(smi, {"ChEBI ID": sid, "ChEBI NAME": f"name of {sid}", "STAR": star, "SMILES": smi},
+                                molblock=mb))
+    with zipfile.ZipFile(paths["lmsd"], "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("structures.sdf", "".join(_sdf_record(smi, {"LM_ID": lid, "SMILES": smi}) for lid, smi, _ in bank_lmsd()))
+    return paths
+
+
+def bank_chebi(train_smiles) -> list[tuple]:
+    """Записи ChEBI: (ChEBI ID, SMILES поля, STAR, ожидание, молблок или None — из SMILES)."""
+    _, tr_chebi = bank_train_picks(train_smiles)
+    garbage = "garbage\n\nnot a molblock\nM  END"
+    return [("CHEBI:3", "*OC(C)CC(*)=O", 2, "dummy", None),
+            ("CHEBI:4", "[13CH3]C(=O)O", 3, "isotope", None),
+            ("CHEBI:5", "O=S(=O)(O)O", 3, "no_carbon", None),
+            ("CHEBI:6", "CC(=O)[O-].[Na+]", 3, "keep:CC(=O)O", None),       # органический фрагмент, нейтрализован
+            ("CHEBI:7", "OCC(O)CO", 1, "star_lt2", None),
+            ("CHEBI:8", "OC(=O)CCC(=O)O", 2, "keep:O=C(O)CCC(=O)O", garbage),   # молблок испорчен → поле SMILES
+            ("CHEBI:9", BANK_QUERCETIN, 3, "in_coco", None),
+            ("CHEBI:10", tr_chebi, 3, "in_train", None),
+            ("CHEBI:100", "[NH3+]c1ccccc1", 2, "dup", None),                 # тот же ключ, 2 звезды — проигрывает
+            ("CHEBI:200", "Nc1ccccc1", 3, "keep:Nc1ccccc1", None),
+            ("CHEBI:15756", BANK_PALMITIC, 3, "keep:" + BANK_PALMITIC, None)]
+
+
+def bank_lmsd() -> list[tuple]:
+    """Записи LMSD: (LM_ID, SMILES, ожидание)."""
+    return [("LMFA01010001", BANK_PALMITIC, "dup"),                         # ключ уже есть у ChEBI — ChEBI выигрывает
+            ("LMFA01030002", BANK_OLEIC, "keep:" + BANK_OLEIC)]

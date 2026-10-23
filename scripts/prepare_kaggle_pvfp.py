@@ -10,6 +10,11 @@
                   <user>/casmi-static (ключи метрики), <user>/casmi-gen-data (сплиты npx/nph/pcl/npo),
                   выход <user>/casmi-train-base (сплит enveda), <user>/rdkit-wheel и metric/rdkit-2026-3-3-wheel
                   (RDKit 2026.3.3, как у скорера и E006).
+  --stage data --banks KERNEL → artifacts/kaggle/pvfp_data_ob: <user>/casmi-pvfp-data-ob (E2-BANKS) — то же, но COCONUT и
+                  fp_bits — из выхода нашего кернела банков KERNEL (scripts/prepare_kaggle_banks.py, по умолчанию
+                  <user>/KERNEL), без prvsiyan/coconut-casmi26-candidates; ChEBI / LIPID MAPS в пул не идут (их добавляют
+                  строки e2rows); сверка info.json с манифестом банков, справка pvfp/e2banks_ref.json (sha256 манифеста).
+                  Новый слаг: casmi-pvfp-data не перезаписывается (его выход — вход прежних кернелов).
   --stage train → artifacts/kaggle/pvfp_train: GPU-кернел <user>/casmi-pvfp-train (T4×2, ~2 ч): single (merge_p 0)
                   и merged (merge_p 0.6) параллельно, по модели на карту → /kaggle/working/fp_single_ours.pt,
                   fp_merged_ours.pt (без состояния оптимизатора), логи *.log, pvfp_summary.json (hardneg-top1 и критерий
@@ -30,6 +35,7 @@
 
   python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage data
   kaggle kernels push -p artifacts/kaggle/pvfp_data                    # дождаться COMPLETE
+  python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage data --banks casmi-e2banks   # → pvfp_data_ob
   python scripts/prepare_kaggle_pvfp.py --user kratosyan --stage train [--minutes 110] [--extra "--steps 40000"]
   kaggle kernels push -p artifacts/kaggle/pvfp_train
   kaggle kernels output <user>/casmi-pvfp-train -p <папка>           # fp_*_ours.pt ~150 МБ каждая
@@ -48,12 +54,14 @@ import re
 import shutil
 from pathlib import Path
 
+import build_e2_banks as EB
 from casmi import config
 
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
 COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
 COCO_DS = "prvsiyan/coconut-casmi26-candidates"
 BIO_DS = "prvsiyan/chebi-lipidmaps-casmi26"
+BANKS_DATA_SLUG = "casmi-pvfp-data-ob"     # --banks: данные на наших банках Engine 2 (E2-BANKS) — отдельный кернел
 RDKIT_DS = "metric/rdkit-2026-3-3-wheel"   # запасное колесо RDKit 2026.3.3 (его ставит E006 на этом же образе)
 SPLITS = ["enveda", "npx", "nph", "pcl", "npo"]
 # критерий WP8 (docs/compliance-2026-10-15.md): уровень повторного обучения megayak
@@ -133,6 +141,45 @@ def find(name):
 
 def log(msg):
     print(f"[{time.time() - T0:6.0f}s] {msg}", flush=True)
+'''
+
+# E2-BANKS (--banks): до DATA_BODY — сторонних банков во входах нет, COCONUT и fp_bits — только из выхода кернела банков;
+# после — info.json сверяется с манифестом банков, справка e2banks_ref.json (её sha256 манифеста сверяют шарды e2rows)
+BANKS_DATA_HEAD = r'''
+import hashlib
+
+
+def _sha256f(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+# E2-BANKS: COCONUT и fp_bits — только из выхода нашего кернела банков; сторонних банков во входах нет
+_third = sorted({h for s in CFG["banks_dropped"] for pat in ("{i}/{s}", "{i}/*/{s}", "{i}/*/*/{s}")
+                 for h in glob.glob(pat.format(i=INPUT, s=s)) if os.path.isdir(h)})
+assert not _third, f"подключены сторонние банки Engine 2: {_third}"
+_man = glob.glob(f"{INPUT}/**/{CFG['banks_manifest']}", recursive=True)
+assert len(_man) == 1, f"манифест банков: {_man}"
+BANKS = os.path.dirname(_man[0])
+assert CFG["banks"].split("/")[1] in BANKS.split(os.sep), (BANKS, CFG["banks"])
+_h = sorted(glob.glob(f"{INPUT}/**/coco_fp.npy", recursive=True))
+assert _h == [os.path.join(BANKS, "coco_fp.npy")], f"coco_fp.npy во входах: {_h}"
+log(f"банки Engine 2: {BANKS}")
+'''
+BANKS_DATA_TAIL = r'''
+_m = json.load(open(_man[0]))
+_info = json.load(open(os.path.join(out, "info.json")))
+assert (_info["pool_coconut"] == _m["coco"]["rows"] and _info["pool_bio"] == 0 and _info["nbits"] == _m["nbits"]
+        and _info["pool_train_fp"] == _m["train"]["valid_structures"]), \
+    ("pvfp ≠ банкам", {k: _info.get(k) for k in ("pool", "pool_coconut", "pool_bio", "pool_train_fp", "nbits")})
+_ref = dict(kernel=CFG["banks"], dir=BANKS, manifest_sha256=_sha256f(_man[0]), coco_rows=_m["coco"]["rows"],
+            nbits=_m["nbits"], pool=_info["pool"], pool_train_fp=_info["pool_train_fp"])
+with open(os.path.join(out, "e2banks_ref.json"), "w") as f:
+    json.dump(_ref, f, indent=1)
+log(f"e2banks_ref.json: {_ref}")
 '''
 
 DATA_BODY = r'''
@@ -426,6 +473,10 @@ def main(argv=None) -> None:
                          "при --long casmi-pvfp-long[-hold<K>])")
     ap.add_argument("--splits", nargs="+", default=SPLITS, help="data: сплиты, чьи структуры идут в is_val")
     ap.add_argument("--bio", action="store_true", help="data: добавить ChEBI/LIPID MAPS в пул (как пул E006)")
+    ap.add_argument("--banks", default=None, metavar="KERNEL",
+                    help="data (E2-BANKS): COCONUT и fp_bits — выход нашего кернела банков KERNEL (слаг или "
+                         "'<owner>/<слаг>'; scripts/prepare_kaggle_banks.py) вместо prvsiyan; слаг по умолчанию "
+                         "casmi-pvfp-data-ob; несовместим с --bio")
     ap.add_argument("--data-extra", default="", help='data: доп. аргументы build_pv_fpdata.py, напр. "--cap 16"')
     ap.add_argument("--models", nargs="+", choices=sorted(MODELS), default=["single", "merged"])
     ap.add_argument("--holdout-fold", type=int, default=None, choices=range(4), help="train: holdout-модели фолда")
@@ -453,21 +504,48 @@ def main(argv=None) -> None:
     ap.add_argument("--wandb", default="casmi26",
                     help="train: проект W&B (offline в /kaggle/working/wandb; '' — без W&B)")
     args = ap.parse_args(argv)
+    if args.banks is not None:
+        if args.stage != "data":
+            ap.error("--banks — только с --stage data (пул данных FPNet на наших банках Engine 2)")
+        if args.bio:
+            ap.error("--banks и --bio: пул данных — COCONUT ∪ train; ChEBI / LIPID MAPS (bio_* банка) добавляют строки e2rows")
+        if not args.banks or len(args.banks.split("/")) > 2 or not all(args.banks.split("/")):
+            ap.error(f"--banks: слаг кернела банков или '<owner>/<слаг>': {args.banks!r}")
+        if args.slug == "casmi-pvfp-data":
+            ap.error("--banks --slug casmi-pvfp-data: прежний кернел данных не перезаписывается (его выход — вход прежних "
+                     f"кернелов); слаг по умолчанию {BANKS_DATA_SLUG}")
     root = Path(args.root) if args.root else config.artifacts_dir() / "kaggle"
     u = args.user
 
     if args.stage == "data":
-        slug = args.slug or args.data_slug
-        cfg = dict(splits=args.splits, bio=args.bio, extra=args.data_extra.split())
-        doc = ("Данные FPNet prvsiyan (WP8a), Kaggle CPU: build_pv_fpdata.py (встроен) → /kaggle/working/pvfp. "
-               "Собран scripts/prepare_kaggle_pvfp.py --stage data.")
-        meta = {"id": f"{u}/{slug}", "title": slug, "enable_gpu": False,
-                "dataset_sources": [COCO_DS, f"{u}/casmi-static", f"{u}/casmi-gen-data", f"{u}/rdkit-wheel", RDKIT_DS]
-                + ([BIO_DS] if args.bio else []),
-                "competition_sources": [COMPETITION], "kernel_sources": [f"{u}/{args.base_kernel}"]}
+        if args.banks is not None:                       # E2-BANKS: COCONUT и fp_bits — наш кернел банков
+            slug = args.slug or BANKS_DATA_SLUG
+            ref = args.banks if "/" in args.banks else f"{u}/{args.banks}"
+            cfg = dict(splits=args.splits, bio=False, extra=args.data_extra.split(), banks=ref,
+                       banks_manifest=EB.MANIFEST, banks_dropped=list(EB.THIRD_PARTY_DIRS))
+            doc = ("Данные FPNet prvsiyan (WP8a) на наших банках Engine 2 (E2-BANKS), Kaggle CPU: build_pv_fpdata.py "
+                   f"(встроен) → /kaggle/working/pvfp; COCONUT и fp_bits — выход {ref} (scripts/build_e2_banks.py), "
+                   "сверка с его манифестом → pvfp/e2banks_ref.json. Собран scripts/prepare_kaggle_pvfp.py --stage data "
+                   "--banks.")
+            meta = {"id": f"{u}/{slug}", "title": slug, "enable_gpu": False,
+                    "dataset_sources": [f"{u}/casmi-static", f"{u}/casmi-gen-data", f"{u}/rdkit-wheel", RDKIT_DS],
+                    "competition_sources": [COMPETITION], "kernel_sources": [f"{u}/{args.base_kernel}", ref]}
+            assert not set(meta["dataset_sources"]) & set(EB.THIRD_PARTY), meta["dataset_sources"]
+            body = BANKS_DATA_HEAD + DATA_BODY + BANKS_DATA_TAIL
+        else:
+            slug = args.slug or args.data_slug
+            cfg = dict(splits=args.splits, bio=args.bio, extra=args.data_extra.split())
+            doc = ("Данные FPNet prvsiyan (WP8a), Kaggle CPU: build_pv_fpdata.py (встроен) → /kaggle/working/pvfp. "
+                   "Собран scripts/prepare_kaggle_pvfp.py --stage data.")
+            meta = {"id": f"{u}/{slug}", "title": slug, "enable_gpu": False,
+                    "dataset_sources": [COCO_DS, f"{u}/casmi-static", f"{u}/casmi-gen-data", f"{u}/rdkit-wheel", RDKIT_DS]
+                    + ([BIO_DS] if args.bio else []),
+                    "competition_sources": [COMPETITION], "kernel_sources": [f"{u}/{args.base_kernel}"]}
+            body = DATA_BODY
         kdir = root / slug.removeprefix("casmi-").replace("-", "_")
-        _write(kdir, doc, {"SOURCES": _sources(False), "CFG": cfg}, DATA_BODY, meta)
-        print(f"кернел данных: {kdir} ({slug}); сплиты {args.splits}, bio {args.bio}, доп. {cfg['extra']}")
+        _write(kdir, doc, {"SOURCES": _sources(False), "CFG": cfg}, body, meta)
+        print(f"кернел данных: {kdir} ({slug}); сплиты {args.splits}, bio {args.bio}, доп. {cfg['extra']}"
+              + (f"; банки Engine 2 — {cfg['banks']}" if args.banks is not None else ""))
         return
 
     hf = args.holdout_fold

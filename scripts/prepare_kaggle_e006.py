@@ -149,6 +149,19 @@ N кандидатов PubChem-канала (структуры вне пула)
 --e2-nofp-ours [KERNEL] (только с --e2-nofp; по умолчанию casmi-e2rows-long): nofp-ранкер Engine 2 обучается на наших
    строках sim_rank_rows_nofp_ours.npz выхода KERNEL (ячейка E2-NOFP-OURS: ровно один файл, формат по заголовкам npz,
    путь — CASMI_E2_NOFP_OURS) вместо строк megayak (в их запросах — все структуры npx); датасет megayak отключён.
+--e2-banks [KERNEL] (только с --e2-nofp и --e2-nofp-ours; по умолчанию casmi-e2banks; решение организаторов 22.10 —
+   docs/compliance-2026-10-23.md): банки кандидатов Engine 2 — выход нашего кернела KERNEL (scripts/prepare_kaggle_banks.py
+   → scripts/build_e2_banks.py: COCONUT 2026-09, ChEBI rel255, LIPID MAPS LMSD; coco_* + fp_bits.npy + bio_* +
+   e2banks_manifest.json) вместо prvsiyan/coconut-casmi26-candidates и ChEBI / LIPID MAPS prvsiyan / sergiomalv (все три
+   датасета отключаются, и без --clean). Код Engine 2 не меняется (find() движка и подмена fp_bits в eng_runner);
+   ячейка E2-BANKS перед Engine 2 (после E2-NOFP-OURS; громкие assert вне try): сторонних банков во входах нет, каждый
+   файл банков — один и в выходе KERNEL (fp_bits.npy может быть ещё в v2-pool), sha256 = манифесту, ширина 6 930 бит,
+   find-имён в выходе банков нет, строки nofp посчитаны на тех же банках (e2rows_banks.json кернела строк: sha256
+   манифеста; e2rows_inputs.json: ширина и n_bio пула шардов = банку); run_manifest — E2_BANKS_INFO. Строки nofp — только
+   на наших банках (prepare_kaggle_e2rows.py --banks, casmi-e2rows-ob; allowlist e2banks_rows_error при сборке: BANKS в
+   run.py локальной папки кернела строк = KERNEL, без папки — слаг *-ob; casmi-e2rows / -lib / -long / -dev — отказ);
+   несовместим с --bio-src и --bench (маски бенчмарка — по банкам prvsiyan / sergiomalv, R9). check_e2_banks (любая сборка
+   с флагом) + allowlist --clean без трёх датасетов.
 --dump-keys offline|kernel (с --pseudo / --bench; по умолчанию offline): ключи SMILES дампа. Дамп (K3) — pseudo_dump.json
    (списки до rank2, pc_raw, eng_keys, base_keys, ours_conf, ice_meta / gl_meta, meta, исходники ячеек слияния),
    pseudo_dump_final.json (последней ячейкой — после rank2 и FILL: итоговый сабмит и rank2_applied — дошла ли ячейка
@@ -189,6 +202,8 @@ N кандидатов PubChem-канала (структуры вне пула)
       --slug casmi26-clean-m6a --out clean_m6a_kernel                   # m6 без PairTail (вклад PairTail — m6 − m6a)
   python scripts/prepare_kaggle_e006.py ... <флаги m7> --bench kratosyan/casmi-bench --holdout-models \\
       --e2-nofp-ours casmi-e2rows-long --slug casmi26-clean-m7-bench --out clean_m7_bench   # m7-H на бенчмарке (BM6)
+  python scripts/prepare_kaggle_e006.py ... <флаги m7 без --bio-src sergiomalv> --e2-nofp-ours casmi-e2rows-ob \\
+      --e2-banks casmi-e2banks --slug casmi26-clean-m12 --out clean_m12_kernel   # m11 на наших банках Engine 2
 """
 from __future__ import annotations
 
@@ -205,6 +220,7 @@ from pathlib import Path
 from casmi import config
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_e2_banks as EB  # noqa: E402
 from prepare_kaggle_fusion import OURS_CELL, ours_runner_source  # noqa: E402
 
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
@@ -2614,6 +2630,124 @@ E2NOFP_OURS_ATTR = ("- Engine 2 nofp ranker rows (this build): ours, `sim_rank_r
                     "splits).\n")
 
 
+# ---- --e2-banks: банки кандидатов Engine 2 — выход нашего кернела (решение организаторов 22.10, compliance-2026-10-23) ----
+# Код Engine 2 не меняется: build_pool берёт coco_* из dirname(find('coco_fp.npy')), bio_* — из dirname(find('bio_fp.npy')),
+# eng_runner — fp_bits.npy рядом с coco_fp.npy. Ячейка E2-BANKS (перед Engine 2, после E2-NOFP-OURS) гарантирует, что эти
+# find() попадают в выход нашего кернела банков (scripts/prepare_kaggle_banks.py → scripts/build_e2_banks.py) и что строки
+# nofp-ранкера посчитаны на тех же банках (e2rows_banks.json кернела строк: sha256 манифеста).
+E2BANKS_KERNEL = "casmi-e2banks"
+E2BANKS_DROP = list(EB.THIRD_PARTY)
+E2BANKS_DROPPED_DIRS = EB.THIRD_PARTY_DIRS
+E2BANKS_FILES = EB.BANK_FILES
+E2BANKS_NBITS = 6930                                  # литерал pool_fps движка [:, :6930]
+assert EB.NBITS == E2BANKS_NBITS
+E2BANKS_OLD_ROWS = ("casmi-e2rows", "casmi-e2rows-lib", "casmi-e2rows-long", "casmi-e2rows-dev")   # на банках prvsiyan /
+# sergiomalv (явный отказ); остальные слаги — allowlist e2banks_rows_error: BANKS в run.py локальной папки или слаг *-ob
+E2BANKS_ROWS_SUFFIX = "-ob"                           # prepare_kaggle_e2rows.py --prefix casmi-e2rows-ob --banks …
+E2BANKS_MARK = "# E2-BANKS (kratosyan): банки кандидатов Engine 2"
+E2BANKS_ENGINE_ANCHORS = ('    d = os.path.dirname(find("coco_fp.npy"))\n', BIO_BLOCK_OLD, "axis=1)[:, :6930]")
+E2BANKS_RUNNER_ANCHOR = "return os.path.join(os.path.dirname(_orig_find('coco_fp.npy')), 'fp_bits.npy')"
+E2BANKS_DOC = ("- **Candidates** come from COCONUT, ChEBI/LIPID MAPS (BIO) and the training structures; in this fork the "
+               "COCONUT and BIO banks are ours (`__KERNEL__`: built by our code scripts/build_e2_banks.py, embedded in that "
+               "kernel, from the official COCONUT 2026-09, ChEBI release 255 and LIPID MAPS LMSD files).\n")
+E2BANKS_ATTR_ENG = ("- Engine 2: prvsiyan (analog propagation, spectral matching, MetFrag-lite; its COCONUT and ChEBI/LIPID "
+                    "MAPS candidate\n  pools are replaced by our banks in this build)\n  and megayak")   # хвост = BIO_ATTR_OLD
+# атрибуция банков: код сборки не называется публичным — кернел банков приватный, пока его не опубликуют (--public,
+# решение пользователя); правило fp_bits — обе ветки select_bits (какая сработала — в манифесте банков и run_manifest)
+E2BANKS_ATTR = ("- Engine 2 candidate banks (this build): ours, `__KERNEL__` (our code scripts/build_e2_banks.py, embedded "
+                "in that\n  kernel's run.py): COCONUT 2026-09 (CC0), ChEBI release 255 and the LIPID MAPS Structure "
+                "Database (CC BY 4.0;\n  snapshot sha256 and date in the bank manifest). COCONUT normalisation (largest "
+                "fragment, 5-120 heavy atoms,\n  uncharged, 100-1300 Da, InChIKey14 dedup by np_likeness) after "
+                "cubres/enveda-casmi-2026 reproduction/legacy-v2\n  build_coconut.py (Apache-2.0). The 6,930 fingerprint "
+                "bits: bits with train-structure frequency in 0.005-0.995\n  (cubres legacy-v2 rule); if that rule does "
+                "not give exactly 6,930 bits, the 6,930 bits with the largest min(f, 1-f)\n  (the rule used is recorded "
+                "in the bank manifest and in run_manifest.json).\n")
+E2BANKS_DATA = ("- Data: COCONUT (CC BY 4.0), ChEBI, LIPID MAPS,", "- Data: COCONUT (CC0), ChEBI (CC BY 4.0), LIPID MAPS (CC BY 4.0),")
+E2BANKS_MANIFEST_ADD = "               e2_banks=E2_BANKS_INFO,   # E2-BANKS (kratosyan): наши банки кандидатов Engine 2\n"
+E2BANKS_CELL = r"""# E2-BANKS (kratosyan): банки кандидатов Engine 2 — выход нашего кернела (scripts/prepare_kaggle_banks.py →
+# scripts/build_e2_banks.py: COCONUT 2026-09 (CC0), ChEBI rel255 и LIPID MAPS LMSD (CC BY 4.0), наш код сборки)
+# вместо prvsiyan/coconut-casmi26-candidates и sergiomalv/casmi-chebi-lmsd-structures (кода сборки нет; решение
+# организаторов 22.10 о промежуточных данных). Код Engine 2 тот же: build_pool берёт coco_* из dirname(find('coco_fp.npy')),
+# bio_* — из dirname(find('bio_fp.npy')), eng_runner — fp_bits.npy рядом с coco_fp.npy; find() — самый короткий путь по
+# всем входам. Здесь: сторонних банков нет; каждый файл банков во входах один и он наш (fp_bits.npy есть ещё в v2-pool —
+# его eng_runner не берёт); sha256 = манифесту; ширина 6 930 бит (867 байт, литерал pool_fps); строки nofp-ранкера
+# (ячейка E2-NOFP-OURS) посчитаны на этих же банках. assert вне try; в run_manifest.json — E2_BANKS_INFO.
+import json
+import numpy as np
+E2_BANKS_KERNEL, E2_BANKS_DROPPED, E2_BANKS_FILES, E2_BANKS_NBITS = __KERNEL__, __DROPPED__, __FILES__, __NBITS__
+E2_BANKS_MANIFEST, E2_BANKS_FIND_NAMES = __MANIFEST__, __FIND_NAMES__
+def _e2banks_input(ref):
+    '''Каталог выхода кернела ref ('<owner>/<slug>') в /kaggle/input (обе раскладки путей Kaggle): с владельцем в пути —
+    ровно один; без него — только если каталог со слагом один. Нет или неоднозначно — assert.'''
+    _o, _s = ref.split('/')
+    _h = sorted({h for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+                 for h in glob.glob(pat.format(s=_s)) if os.path.isdir(h)}, key=len)
+    assert _h, ('E2-BANKS: не подключён', ref)
+    _own = [h for h in _h if h.rstrip('/').endswith('/' + _o + '/' + _s)]
+    assert len(_own) == 1 or (not _own and len(_h) == 1), ('E2-BANKS: выход кернела неоднозначен', ref, _h)
+    return (_own or _h)[0]
+def _e2banks_head(p):
+    '''(форма, fortran_order, dtype.str) .npy по заголовку — данные не читаются.'''
+    with open(p, 'rb') as _f:
+        _v = np.lib.format.read_magic(_f)
+        _hd = (np.lib.format.read_array_header_1_0(_f) if _v == (1, 0) else np.lib.format.read_array_header_2_0(_f))
+    return tuple(int(_x) for _x in _hd[0]), bool(_hd[1]), _hd[2].str
+_w = sorted({h for _s in E2_BANKS_DROPPED for pat in ('/kaggle/input/{s}', '/kaggle/input/*/{s}', '/kaggle/input/*/*/{s}')
+             for h in glob.glob(pat.format(s=_s)) if os.path.isdir(h)})
+assert not _w, ('E2-BANKS: подключены сторонние банки Engine 2', _w)
+_bd = _e2banks_input(E2_BANKS_KERNEL)
+_bf = {}
+for _f in E2_BANKS_FILES + (E2_BANKS_MANIFEST,):
+    _all = sorted(glob.glob(os.path.join('/kaggle/input', '**', _f), recursive=True), key=len)
+    _own = [p for p in _all if p.startswith(_bd.rstrip('/') + '/')]
+    assert len(_own) == 1 and (_all == _own or _f == 'fp_bits.npy'), ('E2-BANKS: файл во входах', _f, _bd, _all)
+    _bf[_f] = _own[0]
+assert len({os.path.dirname(_p) for _p in _bf.values()}) == 1, ('E2-BANKS: файлы банков не в одном каталоге', _bf)
+_clash = sorted(os.path.relpath(p, _bd) for p in glob.glob(os.path.join(_bd, '**', '*'), recursive=True)
+                if os.path.basename(p) in E2_BANKS_FIND_NAMES or p.endswith('.whl')
+                or (os.path.basename(p).startswith('fp_') and p.endswith('.pt')))
+assert not _clash, ('E2-BANKS: в выходе банков имена, которые find() ищет по всем входам', _clash)
+with open(_bf[E2_BANKS_MANIFEST]) as _f:
+    _man = json.load(_f)
+_sha = {_f: sha256(_bf[_f]) for _f in E2_BANKS_FILES}
+assert _sha == {_f: ((_man.get('files') or {}).get(_f) or {}).get('sha256') for _f in E2_BANKS_FILES}, \
+    ('E2-BANKS: sha256 файлов ≠ манифесту банков', _sha)
+_bits = np.load(_bf['fp_bits.npy'])
+assert (_bits.dtype == np.int64 and _bits.shape == (E2_BANKS_NBITS,) and bool(np.all(np.diff(_bits) > 0))
+        and int(_bits[0]) >= 0 and int(_bits[-1]) < 10407 and _man.get('nbits') == E2_BANKS_NBITS), \
+    ('E2-BANKS: fp_bits', _bits.dtype, _bits.shape, _man.get('nbits'))
+_n = {}
+for _p in ('coco', 'bio'):
+    _fs, _ffo, _fdt = _e2banks_head(_bf[_p + '_fp.npy'])
+    _ms, _mfo, _mdt = _e2banks_head(_bf[_p + '_mass.npy'])
+    assert (len(_fs) == 2 and _fs[0] > 0 and _fs[1] == (E2_BANKS_NBITS + 7) // 8 and _fdt == '|u1' and not _ffo
+            and _ms == (_fs[0],) and _mdt == '<f8' and (_man.get(_p) or {}).get('rows') == _fs[0]), \
+        ('E2-BANKS: формат банка', _p, _fs, _fdt, _ms, _mdt)
+    _n[_p] = _fs[0]
+_rd = os.path.dirname(E2_NOFP_OURS_INFO['path'])          # выход кернела строк (ячейка E2-NOFP-OURS)
+_rb = glob.glob(os.path.join(_rd, '**', 'e2rows_banks.json'), recursive=True)
+_ri = glob.glob(os.path.join(_rd, '**', 'e2rows_inputs.json'), recursive=True)
+assert len(_rb) == 1 and len(_ri) == 1, ('E2-BANKS: у строк nofp нет справки о банках', _rd, _rb, _ri)
+with open(_rb[0]) as _f:
+    _rbj = json.load(_f)
+_msha = sha256(_bf[E2_BANKS_MANIFEST])
+assert _rbj.get('manifest_sha256') == _msha, ('E2-BANKS: строки nofp посчитаны на других банках',
+                                              _rbj.get('manifest_sha256'), _msha)
+with open(_ri[0]) as _f:
+    _rij = json.load(_f)
+_slug = E2_BANKS_KERNEL.split('/')[1]
+for _k, _s in sorted(_rij.items()):
+    _pl = _s.get('pool') or {}
+    assert (_pl.get('nbits') == _pl.get('unpacked') == E2_BANKS_NBITS and _pl.get('n_bio') == _n['bio']
+            and _slug in str(_pl.get('bio')).split('/')), ('E2-BANKS: пул строк nofp', _k, _pl)
+E2_BANKS_INFO = dict(kernel=E2_BANKS_KERNEL, dir=_bd, manifest_sha256=_msha, sha256=_sha, rows=_n,
+                     nbits=E2_BANKS_NBITS, fp_bits_rule=(_man.get('fp_bits') or {}).get('rule_used'),
+                     sources={_k: {_x: (_v or {}).get(_x) for _x in ('release', 'url', 'sha256')}
+                              for _k, _v in (_man.get('sources') or {}).items()})
+print('E2-BANKS: candidate banks', _bd, _n, 'manifest', _msha[:16], f'{time.time()-T0:.0f}s', flush=True)
+"""
+
+
 def replace_cell(nb: dict, marker: str, source: str) -> None:
     """Ячейка кода с marker (ровно одна) целиком заменяется на source."""
     hit = [c for c in nb["cells"] if c["cell_type"] == "code" and marker in "".join(c["source"])]
@@ -2645,10 +2779,11 @@ def drop_dreams_tail(nb: dict) -> None:
 
 
 def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, e2_own_fp: bool = False,
-                  e2_nofp_ours: bool = False) -> set[str]:
+                  e2_nofp_ours: bool = False, e2_banks: bool = False) -> set[str]:
     """Allowlist датасетов чистой сборки. С явным --bio-src (sergiomalv / none) ChEBI / LIPID MAPS prvsiyan
-    (CC BY-NC-SA) вне списка; с --e2-own-fp или --e2-nofp-ours — и строки megayak (наши строки вместо них); без флагов —
-    прежние сборки, как были."""
+    (CC BY-NC-SA) вне списка; с --e2-own-fp или --e2-nofp-ours — и строки megayak (наши строки вместо них); с --e2-banks —
+    и все сторонние банки Engine 2 (COCONUT prvsiyan, ChEBI / LIPID MAPS prvsiyan и sergiomalv); без флагов — прежние
+    сборки, как были."""
     allowed = {d.format(user=user) for d in CLEAN_ALLOWED}
     if pc_ours:
         allowed -= set(PC_OURS_DROP)
@@ -2658,6 +2793,8 @@ def clean_allowed(user: str, pc_ours: bool = False, bio_src: str | None = None, 
         allowed -= set(E2OWN_DROP)
     if e2_nofp_ours:
         allowed.discard(E2OWN_MEGAYAK)
+    if e2_banks:
+        allowed -= set(E2BANKS_DROP)
     return allowed
 
 
@@ -2668,30 +2805,33 @@ def _stored_names(src: str) -> set[str]:
 
 def check_clean(nb: dict, meta: dict, user: str, pc_ours: bool = False, pc_e1: bool = False,
                 bio_src: str | None = None, e1_own: bool = False, e2_own_fp=None, e2_nofp_ours: str | None = None,
-                bench: str | None = None) -> None:
+                bench: str | None = None, e2_banks: str | None = None) -> None:
     """Чистая сборка: датасеты только из allowlist, ядра — только наши, моделей Kaggle нет, в коде нет загрузки
     недопустимых весов (CLEAN_FORBIDDEN). --pc-e1: раннер E006 и V3MOD законны, но V3MOD / V3CODE задаёт только
     ячейка PC-E1 (наши модели и MIT-порт; casmi26-v3-models не подключён — allowlist). ChEBI / LIPID MAPS — не больше
     одного датасета. --e1-own: ещё check_e1_own (пути V1FE / v4n нет, банк — только наш S0). e2_own_fp — ссылки
     кернелов --e2-own-fp (FPNet, строки): они законны и с другим владельцем, но только из команды (E2OWN_TEAM и user),
     строк megayak нет (allowlist, E2OWN_FORBIDDEN), ещё check_e2_own_fp. e2_nofp_ours / bench — ссылки кернелов
-    --e2-nofp-ours (строки nofp: megayak нет, ещё check_e2_nofp_ours) и --bench: тоже только из команды."""
+    --e2-nofp-ours (строки nofp: megayak нет, ещё check_e2_nofp_ours) и --bench: тоже только из команды. e2_banks —
+    кернел --e2-banks (банки кандидатов Engine 2): из команды, сторонних банков нет (allowlist), ещё check_e2_banks."""
     if e1_own:
         check_e1_own(nb)
-    extra = tuple(k for k in (e2_nofp_ours, bench) if k)
+    extra = tuple(k for k in (e2_nofp_ours, bench, e2_banks) if k)
     if e2_own_fp or extra:
         alien = [k for k in tuple(e2_own_fp or ()) + extra if k.split("/")[0] not in set(E2OWN_TEAM) | {user}]
         if alien:
-            raise ValueError(f"--clean: ядра --e2-own-fp / --e2-nofp-ours / --bench не из команды "
+            raise ValueError(f"--clean: ядра --e2-own-fp / --e2-nofp-ours / --bench / --e2-banks не из команды "
                              f"{sorted(set(E2OWN_TEAM) | {user})}: {alien}")
     if e2_own_fp:
         check_e2_own_fp(nb, e2_own_fp)
     if e2_nofp_ours:
         check_e2_nofp_ours(nb, e2_nofp_ours)
     bad = [d for d in meta["dataset_sources"]
-           if d not in clean_allowed(user, pc_ours, bio_src, bool(e2_own_fp), bool(e2_nofp_ours))]
+           if d not in clean_allowed(user, pc_ours, bio_src, bool(e2_own_fp), bool(e2_nofp_ours), e2_banks=bool(e2_banks))]
     if bad:
         raise ValueError(f"--clean: датасеты вне allowlist: {bad}")
+    if e2_banks:
+        check_e2_banks(nb, meta, e2_banks)
     bio = [d for d in meta["dataset_sources"] if d in BIO_DATASETS.values()]
     if len(bio) > 1:
         raise ValueError(f"--clean: два датасета ChEBI / LIPID MAPS (find() возьмёт короткий путь): {bio}")
@@ -3418,6 +3558,91 @@ def check_e2_nofp_ours(nb: dict, ref: str) -> None:
         raise ValueError(f"--e2-nofp-ours: Engine 2 обучает nofp-ранкер не на наших строках: E.main(…{main_args}…), {calls}")
 
 
+def e2banks_ref(args) -> str:
+    """Кернел --e2-banks как ссылка kernel_sources (как e2nofp_ours_ref)."""
+    return args.e2_banks if "/" in args.e2_banks else f"{args.user}/{args.e2_banks}"
+
+
+def e2banks_rows_error(rows_ref: str, banks_ref: str, root: Path | None = None) -> str | None:
+    """--e2-banks: allowlist кернела строк nofp rows_ref ('<owner>/<слаг>') — посчитаны ли строки на банках banks_ref.
+    Есть локальная папка этого кернела (root/<слаг>, по умолчанию artifacts/kaggle; id в kernel-metadata.json = rows_ref)
+    — константа BANKS её run.py (её пишет только prepare_kaggle_e2rows.py --banks, кернел сборки строк) = banks_ref;
+    папки нет — слаг кончается на E2BANKS_ROWS_SUFFIX (так называются строки на наших банках). → текст ошибки или None.
+    В рантайме то же сверяет ячейка E2-BANKS (e2rows_banks.json кернела строк: sha256 манифеста банков)."""
+    d = (Path(root) if root is not None else config.artifacts_dir() / "kaggle") / rows_ref.split("/")[-1]
+    try:
+        kid = json.loads((d / "kernel-metadata.json").read_text()).get("id")
+        run = (d / "run.py").read_text()
+    except (OSError, ValueError, AttributeError):
+        kid = run = None
+    if kid == rows_ref and run is not None:
+        try:
+            banks = [ast.literal_eval(n.value) for n in ast.parse(run).body if isinstance(n, ast.Assign)
+                     and [ast.unparse(t) for t in n.targets] == ["BANKS"]]
+        except (SyntaxError, ValueError) as e:
+            return f"не разобрать {d / 'run.py'}: {e!r}"
+        if not banks:
+            return (f"кернел строк собран без --banks (в {d / 'run.py'} нет BANKS) — строки на банках prvsiyan / "
+                    "sergiomalv")
+        if banks != [banks_ref]:
+            return f"строки посчитаны на банках {banks[0]} ({d / 'run.py'}), а ноутбук подключает {banks_ref}"
+        return None
+    if not rows_ref.split("/")[-1].endswith(E2BANKS_ROWS_SUFFIX):
+        return (f"нет локальной папки кернела строк {d} с id {rows_ref}, и слаг не *{E2BANKS_ROWS_SUFFIX}: не видно, что "
+                "строки посчитаны на наших банках")
+    return None
+
+
+def patch_e2_banks(nb: dict, args) -> tuple[str, str]:
+    """--e2-banks: описание кандидатов в яч. «## 3. Engine 2», ячейка E2-BANKS перед Engine 2 (после E2-NOFP-OURS),
+    run_manifest — E2_BANKS_INFO. Код Engine 2 не меняется. → (ядро, заметка)."""
+    ref = e2banks_ref(args)
+    patch_cell(nb, BIO_DOC_OLD, [(BIO_DOC_OLD, E2BANKS_DOC.replace("__KERNEL__", ref))])
+    cell = fill(E2BANKS_CELL, {"__KERNEL__": repr(ref), "__DROPPED__": repr(E2BANKS_DROPPED_DIRS),
+                               "__FILES__": repr(E2BANKS_FILES), "__NBITS__": repr(E2BANKS_NBITS),
+                               "__MANIFEST__": repr(EB.MANIFEST),
+                               "__FIND_NAMES__": repr(tuple(n for n in e2own_find_names() if n not in E2BANKS_FILES))})
+    assert cell.startswith(E2BANKS_MARK)
+    i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
+    nb["cells"].insert(i_eng, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                               "source": cell.splitlines(keepends=True)})
+    patch_cell(nb, PC_OURS_MANIFEST_AT, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + E2BANKS_MANIFEST_ADD)])
+    return ref, (f"engine 2's candidate banks (COCONUT coco_* with fp_bits, ChEBI/LIPID MAPS bio_*) from our kernel {ref} "
+                 f"(official COCONUT 2026-09, ChEBI rel255 and LIPID MAPS LMSD files, our builder scripts/build_e2_banks.py) instead of "
+                 f"{E2BANKS_DROP[0]} and {E2BANKS_DROP[2]} (engine code unchanged)")
+
+
+def check_e2_banks(nb: dict, meta: dict, ref: str) -> None:
+    """--e2-banks: ровно одна ячейка E2-BANKS между E2-NOFP-OURS и Engine 2, её константы — (ref, …); ячейки BIO-SRC нет;
+    Engine 2 читает банки только через find() (якоря build_pool / BIO-блока / pool_fps и подмена fp_bits в eng_runner
+    на месте); сторонних банков нет в dataset_sources, ref — в kernel_sources. Иначе ValueError."""
+    cells = [(i, "".join(c["source"])) for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
+    hosts = [i for i, s in cells if s.startswith(E2BANKS_MARK)]
+    nofp = [i for i, s in cells if s.startswith(E2NOFP_OURS_MARK)]
+    eng = [i for i, s in cells if "ENG_FILES = {" in s]
+    if len(hosts) != 1 or len(nofp) != 1 or len(eng) != 1 or not nofp[0] < hosts[0] < eng[0]:
+        raise ValueError(f"--e2-banks: ячейка E2-BANKS {hosts}, E2-NOFP-OURS {nofp}, Engine 2 {eng} — нужен порядок "
+                         "E2-NOFP-OURS < E2-BANKS < Engine 2, по одной")
+    want = (ref, E2BANKS_DROPPED_DIRS, E2BANKS_FILES, E2BANKS_NBITS)
+    got = [ast.literal_eval(n.value) for n in ast.parse(dict(cells)[hosts[0]]).body if isinstance(n, ast.Assign)
+           and ast.unparse(n.targets[0]) == "(E2_BANKS_KERNEL, E2_BANKS_DROPPED, E2_BANKS_FILES, E2_BANKS_NBITS)"]
+    if got != [want]:
+        raise ValueError(f"--e2-banks: ячейка ищет {got}, ожидалось {want}")
+    bio = [i for i, s in cells if s.startswith("# BIO-SRC (kratosyan)")]
+    if bio:
+        raise ValueError(f"--e2-banks: в ноутбуке ячейка BIO-SRC {bio} (ChEBI / LIPID MAPS — тоже из наших банков)")
+    _, src = eng_sources(nb)
+    lost = [a[:40] for a in E2BANKS_ENGINE_ANCHORS if a not in src["casmi_engine.py"]]
+    if lost or E2BANKS_RUNNER_ANCHOR not in src["eng_runner.py"]:
+        raise ValueError(f"--e2-banks: Engine 2 читает банки не через find(): нет якорей движка {lost} или подмены fp_bits "
+                         f"в eng_runner ({E2BANKS_RUNNER_ANCHOR in src['eng_runner.py']})")
+    third = sorted(set(meta["dataset_sources"]) & set(E2BANKS_DROP))
+    if third:
+        raise ValueError(f"--e2-banks: подключены сторонние банки Engine 2: {third}")
+    if ref not in meta["kernel_sources"]:
+        raise ValueError(f"--e2-banks: кернела банков {ref} нет в kernel_sources {meta['kernel_sources']}")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
@@ -3516,6 +3741,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--e2-nofp-ours", nargs="?", const=E2NOFP_OURS_KERNEL, default=None, metavar="KERNEL",
                     help="с --e2-nofp: nofp-ранкер Engine 2 на наших строках sim_rank_rows_nofp_ours.npz выхода KERNEL "
                          f"(по умолчанию {E2NOFP_OURS_KERNEL}) вместо строк megayak (датасет отключается)")
+    ap.add_argument("--e2-banks", nargs="?", const=E2BANKS_KERNEL, default=None, metavar="KERNEL",
+                    help="с --e2-nofp и --e2-nofp-ours: банки кандидатов Engine 2 (COCONUT coco_* + fp_bits, ChEBI / "
+                         "LIPID MAPS bio_*) — выход нашего кернела KERNEL (scripts/prepare_kaggle_banks.py; по умолчанию "
+                         f"{E2BANKS_KERNEL}) вместо {', '.join(E2BANKS_DROP)} (датасеты отключаются); строки nofp — "
+                         "посчитанные на этих банках (BANKS в run.py локальной папки кернела строк или слаг "
+                         f"*{E2BANKS_ROWS_SUFFIX}; не " + ", ".join(E2BANKS_OLD_ROWS) + ")")
     ap.add_argument("--ice-budget", type=int, default=None, metavar="S",
                     help="бюджет ICE на скрытом тесте, с (E006: 5400): прогон ~1.5–3 ч из 9 — потолок можно поднять, "
                          "чтобы покрытие ICE не зависело от скорости машины (m10a 0.384 после медленного коммита)")
@@ -3651,6 +3882,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error(f"--e2-nofp-ours: слаг кернела строк или '<owner>/<слаг>': {args.e2_nofp_ours!r}")
         if "/" in args.e2_nofp_ours and args.e2_nofp_ours.split("/")[0] not in set(E2OWN_TEAM) | {args.user}:
             ap.error(f"--e2-nofp-ours: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
+    if args.e2_banks is not None:
+        if not args.e2_nofp or args.e2_nofp_ours is None:
+            ap.error("--e2-banks — только с --e2-nofp и --e2-nofp-ours: строки nofp-ранкера должны быть посчитаны на тех же "
+                     "банках (FP-линия на наших банках не поддержана)")
+        if args.bio_src is not None:
+            ap.error("--e2-banks и --bio-src: --e2-banks заменяет и ChEBI / LIPID MAPS (bio_* — из нашего кернела банков)")
+        if args.bench is not None:
+            ap.error("--e2-banks и --bench: маски бенчмарка собраны по *_meta.pkl банков prvsiyan / sergiomalv (R9)")
+        if not E2OWN_REF_RE.fullmatch(args.e2_banks):
+            ap.error(f"--e2-banks: слаг кернела банков или '<owner>/<слаг>': {args.e2_banks!r}")
+        if "/" in args.e2_banks and args.e2_banks.split("/")[0] not in set(E2OWN_TEAM) | {args.user}:
+            ap.error(f"--e2-banks: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
+        if args.e2_nofp_ours.split("/")[-1] in E2BANKS_OLD_ROWS:
+            ap.error(f"--e2-banks с --e2-nofp-ours {args.e2_nofp_ours}: строки посчитаны на банках prvsiyan / sergiomalv; "
+                     "нужны строки на наших банках (prepare_kaggle_e2rows.py --banks, casmi-e2rows-ob)")
+        err = e2banks_rows_error(e2nofp_ours_ref(args), e2banks_ref(args))
+        if err:                                 # allowlist: иначе ошибка вылезла бы только в коммите на Kaggle (GPU)
+            ap.error(f"--e2-banks с --e2-nofp-ours {args.e2_nofp_ours}: {err}; нужны строки на этих банках "
+                     "(prepare_kaggle_e2rows.py --banks, casmi-e2rows-ob)")
     if args.dump_keys is not None and not (args.pseudo or args.bench):
         ap.error("--dump-keys — только с --pseudo или --bench (дамп)")
     if (args.ice_budget is not None or args.gl_budget is not None) and args.bench:
@@ -3774,6 +4024,10 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             "__KERNEL__", args.e2_nofp_ours))] if args.e2_nofp_ours else ENG_DOC_OLD)
     if args.bio_src in ("sergiomalv", "none"):  # ChEBI / LIPID MAPS не prvsiyan (датасеты — ниже)
         notes.append(patch_bio(nb, args))
+    banks_ref = None
+    if args.e2_banks:                           # E2-BANKS: банки кандидатов Engine 2 — наш кернел (датасеты — ниже)
+        banks_ref, banks_note = patch_e2_banks(nb, args)
+        notes.append(banks_note)
     if pc_off:                               # FPNet A+B (v3) отключён, своего канала нет — PubChem выключен
         replace_cell(nb, "## 4. PubChem-only channel", PC_OFF_DOC)
         replace_cell(nb, PC_RUN_OLD, PC_OFF_CELL)
@@ -3898,6 +4152,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.bio_src in BIO_ATTR_NEW:
             assert attribution[0].count(BIO_ATTR_OLD) == 1
             attribution = [attribution[0].replace(BIO_ATTR_OLD, BIO_ATTR_NEW[args.bio_src])]
+        if args.e2_banks:                       # E2-BANKS: пулы COCONUT и ChEBI / LIPID MAPS prvsiyan заменены нашими
+            attribution = [_subst(attribution[0], [(BIO_ATTR_OLD, E2BANKS_ATTR_ENG), E2BANKS_DATA])]
         if args.e1_own:
             assert attribution[0].count(ATTRIBUTION_E1_AT) == 1
             att_e1 = ATTRIBUTION_E1_OWN
@@ -3923,6 +4179,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.e2_nofp_ours:                   # --e2-nofp-ours: строки megayak не используются; наши строки nofp
             attribution = [_subst(attribution[0], [E2OWN_ATTR_MEGAYAK, (E2_DEPTH_ATTR_AT, E2NOFP_OURS_ATTR.replace(
                 "__KERNEL__", args.e2_nofp_ours) + E2_DEPTH_ATTR_AT)])]
+        if args.e2_banks:                       # E2-BANKS: наши банки кандидатов, их источники и лицензии
+            attribution = [_subst(attribution[0], [(E2_DEPTH_ATTR_AT, E2BANKS_ATTR.replace("__KERNEL__", args.e2_banks)
+                                                    + E2_DEPTH_ATTR_AT)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -3939,6 +4198,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                     if not (d == old and args.bio_src == "none")]
         if args.bio_src == "sergiomalv" and BIO_DATASETS["sergiomalv"] not in datasets:
             raise ValueError(f"--bio-src sergiomalv: в списке датасетов src_meta нет {old} — заменять нечего")
+    if args.e2_banks:                           # E2-BANKS: сторонние банки Engine 2 не подключаются (и без --clean)
+        datasets = [d for d in datasets if d not in E2BANKS_DROP]
     if args.clean:
         drop = (set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
                 | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
@@ -3958,7 +4219,7 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         kernels += [f"{args.user}/{k}" for k in dict.fromkeys(args.e1_own) if f"{args.user}/{k}" not in kernels]
         kernels += [f"{args.user}/{k}" for k in e1_bank_kernels(args) if f"{args.user}/{k}" not in kernels]   # --e1-bank
     kernels += [k for k in dict.fromkeys(e2_ks) if k not in kernels]   # --e2-own-fp: FPNet и строки (наши / сокомандника)
-    kernels += [k for k in (nofp_ref, bref) if k and k not in kernels]   # строки nofp (--e2-nofp-ours), бенчмарк
+    kernels += [k for k in (nofp_ref, bref, banks_ref) if k and k not in kernels]   # строки nofp, бенчмарк, банки E2
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -3972,11 +4233,14 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_e2_own_fp(nb, e2_ks)
     if args.e2_nofp_ours:                       # строки nofp-ранкера — только из ячейки E2-NOFP-OURS
         check_e2_nofp_ours(nb, nofp_ref)
+    if args.e2_banks:                           # банки Engine 2 — только наш кернел, ячейка E2-BANKS на месте
+        check_e2_banks(nb, meta, banks_ref)
     if args.bench:                              # модели без структур бенчмарка, подмена COMP, маски, проверки, дампы
         check_bench(nb, meta, args)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
-                    e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref)
+                    e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
+                    e2_banks=banks_ref)
     return nb, meta
 
 
@@ -4006,6 +4270,7 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; E2 max_depth {args.e2_depth}" if args.e2_depth is not None else "")
           + (f"; E2 — наши FPNet и строки ({', '.join(args.e2_own_fp)})" if args.e2_own_fp else "")
           + (f"; nofp-ранкер E2 — наши строки ({args.e2_nofp_ours})" if args.e2_nofp_ours else "")
+          + (f"; банки E2 — наш кернел ({args.e2_banks})" if args.e2_banks else "")
           + ("; модели — H (банк E1 и PubChem)" if args.holdout_models else "")
           + (f"; БЕНЧМАРК {args.bench}" if args.bench else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
