@@ -204,6 +204,11 @@ N кандидатов PubChem-канала (структуры вне пула)
       --e2-nofp-ours casmi-e2rows-long --slug casmi26-clean-m7-bench --out clean_m7_bench   # m7-H на бенчмарке (BM6)
   python scripts/prepare_kaggle_e006.py ... <флаги m7 без --bio-src sergiomalv> --e2-nofp-ours casmi-e2rows-ob \\
       --e2-banks casmi-e2banks --slug casmi26-clean-m12 --out clean_m12_kernel   # m11 на наших банках Engine 2
+  python scripts/prepare_kaggle_e006.py ... --e2-nofp --e2-nofp-ours casmi-e2rows-long --ours-gap-beta 1.0 --e2rank2 \\
+      --pc-rel 150 --bio-src sergiomalv --robust --drop-unused --slug casmi26-e006-c11 --out e006_c11_kernel
+                                                                        # c10 без megayak / PairTail / FP prvsiyan
+  python scripts/prepare_kaggle_e006.py ... --e2-nofp --e2-nofp-ours casmi-e2rows-ob --ours-gap-beta 1.0 --pc-rel 150 \\
+      --e2rank2 --robust --e2-banks --drop-unused --slug casmi26-e006-c12 --out e006_c12_kernel   # c11 на наших банках
 """
 from __future__ import annotations
 
@@ -794,6 +799,9 @@ CLEAN_DROP = ["ahmedberatozer/casmi26-fpnet-full1",   # E1-1: банк FPNet Eng
               "hengck23/hengck23-dreams-enveda-casmi26",   # E2-6: хвост DreaMS (ячейка финального прохода)
               "eveliaveldrine/rdkit-wheels",          # SIM-6: не грузится (колесо ICEBERG берётся из casmi26-iceberg)
               ] + E2NOFP_DROP + ZOLI_DATASETS         # WP10: zoli800 из финалов исключён
+# --drop-unused (c-линия без --clean, вместе с --e2-nofp): подключены в E006, но ноутбук их не читает
+UNUSED_DROP = ["hengck23/hengck23-dreams-enveda-casmi26",   # E2-6: хвост DreaMS снят (--e2-nofp, drop_dreams_tail)
+               "eveliaveldrine/rdkit-wheels"]               # SIM-6: колесо ICEBERG берётся из casmi26-iceberg
 # с --pc-ours (в любой сборке): FPNet A+B не нужен, хранилище PubChem — зеркало в датасете dmitriigluzdov
 PC_OURS_DROP = ["ahmedberatozer/casmi26-v3-models",   # PC-1: FPNet A+B (+ ranker_0.pkl — только якорь пути V3MOD)
                 "ahmedberatozer/casmi26-pubchem-tier"]   # PC-3: структуры PubChem (find PC_DIR → зеркало)
@@ -3679,6 +3687,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "Engine 2 0.6) по ключу метрики (Engine 2 голосует дважды — только для сравнения)")
     ap.add_argument("--e2-nofp", action="store_true",
                     help="Engine 2 без FP-моделей и pv-ранкера prvsiyan: только nofp-ранкер, без PairTail")
+    ap.add_argument("--drop-unused", action="store_true",
+                    help="с --e2-nofp: отключить подключённые, но не читаемые датасеты (" + ", ".join(UNUSED_DROP) + ")")
     ap.add_argument("--pc-ours", action="store_true",
                     help="PubChem-канал на нашей FPNet (WP4) вместо FPNet A+B; отключает casmi26-v3-models и "
                          "casmi26-pubchem-tier (хранилище — зеркало dmitriigluzdov)")
@@ -3830,6 +3840,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--join-n встраивает PubChem в Engine 1 — с --no-e1 несовместим")
     if args.e2_nofp and args.pairtail:
         ap.error("--e2-nofp выключает PairTail: его строки и признаки посчитаны FP-моделями")
+    if args.drop_unused and not args.e2_nofp:
+        ap.error("--drop-unused — только с --e2-nofp: без него хвост DreaMS (hengck23) читается")
     if args.base_src and not args.no_e1:
         ap.error("--base-src — только с --no-e1")
     if args.pc_ours and args.join_n > 0:
@@ -3956,6 +3968,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         drop_dreams_tail(nb)
         patch_cell(nb, V11_DREAMS_OLD, [(V11_DREAMS_OLD, V11_DREAMS_NEW)])
         notes.append("the DreaMS mass tail of the final pass removed (hengck23-dreams-enveda-casmi26)")
+    if args.drop_unused:
+        notes.append("unused inputs detached (" + ", ".join(UNUSED_DROP) + ")")
     ours_ds = []
     if args.ours_gap_beta or args.ours_all_beta or args.ours_nogl_beta or args.no_e1:   # --no-e1: OURS — основа BASE
         code = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code"]
@@ -4205,7 +4219,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                 | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
         datasets = [d for d in datasets if d not in drop]
     elif args.e2_nofp or args.pc_ours or args.pc_e1 or args.e1_own or args.e2_own_fp:
-        drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(PC_OURS_DROP) if args.pc_ours else set())
+        drop = ((set(E2NOFP_DROP) if args.e2_nofp else set()) | (set(UNUSED_DROP) if args.drop_unused else set())
+                | (set(PC_OURS_DROP) if args.pc_ours else set())
                 | (set(PC_E1_DROP) if args.pc_e1 else set()) | (set(E1_OWN_DROP) if args.e1_own else set())
                 | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
         datasets = [d for d in datasets if d not in drop]

@@ -4841,3 +4841,24 @@ def test_allowlist_e2_banks(m12):
             _check_clean_m12(nb, dict(meta, dataset_sources=meta["dataset_sources"] + [d]))
     with pytest.raises(ValueError, match="--e2-banks"):            # check_clean зовёт check_e2_banks
         _check_clean_m12(nb, dict(meta, kernel_sources=[k for k in meta["kernel_sources"] if k != BANKS_REF]))
+
+
+# ---- --drop-unused: c-линия (--e2-nofp без --clean) без неиспользуемых hengck23 / eveliaveldrine -----------------------
+@needs_src
+def test_drop_unused():
+    """Датасеты UNUSED_DROP снимаются только из списка входов: код ноутбука тот же, первая ячейка называет снятые."""
+    nb0, meta0 = _build(C12)
+    nb, meta = _build(C12 + ["--drop-unused"])
+    assert set(pk.UNUSED_DROP) <= set(meta0["dataset_sources"])
+    assert meta["dataset_sources"] == [d for d in meta0["dataset_sources"] if d not in pk.UNUSED_DROP]
+    assert meta["kernel_sources"] == meta0["kernel_sources"]
+    assert _code(nb) == _code(nb0)
+    assert "unused inputs detached" in "".join(nb["cells"][0]["source"])
+    code = "\n".join(_code(nb))
+    assert "eveliaveldrine" not in code and "_dm_paths = []" in code    # колесо не ищется по имени, хвост DreaMS снят
+
+
+def test_drop_unused_needs_e2_nofp(capsys):
+    with pytest.raises(SystemExit):
+        _args(["--drop-unused"])
+    assert "--drop-unused — только с --e2-nofp" in capsys.readouterr().err
