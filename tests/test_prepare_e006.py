@@ -4944,3 +4944,692 @@ def test_drop_unused_needs_e2_nofp(capsys):
     with pytest.raises(SystemExit):
         _args(["--drop-unused"])
     assert "--drop-unused — только с --e2-nofp" in capsys.readouterr().err
+
+
+# ---- N1A / N1-челленджер (--n1a, --n1-joint, --n1-budget; docs/public-notebooks-2026-10-23.md §2, §5 п. 1) ----------
+# Вход — скачанный ahmedberatozer/casmi26-v15-n1a ($CASMI_N1_SRC или artifacts/kaggle/n1_src/v15/: локальная копия чужого
+# ноутбука, в git не класть); v22 ($CASMI_N1_V22 или artifacts/kaggle/n1_src/v22/) — только для сверки строк челленджера.
+# Чужие ноутбуки не исполняются. Код блока N1 — дословно чужой (seyitkaangunes / ahmedberatozer v15: glb_core.py,
+# n1_select, n1_run, блок целиком; sha256 — пины), поэтому тесты, которые его исполняют (needs_n1_exec), по умолчанию
+# пропускаются: только по явному CASMI_N1_EXEC=1. Без него — статические проверки (AST / текст) и финал E006 на игрушке.
+def _n1_src():
+    for p in (os.environ.get("CASMI_N1_SRC"), pk.N1A_SRC_DEFAULT):
+        if p and pathlib.Path(p).is_file():
+            return pathlib.Path(p)
+    return None
+
+
+N1_SRC = _n1_src()
+needs_n1 = pytest.mark.skipif(SRC is None or N1_SRC is None,
+                              reason="нет скачанного E006 или ahmedberatozer v15 ($CASMI_N1_SRC)")
+needs_n1_exec = pytest.mark.skipif(os.environ.get("CASMI_N1_EXEC") != "1",
+                                   reason="исполняет дословный чужой код блока N1 (seyitkaangunes / ahmedberatozer v15): "
+                                          "только с CASMI_N1_EXEC=1")
+N1 = ["--n1a", str(N1_SRC), "--n1-joint"] if N1_SRC else ["--n1a", "--n1-joint"]
+C12A = C12 + ["--drop-unused"]                               # e006_c12_kernel как собран
+C11A = ["--e2-nofp", "--e2-nofp-ours", "casmi-e2rows-long", "--ours-gap-beta", "1.0", "--e2rank2", "--pc-rel", "150",
+        "--bio-src", "sergiomalv", "--robust", "--drop-unused"]          # e006_c11_kernel как собран
+M11 = M7 + ["--e2-nofp-ours", "casmi-e2rows-long"]                      # clean_m11_kernel как собран
+N1_CONFIG_AT = ("N1_WORK, N1_SITE, N1_DEVICE, N1_DRIVER_EXTRA = '/kaggle/working/n1_work', '/kaggle/working/ice_site', "
+                "'cuda', []\n")
+
+
+def _n1_region(cell):
+    """Вставка N1 в ячейке ICE/GLACIER: от шапки N1A до "def gl_of(m):"."""
+    return cell[cell.index(pk.N1A_HEADER):cell.index(pk.N1A_AT_GLOF)]
+
+
+def _n1_pclog():
+    return pk.n1a_source(N1_SRC, _e006_cell(pk.N1A_AT_GLOF))[1]
+
+
+@pytest.fixture(scope="module")
+def c12a():
+    if SRC is None:
+        pytest.skip("нет скачанного E006 ($CASMI_E006_SRC)")
+    return _build(C12A)
+
+
+@pytest.fixture(scope="module")
+def c13():
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15 ($CASMI_N1_SRC)")
+    return _build(C12A + N1)
+
+
+@pytest.fixture(scope="module")
+def m13():
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15 ($CASMI_N1_SRC)")
+    return _build(M12 + N1)
+
+
+def test_n1_flags_errors(capsys):
+    """--n1-joint / --n1-budget — только с --n1a; бюджет 60…3600 с; --n1a несовместим с --pseudo / --bench,
+    --zoli-gap-beta / --ours-nogl-beta, --n1-joint — с --msnet-lam; с --ours-gap-beta — только вместе с --n1-joint;
+    проверка файла — последней (сочетания проверяются без него)."""
+    for flags, match in (
+            (["--n1-joint"], "только с --n1a"), (["--n1-budget", "900"], "только с --n1a"),
+            (["--n1a", "X", "--n1-budget", "30"], "60…3600"), (["--n1a", "X", "--n1-budget", "4000"], "60…3600"),
+            (["--n1a", "X", "--pseudo", "p"], "--pseudo / --bench"),
+            (["--n1a", "X"] + MIN0 + ["--bench", "casmi-bench", "--e2-nofp-ours"], "--pseudo / --bench"),
+            (["--n1a", "X", "--zoli-gap-beta", "1"], "--zoli-gap-beta / --ours-nogl-beta"),
+            (["--n1a", "X", "--ours-nogl-beta", "1"], "--zoli-gap-beta / --ours-nogl-beta"),
+            (["--n1a", "X", "--n1-joint", "--msnet-lam", "1"], "--n1-joint и --msnet-lam"),
+            (["--n1a", "X", "--ours-gap-beta", "1.0"], "требует --n1-joint"),
+            (["--n1a", "/nonexistent.ipynb"], "нет скачанного ноутбука"),
+            (["--n1a", "/nonexistent.ipynb", "--n1-joint", "--ours-gap-beta", "1.0"], "нет скачанного ноутбука")):
+        with pytest.raises(SystemExit):
+            _pa(flags)
+        assert match in capsys.readouterr().err, flags
+    a = _pa([])
+    assert (a.n1a, a.n1_joint, a.n1_budget) == (None, False, None)
+    if pk.N1A_SRC_DEFAULT.is_file():                     # без значения — скачанная копия по умолчанию
+        a = _pa(["--n1a", "--n1-joint", "--ours-gap-beta", "1.0", "--n1-budget", "900"])
+        assert (a.n1a, a.n1_joint, a.n1_budget) == (str(pk.N1A_SRC_DEFAULT), True, 900)
+
+
+@needs_n1
+def test_n1a_source_pins(tmp_path, monkeypatch):
+    """Блок N1A и лог PubChem — по пинам sha256 (и встроенные glb_core.py / glb_driver.py); подмена байта в блоке и
+    ячейка, написанная не под нашу ячейку ICE/GLACIER, — ValueError; копия seyitkaangunes ($CASMI_N1_SEYIT) даёт то же."""
+    e006 = _e006_cell(pk.N1A_AT_GLOF)
+    blk, pcl = pk.n1a_source(N1_SRC, e006)
+    assert hashlib.sha256(blk.encode()).hexdigest() == pk.N1A_BLOCK_SHA256 == \
+        "3fb837bc9c30e23f28ffaf2b6e347444c058fce877c1c8180502d923c16aa395"
+    assert hashlib.sha256(pcl.encode()).hexdigest() == pk.N1A_PCLOG_SHA256
+    assert blk.startswith("# ---- N1A_MCE ") and blk.splitlines()[-1].startswith("# ---- /N1A_MCE ")
+    assert blk.count("\n") == 1156 and blk.endswith("\n") and len(blk.encode()) == 71680
+    lits = {n.targets[0].id: hashlib.sha256("".join(ast.literal_eval(n.value.args[0])).encode()).hexdigest()
+            for n in ast.parse(blk).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in
+            pk.N1A_LITERAL_SHA256}
+    assert lits == pk.N1A_LITERAL_SHA256
+    assert "/kaggle/input" not in blk and "find(" not in blk and blk.count("/kaggle/working") == 2
+
+    def tampered(old, new):
+        nb = json.load(open(N1_SRC))
+        c = next(c for c in nb["cells"] if c["cell_type"] == "code" and pk.N1A_BLOCK_START in "".join(c["source"]))
+        s = "".join(c["source"])
+        assert s.count(old) == 1, old
+        c["source"] = s.replace(old, new).splitlines(keepends=True)
+        p = tmp_path / f"t{len(list(tmp_path.iterdir()))}.ipynb"
+        p.write_text(json.dumps(nb))
+        return p
+    with pytest.raises(ValueError, match="sha256 не совпал"):
+        pk.n1a_source(tampered("N1_ARM = 'N1A_D'", "N1_ARM = 'N1A_E'"), e006)
+    with pytest.raises(ValueError, match="не ячейка ICE/GLACIER нашего E006"):
+        pk.n1a_source(tampered("    del V, E, bank;", "    del E, bank;"), e006)
+    bad = tampered("    'PROTON = 1.007276\\n',\n", "    'PROTON = 1.007277\\n',\n")   # байт литерала glb_core.py
+    s = next(t for t in ("".join(c["source"]) for c in json.load(open(bad))["cells"]) if pk.N1A_BLOCK_START in t)
+    b0 = s[s.index(pk.N1A_BLOCK_START):s.find("\n", s.index(pk.N1A_BLOCK_END)) + 1]
+    with pytest.raises(ValueError, match="sha256 не совпал"):
+        pk.n1a_source(bad, e006)
+    with monkeypatch.context() as mp:                   # пин блока подогнан под подмену — её ловит сверка литералов
+        mp.setattr(pk, "N1A_BLOCK_SHA256", hashlib.sha256(b0.encode()).hexdigest())
+        with pytest.raises(ValueError, match="glb_core.py / glb_driver.py не совпали"):
+            pk.n1a_source(bad, e006)
+    seyit = os.environ.get("CASMI_N1_SEYIT")
+    if seyit and pathlib.Path(seyit).is_file():
+        assert pk.n1a_source(seyit, e006) == (blk, pcl)
+
+
+def _n1_check_cells(nb0, meta0, nb1, meta1, flags, glc):
+    """c12 / m12 → c13 / m13: меняются ровно 4 ячейки кода (описание, ICE/GLACIER, run_manifest, финал) и первая
+    ячейка; kernel-metadata тот же; каждая правка — ровно добавленный текст."""
+    args = _args(flags)
+    assert len(nb0["cells"]) == len(nb1["cells"]) and meta1 == meta0
+    want = sorted(_code_ix(nb0, m)[0] for m in (pk.N1A_DOC_AT, pk.N1A_AT_GLOF, pk.PC_OURS_MANIFEST_AT,
+                                                  "def _factorial_entry(scope):"))
+    changed = [i for i, (a, b) in enumerate(zip(nb0["cells"], nb1["cells"])) if a != b]
+    assert changed == [0] + want
+    doc, ice, man, fin = (("".join(nb0["cells"][i]["source"]), "".join(nb1["cells"][i]["source"])) for i in want)
+    assert doc[1] == doc[0].replace(pk.N1A_DOC_AT, pk.N1A_DOC_AT + pk.n1_doc(args))
+    assert man[1] == man[0].replace(pk.PC_OURS_MANIFEST_AT, pk.PC_OURS_MANIFEST_AT + pk.N1A_MANIFEST_ADD)
+    rest = ice[1].replace(_n1_region(ice[1]), "", 1)
+    assert rest.replace(pk.N1A_AT_ICESTATS + _n1_pclog(), pk.N1A_AT_ICESTATS, 1) == ice[0]
+    s = fin[1]
+    for old, new in reversed(pk.n1j_pairs(args)):
+        assert s.count(new) == 1, new[:60]
+        s = s.replace(new, old)
+    assert s == fin[0]
+    assert (pk.N1J_GLC_NEW in fin[1] and "[{}, gl]," not in fin[1]) if glc else pk.N1J_GL[1] in fin[1]
+    h0, h1 = "".join(nb0["cells"][0]["source"]), "".join(nb1["cells"][0]["source"])
+    for t in ("N1A proxy GLACIER (seyitkaangunes/casmi26-e006-n1a-cc-by-chebi-lb-0-452", "the N1 challenger of flexonafft",
+              "proxy GLACIER scores are kept only for N1 molecules with a finite ICEBERG score", pk.n1_attr(args)):
+        assert t in h1 and t not in h0, t[:60]
+    assert ("covered-only build: these rows use gl_fuse.rerank_multi([ice, gl])" in h1) == glc
+    assert h1.index(pk.n1_attr(args)) + len(pk.n1_attr(args)) == h1.index(pk.ATTRIBUTION_E1_AT)
+    att = pk.n1_attr(args)                          # лицензии всех источников N1 — одной формулировкой
+    assert "- Licences of the N1 sources: seyitkaangunes, ahmedberatozer (v15, v22) and flexonafft declare no licence" \
+        in att and "Their inherited E006\n  credits cell says that the source notebook declares Apache-2.0" in att
+    assert "Kaggle publishes public notebooks" not in att and "public notebook declares Apache-2.0\"" not in att
+    assert "V16:" not in att and "as cited\n  by ahmedberatozer v22 and dmitriigluzdov" in att
+    assert _name_errors(_code(nb1)) == []
+    assert json.loads(json.dumps(nb1)) == nb1
+
+
+@needs_n1
+def test_n1_c12_only_intended_cells(c12a, c13):
+    """c13 = c12 + --n1a --n1-joint: ровно описание, ячейка ICE/GLACIER, run_manifest, финал и первая ячейка."""
+    _n1_check_cells(*c12a, *c13, C12A + N1, glc=False)
+
+
+@needs_n1
+def test_n1_m12_only_intended_cells(m12, m13):
+    """m13 = m12 + --n1a --n1-joint: то же; в финале — N1J_GLC_NEW (N1-строки варианта — gl_fuse.rerank_multi, прочие —
+    covered-only), ячейка GL-COVERED не меняется; чистая сборка (allowlist, CLEAN_FORBIDDEN, check_e1_own) проходит."""
+    _n1_check_cells(*m12, *m13, M12 + N1, glc=True)
+    nb1, meta1 = m13
+    assert _cell(nb1, "def _rerank_covered(") == _cell(m12[0], "def _rerank_covered(")
+    _check_clean_m12(nb1, meta1)
+    pk.check_e1_own(nb1)
+
+
+@needs_n1
+def test_n1a_alone_no_ours():
+    """Только --n1a (без OURS и челленджера): блок v15 как есть (N1_COMPLEMENT = True, без N1-GAP-GUARD и лога
+    покрытия), финал не меняется, атрибуции нет (сборка без неё), заметка есть."""
+    nb0, meta0 = _build([])
+    nb1, meta1 = _build(["--n1a", str(N1_SRC)])
+    c0, c1 = _code(nb0), _code(nb1)
+    assert meta1 == meta0 and len(c0) == len(c1)
+    diff = [i for i, (a, b) in enumerate(zip(c0, c1)) if a != b]
+    assert [c0[i] for i in diff] == [_cell(nb0, m) for m in (pk.N1A_DOC_AT, pk.N1A_AT_GLOF, pk.PC_OURS_MANIFEST_AT)]
+    assert _cell(nb1, "def _factorial_entry(scope):") == _cell(nb0, "def _factorial_entry(scope):")
+    r = _n1_region(_cell(nb1, pk.N1A_AT_GLOF))
+    assert "\nN1_COMPLEMENT = True\n" in r and "N1_CHALLENGER_COVERAGE" not in r and "Challenger route" not in r
+    assert "N1_GAP_GUARD, N1_GAP_LEFT" not in r and "def n1_gap_guard" not in r and "if N1_GAP_GUARD:" not in r
+    assert r.count(pk.N1G_DRVLOG[0]) == 1 and pk.N1G_DRVLOG[1] not in r     # строка драйвера v15 без правки
+    assert "N1-SOFT (kratosyan)" in r and "N1_REPORT = dict(" in r
+    head = nb1["cells"][0]["source"]
+    assert len(head) == 2 and "N1A proxy GLACIER" in head[1] and "N1 challenger" not in head[1]
+    assert _name_errors(c1) == []
+
+
+@needs_n1
+@pytest.mark.parametrize("line", ["c", "m"])
+def test_n1_block_verbatim(line, c13, m13):
+    """Вставка = шапка + блок v15 с правками n1a_edits (обратные замены дают блок источника побайтно), лог PubChem —
+    дословно; встроенные glb_core.py / glb_driver.py после --robust и экранирования — по пинам sha256 (AST)."""
+    nb, flags = (c13[0], C12A + N1) if line == "c" else (m13[0], M12 + N1)
+    cell = _cell(nb, pk.N1A_AT_GLOF)
+    r = _n1_region(cell)
+    assert r.startswith(pk.N1A_HEADER) and cell.count(pk.N1A_HEADER) == 1
+    s = r[len(pk.N1A_HEADER):]
+    for old, new in reversed(pk.n1a_edits(_args(flags))):
+        assert s.count(new) == 1, new[:60]
+        s = s.replace(new, old)
+    blk, pcl = pk.n1a_source(N1_SRC, _e006_cell(pk.N1A_AT_GLOF))
+    assert s == blk
+    assert cell.count(pk.N1A_AT_ICESTATS + pcl + pk.N1A_AT_GLSTATS) == 1
+    lits = {n.targets[0].id: hashlib.sha256("".join(ast.literal_eval(n.value.args[0])).encode()).hexdigest()
+            for n in ast.parse(cell).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in
+            pk.N1A_LITERAL_SHA256}
+    assert lits == pk.N1A_LITERAL_SHA256
+    for t in ("N1-SOFT", "N1-JOINT", "N1-GAP-GUARD", "N1-LOG"):
+        assert f"{t} (kratosyan)" in r or (t == "N1-JOINT" and "# Challenger route: flexonafft" in r), t
+
+
+@needs_n1
+def test_n1_soft_static(c13):
+    """Мягкий сбой по AST: на верхнем уровне вставки и лога PubChem нет raise / assert вне try и функций; у каждого try —
+    except Exception без raise; `if not IS_RERUN: raise` v15 убран."""
+    cell = _cell(c13[0], pk.N1A_AT_GLOF)
+    r = _n1_region(cell)
+    assert "if not IS_RERUN:\n        raise" not in r and "raise\n" not in r.split("except Exception as e:\n    for _n1_m")[1]
+    for src in (r, _n1_pclog()):
+        tree = ast.parse(src)
+        tries = 0
+        for node in tree.body:
+            assert isinstance(node, (ast.Expr, ast.Assign, ast.FunctionDef, ast.Try)), ast.dump(node)[:120]
+            if isinstance(node, ast.Expr):
+                assert isinstance(node.value, ast.Call) and getattr(node.value.func, "id", "") == "print"
+            if isinstance(node, ast.Assign):
+                assert not [n for n in ast.walk(node) if isinstance(n, (ast.Raise, ast.Assert))]
+            if isinstance(node, ast.Try):
+                tries += 1
+                hs = [h for h in node.handlers if isinstance(h.type, ast.Name) and h.type.id == "Exception"]
+                assert len(node.handlers) == 1 and hs and not node.orelse and not node.finalbody
+                assert not [n for h in hs for n in ast.walk(h) if isinstance(n, ast.Raise)]
+        assert tries == (3 if src is r else 1)
+
+
+def _n1_defs(cell, names, g):
+    """Функции блока N1 из собранной ячейки (по AST) — в словарь g."""
+    tree = ast.parse(_n1_region(cell))
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+    assert sorted(f.name for f in fns) == sorted(names)
+    exec(compile(ast.Module(fns, []), "n1_defs", "exec"), g)
+    return g
+
+
+def _n1_core(cell):
+    """glb_core из литерала N1_CORE_SRC собранной ячейки (sha256 — пин), как модуль (только math / numpy)."""
+    import types
+    node = next(n for n in ast.parse(_n1_region(cell)).body
+                if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "N1_CORE_SRC")
+    src = "".join(ast.literal_eval(node.value.args[0]))
+    assert hashlib.sha256(src.encode()).hexdigest() == pk.N1A_LITERAL_SHA256["N1_CORE_SRC"]
+    mod = types.ModuleType("glb_core_n1test")
+    exec(compile(src, "glb_core.py", "exec"), mod.__dict__)
+    return mod
+
+
+def _n1_sp(adduct, prec, mz, it=None, mode="positive"):
+    return dict(mode=mode, adduct=adduct, prec=prec, mz=list(mz), it=list(it or [1.0] * len(mz)), instrument="timsTOF",
+                ce_ev=[20.0], ce_orig="20", ce_units="eV")
+
+
+@needs_n1
+@needs_n1_exec
+def test_n1_glb_core_and_select(c13):
+    """glb_core из собранного литерала: selftest; прокси NH4 / WL на наших числах; n1_select на пяти молекулах (счётчики
+    — по коду v15 вручную); N1-GAP-GUARD — обратное n1_complement, словари те же объекты."""
+    cell = _cell(c13[0], pk.N1A_AT_GLOF)
+    K = _n1_core(cell)
+    assert K.selftest().startswith("glb_core selftest ok")
+    nh4 = _n1_sp("[M+NH4]+", 318.033823, [100.0, 299.0, 299.6, 318.0])      # M = 300: срез 299.507276
+    p = K.n1_proxy(nh4)
+    assert p["mz"] == [100.0, 299.0] and p["it"] == [1.0, 1.0] and abs(p["prec"] - 301.007276) < 1e-9
+    assert p["adduct"] == "[M+H]+" and p["n1_src"] == "[M+NH4]+" and p["ce_ev"] == [20.0] and p["instrument"] == "timsTOF"
+    wl = _n1_sp("[M-H2O+H]+", 282.996711, [100.0, 281.4, 281.5, 283.0])     # M = 300: срез prec - 1.5 = 281.496711
+    p = K.n1_proxy(wl)
+    assert p["mz"] == [100.0, 281.4] and abs(p["prec"] - 301.007276) < 1e-9 and p["n1_src"] == "[M-H2O+H]+"
+    for bad in (dict(nh4, adduct="[M+Na]+"), dict(nh4, adduct="[M+K]+"), dict(nh4, adduct="[M-2H2O+H]+"),
+                dict(nh4, mode="negative"), dict(nh4, mz=[310.0, 315.0], it=[1.0, 1.0]), dict(nh4, mz=[100.0], it=[0.0])):
+        assert K.n1_proxy(bad) is None, bad["adduct"]
+    g = _n1_defs(cell, ("n1_select", "n1_scores", "n1_ice_finite", "n1_complement", "n1_gap_guard"),
+                 {"N1_ARM": "N1A_D", "math": math, "np": np})
+    h = _n1_sp("[M+H]+", 301.007276, [100.0, 200.0])
+    items = [dict(mid="A", cands=["x", "y"], spectra=[h, nh4]),                       # есть [M+H]+ -> не N1
+             dict(mid="B", cands=["x", "y"], spectra=[nh4]),                          # только NH4 -> N1, 1 прокси
+             dict(mid="C", cands=["x"], spectra=[_n1_sp("[M+Na]+", 323.0, [100.0])]),  # только Na -> слепая, без прокси
+             dict(mid="D", cands=["x"], spectra=[dict(nh4, mz=[310.0, 315.0], it=[1.0, 1.0])]),   # всё выше среза
+             dict(mid="E", cands=[], spectra=[nh4])]                                  # нет кандидатов
+    out, st = g["n1_select"](items, K)
+    assert st == dict(molecules=5, with_H=1, blind=4, blind_nh4_wl=3, n1=1, proxies=1, NH4p=1, WLp=0, proxy_empty=1)
+    assert [o["mid"] for o in out] == ["B"] and out[0]["cands"] == ["x", "y"]
+    assert [(s["sid"], s["tag"], s["adduct"]) for s in out[0]["spectra"]] == [("0:NH4p", "NH4p", "[M+H]+")]
+    scores = {m: {"x": 0.5} for m in ("f", "n", "x", "b", "m", "d")}
+    ice = {"f": {"p": 0.5, "q": None}, "n": {"p": None}, "x": {"p": float("nan"), "q": float("inf")}, "b": {"p": "bad"},
+           "d": [0.5]}
+    kept, left = g["n1_gap_guard"](scores, ice)
+    assert set(kept) == {"f"} and kept["f"] is scores["f"] and left == {"n", "x", "b", "m", "d"}
+    assert g["n1_gap_guard"](scores, None) == ({}, set(scores))
+    assert g["n1_gap_guard"]({}, ice) == ({}, set())
+    c_kept, c_drop = g["n1_complement"](scores, ice)                   # guard = ровно обратное complement v15
+    assert set(c_kept) == left and c_drop == set(kept)
+
+
+@needs_n1
+@needs_n1_exec
+def test_n1_run_timeout_soft(c13, tmp_path, capsys):
+    """n1_run никогда не бросает: таймаут подпроцесса (бюджет + 600 с) — читается последний чекпойнт (done из meta);
+    нет вывода / битый JSON — done пуст. n1_scores: только done, порядок кандидатов сверяется, скор вне [0, 1] — None."""
+    cell = _cell(c13[0], pk.N1A_AT_GLOF)
+    K = _n1_core(cell)
+    calls = []
+    fout = tmp_path / "n1_out.json"
+
+    def fake(kind):
+        def run(cmd, **kw):
+            calls.append((cmd, kw))
+            if kind == "timeout":
+                fout.write_text(json.dumps({
+                    "m1": {"cands": ["A", "B"], "spec": {"0:NH4p": dict(tag="NH4p", nb=1, mean=[0.1, 0.9],
+                                                                        merged=[0.2, 0.8])}},
+                    "m2": {"cands": ["A"], "spec": {"0:NH4p": dict(tag="NH4p", nb=1, mean=[0.5], merged=[0.5])}}}))
+                pathlib.Path(str(fout) + ".meta.json").write_text(json.dumps(dict(status="budget", done=["m1"])))
+            if kind == "corrupt":
+                fout.write_text("{bad")
+                pathlib.Path(str(fout) + ".meta.json").write_text("{bad")
+                return SimpleNamespace(stdout="driver said something")
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"], output=b"x")
+        return run
+    g = {"N1_WORK": str(tmp_path), "GL_PKG": str(tmp_path / "gl"), "ICE_PKG": str(tmp_path / "ice"), "N1_DEVICE": "cpu",
+         "N1_SITE": str(tmp_path / "site"), "N1_DRIVER_EXTRA": [], "N1_ARM": "N1A_D", "os": os, "sys": sys, "json": json,
+         "time": time, "math": math}
+    _n1_defs(cell, ("n1_run", "n1_scores"), g)
+    items = [dict(mid="m1", cands=["A", "B"], spectra=[]), dict(mid="m2", cands=["A"], spectra=[])]
+    g["subprocess"] = SimpleNamespace(run=fake("timeout"), PIPE=-1, STDOUT=-2, TimeoutExpired=subprocess.TimeoutExpired)
+    out, meta, done = g["n1_run"](items, 1200.0)
+    assert "TIMEOUT after" in capsys.readouterr().out and done == {"m1"} and meta["status"] == "budget"
+    cmd, kw = calls[-1]
+    assert kw["timeout"] == 1800.0 and cmd[cmd.index("--budget") + 1] == "1200.0" and cmd[cmd.index("--device") + 1] == "cpu"
+    assert json.loads((tmp_path / "n1_in.json").read_text()) == items
+    assert g["n1_scores"](out, done, items, K) == {"m1": {"A": 0.2, "B": 0.8}}
+    assert g["n1_scores"](out, done, [dict(items[0], cands=["B", "A"])], K) == {}      # порядок кандидатов другой
+    assert "candidate order changed" in capsys.readouterr().out
+    out["m1"]["spec"]["0:NH4p"]["merged"] = [1.5, 0.7]
+    assert g["n1_scores"](out, done, items, K) == {"m1": {"A": None, "B": 0.7}}
+    g["subprocess"].run = fake("nothing")
+    assert g["n1_run"](items, 600.0) == ({}, {}, set()) and not fout.exists()
+    g["subprocess"].run = fake("corrupt")
+    assert g["n1_run"](items, 600.0) == ({}, {}, set())
+    assert "driver meta unreadable" in capsys.readouterr().out
+
+
+@needs_n1
+@needs_n1_exec
+def test_n1_block_soft_on_commit(c13, tmp_path, monkeypatch, capsys):
+    """Блок N1 целиком на коммите (IS_RERUN False): GLACIER H1 пуст — N1 FAILED без исключения, GL_SCORES не тронут,
+    логи N1A / N1_CHALLENGER_COVERAGE и N1_REPORT есть; GLACIER H1 есть, gl_runner.py нет — модули записаны (sha256 = пины,
+    проверка в рантайме прошла), сбой load_gl — тоже только лог."""
+    r = _n1_region(_cell(c13[0], pk.N1A_AT_GLOF))
+    assert r.count(N1_CONFIG_AT) == 1 and r.count("/kaggle/working") == 2
+    work = tmp_path / "n1_work"
+    src = r.replace(N1_CONFIG_AT, f"N1_WORK, N1_SITE, N1_DEVICE, N1_DRIVER_EXTRA = {str(work)!r}, "
+                                  f"{str(tmp_path / 'site')!r}, 'cpu', []\n")
+    code = compile(src, "n1_block", "exec")
+    monkeypatch.setattr(sys, "dont_write_bytecode", sys.dont_write_bytecode)
+
+    def run(gl_scores):
+        g = dict(IS_RERUN=False, T0=time.time(), time=time, os=os, sys=sys, json=json, hashlib=hashlib,
+                 subprocess=subprocess, np=np, pd=pd, sha256=lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest(),
+                 ICE_SCORES={}, te=None, cands={}, ice_fuse=None, GL_PKG=str(tmp_path / "gl"),
+                 ICE_PKG=str(tmp_path / "ice"), GL_SCORES=gl_scores)
+        try:
+            exec(code, g)
+        finally:
+            for m in ("glb_core", "glb_driver", "gl_runner"):
+                sys.modules.pop(m, None)
+        return g, capsys.readouterr().out
+    g, out = run({})
+    assert g["N1_HEALTH"].startswith("N1 FAILED: RuntimeError('H1 GLACIER produced no scores")
+    assert g["GL_SCORES"] == {} and g["N1_GL_MIDS"] == set() == g["N1_MIDS"]
+    assert g["N1_REPORT"]["health"] == g["N1_HEALTH"] and g["N1_REPORT"]["gap_guard"] is True
+    assert g["N1_REPORT"]["verdict"] == "FAILED" and g["N1_REPORT"]["driver_ok"] is False
+    assert g["N1_REPORT"]["complement"] is False and json.loads(json.dumps(g["N1_REPORT"])) == g["N1_REPORT"]
+    assert "N1A: blind molecules 0" in out and "N1_CHALLENGER_COVERAGE" in out and "[N1] FAILED" in out
+    assert "[N1 challenger] configuration: N1_COMPLEMENT=False" in out and not work.exists()
+    g, out = run({"m1": {"A": 0.5}})
+    assert g["N1_HEALTH"].startswith("N1 FAILED: FileNotFoundError(") and g["GL_SCORES"] == {"m1": {"A": 0.5}}
+    assert "glb_core selftest ok" in out and g["N1_GL_MIDS"] == set()
+    for fn, key in (("glb_core.py", "N1_CORE_SRC"), ("glb_driver.py", "N1_DRIVER_SRC")):
+        assert hashlib.sha256((work / fn).read_bytes()).hexdigest() == pk.N1A_LITERAL_SHA256[key]
+    assert g["N1_REPORT"]["health"] == g["N1_HEALTH"] and g["N1_REPORT"]["verdict"] == "FAILED"
+
+
+def _n1_main_try(r):
+    """Главный try блока N1 (верхний уровень вставки, в теле — вызов n1_run) — узел AST."""
+    hit = [n for n in ast.parse(r).body if isinstance(n, ast.Try)
+           and any(isinstance(x, ast.Name) and x.id == "n1_run" for b in n.body for x in ast.walk(b))]
+    assert len(hit) == 1
+    return hit[0]
+
+
+def _n1_names(node):
+    return {x.id for x in ast.walk(node) if isinstance(x, ast.Name)}
+
+
+@needs_n1
+@pytest.mark.parametrize("line", ["c", "m"])
+def test_n1_gap_guard_static(line, c13, m13):
+    """N1-GAP-GUARD без исполнения кода блока (AST): фильтр до драйвера (N1_GAP_LEFT = n1_gap_guard(N1-молекул) раньше
+    `_n1_run` и вызова n1_run; в `_n1_run` — только оставленные + синтетика коммита); после драйвера — страховка и
+    упражнение коммита на N1X_GL в своём try (except Exception без raise / assert); N1_REPORT — verdict / driver_ok;
+    в финале — снятие прокси-GL у N1-строки варианта без конечного ICE в окне (перед `before = list(candidates)`) и
+    счётчик gap_window_rows; без --ours-gap-beta окна нет."""
+    nb = c13[0] if line == "c" else m13[0]
+    r = _n1_region(_cell(nb, pk.N1A_AT_GLOF))
+    body = _n1_main_try(r).body
+
+    def at(pred):
+        hit = [i for i, n in enumerate(body) if pred(n)]
+        assert len(hit) == 1, len(hit)
+        return hit[0]
+    guards = [i for i, n in enumerate(body) if isinstance(n, ast.If) and isinstance(n.test, ast.Name)
+              and n.test.id == "N1_GAP_GUARD"]
+    run = at(lambda n: isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_n1_run")
+    drv = at(lambda n: isinstance(n, ast.Assign) and "n1_run" in _n1_names(n.value))
+    assert len(guards) == 2 and guards[0] < run < drv < guards[1]
+    pre, post = body[guards[0]], body[guards[1]]
+    assert {"n1_gap_guard", "_n1_items", "ICE_SCORES", "N1_GAP_LEFT", "_n1_gk"} <= _n1_names(pre)
+    assert not [x for x in ast.walk(pre) if isinstance(x, (ast.Raise, ast.Assert))]
+    assert {"_n1_gk", "_n1_items", "_n1_x_items"} <= _n1_names(body[run].value)
+    assert ast.unparse(body[run].value).endswith("+ _n1_x_items") and "_n1_items + _n1_x_items" not in ast.unparse(body[run])
+    assert {"_n1_real", "n1_gap_guard", "N1_GAP_LEFT"} <= _n1_names(post)
+    ex = [n for n in post.body if isinstance(n, ast.If) and ast.unparse(n.test) == "not IS_RERUN"]
+    assert len(ex) == 1 and len(ex[0].body) == 1 and isinstance(ex[0].body[0], ast.Try)
+    t = ex[0].body[0]
+    assert [ast.unparse(h.type) for h in t.handlers] == ["Exception"] and not t.orelse and not t.finalbody
+    assert not [x for x in ast.walk(t) if isinstance(x, (ast.Raise, ast.Assert))]
+    assert {"N1X_GL", "n1_gap_guard", "N1X_STATS"} <= _n1_names(t)
+    hx = [x for x in ast.walk(t.handlers[0]) if isinstance(x, ast.Assign)]   # сбой упражнения -> N1X_STATS['gap_guard']
+    assert len(hx) == 1 and ast.unparse(hx[0].targets[0]) == "N1X_STATS['gap_guard']"
+    rep = [n for n in ast.walk(ast.parse(r)) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "N1_REPORT"
+           and isinstance(n.value, ast.Call) and getattr(n.value.func, "id", "") == "dict"]
+    assert {"verdict", "driver_ok", "health", "gap_guard_exercise", "gap_guard_exercise_ok"} <= \
+        {k.arg for k in rep[0].value.keywords}
+    assert all(any(k.arg == "verdict" for k in n.value.keywords) for n in rep) and len(rep) == 2
+    assert "| verdict {N1_REPORT['verdict']} |" in r
+    # строка драйвера v15: real — после стража (len(_n1_run) - синтетика), всего N1 — рядом; правка ровно одна
+    assert r.count(pk.N1G_DRVLOG[1]) == 1 and pk.N1G_DRVLOG[0] not in r
+    drv_log = [n for n in body if isinstance(n, ast.Expr) and "[N1] driver: status" in ast.unparse(n)]
+    assert len(drv_log) == 1 and body.index(drv_log[0]) == drv + 1
+    assert "len(_n1_run) - len(_n1_x_items)" in ast.unparse(drv_log[0]) and "{len(_n1_items)} N1" in ast.unparse(drv_log[0])
+    fin = _cell(nb, "def _factorial_entry(scope):")
+    assert fin.count(pk.N1G_WIN + pk.N1G_WIN_AT) == 1
+    assert fin.index('        gl = scope["gl_of"](mid)\n') < fin.index(pk.N1G_WIN) < fin.index("        if ice and gl:\n")
+    assert '"gap_window_rows": sum(bool(a.get("n1_gap_window")) for a in audits),' in fin
+    no_guard = SimpleNamespace(gl_covered_only=None, ours_gap_beta=None)
+    assert all(pk.N1G_WIN not in new for _, new in pk.n1j_pairs(no_guard))
+
+
+def _n1_guard_stub(scores, ice_scores):
+    """Своя заглушка n1_gap_guard (не код v15): оставить молекулы, у словаря ICE которых есть конечный float."""
+    ice_scores = ice_scores if isinstance(ice_scores, dict) else {}
+    fin = {m for m in scores if any(isinstance(v, float) and math.isfinite(v)
+                                    for v in (ice_scores.get(str(m)) or {}).values())}
+    return {m: v for m, v in scores.items() if m in fin}, set(scores) - fin
+
+
+def test_n1_gap_guard_snippets(capsys):
+    """Наши вставки N1-GAP-GUARD (текст сборщика, не чужой код; n1_gap_guard — заглушка): до драйвера в `_n1_run` — только
+    N1-молекулы с конечным ICE и вся синтетика, N1_GAP_LEFT — прочие (флаг выключен — все); после драйвера — страховка
+    дополняет N1_GAP_LEFT; упражнение коммита — только лог и N1X_STATS['gap_guard'] (счётчики или error; сбой в нём не
+    выходит наружу), на скоринге не исполняется."""
+    items = [dict(mid=1, cands=["A"]), dict(mid="2", cands=["B"]), dict(mid=3, cands=["C"])]
+    ice = {"1": {"A": 0.5}, "2": {"B": None}, "7": {"A": 1.0}}
+    x = [dict(mid="n1x:7")]
+    g = dict(N1_GAP_GUARD=True, N1_GAP_LEFT=set(), n1_gap_guard=_n1_guard_stub, ICE_SCORES=ice, _n1_items=items,
+             _n1_x_items=x)
+    exec(compile(textwrap.dedent(pk.N1G_PRE), "n1g_pre", "exec"), g)
+    assert g["_n1_run"] == [items[0]] + x and g["N1_GAP_LEFT"] == {"2", "3"}
+    assert "gap guard before the driver: N1 molecules 3 | no finite ICE score -> not sent, left as before " \
+           "(OURS-gap / unrescored) 2 | sent 1" in capsys.readouterr().out
+    g = dict(N1_GAP_GUARD=False, N1_GAP_LEFT=set(), ICE_SCORES=ice, _n1_items=items, _n1_x_items=x)
+    exec(compile(textwrap.dedent(pk.N1G_PRE), "n1g_pre", "exec"), g)
+    assert g["_n1_run"] == items + x and g["N1_GAP_LEFT"] == set()
+
+    def post(rerun, xgl):
+        g = dict(N1_GAP_GUARD=True, N1_GAP_LEFT={"3"}, n1_gap_guard=_n1_guard_stub, ICE_SCORES=ice, IS_RERUN=rerun,
+                 _n1_real={"1": {"A": 0.1}, "5": {"A": 0.2}}, N1X_GL=xgl, N1X_STATS={})
+        exec(compile(textwrap.dedent(pk.N1G_FILTER), "n1g_filter", "exec"), g)
+        return g, capsys.readouterr().out
+    xgl = {"n1x:7": {"A": 0.3}, "n1x:2": {"B": 0.4}, "n1x:9": {"A": 0.5}}
+    g, out = post(False, xgl)
+    assert set(g["_n1_real"]) == {"1"} and g["N1_GAP_LEFT"] == {"3", "5"}
+    assert g["N1X_STATS"]["gap_guard"] == dict(synthetic=3, source_ice_dicts=2, kept=1, left=2)
+    assert "gap guard exercise: synthetic N1 molecules with GL 3 | source ICE dicts 2 | finite ICE -> kept 1" in out
+    g, out = post(True, xgl)                        # скоринг: упражнения нет
+    assert "gap_guard" not in g["N1X_STATS"] and "[N1X]" not in out and set(g["_n1_real"]) == {"1"}
+    g, out = post(False, {"bad-key": {}})           # сбой упражнения — только лог и отметка для verdict
+    assert "[N1X] gap guard exercise failed (log only): IndexError" in out and set(g["_n1_real"]) == {"1"}
+    assert list(g["N1X_STATS"]["gap_guard"]) == ["error"] and g["N1X_STATS"]["gap_guard"]["error"].startswith("IndexError")
+    g, out = post(False, {"n1x:2": {"B": 0.4}})     # ICE источника без конечных скоров — kept 0 (verdict DEGRADED)
+    assert g["N1X_STATS"]["gap_guard"] == dict(synthetic=1, source_ice_dicts=1, kept=0, left=1)
+
+
+def test_n1_report_verdict(capsys):
+    """N1-LOG (наш текст): verdict OK = «N1 OK», драйвер ok / нечего скорить и упражнение стража коммита (если было)
+    оставило > 0; «N1 OK» при сбое / бюджете / kill драйвера или при упражнении с kept 0 / сбоем — DEGRADED; иначе FAILED;
+    N1_REPORT (с gap_guard_exercise) — JSON; сбой самой сводки — FAILED и лог."""
+    def run(health, drv, xstats=None):
+        g = dict(json=json, N1_HEALTH=health, N1_DRV=drv, N1_COMPLEMENT=False, N1_GAP_GUARD=True, N1_GAP_LEFT={"x"},
+                 N1_BUDGET=1200.0, N1_STATS={"blind": 2}, N1_MIDS={"a", "b"}, N1_GL_MIDS={"a"}, N1_ICE_DROPPED=set())
+        if xstats is not None:
+            g["N1X_STATS"] = xstats
+        exec(compile(pk.N1A_LOG, "n1_log", "exec"), g)
+        return g["N1_REPORT"], capsys.readouterr().out
+    ok = "N1 OK: 1 of 2 N1 molecules GL-scored (3 candidates), driver ok, clashes dropped 0"
+    for health, drv, verdict, dok in ((ok, {"status": "ok"}, "OK", True), (ok, {"status": "nothing to score"}, "OK", True),
+                                      (ok, {"status": "budget"}, "DEGRADED", False), (ok, {"status": "error"}, "DEGRADED", False),
+                                      (ok, {"status": "init"}, "DEGRADED", False), (ok, {}, "DEGRADED", False),
+                                      ("N1 FAILED: RuntimeError('x')", {}, "FAILED", False)):
+        rep, out = run(health, drv)
+        assert (rep["verdict"], rep["driver_ok"]) == (verdict, dok), (health, drv)
+        assert json.loads(json.dumps(rep)) == rep and f"| verdict {verdict} | {health}" in out
+        assert rep["gap_left"] == 1 and rep["eligible"] == 2 and rep["gl_scored"] == 1
+        assert rep["gap_guard_exercise"] is None and rep["gap_guard_exercise_ok"] is True
+    ex = dict(synthetic=12, source_ice_dicts=12)    # упражнение стража коммита (N1X_STATS['gap_guard'])
+    for xstats, drv, verdict, xok, tail in (
+            ({}, {"status": "ok"}, "OK", True, "gap guard left 1) | verdict OK"),
+            ({"armB_guard": "ok"}, {"status": "ok"}, "OK", True, "gap guard left 1) | verdict OK"),
+            ({"gap_guard": dict(ex, kept=5, left=7)}, {"status": "ok"}, "OK", True,
+             "gap guard left 1; commit gap guard exercise kept 5 of 12) | verdict OK"),
+            ({"gap_guard": dict(ex, kept=0, left=12)}, {"status": "ok"}, "DEGRADED", False,
+             "commit gap guard exercise kept 0 of 12) | verdict DEGRADED"),
+            ({"gap_guard": dict(ex, source_ice_dicts=0, kept=0, left=12)}, {"status": "ok"}, "DEGRADED", False,
+             "kept 0 of 12) | verdict DEGRADED"),
+            ({"gap_guard": dict(error="IndexError('x')")}, {"status": "ok"}, "DEGRADED", False,
+             "commit gap guard exercise FAILED IndexError('x')) | verdict DEGRADED"),
+            ({"gap_guard": dict(ex, kept=5, left=7)}, {"status": "budget"}, "DEGRADED", True, "| verdict DEGRADED")):
+        rep, out = run(ok, drv, xstats)
+        assert (rep["verdict"], rep["gap_guard_exercise_ok"]) == (verdict, xok), xstats
+        assert rep["gap_guard_exercise"] == xstats.get("gap_guard") and json.loads(json.dumps(rep)) == rep
+        assert tail in out, out
+    rep, _ = run("N1 FAILED: RuntimeError('x')", {}, {"gap_guard": dict(ex, kept=0, left=12)})
+    assert rep["verdict"] == "FAILED" and rep["gap_guard_exercise_ok"] is False
+    rep, out = run(ok, None)                        # N1_DRV не словарь — сводка падает только в лог
+    assert rep["verdict"] == "FAILED" and rep["health"].startswith("N1 report failed") and "[N1] report failed" in out
+
+
+@needs_n1
+@pytest.mark.parametrize("line", ["c", "m"])
+def test_n1_joint_toy_final_fusion(line, c12a, c13, m12, m13, tmp_path, monkeypatch):
+    """Финал c13 / m13 на игрушечных входах: без N1_GL_MIDS — как c12 / m12; N1-молекула m1 с конечным ICE — в варианте
+    совместно ICE + прокси-GL (gl_fuse.rerank_multi([ice, gl])), контроль E004 и прочие строки — прежние; отчёт
+    n1_challenger; m-линия: оверлей и контроль covered-only не меняются, у m1 — мимо _rerank_covered."""
+    monkeypatch.chdir(tmp_path)
+    f0, f1 = (_final_cells(c12a[0]), _final_cells(c13[0])) if line == "c" else (_final_cells(m12[0]), _final_cells(m13[0]))
+    g0, g1 = _toy_scope(), _toy_scope()
+    r0, r1 = list(_run_final_fusion(f0, g0)), list(_run_final_fusion(f1, g1))
+    assert r0 == r1
+    rep = g1["FACTORIAL_REPORT"]["n1_challenger"]
+    assert rep["joint_rerank_rows"] == 0 == rep["proxy_covered_molecules"] and rep["complement"] is True
+    assert {k: v for k, v in g1["FACTORIAL_REPORT"].items() if k != "n1_challenger"} == g0["FACTORIAL_REPORT"]
+
+    def scope():                                    # m1 — N1-молекула с прокси-GL (A, C) и конечным ICE (A, B, C)
+        g = _toy_scope()
+        g["ICE_SCORES"]["m1"] = {"A": 0.0, "B": 0.0, "C": 1.0}
+        g["N1_GL_MIDS"], g["N1_COMPLEMENT"], g["N1_GAP_GUARD"] = {"m1"}, False, True
+        return g
+    g0, g1 = scope(), scope()
+    (ctrl0, sub0), (ctrl1, sub1) = list(_run_final_fusion(f0, g0)), list(_run_final_fusion(f1, g1))
+    assert ctrl1 == ctrl0 == r0[0]
+    assert {k: v for k, v in sub1.items() if k != "m1"} == {k: v for k, v in sub0.items() if k != "m1"}
+    # z(слитый) по A, B, C: 0.877, 0.209, -1.086; z(GL) по A, C: -0.707, +0.707; z(ICE): -0.577, -0.577, 1.155
+    assert sub0["m1"] == ("B;A;C;D;E" if line == "c" else "A;B;C;D;E") and sub1["m1"] == "C;B;A;D;E"
+    ref = _ref_fuse()["rerank_multi"](["A", "B", "C"], None, [0.4, 1.6 / 5, 1 / 6], ["F1"] * 3,
+                                      [g1["ICE_SCORES"]["m1"], g1["gl_of"]("m1")], [1.0, 1.0], top_n=3)
+    assert [["A", "B", "C"][i] for i in ref] == ["C", "B", "A"]
+    rep = g1["FACTORIAL_REPORT"]["n1_challenger"]
+    assert rep == {"complement": False, "proxy_covered_molecules": 1, "joint_rerank_rows": 1, "joint_finite_ice_rows": 1,
+                   "joint_finite_both_rows": 1, "gap_guard": True, "gap_window_rows": 0,
+                   "n1_rows_by_branch": {"glacier": 1, "ours_gap": 0, "ice_fallback": 0, "unrescored": 0,
+                                         "no_engine": 0, "placeholder": 0}}
+    if line == "m":
+        s0, s1 = g0["GL_COVERED_STATS"], g1["GL_COVERED_STATS"]
+        assert s1["control"] == s0["control"] and s1["overlay"] == s0["overlay"] == s0["control"]
+        assert s0["final"]["calls"] == 1 and s1.get("final", {}).get("calls", 0) == 0
+        assert s1["ice_final"] == s0["ice_final"]
+
+    def scope_w(proxy, guard=True):                 # m1: конечный ICE только вне окна (Z); proxy=False — c12 / m12 без
+        g = _toy_scope()                            # прокси-GL у m1
+        g["ICE_SCORES"]["m1"] = {"Z": 0.5}
+        if proxy:
+            g["N1_GL_MIDS"], g["N1_COMPLEMENT"], g["N1_GAP_GUARD"] = {"m1"}, False, guard
+        else:
+            g["gl_of"] = lambda m: {}
+        return g
+    gw0, gw1, gw2 = scope_w(False), scope_w(True), scope_w(True, guard=False)
+    (_, sw0), (_, sw1), (_, sw2) = (list(_run_final_fusion(f, g)) for f, g in ((f0, gw0), (f1, gw1), (f1, gw2)))
+    assert sw1 == sw0                               # N1-GAP-GUARD по окну: финал = сборка без N1 (ветка ours_gap) — при
+    #                                                 тех же PREFUSION_LISTS; ранние проходы (список PubChem, слияние
+    #                                                 яч. 19) прокси видят, как у v22, и на Kaggle first может отличаться
+    rep = gw1["FACTORIAL_REPORT"]["n1_challenger"]
+    assert rep["gap_window_rows"] == 1 and rep["joint_rerank_rows"] == 0
+    assert rep["n1_rows_by_branch"]["ours_gap"] == 1 == gw0["FACTORIAL_REPORT"]["ours_gap_rows"]
+    rep = gw2["FACTORIAL_REPORT"]["n1_challenger"]  # без стража — прокси-GL уводит m1 в glacier (ICE вне окна)
+    assert rep["gap_window_rows"] == 0 and rep["joint_rerank_rows"] == 1 and rep["n1_rows_by_branch"]["glacier"] == 1
+    assert {k: v for k, v in sw2.items() if k != "m1"} == {k: v for k, v in sw0.items() if k != "m1"}
+
+
+@needs_n1
+def test_n1_budget(c13):
+    """--n1-budget 900: ровно строка N1_BUDGET блока и заметка первой ячейки."""
+    nb0, meta0 = c13
+    nb1, meta1 = _build(C12A + N1 + ["--n1-budget", "900"])
+    c0, c1 = _code(nb0), _code(nb1)
+    diff = [(a, b) for a, b in zip(c0, c1) if a != b]
+    assert len(c0) == len(c1) and len(diff) == 1 and meta1 == meta0
+    l0, l1 = diff[0][0].splitlines(), diff[0][1].splitlines()
+    dl = [(a, b) for a, b in zip(l0, l1) if a != b]
+    assert len(l0) == len(l1) and dl == [("N1_BUDGET = 1200.0 if IS_RERUN else 600.0",
+                                          "N1_BUDGET = 900.0 if IS_RERUN else 600.0   # N1-BUDGET (kratosyan): v15 — 1200 с")]
+    assert "N1 GLACIER budget 900 s instead of 1200 s" in nb1["cells"][0]["source"][1]
+    assert "N1 GLACIER budget" not in nb0["cells"][0]["source"][1]
+
+
+# собранные папки c- и m-линии (artifacts/kaggle/<out>) = свежая сборка побайтно; c13 / m13 — с --n1a --n1-joint
+E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A, "e006_c12_kernel", "casmi26-e006-c12"),
+             "m11": (M11, "clean_m11_kernel", "casmi26-clean-m11"), "m12": (M12, "clean_m12_kernel", "casmi26-clean-m12"),
+             "c13": (C12A + N1, "e006_c13_kernel", "casmi26-e006-c13"),
+             "m13": (M12 + N1, "clean_m13_kernel", "casmi26-clean-m13")}
+
+
+@needs_src
+@pytest.mark.parametrize("name", sorted(E006_LINE))
+def test_e006_line_artifacts_match_build(name, tmp_path, monkeypatch):
+    """Собранные e006_c11 / c12, clean_m11 / m12 (и c13 / m13 с N1) совпадают со свежей сборкой побайтно: флаги N1 без
+    своих значений сборку не трогают."""
+    flags, out, slug = E006_LINE[name]
+    ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
+    if not (ref / f"{slug}.ipynb").is_file():
+        pytest.skip(f"нет собранного {out}")
+    if "--n1a" in flags and N1_SRC is None:
+        pytest.skip("нет скачанного ahmedberatozer v15 ($CASMI_N1_SRC)")
+    monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
+    pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
+             "--slug", slug, "--out", "x"] + flags)
+    _assert_artifact(tmp_path / "kaggle" / "x", ref, slug, flags)
+
+
+def _n1_v22():
+    for p in (os.environ.get("CASMI_N1_V22"),
+              config.PROJECT_ROOT / "artifacts" / "kaggle" / "n1_src" / "v22" / "casmi26-v22-n1-challenger.ipynb"):
+        if p and pathlib.Path(p).is_file():
+            return pathlib.Path(p)
+    return None
+
+
+@pytest.mark.skipif(_n1_v22() is None, reason="нет скачанного ahmedberatozer v22 ($CASMI_N1_V22)")
+def test_n1_joint_texts_in_v22():
+    """Строки челленджера сборщика (конфиг, лог покрытия, правки финала c-линии, отчёт без двух наших ключей, печать) —
+    дословно строки v22 (яч. 21 / 33; только разбор JSON)."""
+    cells = ["".join(c["source"]) for c in json.load(open(_n1_v22()))["cells"] if c["cell_type"] == "code"]
+    c21 = next(s for s in cells if pk.N1A_BLOCK_START in s).splitlines()
+    c33 = next(s for s in cells if "def _factorial_entry(scope):" in s).splitlines()
+    rep = pk.N1J_REP_ADD.splitlines()
+    i = next(k for k, ln in enumerate(rep) if "N1-JOINT (kratosyan)" in ln)
+    ours = rep[i:-1]
+    assert [ln.split(":")[0].strip() for ln in ours if '":' in ln] == ['"gap_guard"', '"gap_window_rows"',
+                                                                        '"n1_rows_by_branch"']
+    for text, cell in ((pk.N1J_CONFIG[1], c21), (pk.N1J_COVERAGE, c21), (pk.N1J_AUDIT, c33), (pk.N1J_CMT[1], c33),
+                       (pk.N1J_GL[1], c33), (pk.N1J_BRANCH, c33), ("\n".join(rep[:i] + rep[-1:]), c33), (pk.N1J_FV, c33)):
+        for ln in text.splitlines():
+            assert ln in cell, ln
+    s21, s33 = "\n".join(c21), "\n".join(c33)
+    assert pk.N1J_COVERAGE.rstrip("\n") in s21 and pk.N1J_CONFIG[1].rstrip("\n") in s21
+    assert "\n".join(rep[:i]) in s33 and pk.N1J_AUDIT.rstrip("\n") in s33

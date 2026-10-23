@@ -170,6 +170,26 @@ N кандидатов PubChem-канала (структуры вне пула)
    общие). 'offline' — в ядре только даровые ключи
    (pc_keys, ключи Engine 2, ключ метрики, уже посчитанный финальным проходом), прочие — scripts/pseudo_keys.py.
    Сборки --pseudo меняются только этим дампом (их эталоны в тестах пересчитаны намеренно).
+--n1a [IPYNB] (N1A, docs/public-notebooks-2026-10-23.md §2, §5 п. 1): молекулы без настоящего [M+H]+ получают скоры
+   GLACIER по своим [M+NH4]+ / [M-H2O+H]+, пересчитанным в прокси [M+H]+ (seyitkaangunes — автор; блок яч. 21
+   ahmedberatozer/casmi26-v15-n1a = яч. 29 seyit). Блок «# ---- N1A_MCE … /N1A_MCE» и лог PubChem — из скачанного .ipynb
+   (по умолчанию artifacts/kaggle/n1_src/v15/casmi26-v15-n1a.ipynb; в git не класть; только разбор JSON), sha256 обоих —
+   N1A_BLOCK_SHA256 / N1A_PCLOG_SHA256, остаток ячейки — побайтно наша ячейка ICE/GLACIER E006 (иначе ошибка сборки);
+   вставка — в ту же ячейку после try GLACIER и перед печатью GL rerank stats. Правки блока: N1-SOFT (без raise на коммите:
+   любой сбой N1 — только лог, молекулы без прокси на этом прогоне; assert'ы коммита на скоринге не исполняются, так что
+   «N1 FAILED» коммита не выключает N1 на скрытом тесте), N1-LOG (строка «N1A: … | verdict OK|DEGRADED|FAILED», N1_REPORT
+   → run_manifest.json; OK = «N1 OK», драйвер ok и на коммите упражнение стража оставило > 0), с --ours-gap-beta —
+   N1-GAP-GUARD (прокси-GL только у N1-молекул с конечным ICE где-либо в словаре: фильтр до драйвера, страховка после;
+   прочие остаются в ветке ours_gap). В финале N1-строка без конечного ICE в окне 40 снимает прокси и идёт веткой c12 / m12,
+   но её список PubChem и слияние яч. 19 прокси уже видели (как у v22) — сама строка может отличаться от c12 / m12.
+   Входов Kaggle не добавляет (casmi26-glacier, casmi26-iceberg уже есть). Несовместим с --pseudo, --bench,
+   --zoli-gap-beta, --ours-nogl-beta; с --ours-gap-beta — только вместе с --n1-joint.
+--n1-joint (только с --n1a): N1-челленджер flexonafft (casmi26-closing-the-evidence-gap v47) по
+   ahmedberatozer/casmi26-v22-n1-challenger: N1_COMPLEMENT = False, в rerank_row варианта (ice_fallback=True) N1-строки
+   переставляются по [ice, gl] (контроль E004 — прежний [{}, gl]); с --gl-covered-only — gl_fuse.rerank_multi([ice, gl])
+   только у N1-строк варианта, прочие — _rerank_covered. Несовместим с --msnet-lam.
+--n1-budget S (только с --n1a): бюджет драйвера N1 на скоринге, 60…3600 с (v15: 1200; коммит — 600; подпроцесс
+   убивается через бюджет + 600 с).
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
    папка models/ (в results/ — одноимённый файл оценки, find нашего ноутбука взял бы первое совпадение).
@@ -210,12 +230,17 @@ N кандидатов PubChem-канала (структуры вне пула)
                                                                         # c10 без megayak / PairTail / FP prvsiyan
   python scripts/prepare_kaggle_e006.py ... --e2-nofp --e2-nofp-ours casmi-e2rows-ob --ours-gap-beta 1.0 --pc-rel 150 \\
       --e2rank2 --robust --e2-banks --drop-unused --slug casmi26-e006-c12 --out e006_c12_kernel   # c11 на наших банках
+  python scripts/prepare_kaggle_e006.py ... <флаги c12> --n1a --n1-joint --slug casmi26-e006-c13 \\
+      --out e006_c13_kernel                                             # c12 + N1A + N1-челленджер
+  python scripts/prepare_kaggle_e006.py ... <флаги m12> --n1a --n1-joint --slug casmi26-clean-m13 \\
+      --out clean_m13_kernel                                            # m12 + N1A + N1-челленджер
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import base64
+import hashlib
 import json
 import re
 import sys
@@ -2063,6 +2088,207 @@ GLC_ALL_ERR = ("--gl-covered-only all не реализован: переста�
                "определено), BASE_ICE = False (ветка BASE мертва), список PubChem переставляется только при PC ≠ {} "
                "(в чистой сборке без --pc-ours его нет). Измерено только 'final'.")
 
+# ---- N1A / N1-челленджер (docs/public-notebooks-2026-10-23.md §2, §5 п. 1) ----------------------------------------
+# N1A — seyitkaangunes/casmi26-e006-n1a-cc-by-chebi-lb-0-452 (яч. 29, автор), дословно как ahmedberatozer/casmi26-v15-n1a
+# (яч. 21): блок «# ---- N1A_MCE … /N1A_MCE» и лог PubChem берутся из скачанного .ipynb (только разбор JSON), sha256 —
+# пины ниже; остаток ячейки обязан совпасть с ячейкой ICE/GLACIER нашего E006. Челленджер — flexonafft
+# casmi26-closing-the-evidence-gap v47 (версию и scriptVersionId 360486019 называют ahmed v22 яч. 0 / 21 / 33 и dmitrii
+# яч. 33 / 72; наша локальная копия flexonafft — более поздняя исследовательская), строки — дословно
+# ahmedberatozer/casmi26-v22-n1-challenger (яч. 21 / 33; то же у dmitriigluzdov с V16 — по ahmed v22 яч. 0; номера ячеек
+# 55 / 66 — по локальной копии V24). Лицензии: своей лицензии на добавленный код никто из них не объявляет (seyit и
+# flexonafft: upstream-код и датасеты — под своими лицензиями); «declares Apache-2.0» — фраза унаследованной ячейки
+# credits E006 (seyit / v15 / v22 яч. 3, flexonafft, dmitrii яч. 36) про ноутбук-источник; Apache-2.0 по умолчанию для
+# публичных ноутбуков Kaggle — не сверено на страницах. Правки блока (n1a_edits, каждая — ровно одно вхождение): N1-BUDGET
+# (--n1-budget), N1-JOINT (--n1-joint), N1-GAP-GUARD (с --ours-gap-beta; только вместе с --n1-joint: до драйвера, после
+# него, real в строке драйвера и в финале — ветка по окну 40), N1-SOFT и N1-LOG (всегда). Новых входов Kaggle нет: casmi26-glacier / casmi26-iceberg уже
+# подключены (CLEAN_ALLOWED SIM-1/2).
+N1A_SRC_DEFAULT = config.PROJECT_ROOT / "artifacts" / "kaggle" / "n1_src" / "v15" / "casmi26-v15-n1a.ipynb"
+N1A_BLOCK_START, N1A_BLOCK_END = "# ---- N1A_MCE ", "# ---- /N1A_MCE "
+N1A_BLOCK_SHA256 = "3fb837bc9c30e23f28ffaf2b6e347444c058fce877c1c8180502d923c16aa395"
+N1A_PCLOG_SHA256 = "78bc4ddf31cff7a54631b0e5fc0934341e144873c637f5447557264969ad2dd9"
+N1A_LITERAL_SHA256 = {"N1_CORE_SRC": "f7a3b8cd8802a7ba3b69a297603241784a63c069044cf7bd6efda7d68cc8fdfa",
+                      "N1_DRIVER_SRC": "e919a154b57bda5a52573481348e38d8b4e7c97883532ea5b385bc3cb6f98502"}
+N1A_AT_GLFAIL = "    print('GL FAILED -> v4g behaviour (ICE only):', repr(e), flush=True)\n"
+N1A_AT_GLOF = "def gl_of(m):\n"
+N1A_AT_ICESTATS = "print('ICE rerank stats', ice_stats, f'{time.time()-T0:.0f}s')\n"
+N1A_AT_GLSTATS = "print('GL rerank stats', gl_stats, f'{time.time()-T0:.0f}s')\n"
+N1A_DOC_AT = "- **GLACIER uses [M+H]+ spectra only.** Restricting it this way added +0.006 on the leaderboard.\n"
+N1A_HEADER = """# N1A (kratosyan, флаг --n1a; docs/public-notebooks-2026-10-23.md §2): блок до «# ---- /N1A_MCE» — дословно из
+# ahmedberatozer/casmi26-v15-n1a, яч. 21 (= seyitkaangunes/casmi26-e006-n1a-cc-by-chebi-lb-0-452, яч. 29: автор N1A;
+# glb_core.py / glb_driver.py — его бенч kdev_glbench_n1, sha256 сверяется в try). Своей лицензии на код N1A seyit и
+# ahmed не объявляют (у seyit: upstream-код и датасеты — под своими лицензиями); «declares Apache-2.0» в их яч. 3 —
+# унаследованная ячейка credits E006 про ноутбук-источник; Apache-2.0 по умолчанию для публичных ноутбуков Kaggle — не
+# сверено. GLACIER — ms-pred (MIT), пакет casmi26-glacier ahmedberatozer. Правки сборщика помечены: N1-SOFT (сбой N1 и на
+# коммите — только лог), N1-JOINT (челленджер flexonafft v47 по ahmedberatozer/casmi26-v22-n1-challenger), N1-GAP-GUARD,
+# N1-BUDGET, N1-LOG.
+"""
+N1A_BUDGET_OLD = "N1_BUDGET = 1200.0 if IS_RERUN else 600.0\n"
+N1A_BUDGET_NEW = "N1_BUDGET = {budget!r} if IS_RERUN else 600.0   # N1-BUDGET (kratosyan): v15 — 1200 с\n"
+N1J_CONFIG = ("N1_COMPLEMENT = True\n",                   # v22 яч. 21, стр. 159–161 (дословно)
+              "# Challenger route: flexonafft, casmi26-closing-the-evidence-gap v47 (v22).\n"
+              "N1_COMPLEMENT = False\n"
+              "print('[N1 challenger] configuration: N1_COMPLEMENT=False; real [M+H]+ stays on H1', flush=True)\n")
+N1G_CONFIG_AT = ("N1_ICE_DROPPED = set()           # N1 molecules left to E006's ICE fallback by the complement filter\n")
+N1G_CONFIG = '''# N1-GAP-GUARD (kratosyan): в этой сборке у молекул без GLACIER и без конечных ICE голосует наш список OURS (ветка
+# ours_gap в rerank_row, --ours-gap-beta). Прокси-GL увёл бы N1-молекулу без конечного скора ICE из ours_gap в glacier
+# (или в unrescored, если словаря ICE нет) — без замера; публичный N1A там дал ≈0 (ahmed v14 → v15, guhongbin v494).
+# Прокси-GL остаётся только у N1-молекул с конечным ICE где-либо в словаре (как proxy_covered_with_finite_ice v22) —
+# подмножество, где челленджер дал +0.008; N1-молекулы без конечного ICE — как в сборке без N1. Фильтр — до драйвера
+# (GPU-бюджет только им) и после него (страховка). В финале (rerank_row) у N1-строки без конечного ICE в окне 40 прокси-GL
+# снимается: ветка та же, что в c12 / m12 (ours_gap / запасной ICE). Но список PubChem (ниже) и слияние яч. 19 прокси
+# уже видели, как у v22, — входной список такой строки может отличаться от c12 / m12 (гибрид, отдельно не замерен).
+N1_GAP_GUARD, N1_GAP_LEFT = True, set()
+def n1_gap_guard(scores, ice_scores):
+    """N1-GAP-GUARD: обратное n1_complement -> (оставленные {mid: тот же словарь} с конечным ICE, ушедшие {mid})."""
+    nonfinite, finite = n1_complement(scores, ice_scores)
+    return {m: v for m, v in scores.items() if m in finite}, set(nonfinite)
+'''
+N1G_PRE_AT = "    _n1_run = _n1_items + _n1_x_items\n"
+N1G_PRE = '''    if N1_GAP_GUARD:                     # N1-GAP-GUARD (kratosyan) до драйвера: GPU-бюджет — только N1-молекулам с конечным ICE
+        #                                  (на упоре в бюджет драйвер оставляет целые чанки — молекулы позже по порядку
+        #                                  теряли бы прокси ради отброшенных ниже); N1_MIDS / N1_STATS — по всем N1-молекулам
+        _n1_gk, N1_GAP_LEFT = n1_gap_guard({str(it['mid']): it for it in _n1_items}, ICE_SCORES)
+        print(f"[N1] gap guard before the driver: N1 molecules {len(_n1_items)} | no finite ICE score -> not sent, left "
+              f"as before (OURS-gap / unrescored) {len(N1_GAP_LEFT)} | sent {len(_n1_gk)}", flush=True)
+    _n1_run = [it for it in _n1_items if not N1_GAP_GUARD or str(it['mid']) in _n1_gk] + _n1_x_items
+'''
+N1G_DRVLOG = ("    print(f\"[N1] driver: status {N1_DRV.get('status')} | molecules sent {len(_n1_run)} (real {len(_n1_items)}, "
+              "synthetic \"\n",
+              "    print(f\"[N1] driver: status {N1_DRV.get('status')} | molecules sent {len(_n1_run)} (real \"   # N1-GAP-GUARD\n"
+              "          f\"{len(_n1_run) - len(_n1_x_items)} of {len(_n1_items)} N1, synthetic \"   # (kratosyan): real — после стража\n")
+N1G_FILTER_AT = '    _n1_health = (f"N1 OK: '
+N1G_FILTER = '''    if N1_GAP_GUARD:                     # N1-GAP-GUARD (kratosyan) после драйвера: страховка (ждём 0 ушедших — не посланные
+        #                                  до драйвера скоров не имеют); на коммите — упражнение на синтетике (только лог)
+        _n1_g0 = len(_n1_real)
+        _n1_real, _n1_gl = n1_gap_guard(_n1_real, ICE_SCORES)
+        N1_GAP_LEFT = set(N1_GAP_LEFT) | _n1_gl
+        print(f"[N1] gap guard: N1 molecules with GL scores {_n1_g0} | no finite ICE score -> left as before "
+              f"(OURS-gap / unrescored) {len(_n1_gl)} | kept (finite ICE) {len(_n1_real)}", flush=True)
+        if not IS_RERUN:
+            try:                         # как упражнение complement у v15: копия 'n1x:<mid>' со словарём ICE <mid> ЭТОГО
+                #                          коммита — проверка формата ICE_SCORES Kaggle для фильтра (без assert: kept 0 или
+                #                          сбой здесь — verdict DEGRADED в N1_REPORT / run_manifest)
+                _n1_xi = {m: (ICE_SCORES.get(m.split(':', 1)[1]) if isinstance(ICE_SCORES, dict) else None) for m in N1X_GL}
+                _n1_xk, _n1_xd = n1_gap_guard(N1X_GL, _n1_xi)
+                N1X_STATS['gap_guard'] = dict(synthetic=len(N1X_GL), source_ice_dicts=sum(isinstance(v, dict) and bool(v)
+                                                                                      for v in _n1_xi.values()),
+                                              kept=len(_n1_xk), left=len(_n1_xd))
+                print(f"[N1X] gap guard exercise: synthetic N1 molecules with GL {len(N1X_GL)} | source ICE dicts "
+                      f"{N1X_STATS['gap_guard']['source_ice_dicts']} | finite ICE -> kept {len(_n1_xk)} | left "
+                      f"{len(_n1_xd)}", flush=True)
+            except Exception as e:
+                N1X_STATS['gap_guard'] = dict(error=repr(e)[:300])
+                print('[N1X] gap guard exercise failed (log only):', repr(e), flush=True)
+'''
+N1S_OLD = ("    print('[N1] FAILED -> H1 behaviour (no N1 GL scores):', repr(e)[:600], flush=True)\n"
+           "    if not IS_RERUN:\n"
+           "        raise\n")
+N1S_NEW = ("    print('[N1] FAILED -> H1 behaviour (no N1 GL scores):', repr(e)[:600], flush=True)\n"
+           "    # N1-SOFT (kratosyan): у seyit / ahmed здесь `if not IS_RERUN: raise` (коммит падал). У нас сбой N1 — и assert'ы\n"
+           "    # синтетики коммита — только в лог: на этом прогоне молекулы без прокси (= сборка без N1), ноутбук идёт дальше.\n"
+           "    # assert'ы коммита на скоринге не исполняются: «N1 FAILED» коммита не выключает N1 на скрытом тесте (кроме\n"
+           "    # пустого GLACIER H1 и sha встроенных модулей) — такую сборку не сабмитить (ворота: verdict OK в строке N1A)\n")
+N1A_END_AT = "\n" + N1A_BLOCK_END
+N1J_COVERAGE = """try:                                     # counts distinguish selected proxies from retained forward scores (log only)
+    N1_CHALLENGER_COVERAGE = dict(
+        complement=bool(N1_COMPLEMENT), eligible_molecules=len(N1_MIDS),
+        proxy_covered_molecules=len(N1_GL_MIDS),
+        proxy_covered_with_finite_ice=sum(n1_ice_finite(ICE_SCORES.get(str(m), {})) > 0
+                                           for m in N1_GL_MIDS),
+        real_h_molecules_skipped=int(N1_STATS.get('with_H', 0)), health=N1_HEALTH)
+    print('N1_CHALLENGER_COVERAGE', json.dumps(N1_CHALLENGER_COVERAGE), flush=True)
+except Exception as e:
+    print('[N1 challenger] coverage log failed (log only):', repr(e), flush=True)
+"""
+N1A_LOG = """try:                                     # N1-LOG (kratosyan): сводка N1 одной строкой, N1_REPORT -> run_manifest.json (только лог)
+    # verdict: «N1 OK» в N1_HEALTH (строка v15) пишется и при сбое / бюджете / kill драйвера на скоринге (assert статуса —
+    # только на коммите), поэтому ворота — OK = N1 OK, драйвер ok (или нечего скорить) и упражнение стража коммита
+    # (N1-GAP-GUARD, только коммит) оставило > 0 синтетических; иначе при N1 OK — DEGRADED. Упражнение с kept 0 или его
+    # сбой = формат / ключи ICE_SCORES или ICE без конечных скоров: на скоринге страж не послал бы драйверу ни одной
+    # N1-молекулы, и N1 молча ничего не делал бы при «нечего скорить»
+    _n1_dok = N1_DRV.get('status') in ('ok', 'nothing to score')
+    _n1_gx = (globals().get('N1X_STATS') or {}).get('gap_guard')
+    _n1_gxok = not _n1_gx or _n1_gx.get('kept', 0) > 0
+    N1_REPORT = dict(verdict=('OK' if _n1_dok and _n1_gxok else 'DEGRADED') if str(N1_HEALTH).startswith('N1 OK')
+                     else 'FAILED',
+                     driver_ok=_n1_dok, gap_guard_exercise=_n1_gx, gap_guard_exercise_ok=_n1_gxok,
+                     health=N1_HEALTH, complement=bool(N1_COMPLEMENT), gap_guard=bool(globals().get('N1_GAP_GUARD')),
+                     budget=float(N1_BUDGET), stats=dict(N1_STATS), eligible=len(N1_MIDS), gl_scored=len(N1_GL_MIDS),
+                     complement_dropped=len(N1_ICE_DROPPED), gap_left=len(globals().get('N1_GAP_LEFT') or ()),
+                     driver={k: N1_DRV.get(k) for k in ('status', 'n_mols', 'n_mols_done', 'n_spec', 'n_spec_covered',
+                                                        'n_spec_merged', 'n_pred', 'n_pred_fail', 'seconds')})
+    N1_REPORT = json.loads(json.dumps(N1_REPORT, default=str))   # JSON-безопасно: run_manifest.json пишется вне try
+    _n1_gxs = ('' if not _n1_gx else f"; commit gap guard exercise FAILED {_n1_gx['error']}" if 'error' in _n1_gx
+               else f"; commit gap guard exercise kept {_n1_gx.get('kept')} of {_n1_gx.get('synthetic')}")
+    print(f"N1A: blind molecules {N1_STATS.get('blind', 0)} (with NH4/WL spectra {N1_STATS.get('blind_nh4_wl', 0)}) | "
+          f"proxies built {N1_STATS.get('proxies', 0)} for {N1_STATS.get('n1', 0)} molecules (NH4p "
+          f"{N1_STATS.get('NH4p', 0)}, WLp {N1_STATS.get('WLp', 0)}, empty after the cut {N1_STATS.get('proxy_empty', 0)}) | "
+          f"driver {N1_DRV.get('status')} done {N1_DRV.get('n_mols_done')}/{N1_DRV.get('n_mols')} in "
+          f"{N1_DRV.get('seconds')}s | GL-scored {len(N1_GL_MIDS)} of {len(N1_MIDS)} (complement dropped "
+          f"{len(N1_ICE_DROPPED)}, gap guard left {N1_REPORT['gap_left']}{_n1_gxs}) | verdict {N1_REPORT['verdict']} | "
+          f"{N1_HEALTH}", flush=True)
+except Exception as e:
+    N1_REPORT = dict(verdict='FAILED', health=f'N1 report failed: {e!r}')
+    print('[N1] report failed (log only):', repr(e), flush=True)
+"""
+N1A_MANIFEST_ADD = "               n1=globals().get('N1_REPORT'),   # N1A (kratosyan): здоровье и счётчики N1\n"
+# --n1-joint в финале (_factorial_entry, rerank_row / run_overlay): правки v22 яч. 33 (дословно, кроме двух наших ключей
+# отчёта); вызов перестановки — `[{}, gl]` c-линии или GLC_GL_NEW m-линии (--gl-covered-only final, после patch_l0)
+N1J_AUDIT_AT = '            "fallback_changed_top1": False,\n'
+N1J_AUDIT = ('            "n1_proxy": mid in scope.get("N1_GL_MIDS", set()),\n'
+             '            "joint_ice_proxy_gl": False,\n')
+N1J_CMT = ("            # Preserve v80's exact GL-present gate and GL-only score arguments.\n",
+           "            # flexonafft v47: joint ICE + proxy GL only on N1 treatment rows.\n"
+           "            # ice_fallback=False still rebuilds the exact E004 GL-only control.\n")
+N1J_GL = ("                [{}, gl],\n",
+          '                [ice if ice_fallback and mid in scope.get("N1_GL_MIDS", set()) else {}, gl],\n')
+_glc = GLC_GL_NEW.splitlines(keepends=True)
+N1J_GLC_NEW = (_glc[0]
+               + '            if ice_fallback and mid in scope.get("N1_GL_MIDS", set()):\n'
+               + '                # N1-JOINT (kratosyan): N1-строка варианта — совместно ICE + прокси-GL, арифметика челленджера\n'
+               + '                # flexonafft v47 / ahmedberatozer v22 (gl_fuse.rerank_multi, непокрытым z = 0); контроль E004 и\n'
+               + '                # прочие строки — covered-only, как оверлей\n'
+               + '                order = scope["gl_fuse"].rerank_multi(\n'
+               + '                    candidates,\n                    keys,\n                    scores,\n'
+               + '                    [scope["_form2"](s) for s in candidates],\n'
+               + '                    [ice, gl],\n                    [scope["ICE_LAM"], scope["GL_LAM"]],\n'
+               + '                    top_n=len(candidates),\n                )\n'
+               + '            else:\n' + textwrap.indent("".join(_glc[1:]), "    "))
+del _glc
+N1J_BRANCH_AT = '            audit["branch"] = "glacier"\n'
+N1J_BRANCH = '            audit["joint_ice_proxy_gl"] = bool(ice_fallback and audit["n1_proxy"])\n'
+# N1-GAP-GUARD в финале (с --ours-gap-beta): фильтр ячейки ICE/GLACIER считает конечные ICE по всему словарю молекулы
+# (и кандидаты списка PubChem вне окна), ветка ours_gap — только в окне 40 (_finite_coverage). Выравнивается только ветка
+# финала: first (PREFUSION_LISTS после переставленного прокси списка PubChem) и original (слияние яч. 19) прокси уже видели
+N1G_WIN_AT = "        before = list(candidates)\n"
+N1G_WIN = '''        if (ice_fallback and gl and scope.get("N1_GAP_GUARD") and audit["n1_proxy"]
+                and not _finite_coverage(ice, candidates, keys)):
+            # N1-GAP-GUARD (kratosyan), окно: у N1-строки варианта конечные ICE только вне окна — прокси-GL здесь не берём:
+            # ветка та же, что в c12 / m12 (ours_gap / запасной ICE). first / original (список PubChem, слияние яч. 19)
+            # прокси уже видели, как у v22, — строка может отличаться от c12 / m12. Контроль E004 (ice_fallback=False) не
+            # трогаем
+            gl = {}
+            audit["n1_gap_window"] = True
+'''
+N1J_REP_AT = '            "same_run_control_reconstructed": True,\n'
+N1J_REP_ADD = '''            "n1_challenger": {
+                "complement": bool(scope.get("N1_COMPLEMENT", True)),
+                "proxy_covered_molecules": len(scope.get("N1_GL_MIDS", set())),
+                "joint_rerank_rows": sum(a["joint_ice_proxy_gl"] for a in audits),
+                "joint_finite_ice_rows": sum(a["joint_ice_proxy_gl"] and a["ice_finite_count"] > 0 for a in audits),
+                "joint_finite_both_rows": sum(a["joint_ice_proxy_gl"] and a["ice_finite_count"] > 0
+                                              and a["gl_finite_count"] > 0 for a in audits),
+                # N1-JOINT (kratosyan): ветки N1-строк варианта (ждём glacier / no_engine) и N1-GAP-GUARD (gap_window_rows —
+                # N1-строки, у которых прокси-GL снят в финале: конечные ICE только вне окна; ветка как в c12 / m12)
+                "gap_guard": bool(scope.get("N1_GAP_GUARD")),
+                "gap_window_rows": sum(bool(a.get("n1_gap_window")) for a in audits),
+                "n1_rows_by_branch": {b: sum(a["n1_proxy"] and a["branch"] == b for a in audits) for b in
+                                      ("glacier", "ours_gap", "ice_fallback", "unrescored", "no_engine", "placeholder")},
+            },
+'''
+N1J_FV_AT = '        print("FACTORIAL_VERIFICATION", json.dumps(report))\n'
+N1J_FV = '        print("N1_CHALLENGER_FINAL", json.dumps(report["n1_challenger"]), flush=True)\n'
+
 # ---- --bio-src: ChEBI / LIPID MAPS пула Engine 2 (docs/public-notebooks-2026-10-16.md, п. 1; compliance E2-8) ---------
 # Engine 2 (casmi_engine.build_pool) берёт bio_fp / bio_mass / bio_meta через find('bio_fp.npy') — самый короткий путь по
 # всем датасетам, поэтому датасет заменяется на месте и двух сразу не бывает.
@@ -3400,6 +3626,166 @@ def patch_l0(nb: dict, args) -> list[str]:
     return notes
 
 
+def _sha_text(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def n1a_source(path, e006_cell: str) -> tuple[str, str]:
+    """Блок N1A и лог PubChem из скачанного ноутбука (ahmedberatozer v15 яч. 21 = seyit яч. 29): только разбор JSON,
+    ничего не исполняется. sha256 обоих и встроенных модулей — пины; остаток ячейки = ячейка ICE/GLACIER нашего E006.
+    Блок — от строки «# ---- N1A_MCE » до конца строки «# ---- /N1A_MCE …»; лог — между печатями ICE и GL rerank stats.
+    Расхождение — ValueError."""
+    cells = ["".join(c["source"]) for c in json.load(open(path))["cells"] if c["cell_type"] == "code"]
+    hit = [s for s in cells if N1A_BLOCK_START in s]
+    if len(hit) != 1:
+        raise ValueError(f"--n1a {path}: ячеек кода с «{N1A_BLOCK_START.strip()}» {len(hit)}, нужна ровно одна "
+                         "(ahmedberatozer/casmi26-v15-n1a, яч. 21)")
+    s = hit[0]
+    a = s.index(N1A_BLOCK_START)
+    if (a and s[a - 1] != "\n") or s.count(N1A_BLOCK_START) != 1 or s.count(N1A_BLOCK_END) != 1:
+        raise ValueError(f"--n1a {path}: метки блока N1A не по одной или не с начала строки")
+    b = s.find("\n", s.index(N1A_BLOCK_END)) + 1
+    if b <= a or s.count(N1A_AT_ICESTATS) != 1 or s.count(N1A_AT_GLSTATS) != 1:
+        raise ValueError(f"--n1a {path}: нет конца блока N1A или печатей ICE / GL rerank stats (по одной)")
+    pa, pb = s.index(N1A_AT_ICESTATS) + len(N1A_AT_ICESTATS), s.index(N1A_AT_GLSTATS)
+    if not b <= pa <= pb:
+        raise ValueError(f"--n1a {path}: лог PubChem не между печатями ICE и GL rerank stats после блока")
+    block, pclog = s[a:b], s[pa:pb]
+    bad = [n for n, t, h in (("блок N1A", block, N1A_BLOCK_SHA256), ("лог PubChem", pclog, N1A_PCLOG_SHA256))
+           if _sha_text(t) != h]
+    if bad:
+        raise ValueError(f"--n1a {path}: sha256 не совпал с пином ({', '.join(bad)}): это не блок ahmedberatozer v15 / "
+                         "seyitkaangunes, который проверен и встроен дословно")
+    if s[:a] + s[b:pa] + s[pb:] != e006_cell:
+        raise ValueError(f"--n1a {path}: ячейка без блока N1A и лога PubChem — не ячейка ICE/GLACIER нашего E006 "
+                         "(блок написан под другую ячейку)")
+    lits = {}
+    for node in ast.parse(block).body:
+        name = getattr(node.targets[0], "id", "") if isinstance(node, ast.Assign) and len(node.targets) == 1 else ""
+        if name in N1A_LITERAL_SHA256:
+            lits[name] = _sha_text("".join(ast.literal_eval(node.value.args[0])))
+    if lits != N1A_LITERAL_SHA256:
+        raise ValueError(f"--n1a {path}: встроенные glb_core.py / glb_driver.py не совпали с пинами: {lits}")
+    return block, pclog
+
+
+def n1a_edits(args) -> list[tuple[str, str]]:
+    """Правки сборщика в блоке N1A (по порядку в тексте; каждая — ровно одно вхождение): N1-BUDGET (--n1-budget),
+    N1-JOINT (--n1-joint: v22 яч. 21), N1-GAP-GUARD (--ours-gap-beta: конфиг, фильтр до драйвера, real в строке драйвера —
+    после фильтра, страховка после драйвера и упражнение коммита), N1-SOFT и логи (всегда)."""
+    joint, guard = bool(args.n1_joint), bool(args.ours_gap_beta)
+    edits = []
+    if args.n1_budget is not None:
+        edits.append((N1A_BUDGET_OLD, N1A_BUDGET_NEW.format(budget=float(args.n1_budget))))
+    if joint:
+        edits.append(N1J_CONFIG)
+    if guard:
+        edits += [(N1G_CONFIG_AT, N1G_CONFIG_AT + N1G_CONFIG), (N1G_PRE_AT, N1G_PRE), N1G_DRVLOG,
+                  (N1G_FILTER_AT, N1G_FILTER + N1G_FILTER_AT)]
+    edits += [(N1S_OLD, N1S_NEW), (N1A_END_AT, "\n" + (N1J_COVERAGE if joint else "") + N1A_LOG + N1A_BLOCK_END)]
+    return edits
+
+
+def n1a_block(args, e006_cell: str) -> tuple[str, str]:
+    """(шапка + блок N1A с правками сборщика, лог PubChem) — для вставки в ячейку ICE/GLACIER."""
+    block, pclog = n1a_source(args.n1a, e006_cell)
+    return N1A_HEADER + _subst(block, n1a_edits(args)), pclog
+
+
+def n1_doc(args) -> str:
+    """Пункт описания раздела 7 (ячейка-строка '''…''': без кавычек ''' и обратных косых)."""
+    s = ("- **N1A (this fork):** molecules without a real [M+H]+ spectrum get GLACIER scores from their [M+NH4]+ / "
+         "[M-H2O+H]+ spectra converted to [M+H]+ proxies (seyitkaangunes; as in ahmedberatozer v15).")
+    if args.n1_joint:
+        s += (" With the N1 challenger (flexonafft v47; ahmedberatozer v22) the final same-formula re-rank of these "
+              "molecules uses ICEBERG and the proxy GLACIER together.")
+    if args.ours_gap_beta:
+        s += (f" Here proxies are kept only for molecules with a finite ICEBERG score; the other molecules keep the "
+              f"{args.ours_model} gap vote. In the final pass a row whose finite ICEBERG scores all lie outside the "
+              f"40-candidate window drops the proxy and takes the same branch as without N1, but its PubChem and fused "
+              f"lists were already re-ranked with the proxy (as in v22).")
+    assert "'''" not in s and "\\" not in s
+    return s + "\n"
+
+
+def n1_attr(args) -> str:
+    """Пункты блока Attribution первой ячейки (N1A, челленджер, N1-GAP-GUARD, лицензии). Лицензии — одинаково для всех
+    источников N1: своей лицензии на добавленный код никто не объявляет; «declares Apache-2.0» — унаследованная ячейка
+    credits E006 про ноутбук-источник (у seyit / v15 / v22 яч. 3, у flexonafft и dmitrii тоже)."""
+    s = """- N1A proxy GLACIER (`--n1a`): seyitkaangunes (`casmi26-e006-n1a-cc-by-chebi-lb-0-452`, originator) as integrated in
+  ahmedberatozer `casmi26-v15-n1a` (cell 21 block, byte-identical; embedded verbatim with the bench modules
+  glb_core.py / glb_driver.py, sha256-pinned). Proxies are scored by the attached `casmi26-glacier` package (see the
+  ICEBERG / GLACIER bullets).
+"""
+    if args.n1_joint:
+        s += """- N1 challenger (`--n1-joint`): flexonafft (`casmi26-closing-the-evidence-gap` v47, scriptVersionId 360486019, as cited
+  by ahmedberatozer v22 and dmitriigluzdov), edits as in ahmedberatozer `casmi26-v22-n1-challenger` (the same edits are in
+  dmitriigluzdov `casmi-26-the-data-behind-spectra-to-structures` since V16): N1_COMPLEMENT = False and joint ICEBERG +
+  proxy GLACIER in the final same-formula re-rank of the treatment rows.
+"""
+    if args.ours_gap_beta:
+        s += ("  This build keeps proxies only for molecules with a finite ICEBERG score (our gap vote stays elsewhere); in\n"
+              "  the final pass a row without a finite ICEBERG score inside the 40-candidate window takes the gap-vote\n"
+              "  branch, while its earlier PubChem and fused re-ranks still use the proxy as in v22.\n")
+    s += ("""- Licences of the N1 sources: seyitkaangunes, ahmedberatozer (v15, v22) and flexonafft declare no licence for their
+  own additions (seyitkaangunes and flexonafft: upstream code and datasets keep their own licences). Their inherited E006
+  credits cell says that the source notebook declares Apache-2.0; public Kaggle notebooks default to Apache-2.0 (not yet
+  confirmed on the notebook pages). flexonafft notes that Ahmed Berat Özer's datasets are published as non-commercial.
+""" if args.n1_joint else """- Licences of the N1 sources: seyitkaangunes and ahmedberatozer (v15) declare no licence for their own additions
+  (seyitkaangunes: upstream code and datasets keep their own licences). Their inherited E006 credits cell says that the
+  source notebook declares Apache-2.0; public Kaggle notebooks default to Apache-2.0 (not yet confirmed on the notebook
+  pages).
+""")
+    return s
+
+
+def n1j_pairs(args) -> list[tuple[str, str]]:
+    """--n1-joint: замены в ячейке _factorial_entry (v22 яч. 33; вызов перестановки — `[{}, gl]` c-линии или GLC_GL_NEW
+    m-линии с --gl-covered-only); с --ours-gap-beta — N1-GAP-GUARD по окну (N1G_WIN, перед `before = list(candidates)`)."""
+    return [(N1J_AUDIT_AT, N1J_AUDIT_AT + N1J_AUDIT), N1J_CMT,
+            (GLC_GL_NEW, N1J_GLC_NEW) if args.gl_covered_only else N1J_GL,
+            (N1J_BRANCH_AT, N1J_BRANCH_AT + N1J_BRANCH), (N1J_REP_AT, N1J_REP_AT + N1J_REP_ADD),
+            (N1J_FV_AT, N1J_FV_AT + N1J_FV)] + ([(N1G_WIN_AT, N1G_WIN + N1G_WIN_AT)] if args.ours_gap_beta else [])
+
+
+def patch_n1(nb: dict, args) -> list[str]:
+    """--n1a / --n1-joint / --n1-budget: блок N1A (с правками n1a_edits) — в ячейку ICE/GLACIER после try GLACIER и
+    перед gl_of, лог PubChem — перед печатью GL rerank stats; пункт описания раздела 7; N1_REPORT — в run_manifest;
+    --n1-joint — правки v22 в _factorial_entry (c-линия — `[{}, gl]`, с --gl-covered-only — GLC_GL_NEW: N1-строки
+    варианта по gl_fuse.rerank_multi([ice, gl]), прочие — _rerank_covered). Каждая замена — ровно одно вхождение
+    (patch_cell). Вызывается после patch_l0. → заметки первой ячейки."""
+    src = [s for s in ("".join(c["source"]) for c in json.load(open(args.src))["cells"] if c["cell_type"] == "code")
+           if N1A_AT_GLOF in s]
+    assert len(src) == 1, ("N1A: ячейка ICE/GLACIER скачанного E006", len(src))
+    blk, pclog = n1a_block(args, src[0])
+    patch_cell(nb, N1A_AT_GLOF, [(N1A_AT_GLFAIL + N1A_AT_GLOF, N1A_AT_GLFAIL + blk + N1A_AT_GLOF),
+                                 (N1A_AT_ICESTATS + N1A_AT_GLSTATS, N1A_AT_ICESTATS + pclog + N1A_AT_GLSTATS)])
+    patch_cell(nb, N1A_DOC_AT, [(N1A_DOC_AT, N1A_DOC_AT + n1_doc(args))])
+    patch_cell(nb, PC_OURS_MANIFEST_AT, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + N1A_MANIFEST_ADD)])
+    notes = ["N1A proxy GLACIER (seyitkaangunes/casmi26-e006-n1a-cc-by-chebi-lb-0-452, block as in "
+             "ahmedberatozer/casmi26-v15-n1a): molecules without a real [M+H]+ spectrum get GLACIER scores from their "
+             "[M+NH4]+ / [M-H2O+H]+ spectra converted to [M+H]+ proxies (bench modules glb_core.py / glb_driver.py "
+             "embedded verbatim, sha256-checked; any N1 failure, also on the commit, is only logged and leaves the "
+             "molecules without proxies on that run)"]
+    if args.n1_joint:
+        patch_cell(nb, "def _factorial_entry(scope):", n1j_pairs(args))
+        notes.append("the N1 challenger of flexonafft (casmi26-closing-the-evidence-gap v47; edits as in "
+                     "ahmedberatozer/casmi26-v22-n1-challenger): proxy GLACIER scores are kept where ICEBERG has finite "
+                     "scores and those rows are re-ranked jointly by ICEBERG and the proxy GLACIER in the final pass "
+                     "(treatment only; the E004 control is unchanged)"
+                     + (" (covered-only build: these rows use gl_fuse.rerank_multi([ice, gl]) as published, all others "
+                        "stay covered-only)" if args.gl_covered_only else ""))
+    if args.ours_gap_beta:
+        notes.append(f"with the {args.ours_model} gap vote on, proxy GLACIER scores are kept only for N1 molecules with a "
+                     "finite ICEBERG score (filtered before the GLACIER run), so N1 molecules without one keep the gap "
+                     "vote; in the final pass a row without a finite ICEBERG score inside the 40-candidate window drops "
+                     "the proxy and takes the same branch as without N1 (its PubChem and fused lists were already "
+                     "re-ranked with the proxy, as in v22)")
+    if args.n1_budget is not None:
+        notes.append(f"N1 GLACIER budget {args.n1_budget} s instead of 1200 s")
+    return notes
+
+
 def bench_ref(args) -> str:
     """Кернел --bench как ссылка kernel_sources: слаг без владельца — '<user>/<слаг>', '<owner>/<слаг>' — как есть."""
     return args.bench if "/" in args.bench else f"{args.user}/{args.bench}"
@@ -3773,6 +4159,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="бюджет ICE на скрытом тесте, с (E006: 5400): прогон ~1.5–3 ч из 9 — потолок можно поднять, "
                          "чтобы покрытие ICE не зависело от скорости машины (m10a 0.384 после медленного коммита)")
     ap.add_argument("--gl-budget", type=int, default=None, metavar="S", help="бюджет GLACIER, с (E006: 4000)")
+    ap.add_argument("--n1a", nargs="?", const=str(N1A_SRC_DEFAULT), default=None, metavar="IPYNB",
+                    help="N1A: прокси-GLACIER для молекул без [M+H]+ (блок seyitkaangunes / ahmedberatozer v15 из "
+                         f"скачанного .ipynb; по умолчанию {N1A_SRC_DEFAULT.relative_to(config.PROJECT_ROOT)})")
+    ap.add_argument("--n1-joint", action="store_true",
+                    help="N1-челленджер flexonafft v47 (ahmedberatozer v22): N1_COMPLEMENT=False + совместно ICE и прокси-GL "
+                         "в финале")
+    ap.add_argument("--n1-budget", type=int, default=None, metavar="S", help="бюджет драйвера N1 на скоринге, с (v15: 1200)")
     ap.add_argument("--dump-keys", choices=PSEUDO_DUMP_KEYS, default=None,
                     help="ключи SMILES дампа --pseudo / --bench: offline (по умолчанию: в ядре только даровые, прочие — "
                          "scripts/pseudo_keys.py) или kernel (все в ядре, медленно)")
@@ -3932,6 +4325,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     for name, v in (("--ice-budget", args.ice_budget), ("--gl-budget", args.gl_budget)):
         if v is not None and not 0 < v <= 6 * 3600:
             ap.error(f"{name}: 1…21600 с: {v}")
+    if (args.n1_joint or args.n1_budget is not None) and not args.n1a:
+        ap.error("--n1-joint и --n1-budget — только с --n1a")
+    if args.n1_budget is not None and not 60 <= args.n1_budget <= 3600:
+        ap.error(f"--n1-budget: 60…3600 с: {args.n1_budget}")
+    if args.n1a and (args.pseudo or args.bench):
+        ap.error("--n1a с --pseudo / --bench: pseudo_eval не переигрывает N1 (в дампе нет N1_GL_MIDS)")
+    if args.n1a and (args.zoli_gap_beta or args.ours_nogl_beta):
+        ap.error("--n1a с --zoli-gap-beta / --ours-nogl-beta: их ветки требуют `not gl`, прокси-GL их выключил бы")
+    if args.n1_joint and args.msnet_lam:
+        ap.error("--n1-joint и --msnet-lam правят один и тот же вызов rerank_multi в rerank_row")
+    if args.n1a and args.ours_gap_beta and not args.n1_joint:
+        ap.error("--n1a с --ours-gap-beta требует --n1-joint: N1-GAP-GUARD оставляет прокси только при конечном ICE, "
+                 "complement v15 — только без него; вместе — пусто")
+    if args.n1a and not Path(args.n1a).is_file():
+        ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
+                 "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
     if (args.pseudo or args.bench) and args.dump_keys is None:
         args.dump_keys = PSEUDO_DUMP_KEYS[0]
     if args.no_e1 and args.base_src is None:
@@ -4081,6 +4490,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(f"MSNet scores (multi-spectrum bi-encoder trained against hard isomer decoys) as an extra "
                      f"same-formula re-scorer next to GLACIER, weight {args.msnet_lam}")
     notes += patch_l0(nb, args)                 # шаг 0 комбинатора изомеров; без флагов — ничего
+    if args.n1a:                                # N1A (+ челленджер): после patch_l0 — m-линия правит его GLC_GL_NEW
+        notes += patch_n1(nb, args)
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -4208,6 +4619,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         if args.e2_banks:                       # E2-BANKS: наши банки кандидатов, их источники и лицензии
             attribution = [_subst(attribution[0], [(E2_DEPTH_ATTR_AT, E2BANKS_ATTR.replace("__KERNEL__", args.e2_banks)
                                                     + E2_DEPTH_ATTR_AT)])]
+        if args.n1a:                            # N1A / челленджер: авторы и лицензии — перед пунктом ICEBERG / GLACIER
+            attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, n1_attr(args) + ATTRIBUTION_E1_AT)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -4300,6 +4713,8 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; банки E2 — наш кернел ({args.e2_banks})" if args.e2_banks else "")
           + ("; модели — H (банк E1 и PubChem)" if args.holdout_models else "")
           + (f"; БЕНЧМАРК {args.bench}" if args.bench else "")
+          + (f"; N1A ({'челленджер' if args.n1_joint else 'complement v15'}{', gap guard' if args.ours_gap_beta else ''}"
+             + (f", бюджет {args.n1_budget} с" if args.n1_budget is not None else "") + ")" if args.n1a else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 
