@@ -4556,3 +4556,20 @@ def test_pseudo_ident_cell_records():
     assert g["metric_identity"] is g["_pseudo_ident"]
     assert g["metric_identity"]("a") == ("a", ()) and g["metric_identity"]("bad") is None
     assert g["PSEUDO_IDENT"] == {"a": ("a", ()), "bad": None}
+
+
+# ---- --ice-budget / --gl-budget: бюджеты ICE / GLACIER скрытого теста -------------------------------------------------
+def test_ice_gl_budget():
+    """Меняются ровно две строки бюджетов (ячейка настройки и ячейка ICE/GLACIER), остальное как у m7; с --bench и вне
+    1…21600 с — ошибка разбора."""
+    nb0, _ = _build(M7)
+    nb, _ = _build(M7 + ["--ice-budget", "14400", "--gl-budget", "7200"])
+    c0, c1 = _code(nb0), _code(nb)
+    diff = [(a, b) for a, b in zip(c0, c1) if a != b]
+    assert len(c0) == len(c1) and len(diff) == 2
+    assert "TOPN, ICE_LAM, ICE_BUDGET, ICE_PC = 60, 1.0, 14400, True\n" in diff[0][1]
+    assert "changed_vs_ice_top1=0), 1.0, 7200\n" in diff[1][1]
+    for bad in (["--ice-budget", "0"], ["--gl-budget", "30000"],
+                ["--ice-budget", "9000", "--bench", "kratosyan/casmi-bench", "--holdout-models", "--e2-nofp-ours"]):
+        with pytest.raises(SystemExit):
+            _args(M7 + bad)

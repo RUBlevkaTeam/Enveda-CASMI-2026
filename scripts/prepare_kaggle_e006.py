@@ -3516,6 +3516,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--e2-nofp-ours", nargs="?", const=E2NOFP_OURS_KERNEL, default=None, metavar="KERNEL",
                     help="с --e2-nofp: nofp-ранкер Engine 2 на наших строках sim_rank_rows_nofp_ours.npz выхода KERNEL "
                          f"(по умолчанию {E2NOFP_OURS_KERNEL}) вместо строк megayak (датасет отключается)")
+    ap.add_argument("--ice-budget", type=int, default=None, metavar="S",
+                    help="бюджет ICE на скрытом тесте, с (E006: 5400): прогон ~1.5–3 ч из 9 — потолок можно поднять, "
+                         "чтобы покрытие ICE не зависело от скорости машины (m10a 0.384 после медленного коммита)")
+    ap.add_argument("--gl-budget", type=int, default=None, metavar="S", help="бюджет GLACIER, с (E006: 4000)")
     ap.add_argument("--dump-keys", choices=PSEUDO_DUMP_KEYS, default=None,
                     help="ключи SMILES дампа --pseudo / --bench: offline (по умолчанию: в ядре только даровые, прочие — "
                          "scripts/pseudo_keys.py) или kernel (все в ядре, медленно)")
@@ -3649,6 +3653,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error(f"--e2-nofp-ours: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
     if args.dump_keys is not None and not (args.pseudo or args.bench):
         ap.error("--dump-keys — только с --pseudo или --bench (дамп)")
+    if (args.ice_budget is not None or args.gl_budget is not None) and args.bench:
+        ap.error("--ice-budget / --gl-budget — не с --bench (бюджеты бенчмарка — по его размеру)")
+    for name, v in (("--ice-budget", args.ice_budget), ("--gl-budget", args.gl_budget)):
+        if v is not None and not 0 < v <= 6 * 3600:
+            ap.error(f"{name}: 1…21600 с: {v}")
     if (args.pseudo or args.bench) and args.dump_keys is None:
         args.dump_keys = PSEUDO_DUMP_KEYS[0]
     if args.no_e1 and args.base_src is None:
@@ -3851,6 +3860,12 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.pseudo or args.bench:               # K3: итоговый сабмит — после rank2 и FILL; бенчмарк: копия train — прочь
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": (PSEUDO_DUMP_FINAL + (BENCH_CLEANUP if args.bench else "")).splitlines(keepends=True)})
+    if args.ice_budget is not None:             # бюджеты ICE / GLACIER скрытого теста (коммит-прогон: smoke, свой бюджет)
+        patch_cell(nb, BENCH_ICE_AT, [(BENCH_ICE_AT, BENCH_ICE_AT.replace(", 5400, ", f", {args.ice_budget}, "))])
+        notes.append(f"ICE budget {args.ice_budget} s instead of 5400 s (coverage must not depend on machine speed)")
+    if args.gl_budget is not None:
+        patch_cell(nb, BENCH_GL_AT, [(BENCH_GL_AT, BENCH_GL_AT.replace(", 1.0, 4000\n", f", 1.0, {args.gl_budget}\n"))])
+        notes.append(f"GLACIER budget {args.gl_budget} s instead of 4000 s")
     if args.robust:                             # после всех ячеек: rank2 уже на месте, встроенный код окончательный
         notes += patch_robust(nb)
     attribution = []
