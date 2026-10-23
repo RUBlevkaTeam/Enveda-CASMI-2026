@@ -13,7 +13,9 @@
   --stage data --banks KERNEL → artifacts/kaggle/pvfp_data_ob: <user>/casmi-pvfp-data-ob (E2-BANKS) — то же, но COCONUT и
                   fp_bits — из выхода нашего кернела банков KERNEL (scripts/prepare_kaggle_banks.py, по умолчанию
                   <user>/KERNEL), без prvsiyan/coconut-casmi26-candidates; ChEBI / LIPID MAPS в пул не идут (их добавляют
-                  строки e2rows); сверка info.json с манифестом банков, справка pvfp/e2banks_ref.json (sha256 манифеста).
+                  строки e2rows); до сборки — sha256 файлов банков = манифесту, после — сверка info.json с манифестом,
+                  справка pvfp/e2banks_ref.json: banks_key (scripts/e2banks_key.py — sha256 файлов банков и nbits; его
+                  сверяют шарды e2rows) и sha256 манифеста (только для сведения).
                   Новый слаг: casmi-pvfp-data не перезаписывается (его выход — вход прежних кернелов).
   --stage train → artifacts/kaggle/pvfp_train: GPU-кернел <user>/casmi-pvfp-train (T4×2, ~2 ч): single (merge_p 0)
                   и merged (merge_p 0.6) параллельно, по модели на карту → /kaggle/working/fp_single_ours.pt,
@@ -55,6 +57,7 @@ import shutil
 from pathlib import Path
 
 import build_e2_banks as EB
+import e2banks_key as BK
 from casmi import config
 
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
@@ -143,8 +146,10 @@ def log(msg):
     print(f"[{time.time() - T0:6.0f}s] {msg}", flush=True)
 '''
 
-# E2-BANKS (--banks): до DATA_BODY — сторонних банков во входах нет, COCONUT и fp_bits — только из выхода кернела банков;
-# после — info.json сверяется с манифестом банков, справка e2banks_ref.json (её sha256 манифеста сверяют шарды e2rows)
+# E2-BANKS (--banks): до DATA_BODY — сторонних банков во входах нет, COCONUT и fp_bits — только из выхода кернела
+# банков, sha256 файлов банков = манифесту; после — info.json сверяется с манифестом банков, справка e2banks_ref.json
+# (её banks_key сверяют шарды e2rows). banks_key — e2banks_key (BK.BANKS_KEY_SRC, тот же текст в шардах и ячейке
+# E2-BANKS ноутбука)
 BANKS_DATA_HEAD = r'''
 import hashlib
 
@@ -156,6 +161,7 @@ def _sha256f(p):
             h.update(b)
     return h.hexdigest()
 
+''' + BK.BANKS_KEY_SRC + r'''
 
 # E2-BANKS: COCONUT и fp_bits — только из выхода нашего кернела банков; сторонних банков во входах нет
 _third = sorted({h for s in CFG["banks_dropped"] for pat in ("{i}/{s}", "{i}/*/{s}", "{i}/*/*/{s}")
@@ -167,16 +173,21 @@ BANKS = os.path.dirname(_man[0])
 assert CFG["banks"].split("/")[1] in BANKS.split(os.sep), (BANKS, CFG["banks"])
 _h = sorted(glob.glob(f"{INPUT}/**/coco_fp.npy", recursive=True))
 assert _h == [os.path.join(BANKS, "coco_fp.npy")], f"coco_fp.npy во входах: {_h}"
-log(f"банки Engine 2: {BANKS}")
+# ключ банков — по sha256 файлов и nbits (изменчивые поля манифеста в него не входят); файлы = манифесту — до сборки
+_m = json.load(open(_man[0]))
+BANKS_KEY = e2banks_key(_m)
+_bad = [f for f, r in _m["files"].items() if _sha256f(os.path.join(BANKS, f)) != r["sha256"]]
+assert not _bad, f"sha256 банков ≠ манифесту: {_bad}"
+log(f"банки Engine 2: {BANKS}, banks_key {BANKS_KEY}")
 '''
 BANKS_DATA_TAIL = r'''
-_m = json.load(open(_man[0]))
 _info = json.load(open(os.path.join(out, "info.json")))
 assert (_info["pool_coconut"] == _m["coco"]["rows"] and _info["pool_bio"] == 0 and _info["nbits"] == _m["nbits"]
         and _info["pool_train_fp"] == _m["train"]["valid_structures"]), \
     ("pvfp ≠ банкам", {k: _info.get(k) for k in ("pool", "pool_coconut", "pool_bio", "pool_train_fp", "nbits")})
-_ref = dict(kernel=CFG["banks"], dir=BANKS, manifest_sha256=_sha256f(_man[0]), coco_rows=_m["coco"]["rows"],
-            nbits=_m["nbits"], pool=_info["pool"], pool_train_fp=_info["pool_train_fp"])
+# справка для шардов e2rows: сверяют banks_key; manifest_sha256 — только для сведения (меняется при перезапуске банков)
+_ref = dict(kernel=CFG["banks"], dir=BANKS, banks_key=BANKS_KEY, manifest_sha256=_sha256f(_man[0]),
+            coco_rows=_m["coco"]["rows"], nbits=_m["nbits"], pool=_info["pool"], pool_train_fp=_info["pool_train_fp"])
 with open(os.path.join(out, "e2banks_ref.json"), "w") as f:
     json.dump(_ref, f, indent=1)
 log(f"e2banks_ref.json: {_ref}")
@@ -525,8 +536,8 @@ def main(argv=None) -> None:
                        banks_manifest=EB.MANIFEST, banks_dropped=list(EB.THIRD_PARTY_DIRS))
             doc = ("Данные FPNet prvsiyan (WP8a) на наших банках Engine 2 (E2-BANKS), Kaggle CPU: build_pv_fpdata.py "
                    f"(встроен) → /kaggle/working/pvfp; COCONUT и fp_bits — выход {ref} (scripts/build_e2_banks.py), "
-                   "сверка с его манифестом → pvfp/e2banks_ref.json. Собран scripts/prepare_kaggle_pvfp.py --stage data "
-                   "--banks.")
+                   "сверка с его манифестом (sha256 файлов) → pvfp/e2banks_ref.json (banks_key: файлы банков и nbits). "
+                   "Собран scripts/prepare_kaggle_pvfp.py --stage data --banks.")
             meta = {"id": f"{u}/{slug}", "title": slug, "enable_gpu": False,
                     "dataset_sources": [f"{u}/casmi-static", f"{u}/casmi-gen-data", f"{u}/rdkit-wheel", RDKIT_DS],
                     "competition_sources": [COMPETITION], "kernel_sources": [f"{u}/{args.base_kernel}", ref]}

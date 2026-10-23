@@ -21,6 +21,7 @@ torch = pytest.importorskip("torch")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import build_e2_banks as EB  # noqa: E402
 import build_pv_fpdata as B  # noqa: E402
+import e2banks_key as BK  # noqa: E402
 import prepare_kaggle_pvfp as K  # noqa: E402
 from rdkit import Chem  # noqa: E402
 
@@ -307,6 +308,7 @@ def test_kernel_builders_banks(tmp_path):
     assert cfg["banks"] == "u/casmi-e2banks" and cfg["banks_manifest"] == EB.MANIFEST and not cfg["bio"]
     assert cfg["banks_dropped"] == list(EB.THIRD_PARTY_DIRS) and "e2banks_ref.json" in run
     assert run.index(K.BANKS_DATA_HEAD) < run.index(K.DATA_BODY) < run.index(K.BANKS_DATA_TAIL)
+    assert run.count(BK.BANKS_KEY_SRC) == 1 and run.index(BK.BANKS_KEY_SRC) < run.index(K.DATA_BODY)   # ключ банков
     K.main(["--user", "u", "--stage", "data", "--root", str(tmp_path), "--banks", "kartu72/casmi-e2banks", "--slug",
             "casmi-pvfp-data-ob2"])
     assert json.loads((tmp_path / "pvfp_data_ob2" / "kernel-metadata.json").read_text())["kernel_sources"][-1] == \
@@ -325,16 +327,23 @@ def test_kernel_builders_banks(tmp_path):
 
 def test_data_kernel_on_banks_cpu(world, tmp_path):
     """run.py кернела данных --banks на CPU: банк — настоящий выход build_e2_banks (train мира + синтетические источники)
-    в раскладке выхода кернела, COCONUT prvsiyan во входах нет → пул = банк COCONUT ∪ train, справка e2banks_ref.json."""
+    в раскладке выхода кернела, COCONUT prvsiyan во входах нет → пул = банк COCONUT ∪ train, справка e2banks_ref.json.
+    Ключ справки — banks_key (sha256 файлов банков и nbits): манифест перезапуска кернела банков с теми же файлами (другие
+    created_utc и даты / ETag источников) даёт тот же ключ, sha256 манифеста — только для сведения; файл банка ≠
+    манифесту — отказ до сборки."""
     import shutil
 
-    from helpers import write_bank_sources
+    from helpers import banks_key_ref, manifest_rerun, write_bank_sources
     d = world["dir"]
     inp = tmp_path / "in"
     bd = inp / "notebooks" / "u" / "casmi-e2banks"
     src = write_bank_sources(tmp_path / "src", [s for s, _ in TRAIN_SMI])
     man = EB.main(["--train", str(d / "train.parquet"), "--coconut", str(src["coconut"]), "--chebi", str(src["chebi"]),
                    "--lmsd", str(src["lmsd"]), "--out", str(bd), "--jobs", "1"])
+    m0 = json.loads((bd / EB.MANIFEST).read_text())             # манифест текущего build_e2_banks.py (как у версии 1)
+    key0, sha0 = banks_key_ref(m0), hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest()
+    assert BK.e2banks_key(m0) == BK.e2banks_key(man) == key0 and "created_utc" in m0
+    (bd / EB.MANIFEST).write_text(json.dumps(manifest_rerun(m0), indent=1, ensure_ascii=False))   # перезапуск банков
     (inp / "comp").mkdir()
     for f in ("train.parquet", "structures.parquet", "splits__npx.parquet"):
         shutil.copy(d / f, inp / "comp" / f)
@@ -351,7 +360,8 @@ def test_data_kernel_on_banks_cpu(world, tmp_path):
     ref = json.loads((out / "e2banks_ref.json").read_text())
     assert info["pool_coconut"] == man["coco"]["rows"] > 0 and info["pool_bio"] == 0 and info["nbits"] == 6930
     assert info["pool_train_fp"] == man["train"]["valid_structures"] == len(TRAIN_SMI)
-    assert ref["manifest_sha256"] == hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest()
+    assert ref["banks_key"] == key0 and "banks_key" in r.stdout            # тот же ключ, что у исходного манифеста
+    assert ref["manifest_sha256"] == hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest() != sha0   # справочно
     assert ref["kernel"] == "u/casmi-e2banks" and ref["dir"] == str(bd) and ref["pool"] == info["pool"]
     # COCONUT prvsiyan во входах — отказ до сборки
     (inp / "datasets" / "prvsiyan" / "coconut-casmi26-candidates").mkdir(parents=True)
@@ -359,6 +369,15 @@ def test_data_kernel_on_banks_cpu(world, tmp_path):
     r = subprocess.run([sys.executable, str(kroot / "pvfp_data_ob" / "run.py")], env=env, capture_output=True, text=True,
                        cwd=tmp_path)
     assert r.returncode != 0 and "сторонние банки" in r.stderr and not (tmp_path / "w2" / "pvfp" / "info.json").exists()
+    # файл банка ≠ манифесту (другой снимок без нового манифеста) — отказ до сборки
+    (inp / "datasets" / "prvsiyan" / "coconut-casmi26-candidates").rmdir()
+    with open(bd / "bio_meta.pkl", "ab") as f:
+        f.write(b"\0")
+    env = dict(env, PVFP_WORKING=str(tmp_path / "w3"))
+    r = subprocess.run([sys.executable, str(kroot / "pvfp_data_ob" / "run.py")], env=env, capture_output=True, text=True,
+                       cwd=tmp_path)
+    assert r.returncode != 0 and "sha256 банков ≠ манифесту: ['bio_meta.pkl']" in r.stderr
+    assert not (tmp_path / "w3" / "pvfp" / "info.json").exists()
 
 
 # Сборки по умолчанию (casmi-pvfp-train, -hold0): задания — ровно как у сборщика HEAD (обучение прежнее), байты run.py

@@ -21,9 +21,11 @@ megayak, Apache-2.0), без изменений. Датасет кода не н
     (scripts/prepare_kaggle_banks.py: coco_* + fp_bits + bio_* + e2banks_manifest.json) вместо prvsiyan / sergiomalv;
     данные — кернел pvfp, собранный на них же (--data-kernel casmi-pvfp-data-ob: prepare_kaggle_pvfp.py --banks).
     Шард (BANKS_BODY) проверяет: сторонних банков во входах нет, coco_fp / bio_fp — только из банка, sha256 файлов =
-    манифесту, ширина = --banks-nbits, pvfp/e2banks_ref.json — тот же манифест; справка e2rows_banks_s<k>.json (sha256
-    манифеста) — в выход. Сборка сверяет справки шардов (один манифест) → e2rows_banks.json, его сверяет ячейка E2-BANKS
-    ноутбука (prepare_kaggle_e006.py --e2-banks).
+    манифесту, ширина = --banks-nbits, banks_key pvfp/e2banks_ref.json = banks_key банков; справка
+    e2rows_banks_s<k>.json (banks_key; sha256 манифеста — только для сведения) — в выход. banks_key —
+    scripts/e2banks_key.py: sha256 файлов банков и nbits, без изменчивых полей манифеста (повторный прогон кернела банков
+    с теми же файлами — тот же ключ). Сборка сверяет справки шардов (один banks_key; справка без него — отказ) →
+    e2rows_banks.json, его banks_key сверяет ячейка E2-BANKS ноутбука (prepare_kaggle_e006.py --e2-banks).
   Сверка данных: meta.data holdout-моделей ↔ pvfp/info.json (e2_rows.py run падает при расхождении; в --extra можно
   передать --allow-data-mismatch). Класс 1 enveda-запросов — --extra "--enveda-class1 lib" для A/B (по умолчанию query).
 Выход шарда: e2rows_s<k>_p<NNN>.npz + .groups.parquet, e2rows_s<k>.json (переписывается после каждой части: partial).
@@ -55,6 +57,7 @@ from pathlib import Path
 import pandas as pd
 
 import build_e2_banks as EB
+import e2banks_key as BK
 from casmi import config
 from casmi import e2rows as R
 
@@ -165,7 +168,8 @@ if CFG["bio"]:
 log("готово")
 '''
 
-# E2-BANKS (--banks): между COMMON и SHARD_BODY шарда / перед MERGE_BODY сборки
+# E2-BANKS (--banks): между COMMON и SHARD_BODY шарда / перед MERGE_BODY сборки. Банки сверяются по banks_key —
+# e2banks_key (BK.BANKS_KEY_SRC, тот же текст в кернеле pvfp-data-ob и ячейке E2-BANKS ноутбука), не по sha256 манифеста
 BANKS_BODY = r'''
 import hashlib
 
@@ -177,9 +181,12 @@ def sha256f(p):
             h.update(b)
     return h.hexdigest()
 
+''' + BK.BANKS_KEY_SRC + r'''
 
 # E2-BANKS: банки Engine 2 — только выход CFG["banks"] (coco_* + fp_bits + bio_* + манифест), сторонних нет; данные
-# pvfp собраны на этих же банках (pvfp/e2banks_ref.json); справка шарда — e2rows_banks_s<k>.json (её сверяет сборка)
+# pvfp собраны на этих же банках (banks_key pvfp/e2banks_ref.json); справка шарда — e2rows_banks_s<k>.json (её сверяет
+# сборка). banks_key — sha256 файлов банков и nbits: изменчивые поля манифеста (created_utc, даты / ETag источников) в
+# него не входят, так что перезапуск кернела банков с теми же файлами цепочку не рвёт, а другие файлы — отказ
 _third = sorted({h for s in CFG["banks_dropped"] for pat in ("{i}/{s}", "{i}/*/{s}", "{i}/*/*/{s}")
                  for h in glob.glob(pat.format(i=INPUT, s=s)) if os.path.isdir(h)})
 assert not _third, f"подключены сторонние банки Engine 2: {_third}"
@@ -191,15 +198,20 @@ for _f in ("coco_fp.npy", "bio_fp.npy"):
     _h = sorted(glob.glob(f"{INPUT}/**/{_f}", recursive=True))
     assert _h == [os.path.join(banks, _f)], f"{_f} во входах: {_h}"
 manifest = json.load(open(_man[0]))
+banks_key = e2banks_key(manifest)
 _bad = [f for f, r in manifest["files"].items() if sha256f(os.path.join(banks, f)) != r["sha256"]]
 assert not _bad, f"sha256 банков ≠ манифесту: {_bad}"
 assert manifest["nbits"] == CFG["banks_nbits"], (manifest["nbits"], CFG["banks_nbits"])
 _pv = up2(one("ds/spec.npz", lambda p: os.path.exists(os.path.join(up2(p), "pool_fp.npy"))))
 _ref = json.load(open(os.path.join(_pv, "e2banks_ref.json")))
 _info = json.load(open(os.path.join(_pv, "info.json")))
-banks_rec = dict(kernel=CFG["banks"], dir=banks, manifest_sha256=sha256f(_man[0]), nbits=manifest["nbits"],
-                 coco_rows=manifest["coco"]["rows"], bio_rows=manifest["bio"]["rows"], pvfp=_pv)
-assert _ref["manifest_sha256"] == banks_rec["manifest_sha256"], f"pvfp собраны на других банках: {_ref}"
+banks_rec = dict(kernel=CFG["banks"], dir=banks, banks_key=banks_key, manifest_sha256=sha256f(_man[0]),
+                 nbits=manifest["nbits"], coco_rows=manifest["coco"]["rows"], bio_rows=manifest["bio"]["rows"],
+                 pvfp=_pv)
+assert _ref.get("banks_key"), ("pvfp/e2banks_ref.json без banks_key: данные собраны прежним кернелом pvfp-data-ob "
+                               "(сверка по sha256 манифеста) — пересоберите его (prepare_kaggle_pvfp.py --banks): "
+                               f"{_ref}")
+assert _ref["banks_key"] == banks_key, f"pvfp собраны на других банках (banks_key {banks_key}): {_ref}"
 assert (_info["pool_coconut"] == banks_rec["coco_rows"] and _info["pool_bio"] == 0
         and _info["nbits"] == banks_rec["nbits"]), {k: _info.get(k) for k in ("pool_coconut", "pool_bio", "nbits")}
 with open(os.path.join(OUT, f"e2rows_banks_s{SHARD}.json"), "w") as f:
@@ -207,15 +219,22 @@ with open(os.path.join(OUT, f"e2rows_banks_s{SHARD}.json"), "w") as f:
 log("банки:", json.dumps(banks_rec, ensure_ascii=False))
 '''
 
+# сборка: один banks_key у всех шардов (sha256 их манифестов могут различаться — перезапуск кернела банков с теми же
+# файлами; в e2rows_banks.json — только для сведения); справка шарда без banks_key (прежний формат) — отказ
 BANKS_MERGE_BODY = r'''
 _bj = sorted(glob.glob(f"{INPUT}/**/e2rows_banks_s*.json", recursive=True))
 _b = {os.path.basename(p): json.load(open(p)) for p in _bj}
 assert len(_b) == N_SHARDS, f"справок о банках {len(_b)} ≠ {N_SHARDS}: {_bj}"
-_sha = {v["manifest_sha256"] for v in _b.values()}
-assert len(_sha) == 1 and all(v["kernel"] == BANKS for v in _b.values()), f"шарды на разных банках: {_b}"
+_old = sorted(k for k, v in _b.items() if not v.get("banks_key"))
+assert not _old, (f"справки шардов без banks_key: {_old} — шарды собраны прежним prepare_kaggle_e2rows.py (сверка по "
+                  "sha256 манифеста); пересоберите шарды (--banks)")
+_key = {v["banks_key"] for v in _b.values()}
+assert len(_key) == 1 and all(v["kernel"] == BANKS for v in _b.values()), f"шарды на разных банках: {_b}"
+_key = _key.pop()
+_msha = sorted({str(v.get("manifest_sha256")) for v in _b.values()})      # для сведения
 with open(os.path.join(OUT, "e2rows_banks.json"), "w") as f:
-    json.dump(dict(kernel=BANKS, manifest_sha256=_sha.pop(), shards=_b), f, indent=1, ensure_ascii=False)
-log("банки шардов:", BANKS)
+    json.dump(dict(kernel=BANKS, banks_key=_key, manifest_sha256=_msha, shards=_b), f, indent=1, ensure_ascii=False)
+log("банки шардов:", BANKS, "| banks_key", _key)
 '''
 
 MERGE_BODY = r'''

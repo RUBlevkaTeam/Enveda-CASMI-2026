@@ -14,6 +14,7 @@ meta.args и meta.data (счётчики info.json) как у кернела cas
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import pathlib
@@ -46,6 +47,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_e2_banks as EB  # noqa: E402
 import build_pv_fpdata as B  # noqa: E402
+import e2banks_key as BK  # noqa: E402
 import prepare_kaggle_e2rows as K  # noqa: E402
 
 E006_NAME = "casmi26-e006-window-40-ice-fallback-true.ipynb"
@@ -745,10 +747,12 @@ def test_kernel_builder_banks(tmp_path):
         assert cfg == dict(fold=None, bio=True, coco_check=True, banks="u/casmi-e2banks", banks_nbits=6930,
                            banks_dropped=list(EB.THIRD_PARTY_DIRS), banks_manifest=EB.MANIFEST)
         assert "e2rows_banks_s" in run and run.index(K.BANKS_BODY) < run.index(K.SHARD_BODY)
+        assert run.count(BK.BANKS_KEY_SRC) == 1 and run.index(BK.BANKS_KEY_SRC) < run.index(K.SHARD_BODY)
         assert "банки Engine 2 — u/casmi-e2banks" in run and "'--no-fp'" not in _const(run, "RUN_ARGS")
         assert "--banks" in _const(run, "BUILD_ARGV") and "--root" not in _const(run, "BUILD_ARGV")
     mrun = (tmp_path / "casmi-e2rows" / "run.py").read_text()
     assert _const(mrun, "BANKS") == "u/casmi-e2banks" and mrun.index(K.BANKS_MERGE_BODY) < mrun.index(K.MERGE_BODY)
+    assert "e2banks_key" not in mrun                    # сборка сверяет banks_key справок шардов, манифест не читает
     K.main(base + ["--root", str(tmp_path / "mo")] + BANKS_ARGS + ["--merge-only"])
     assert _const((tmp_path / "mo" / "casmi-e2rows" / "run.py").read_text(), "BANKS") == "u/casmi-e2banks"
     assert not (tmp_path / "mo" / "casmi-e2rows-s0").exists()
@@ -771,9 +775,13 @@ def _sha(p) -> str:
     return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 
 
-def _banks_inputs(world, root, third=False) -> tuple[pathlib.Path, str]:
+def _banks_inputs(world, root, third=False, ref="rerun") -> tuple[pathlib.Path, dict]:
     """/kaggle/input шарда на банках: соревнование, выход кернела банков notebooks/u/casmi-e2banks (COCONUT и bio
-    синтетического мира + манифест EB.file_record), данные pvfp со справкой e2banks_ref.json (sha256 манифеста)."""
+    синтетического мира + манифест EB.file_record с изменчивыми полями), данные pvfp со справкой e2banks_ref.json.
+    ref — справка pvfp: 'rerun' — pvfp собран на перезапуске кернела банков с теми же файлами (другой sha256 манифеста,
+    тот же banks_key), 'other' — на банках с другим файлом (другой banks_key), 'old' — прежний формат (только sha256 того
+    же манифеста). → (вход, {man, msha, key, ref — справка pvfp})."""
+    from helpers import manifest_file_changed, manifest_rerun
     inp = root / "in"
     shutil.copytree(world["comp"], inp / "comp")
     bd = inp / "notebooks" / "u" / "casmi-e2banks"
@@ -784,61 +792,87 @@ def _banks_inputs(world, root, third=False) -> tuple[pathlib.Path, str]:
         shutil.copy(world["bio"] / f, bd / f)
     info = json.loads((world["pvfp"] / "info.json").read_text())
     man = dict(format=EB.FORMAT, nbits=NBITS, coco=dict(rows=len(COCONUT)), bio=dict(rows=len(BIO)),
-               train=dict(valid_structures=info["pool_train_fp"]), files={f: EB.file_record(bd / f) for f in EB.BANK_FILES})
+               train=dict(valid_structures=info["pool_train_fp"]), files={f: EB.file_record(bd / f) for f in EB.BANK_FILES},
+               sources=dict(lmsd=dict(sha256="a" * 64, downloaded_utc="2026-10-23T10:00:00Z", last_modified=None)),
+               created_utc="2026-10-23T10:30:00Z")
     (bd / EB.MANIFEST).write_text(json.dumps(man))
-    msha = _sha(bd / EB.MANIFEST)
+    msha, key = _sha(bd / EB.MANIFEST), BK.e2banks_key(man)
     shutil.copytree(world["pvfp"].parent, inp / "pvfp-data")
-    (inp / "pvfp-data" / "pvfp" / "e2banks_ref.json").write_text(json.dumps(dict(kernel="u/casmi-e2banks",
-                                                                                  manifest_sha256=msha)))
+    ref_man = manifest_rerun(man) if ref == "rerun" else manifest_file_changed(man) if ref == "other" else man
+    rec = dict(kernel="u/casmi-e2banks", manifest_sha256=hashlib.sha256(json.dumps(ref_man).encode()).hexdigest())
+    if ref != "old":
+        rec["banks_key"] = BK.e2banks_key(ref_man)
+    (inp / "pvfp-data" / "pvfp" / "e2banks_ref.json").write_text(json.dumps(rec))
     if third:
         (inp / "datasets" / "prvsiyan" / "coconut-casmi26-candidates").mkdir(parents=True)
-    return inp, msha
+    return inp, dict(man=man, msha=msha, key=key, ref=rec)
+
+
+def _run_kernel(script, inp, out, tmp, cwd):
+    """run.py кернела на подставном /kaggle/input (E2_INPUT / E2_OUT / E2_TMP)."""
+    env = dict(os.environ, E2_INPUT=str(inp), E2_OUT=str(out), E2_TMP=str(tmp))
+    return subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True, cwd=cwd)
 
 
 def test_kernels_run_locally_banks(world, tmp_path):
-    """run.py шардов --banks и сборки на синтетике: банки — выход кернела (не датасеты), справки шардов → e2rows_banks.json
-    с одним sha256 манифеста; сторонний банк во входах — отказ шарда."""
+    """run.py шардов --banks и сборки на синтетике: банки — выход кернела (не датасеты), сверка по banks_key (sha256
+    файлов банков и nbits). Перезапуск кернела банков с теми же файлами (другие created_utc / даты источников, другой
+    sha256 манифеста) цепочку не рвёт: pvfp собран на одном прогоне банков, шард 0 — на другом, шард 1 — на третьем, а
+    e2rows_banks.json — один banks_key. Другой файл банков — отказ шарда (pvfp) и сборки (шард); справки прежнего формата
+    (только sha256 манифеста) — отказ с понятным текстом; сторонний банк во входах — отказ шарда."""
+    from helpers import banks_key_ref, manifest_rerun
     kroot = tmp_path / "k"
     K.main(["--user", "u", "--root", str(kroot), "--e006-src", str(SRC), "--shards", "2", "--n-queries", "50",
             "--hours", "1", "--no-pseudo", "--merge", "--extra", "--workers 1 --part-size 2", "--merge-args",
             "--cv 2 --cv-iter 5", "--banks-nbits", str(NBITS)] + BANKS_ARGS)
-    inp, msha = _banks_inputs(world, tmp_path)
+    inp, t = _banks_inputs(world, tmp_path)
+    assert t["ref"]["manifest_sha256"] != t["msha"] and t["ref"]["banks_key"] == t["key"] == banks_key_ref(t["man"])
+    bd = inp / "notebooks" / "u" / "casmi-e2banks"
     minp = tmp_path / "merge_in"
     minp.mkdir()
+    msha = []
     for k in range(2):
+        if k == 1:                                       # шард 1 — на ещё одном прогоне кернела банков (те же файлы)
+            (bd / EB.MANIFEST).write_text(json.dumps(manifest_rerun(t["man"], "s1"), indent=1))
+        msha.append(_sha(bd / EB.MANIFEST))
         o = tmp_path / f"out_s{k}"
-        env = dict(os.environ, E2_INPUT=str(inp), E2_OUT=str(o), E2_TMP=str(tmp_path / f"tmp_s{k}"))
-        r = subprocess.run([sys.executable, str(kroot / f"casmi-e2rows-s{k}" / "run.py")], env=env, capture_output=True,
-                           text=True, cwd=tmp_path)
+        r = _run_kernel(kroot / f"casmi-e2rows-s{k}" / "run.py", inp, o, tmp_path / f"tmp_s{k}", tmp_path)
         assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-4000:]
         assert "банки:" in r.stdout and f"fp_bits COCONUT = биты пула: {NBITS}" in r.stdout and "готово" in r.stdout
         rec = json.loads((o / f"e2rows_banks_s{k}.json").read_text())
-        assert rec["manifest_sha256"] == msha and rec["kernel"] == "u/casmi-e2banks" and rec["nbits"] == NBITS
+        assert rec["banks_key"] == t["key"] and rec["manifest_sha256"] == msha[k]       # sha256 манифеста — справочно
+        assert rec["kernel"] == "u/casmi-e2banks" and rec["nbits"] == NBITS
         sj = json.loads((o / f"e2rows_s{k}.json").read_text())
         assert not sj["fp"] and sj["pool"]["n_bio"] == 3 and "casmi-e2banks" in sj["pool"]["bio"].split("/")
         shutil.copytree(o, minp / o.name)
-    env = dict(os.environ, E2_INPUT=str(minp), E2_OUT=str(tmp_path / "out_m"), E2_TMP=str(tmp_path / "tmp_m"))
-    r = subprocess.run([sys.executable, str(kroot / "casmi-e2rows" / "run.py")], env=env, capture_output=True,
-                       text=True, cwd=tmp_path)
+    assert msha[0] == t["msha"] and len({t["ref"]["manifest_sha256"], *msha}) == 3   # три манифеста, один banks_key
+    r = _run_kernel(kroot / "casmi-e2rows" / "run.py", minp, tmp_path / "out_m", tmp_path / "tmp_m", tmp_path)
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-4000:]
     b = json.loads((tmp_path / "out_m" / "e2rows_banks.json").read_text())
-    assert b["manifest_sha256"] == msha and b["kernel"] == "u/casmi-e2banks"
+    assert b["banks_key"] == t["key"] and b["kernel"] == "u/casmi-e2banks" and b["manifest_sha256"] == sorted(msha)
     assert set(b["shards"]) == {"e2rows_banks_s0.json", "e2rows_banks_s1.json"}
     s = json.loads((tmp_path / "out_m" / "e2rows_summary.json").read_text())
     assert s["files"] == [R.NOFP] and set(json.loads((tmp_path / "out_m" / "e2rows_inputs.json").read_text())) == {
         "e2rows_s0.json", "e2rows_s1.json"}
-    # сборка: справка одного шарда — о других банках → отказ
-    (minp / "out_s1" / "e2rows_banks_s1.json").write_text(json.dumps(dict(rec, manifest_sha256="0" * 64)))
-    env = dict(env, E2_OUT=str(tmp_path / "out_m2"))
-    r = subprocess.run([sys.executable, str(kroot / "casmi-e2rows" / "run.py")], env=env, capture_output=True,
-                       text=True, cwd=tmp_path)
-    assert r.returncode != 0 and "шарды на разных банках" in r.stderr
-    # сторонний банк во входах шарда — отказ до симуляции
-    inp3, _ = _banks_inputs(world, tmp_path / "third", third=True)
-    env = dict(os.environ, E2_INPUT=str(inp3), E2_OUT=str(tmp_path / "out_t"), E2_TMP=str(tmp_path / "tmp_t"))
-    r = subprocess.run([sys.executable, str(kroot / "casmi-e2rows-s0" / "run.py")], env=env, capture_output=True,
-                       text=True, cwd=tmp_path)
-    assert r.returncode != 0 and "сторонние банки" in r.stderr and not (tmp_path / "out_t" / "e2rows_s0.json").exists()
+    # сборка: справка шарда 1 о банках с другим файлом (другой banks_key) → отказ; справка прежнего формата → отказ
+    p1 = minp / "out_s1" / "e2rows_banks_s1.json"
+    for i, (bad, match) in enumerate(((dict(rec, banks_key="0" * 64), "шарды на разных банках"),
+                                      ({k: v for k, v in rec.items() if k != "banks_key"},
+                                       "справки шардов без banks_key: ['e2rows_banks_s1.json']"))):
+        p1.write_text(json.dumps(bad))
+        r = _run_kernel(kroot / "casmi-e2rows" / "run.py", minp, tmp_path / f"out_m{i + 2}", tmp_path / "tmp_m",
+                        tmp_path)
+        assert r.returncode != 0 and match in r.stderr, r.stderr[-2000:]
+        assert not (tmp_path / f"out_m{i + 2}" / "e2rows_banks.json").exists()
+    # шард: pvfp собран на банках с другим файлом / справка pvfp прежнего формата / сторонний банк — отказ до симуляции
+    for ref, third, match in (("other", False, "pvfp собраны на других банках"),
+                              ("old", False, "pvfp/e2banks_ref.json без banks_key"),
+                              ("rerun", True, "сторонние банки")):
+        inp3, _ = _banks_inputs(world, tmp_path / f"bad_{ref}", third=third, ref=ref)
+        out3 = tmp_path / f"out_{ref}"
+        r = _run_kernel(kroot / "casmi-e2rows-s0" / "run.py", inp3, out3, tmp_path / f"tmp_{ref}", tmp_path)
+        assert r.returncode != 0 and match in r.stderr, r.stderr[-2000:]
+        assert not (out3 / "e2rows_s0.json").exists() and not (out3 / "e2rows_banks_s0.json").exists()
 
 
 # ------------------------------------------------------------------------------------------------ мелкие проверки

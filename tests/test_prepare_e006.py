@@ -30,6 +30,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import build_e2_banks as EB  # noqa: E402
+import e2banks_key as BK  # noqa: E402
 import prepare_kaggle_e006 as pk  # noqa: E402
 from prepare_kaggle_fusion import EXTRA_CODE, ours_runner_source  # noqa: E402
 
@@ -4699,7 +4700,11 @@ def test_e2_banks_rows_allowlist(tmp_path, capsys):
 def _e2banks_inputs(root, case="ok"):
     """/kaggle/input для ячейки E2-BANKS: выход кернела банков (notebooks/kratosyan/casmi-e2banks: настоящие заголовки
     .npy, meta, манифест EB.file_record), fp_bits.npy пула v2 (законно), выход кернела строк (e2rows_inputs.json,
-    e2rows_banks.json, файл строк) и подключённое по case."""
+    e2rows_banks.json с banks_key, файл строк) и подключённое по case. 'rerun' — строки посчитаны на другом прогоне
+    кернела банков с теми же файлами (другие created_utc / даты источников, другой sha256 манифеста); 'rows_other_banks'
+    — на банках с другим файлом (другой banks_key); 'rows_old_style' — справка строк прежнего формата (только sha256
+    того же манифеста)."""
+    from helpers import manifest_file_changed, manifest_rerun
     inp = root / "input"
     bd = inp / "notebooks" / "kratosyan" / "casmi-e2banks"
     bd.mkdir(parents=True)
@@ -4716,9 +4721,12 @@ def _e2banks_inputs(root, case="ok"):
             pickle.dump({"keys": [f"{p.upper()}{i:011d}"[:14] for i in range(n)], "smiles": ["C"] * n, "nbits": 6930}, f)
     man = {"format": EB.FORMAT, "nbits": 6930, "coco": {"rows": 3}, "bio": {"rows": 2},
            "fp_bits": {"rule_used": "legacy"}, "sources": {"coconut": {"release": "r", "url": "u", "sha256": "s", "x": 1}},
-           "files": {f: EB.file_record(bd / f) for f in EB.BANK_FILES if (bd / f).exists()}}
+           "files": {f: EB.file_record(bd / f) for f in EB.BANK_FILES if (bd / f).exists()},
+           "created_utc": "2026-10-23T10:30:00Z"}
     (bd / EB.MANIFEST).write_text(json.dumps(man))
     msha = hashlib.sha256((bd / EB.MANIFEST).read_bytes()).hexdigest()
+    rows_man = (manifest_rerun(man) if case == "rerun" else manifest_file_changed(man) if case == "rows_other_banks"
+                else man)                               # манифест банков, на которых посчитаны строки
     if case == "sha":
         np.save(bd / "coco_mass.npy", np.array([100.0, 101.0, 103.0]))
     if case == "clash":
@@ -4737,8 +4745,12 @@ def _e2banks_inputs(root, case="ok"):
     rd.mkdir(parents=True)
     (rd / "sim_rank_rows_nofp_ours.npz").write_bytes(b"x")
     if case != "no_rows_banks":
-        (rd / "e2rows_banks.json").write_text(json.dumps(dict(kernel=BANKS_REF, manifest_sha256="0" * 64 if case ==
-                                                              "rows_other_banks" else msha)))
+        rb = dict(kernel=BANKS_REF, manifest_sha256=[hashlib.sha256(json.dumps(rows_man).encode()).hexdigest()])
+        if case == "rows_old_style":                    # прежний формат: sha256 того же манифеста, banks_key нет
+            rb = dict(kernel=BANKS_REF, manifest_sha256=msha)
+        else:                                           # no_fp_bits: в манифесте нет файла — ключа нет (отказ раньше)
+            rb["banks_key"] = BK.e2banks_key(rows_man) if set(EB.BANK_FILES) <= set(rows_man["files"]) else "x" * 64
+        (rd / "e2rows_banks.json").write_text(json.dumps(rb))
     pool = dict(n=10, nbits=6930, unpacked=6930, n_bio=2, bio="/kaggle/input/notebooks/kratosyan/casmi-e2banks")
     if case == "rows_bio_path":
         pool["bio"] = "/kaggle/input/datasets/sergiomalv/casmi-chebi-lmsd-structures"
@@ -4747,7 +4759,7 @@ def _e2banks_inputs(root, case="ok"):
     if case == "unpacked":
         pool["unpacked"] = 6000
     (rd / "e2rows_inputs.json").write_text(json.dumps({f"e2rows_s{k}.json": {"pool": pool} for k in range(3)}))
-    return dict(inp=inp, bd=bd, rd=rd, msha=msha)
+    return dict(inp=inp, bd=bd, rd=rd, msha=msha, man=man, rows_man=rows_man)
 
 
 def _run_e2banks_cell(nb, t):
@@ -4761,26 +4773,96 @@ def _run_e2banks_cell(nb, t):
 
 @needs_src
 @pytest.mark.parametrize("case,match", [
-    ("ok", None), ("prvsiyan_coco", "сторонние"), ("sergiomalv", "сторонние"), ("prvsiyan_chebi", "сторонние"),
-    ("extra_coco", "файл во входах"), ("no_fp_bits", "файл"), ("width", "fp_bits|формат"), ("dtype", "формат"),
-    ("sha", "sha256"), ("clash", "find"), ("rows_other_banks", "других банках"), ("rows_bio_path", "пул строк"),
-    ("n_bio", "пул строк"), ("unpacked", "пул строк"), ("no_rows_banks", "справки")])
+    ("ok", None), ("rerun", None), ("prvsiyan_coco", "сторонние"), ("sergiomalv", "сторонние"),
+    ("prvsiyan_chebi", "сторонние"), ("extra_coco", "файл во входах"), ("no_fp_bits", "файл"), ("width", "fp_bits|формат"),
+    ("dtype", "формат"), ("sha", "sha256"), ("clash", "find"), ("rows_other_banks", "других банках"),
+    ("rows_old_style", "без banks_key"), ("rows_bio_path", "пул строк"), ("n_bio", "пул строк"),
+    ("unpacked", "пул строк"), ("no_rows_banks", "справки")])
 def test_e2_banks_cell(m12, case, match, tmp_path):
-    """Ячейка E2-BANKS на поддельном /kaggle/input: наши банки — E2_BANKS_INFO; сторонний банк, второй файл банка,
-    чужая ширина / dtype, файл ≠ манифесту, find-имя в выходе банков, строки nofp на других банках или с другим пулом,
-    нет справки строк — громкий assert."""
+    """Ячейка E2-BANKS на поддельном /kaggle/input: наши банки — E2_BANKS_INFO (banks_key; sha256 манифеста — справочно),
+    в том числе строки, посчитанные на другом прогоне кернела банков с теми же файлами (rerun: другой sha256 манифеста, тот
+    же banks_key); сторонний банк, второй файл банка, чужая ширина / dtype, файл ≠ манифесту, find-имя в выходе банков,
+    строки nofp на банках с другим файлом (другой banks_key) или с другим пулом, справка строк прежнего формата (только
+    sha256 манифеста, хоть и того же), нет справки строк — громкий assert."""
+    from helpers import banks_key_ref
     nb, _ = m12
     t = _e2banks_inputs(tmp_path, case)
     if match is None:
         g = _run_e2banks_cell(nb, t)
         info = g["E2_BANKS_INFO"]
         assert info["kernel"] == BANKS_REF and info["dir"] == str(t["bd"]) and info["manifest_sha256"] == t["msha"]
+        assert info["banks_key"] == banks_key_ref(t["man"]) == banks_key_ref(t["rows_man"])
+        assert (json.loads((t["rd"] / "e2rows_banks.json").read_text())["manifest_sha256"] != [t["msha"]]) == (
+            case == "rerun")
         assert info["rows"] == {"coco": 3, "bio": 2} and info["nbits"] == 6930 and info["fp_bits_rule"] == "legacy"
         assert set(info["sha256"]) == set(pk.E2BANKS_FILES) and info["sources"] == {
             "coconut": {"release": "r", "url": "u", "sha256": "s"}}
     else:
         with pytest.raises(AssertionError, match=match):
             _run_e2banks_cell(nb, t)
+
+
+def _bank_manifest() -> dict:
+    """Манифест банков в раскладке build_e2_banks.main (поля верхнего уровня, источники кернела банков с заголовками
+    скачивания, files[*] = file_record); значения синтетические."""
+    files = {f: {"sha256": hashlib.sha256(f.encode()).hexdigest(), "bytes": 100 + i}
+             for i, f in enumerate(EB.BANK_FILES)}
+    for f in ("coco_fp.npy", "bio_fp.npy"):
+        files[f].update(shape=[3, 867], dtype="|u1")
+    dl = dict(offline=False, last_modified="Tue, 01 Sep 2026 00:00:00 GMT", etag='"abc"', content_length="123",
+              final_url="https://example.org/f", downloaded_utc="2026-10-23T10:00:00Z", bytes=123, sha256="a" * 64)
+    return {"format": EB.FORMAT, "nbits": 6930, "raw_bits": EB.RAW_BITS, "fp_recipe": EB.FP_RECIPE,
+            "fp_bits": {"rule": EB.BITS_RULE, "rule_used": "legacy", "legacy_count": 6930, "nbits": 6930},
+            "train": {"rows": 10, "valid_structures": 9}, "coco": {"rows": 3}, "bio": {"rows": 2, "records": {"lmsd": 5}},
+            "sources": {"coconut": dict(dl, member="c.csv"), "chebi": dict(dl),
+                        "lmsd": dict(dl, last_modified=None, etag=None, content_length=None)},
+            "files": files, "versions": {"python": "3.12"}, "builder": {"script": "build_e2_banks.py", "argv": []},
+            "licences": EB.LICENCES, "attribution": EB.ATTRIBUTION, "created_utc": "2026-10-23T10:30:00Z"}
+
+
+@needs_src
+def test_banks_key_same_everywhere(m12, tmp_path):
+    """banks_key (scripts/e2banks_key.py) — один текст во всех звеньях цепочки E2-BANKS: функция e2banks_key, встроенная в
+    run.py кернела pvfp-data-ob (prepare_kaggle_pvfp.py --banks), шарда строк (prepare_kaggle_e2rows.py --banks) и ячейку
+    E2-BANKS ноутбука (prepare_kaggle_e006.py --e2-banks), — дословно BK.BANKS_KEY_SRC, самодостаточна и на одних и тех
+    же манифестах даёт одни и те же ключи = формуле (sha256 JSON {nbits, files[*].sha256} семи файлов BANK_FILES).
+    Изменчивые поля манифеста (created_utc, даты / ETag / URL источников) и порядок ключей ключ не меняют; sha256 любого
+    файла банков или nbits — меняют; манифест без sha256 файла — AssertionError во всех копиях."""
+    import prepare_kaggle_e2rows as K2
+    import prepare_kaggle_pvfp as KP
+    from helpers import BANK_KEY_FILES, banks_key_ref, manifest_file_changed, manifest_rerun
+    assert BANK_KEY_FILES == EB.BANK_FILES
+    KP.main(["--user", "kratosyan", "--stage", "data", "--root", str(tmp_path), "--banks", "casmi-e2banks"])
+    K2.main(["--user", "kratosyan", "--root", str(tmp_path), "--e006-src", str(SRC), "--prefix", "rows-ob", "--shards",
+             "1", "--no-pseudo", "--banks", "casmi-e2banks", "--no-fp", "--folds", "0", "--data-kernel",
+             "casmi-pvfp-data-ob"])
+    texts = {"pvfp": (tmp_path / "pvfp_data_ob" / "run.py").read_text(),
+             "e2rows": (tmp_path / "rows-ob-s0" / "run.py").read_text(), "e006": _cell(m12[0], pk.E2BANKS_MARK)}
+    fns = {}
+    for name, text in texts.items():
+        defs = [n for n in ast.parse(text).body if isinstance(n, ast.FunctionDef) and n.name == "e2banks_key"]
+        assert len(defs) == 1, name
+        seg = ast.get_source_segment(text, defs[0])
+        assert seg == BK.BANKS_KEY_SRC.strip("\n"), name
+        ns = {}
+        exec(compile(seg, f"{name}:e2banks_key", "exec"), ns)          # без глобалов кернела: импорты внутри
+        fns[name] = ns["e2banks_key"]
+    fns["module"] = BK.e2banks_key
+    m = _bank_manifest()
+    base = banks_key_ref(m)
+    shuffled = dict(reversed(list(m.items())), files=dict(reversed(list(m["files"].items()))))
+    same = [m, manifest_rerun(m), manifest_rerun(m, "again"), shuffled,
+            {k: v for k, v in m.items() if k not in ("created_utc", "sources", "versions", "builder")}]
+    other = [manifest_file_changed(m, f) for f in EB.BANK_FILES] + [dict(m, nbits=6929)]
+    for name, fn in fns.items():
+        assert [fn(x) for x in same] == [base] * len(same), name
+        keys = [fn(x) for x in other]
+        assert keys == [banks_key_ref(x) for x in other] and base not in keys and len(set(keys)) == len(keys), name
+        for bad in ({k: v for k, v in m.items() if k != "nbits"},
+                    dict(m, files={f: r for f, r in m["files"].items() if f != "bio_meta.pkl"}),
+                    dict(m, files=dict(m["files"], **{"fp_bits.npy": {"bytes": 1}}))):
+            with pytest.raises(AssertionError, match="нет nbits или sha256"):
+                fn(bad)
 
 
 @needs_src

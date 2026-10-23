@@ -156,12 +156,13 @@ N кандидатов PubChem-канала (структуры вне пула)
    датасета отключаются, и без --clean). Код Engine 2 не меняется (find() движка и подмена fp_bits в eng_runner);
    ячейка E2-BANKS перед Engine 2 (после E2-NOFP-OURS; громкие assert вне try): сторонних банков во входах нет, каждый
    файл банков — один и в выходе KERNEL (fp_bits.npy может быть ещё в v2-pool), sha256 = манифесту, ширина 6 930 бит,
-   find-имён в выходе банков нет, строки nofp посчитаны на тех же банках (e2rows_banks.json кернела строк: sha256
-   манифеста; e2rows_inputs.json: ширина и n_bio пула шардов = банку); run_manifest — E2_BANKS_INFO. Строки nofp — только
-   на наших банках (prepare_kaggle_e2rows.py --banks, casmi-e2rows-ob; allowlist e2banks_rows_error при сборке: BANKS в
-   run.py локальной папки кернела строк = KERNEL, без папки — слаг *-ob; casmi-e2rows / -lib / -long / -dev — отказ);
-   несовместим с --bio-src и --bench (маски бенчмарка — по банкам prvsiyan / sergiomalv, R9). check_e2_banks (любая сборка
-   с флагом) + allowlist --clean без трёх датасетов.
+   find-имён в выходе банков нет, строки nofp посчитаны на тех же банках (e2rows_banks.json кернела строк: banks_key —
+   scripts/e2banks_key.py, sha256 файлов банков и nbits, без изменчивых полей манифеста; справка без banks_key — отказ;
+   e2rows_inputs.json: ширина и n_bio пула шардов = банку); run_manifest — E2_BANKS_INFO (banks_key; sha256 манифеста —
+   для сведения). Строки nofp — только на наших банках (prepare_kaggle_e2rows.py --banks, casmi-e2rows-ob; allowlist
+   e2banks_rows_error при сборке: BANKS в run.py локальной папки кернела строк = KERNEL, без папки — слаг *-ob;
+   casmi-e2rows / -lib / -long / -dev — отказ); несовместим с --bio-src и --bench (маски бенчмарка — по банкам
+   prvsiyan / sergiomalv, R9). check_e2_banks (любая сборка с флагом) + allowlist --clean без трёх датасетов.
 --dump-keys offline|kernel (с --pseudo / --bench; по умолчанию offline): ключи SMILES дампа. Дамп (K3) — pseudo_dump.json
    (списки до rank2, pc_raw, eng_keys, base_keys, ours_conf, ice_meta / gl_meta, meta, исходники ячеек слияния),
    pseudo_dump_final.json (последней ячейкой — после rank2 и FILL: итоговый сабмит и rank2_applied — дошла ли ячейка
@@ -226,6 +227,7 @@ from casmi import config
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_e2_banks as EB  # noqa: E402
+import e2banks_key as BK  # noqa: E402
 from prepare_kaggle_fusion import OURS_CELL, ours_runner_source  # noqa: E402
 
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
@@ -2642,7 +2644,8 @@ E2NOFP_OURS_ATTR = ("- Engine 2 nofp ranker rows (this build): ours, `sim_rank_r
 # Код Engine 2 не меняется: build_pool берёт coco_* из dirname(find('coco_fp.npy')), bio_* — из dirname(find('bio_fp.npy')),
 # eng_runner — fp_bits.npy рядом с coco_fp.npy. Ячейка E2-BANKS (перед Engine 2, после E2-NOFP-OURS) гарантирует, что эти
 # find() попадают в выход нашего кернела банков (scripts/prepare_kaggle_banks.py → scripts/build_e2_banks.py) и что строки
-# nofp-ранкера посчитаны на тех же банках (e2rows_banks.json кернела строк: sha256 манифеста).
+# nofp-ранкера посчитаны на тех же банках (e2rows_banks.json кернела строк: banks_key — e2banks_key, BK.BANKS_KEY_SRC,
+# тот же текст, что в кернелах pvfp-data-ob и строк; sha256 манифеста — только для сведения).
 E2BANKS_KERNEL = "casmi-e2banks"
 E2BANKS_DROP = list(EB.THIRD_PARTY)
 E2BANKS_DROPPED_DIRS = EB.THIRD_PARTY_DIRS
@@ -2679,11 +2682,14 @@ E2BANKS_CELL = r"""# E2-BANKS (kratosyan): банки кандидатов Engin
 # bio_* — из dirname(find('bio_fp.npy')), eng_runner — fp_bits.npy рядом с coco_fp.npy; find() — самый короткий путь по
 # всем входам. Здесь: сторонних банков нет; каждый файл банков во входах один и он наш (fp_bits.npy есть ещё в v2-pool —
 # его eng_runner не берёт); sha256 = манифесту; ширина 6 930 бит (867 байт, литерал pool_fps); строки nofp-ранкера
-# (ячейка E2-NOFP-OURS) посчитаны на этих же банках. assert вне try; в run_manifest.json — E2_BANKS_INFO.
+# (ячейка E2-NOFP-OURS) посчитаны на этих же банках: banks_key справки строк (e2banks_key — sha256 файлов банков и
+# nbits, тот же текст в кернелах pvfp-data-ob и строк) = banks_key подключённых банков; изменчивые поля манифеста
+# (created_utc, даты / ETag источников) в ключ не входят. assert вне try; в run_manifest.json — E2_BANKS_INFO.
 import json
 import numpy as np
 E2_BANKS_KERNEL, E2_BANKS_DROPPED, E2_BANKS_FILES, E2_BANKS_NBITS = __KERNEL__, __DROPPED__, __FILES__, __NBITS__
 E2_BANKS_MANIFEST, E2_BANKS_FIND_NAMES = __MANIFEST__, __FIND_NAMES__
+__BANKS_KEY__
 def _e2banks_input(ref):
     '''Каталог выхода кернела ref ('<owner>/<slug>') в /kaggle/input (обе раскладки путей Kaggle): с владельцем в пути —
     ровно один; без него — только если каталог со слагом один. Нет или неоднозначно — assert.'''
@@ -2738,9 +2744,14 @@ _ri = glob.glob(os.path.join(_rd, '**', 'e2rows_inputs.json'), recursive=True)
 assert len(_rb) == 1 and len(_ri) == 1, ('E2-BANKS: у строк nofp нет справки о банках', _rd, _rb, _ri)
 with open(_rb[0]) as _f:
     _rbj = json.load(_f)
-_msha = sha256(_bf[E2_BANKS_MANIFEST])
-assert _rbj.get('manifest_sha256') == _msha, ('E2-BANKS: строки nofp посчитаны на других банках',
-                                              _rbj.get('manifest_sha256'), _msha)
+# банки строк = подключённым по banks_key: перезапуск кернела банков с теми же файлами (другой sha256 манифеста) — те же
+# банки; другие файлы (иной снимок LMSD и т. п.) — отказ; справка прежнего формата (только sha256 манифеста) — отказ
+_bkey = e2banks_key(_man)
+_msha = sha256(_bf[E2_BANKS_MANIFEST])                    # для сведения (run_manifest), не сверяется
+assert _rbj.get('banks_key'), ('E2-BANKS: справка строк nofp без banks_key — e2rows_banks.json прежней сборки строк '
+                               '(сверка по sha256 манифеста); пересоберите строки prepare_kaggle_e2rows.py --banks',
+                               _rb[0])
+assert _rbj['banks_key'] == _bkey, ('E2-BANKS: строки nofp посчитаны на других банках', _rbj['banks_key'], _bkey)
 with open(_ri[0]) as _f:
     _rij = json.load(_f)
 _slug = E2_BANKS_KERNEL.split('/')[1]
@@ -2748,11 +2759,12 @@ for _k, _s in sorted(_rij.items()):
     _pl = _s.get('pool') or {}
     assert (_pl.get('nbits') == _pl.get('unpacked') == E2_BANKS_NBITS and _pl.get('n_bio') == _n['bio']
             and _slug in str(_pl.get('bio')).split('/')), ('E2-BANKS: пул строк nofp', _k, _pl)
-E2_BANKS_INFO = dict(kernel=E2_BANKS_KERNEL, dir=_bd, manifest_sha256=_msha, sha256=_sha, rows=_n,
+E2_BANKS_INFO = dict(kernel=E2_BANKS_KERNEL, dir=_bd, banks_key=_bkey, manifest_sha256=_msha, sha256=_sha, rows=_n,
                      nbits=E2_BANKS_NBITS, fp_bits_rule=(_man.get('fp_bits') or {}).get('rule_used'),
                      sources={_k: {_x: (_v or {}).get(_x) for _x in ('release', 'url', 'sha256')}
                               for _k, _v in (_man.get('sources') or {}).items()})
-print('E2-BANKS: candidate banks', _bd, _n, 'manifest', _msha[:16], f'{time.time()-T0:.0f}s', flush=True)
+print('E2-BANKS: candidate banks', _bd, _n, 'banks_key', _bkey[:16], 'manifest', _msha[:16], f'{time.time()-T0:.0f}s',
+      flush=True)
 """
 
 
@@ -3576,7 +3588,7 @@ def e2banks_rows_error(rows_ref: str, banks_ref: str, root: Path | None = None) 
     Есть локальная папка этого кернела (root/<слаг>, по умолчанию artifacts/kaggle; id в kernel-metadata.json = rows_ref)
     — константа BANKS её run.py (её пишет только prepare_kaggle_e2rows.py --banks, кернел сборки строк) = banks_ref;
     папки нет — слаг кончается на E2BANKS_ROWS_SUFFIX (так называются строки на наших банках). → текст ошибки или None.
-    В рантайме то же сверяет ячейка E2-BANKS (e2rows_banks.json кернела строк: sha256 манифеста банков)."""
+    В рантайме то же сверяет ячейка E2-BANKS (e2rows_banks.json кернела строк: banks_key банков)."""
     d = (Path(root) if root is not None else config.artifacts_dir() / "kaggle") / rows_ref.split("/")[-1]
     try:
         kid = json.loads((d / "kernel-metadata.json").read_text()).get("id")
@@ -3608,7 +3620,7 @@ def patch_e2_banks(nb: dict, args) -> tuple[str, str]:
     patch_cell(nb, BIO_DOC_OLD, [(BIO_DOC_OLD, E2BANKS_DOC.replace("__KERNEL__", ref))])
     cell = fill(E2BANKS_CELL, {"__KERNEL__": repr(ref), "__DROPPED__": repr(E2BANKS_DROPPED_DIRS),
                                "__FILES__": repr(E2BANKS_FILES), "__NBITS__": repr(E2BANKS_NBITS),
-                               "__MANIFEST__": repr(EB.MANIFEST),
+                               "__MANIFEST__": repr(EB.MANIFEST), "__BANKS_KEY__": BK.BANKS_KEY_SRC.strip("\n"),
                                "__FIND_NAMES__": repr(tuple(n for n in e2own_find_names() if n not in E2BANKS_FILES))})
     assert cell.startswith(E2BANKS_MARK)
     i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))

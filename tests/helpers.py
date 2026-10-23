@@ -119,3 +119,43 @@ def bank_lmsd() -> list[tuple]:
     """Записи LMSD: (LM_ID, SMILES, ожидание)."""
     return [("LMFA01010001", BANK_PALMITIC, "dup"),                         # ключ уже есть у ChEBI — ChEBI выигрывает
             ("LMFA01030002", BANK_OLEIC, "keep:" + BANK_OLEIC)]
+
+
+# ---- banks_key (scripts/e2banks_key.py): эталонная формула и варианты манифеста банков для тестов цепочки E2-BANKS ----
+# список файлов ключа — литералом (= build_e2_banks.BANK_FILES; сверяет test_banks_key_same_everywhere)
+BANK_KEY_FILES = ("coco_fp.npy", "coco_mass.npy", "coco_meta.pkl", "fp_bits.npy", "bio_fp.npy", "bio_mass.npy",
+                  "bio_meta.pkl")
+BANK_VOLATILE = ("downloaded_utc", "last_modified", "etag", "content_length", "final_url")   # поля источника
+
+
+def banks_key_ref(man: dict) -> str:
+    """Эталон banks_key напрямую по формуле (не через e2banks_key): sha256 JSON {"nbits", "files": {файл: sha256}} семи
+    файлов банков, sort_keys, separators без пробелов."""
+    import hashlib
+    import json
+    key = {"nbits": man["nbits"], "files": {n: man["files"][n]["sha256"] for n in BANK_KEY_FILES}}
+    return hashlib.sha256(json.dumps(key, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def manifest_rerun(man: dict, tag: str = "rerun") -> dict:
+    """Копия манифеста банков, как после перезапуска кернела банков с теми же файлами: другие created_utc и у каждого
+    источника downloaded_utc / last_modified / etag / content_length / final_url (у LMSD сервер их не отдаёт — None);
+    nbits и sha256 файлов те же."""
+    import copy
+    m = copy.deepcopy(man)
+    m["created_utc"] = f"2099-01-01T00:00:00Z {tag}"
+    src = m.setdefault("sources", {})
+    src.setdefault("lmsd", {})
+    for name, s in src.items():
+        s.update({k: f"{tag}:{name}:{k}" for k in BANK_VOLATILE})
+        if name == "lmsd":
+            s.update(last_modified=None, etag=None, content_length=None)
+    return m
+
+
+def manifest_file_changed(man: dict, name: str = "bio_meta.pkl") -> dict:
+    """Копия манифеста банков с другим sha256 файла name (другой снимок источника, например LMSD)."""
+    import copy
+    m = copy.deepcopy(man)
+    m["files"][name]["sha256"] = "f" * 64 if m["files"][name]["sha256"] != "f" * 64 else "e" * 64
+    return m
