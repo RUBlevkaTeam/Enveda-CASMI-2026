@@ -1514,13 +1514,11 @@ def test_pc_e1_cell_asserts(breakage, match, tmp_path, monkeypatch):
         _run_pc_e1_cell(nb, t, work, monkeypatch, pool=pool)
 
 
-@needs_src
-def test_pc_e1_runner_end_to_end(tmp_path, monkeypatch):
-    """Ячейка PC-E1 + ячейка канала E006 (pc_runner, probe_core2, V17 дословно, свой процесс) на игрушечных входах: порт —
+def _pc_e1_toy_channel(tmp_path, monkeypatch, nb):
+    """Ячейка PC-E1 + ячейка канала E006 сборки nb (pc_runner, probe_core2, V17, свой процесс) на игрушечных входах: порт —
     ссылки на src/casmi/e1, две крошечные FPNet в формате чекпойнта fpnet_full1 (casmi.e1.fpnet.save_ckpt; nbits — по
-    fp_bits.npy игрушечного пула), пул / хранилище PubChem / популярность в формате v2-pool и dmitriigluzdov. Списки
-    формата pc_runner у всех молекул непустые, ключи вне пула, best_pool_fz посчитан."""
-    pytest.importorskip("rdkit")
+    fp_bits.npy игрушечного пула), пул / хранилище PubChem / популярность в формате v2-pool и dmitriigluzdov.
+    → (глобальные имена после ячейки канала, pool_meta)."""
     torch = pytest.importorskip("torch")
     from prepare_kaggle_pcchan import TOY_POOL, TOY_PUBCHEM, _mass, _spectra
 
@@ -1556,12 +1554,20 @@ def test_pc_e1_runner_end_to_end(tmp_path, monkeypatch):
     pd.DataFrame(rows).to_parquet(comp / "test.parquet")
     monkeypatch.setenv("CASMI_POP_LAM", "0.25")
     monkeypatch.setenv("CASMI_POP_UNION", "200")
-    nb = _build(M3)[0]
     work = tmp_path / "working"
     g = _run_pc_e1_cell(nb, t, work, monkeypatch, pool=pool, pc_dir=store)
     monkeypatch.chdir(work)
-    g.update(COMP=str(comp))
+    g.update(COMP=str(comp), Path=pathlib.Path)
     exec(compile(_cell(nb, pk.PC_RUN_OLD).replace("/kaggle/working", str(work)), "pc_channel", "exec"), g)
+    return g, pm
+
+
+@needs_src
+def test_pc_e1_runner_end_to_end(tmp_path, monkeypatch):
+    """Канал E006 на нашей паре FPNet (_pc_e1_toy_channel, сборка m3): списки формата pc_runner у всех молекул
+    непустые, ключи вне пула, best_pool_fz посчитан."""
+    pytest.importorskip("rdkit")
+    g, pm = _pc_e1_toy_channel(tmp_path, monkeypatch, _build(M3)[0])
     PC, rr = g["PC"], g.get("rr")
     assert sorted(PC) == ["m0", "m1", "m2"], (rr.stdout[-2000:], rr.stderr[-3000:]) if rr else None
     assert "pc_runner done 3" in rr.stdout
@@ -5633,14 +5639,15 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              "c13": (C12A + N1, "e006_c13_kernel", "casmi26-e006-c13"),
              "m13": (M12 + N1, "clean_m13_kernel", "casmi26-clean-m13"),
              "c14": (C12A + ["--e2-nofp-bal"], "e006_c14_kernel", "casmi26-e006-c14"),
-             "m14": (M12 + ["--e2-nofp-bal"], "clean_m14_kernel", "casmi26-clean-m14")}
+             "m14": (M12 + ["--e2-nofp-bal"], "clean_m14_kernel", "casmi26-clean-m14"),
+             "c15": (C12A + ["--e2-nofp-bal"] + N1 + ["--pc-cand-gate"], "e006_c15_kernel", "casmi26-e006-c15")}
 
 
 @needs_src
 @pytest.mark.parametrize("name", sorted(E006_LINE))
 def test_e006_line_artifacts_match_build(name, tmp_path, monkeypatch):
-    """Собранные e006_c11 / c12, clean_m11 / m12 (c13 / m13 с N1, c14 / m14 с --e2-nofp-bal) совпадают со свежей сборкой
-    побайтно: флаги N1 без своих значений сборку не трогают."""
+    """Собранные e006_c11 / c12, clean_m11 / m12 (c13 / m13 с N1, c14 / m14 с --e2-nofp-bal, c15 — c14 + N1 + гейт pc465)
+    совпадают со свежей сборкой побайтно: флаги N1 без своих значений сборку не трогают."""
     flags, out, slug = E006_LINE[name]
     ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
     if not (ref / f"{slug}.ipynb").is_file():
@@ -5680,3 +5687,407 @@ def test_n1_joint_texts_in_v22():
     s21, s33 = "\n".join(c21), "\n".join(c33)
     assert pk.N1J_COVERAGE.rstrip("\n") in s21 and pk.N1J_CONFIG[1].rstrip("\n") in s21
     assert "\n".join(rep[:i]) in s33 and pk.N1J_AUDIT.rstrip("\n") in s33
+
+
+# ---- --pc-cand-gate: гейт pc465 (sanpier pubchem-neural025-lb-0-466 V2; dmitriigluzdov V26; откат hailonglv) ---------
+# Источники — скачанные версии ($CASMI_PC465_SRC или artifacts/kaggle/pc465_src/: sp_v1 / sp_v2 / dm_v25 / dm_v26
+# .raw.json, hl_v2.ipynb; локальные копии чужих ноутбуков, в git не класть): только разбор JSON и AST, без исполнения.
+# Игрушки исполняют ячейки НАШЕЙ сборки (канал E006 и слияние с портированными строками), как прочие тесты сборщика.
+def _pc465(name):
+    d = pathlib.Path(os.environ.get("CASMI_PC465_SRC") or config.artifacts_dir() / "kaggle" / "pc465_src")
+    return d / name if (d / name).is_file() else None
+
+
+needs_pc465 = pytest.mark.skipif(_pc465("sp_v2.raw.json") is None or _pc465("dm_v26.raw.json") is None,
+                                 reason="нет скачанных sanpier V2 / dmitriigluzdov V26 ($CASMI_PC465_SRC)")
+PCG = ["--pc-cand-gate"]
+
+
+def _src_cells(path):
+    return ["".join(c["source"]) for c in json.load(open(path))["cells"] if c["cell_type"] == "code"]
+
+
+def _src_cell(path, marker):
+    hit = [s for s in _src_cells(path) if marker in s]
+    assert len(hit) == 1, (path.name, marker, len(hit))
+    return hit[0]
+
+
+def _lit(src, name):
+    """Значение строкового литерала присваивания name ячейки (ast, без исполнения)."""
+    for n in ast.parse(src).body:
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+            return n.value.value
+    raise KeyError(name)
+
+
+def _lines(text):
+    return [ln.strip() for ln in text.splitlines() if ln.strip()]
+
+
+def _strip_lits(src):
+    """Исходник ячейки с длинными строковыми литералами (встроенные модули) → '<LIT>'."""
+    segs = [ast.get_source_segment(src, n) for n in ast.walk(ast.parse(src))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 2000]
+    for seg in segs:
+        src = src.replace(seg, "<LIT>")
+    return src
+
+
+def test_pc_cand_gate_flags_errors(capsys):
+    """--pc-cand-gate: только канал E006 (c-линия без --clean, --pc-e1); --pc-ours (свой канал, Calibration.apply),
+    --clean без --pc-e1 (канал выключен), --join-n, --pseudo / --bench (pseudo_eval переигрывает старый гейт) — отказ."""
+    if SRC is None:
+        pytest.skip("нет скачанного E006 ($CASMI_E006_SRC)")
+    for flags, match in ((MIN1 + PCG, "с --pc-ours"), (CLEAN_MIN + PCG, "PubChem-канал выключен"),
+                         (["--join-n", "5"] + PCG, "с --join-n"), (C12A + PSEUDO + PCG, "--pseudo / --bench"),
+                         (M7 + BENCH + PCG, "--pseudo / --bench")):
+        with pytest.raises(SystemExit):
+            _args(flags)
+        assert match in capsys.readouterr().err, flags
+    for flags in (PCG, C12A + PCG, M3 + PCG, M12 + PCG):
+        assert _args(flags).pc_cand_gate
+
+
+@needs_src
+@pytest.mark.parametrize("line", ["e006", "c12", "m3", "m12"])
+def test_pc_cand_gate_only_intended_cells(line):
+    """Флаг меняет ровно первую ячейку (заметка, атрибуция), ячейку канала (V17_PATCH, RUNNER — строки V2; удаление
+    старого pc_lists.json, лог кода выхода) и ячейку слияния (функция, правило, итог, run_manifest); kernel-metadata,
+    CORE и прочие ячейки — как без флага. Порог правила — порог старого гейта (E006 250.0, --pc-rel 150)."""
+    flags = {"e006": [], "c12": C12A, "m3": M3, "m12": M12}[line]
+    args = _args(flags + PCG)
+    nb0, meta0 = _build(flags)
+    nb1, meta1 = _build(flags + PCG)
+    assert meta1 == meta0 and len(nb0["cells"]) == len(nb1["cells"])
+    i_pc, i_mg = _code_ix(nb0, pk.PC_RUN_OLD)[0], _code_ix(nb0, pk.PCG_MERGE_MARK)[0]
+    assert [i for i, (a, b) in enumerate(zip(nb0["cells"], nb1["cells"])) if a != b] == [0, i_pc, i_mg]
+    p0, p1 = ("".join(nb["cells"][i_pc]["source"]) for nb in (nb0, nb1))
+    assert _lit(p1, "CORE") == _lit(p0, "CORE")
+    for name, pairs in (("V17_PATCH", pk.PCG_PROBE), ("RUNNER", pk.PCG_RUNNER)):
+        v = _lit(p1, name)
+        for old, new in reversed(pairs):
+            assert v.count(new) == 1, new[:60]
+            v = v.replace(new, old)
+        assert v == _lit(p0, name), name
+    rest = _strip_lits(p1).replace(pk.PCG_UNLINK_AT + pk.PCG_UNLINK, pk.PCG_UNLINK_AT)
+    assert rest.replace(pk.PCG_RC_AT + pk.PCG_RC, pk.PCG_RC_AT) == _strip_lits(p0)
+    m0, m1 = ("".join(nb["cells"][i_mg]["source"]) for nb in (nb0, nb1))
+    promo = 250.0 if args.pc_rel is None else args.pc_rel
+    tail = pk.PC_REL_OLD if args.pc_rel is None else pk.PC_REL_NEW.format(rel=args.pc_rel)
+    gate_new = pk.PCG_GATE_NEW.replace("__REL__", repr(float(promo)))
+    stats = pk.fill(pk.PCG_STATS, {"__REL__": repr(float(promo))})
+    assert f"candidate_rel > {float(promo)!r})" in m1 and f"or rel > {float(promo)!r})" in m1
+    back = (m1.replace(pk.PCG_FN + pk.PCG_FN_AT, pk.PCG_FN_AT)
+            .replace(gate_new, pk.fill(pk.PCG_GATE_OLD, {"__TAIL__": tail}))
+            .replace(pk.PCG_STATS_AT + stats, pk.PCG_STATS_AT)
+            .replace(pk.PC_OURS_MANIFEST_AT + pk.PCG_MANIFEST_ADD, pk.PC_OURS_MANIFEST_AT))
+    assert back == m0
+    i_slots, i_ev = m1.index("slots = SLOTS_AGG if rel > REL_TH else SLOTS_GENTLE"), m1.index("_ev, _why = candidate_")
+    assert i_slots < i_ev                                   # слоты — по rel канала, до доказательств лидера
+    h0, h1 = "".join(nb0["cells"][0]["source"]), "".join(nb1["cells"][0]["source"])
+    note = "candidate-aware PubChem promotion (the pc465 gate of sanpier/pubchem-neural025-lb-0-466 V2, run 361467701"
+    assert note in h1 and note not in h0 and f"or margin > {promo:g})" in h1
+    assert (pk.PCG_ATTR in h1) == ("## Attribution" in h0)
+    if pk.PCG_ATTR in h1:
+        assert h1.index(pk.PCG_ATTR) + len(pk.PCG_ATTR) == h1.index(pk.ATTRIBUTION_E1_AT)
+    assert _name_errors(_code(nb1)) == [] and json.loads(json.dumps(nb1)) == nb1
+
+
+@needs_src
+def test_pc_cand_gate_probe_toy():
+    """probe_one (CORE + V17_PATCH сборки) на игрушке: promotion_evidence — по ключу каждой строки списка, в порядке
+    списка; smiles — представитель ключа в списке, S = pc_fz (S списка), pop — приор строки, raw_fz — сырое f·z; S и
+    top_pop канала — доказательства первого ключа; fz_top ≥ всех raw_fz; ключ пула, пустой ключ, нечитаемая молекула — не
+    в списке; сам список — как без флага; JSON сохраняет порядок."""
+    p0, p1 = (_cell(_build(f)[0], pk.PC_RUN_OLD) for f in ([], PCG))
+    smis = ["S0", "S1", "S2", "S3", "S4", "S5", "bad", "S6"]
+    keys = {"S0": "k0", "S1": "k1", "S2": "kpool", "S3": "k1", "S4": "k4", "S5": None, "S6": "k6"}
+    rng = np.random.default_rng(3)
+    bits = np.arange(8)
+    fps = {s: rng.integers(0, 2, 16).astype(np.uint8) for s in smis}
+    z = rng.normal(0, 1, 8).astype(np.float32)
+    ls, lp = rng.uniform(0, 8, len(smis)), rng.uniform(0, 8, len(smis))
+
+    def run(src):
+        g = {}
+        exec(compile(_lit(src, "CORE") + _lit(src, "V17_PATCH"), "probe_core2", "exec"), g)
+        g["_W"].update(chem=SimpleNamespace(score_key=keys.get, raw_fingerprint=lambda s: fps[s]),
+                       Chem=SimpleNamespace(MolFromSmiles=lambda s: None if s == "bad" else s),
+                       ecfp4=SimpleNamespace(GetFingerprintAsNumPy=lambda m: fps[m]), mass=np.full(len(smis), 100.0),
+                       bits=bits, sel_e=np.where(bits < 4096)[0], raw_e=bits, pool_keys={"kpool"}, ls=ls, lp=lp)
+        g.update(_window=lambda t: list(smis), _POP_LAM=0.25, _POP_UNION=0)
+        return g["probe_one"](("m", 100.0, z))
+    mid0, out0, s0, k0, d0 = run(p0)
+    mid, out, out_s, out_k, d = run(p1)
+    assert (mid, out, out_s, out_k) == (mid0, out0, s0, k0) and "promotion_evidence" not in d0
+    assert {k: v for k, v in d.items() if k not in ("promotion_evidence", "secs")} == \
+        {k: v for k, v in d0.items() if k != "secs"}
+    ev = d["promotion_evidence"]
+    assert list(ev) == out_k and set(out_k) == {"k0", "k1", "k4", "k6"}
+    raw = {s: float(fps[s][bits].astype(np.float32) @ z) for s in smis if s != "bad"}
+    for i, k in enumerate(out_k):
+        e = ev[k]
+        assert e["smiles"] == out[i] and e["S"] == out_s[i] and e["raw_fz"] == raw[out[i]]
+        assert e["pop"] == pytest.approx(float(np.float32(ls[smis.index(out[i])]) + np.float32(lp[smis.index(out[i])])))
+    assert ev["k1"]["smiles"] in ("S1", "S3") and d["S"] == ev[out_k[0]]["S"] and d["top_pop"] == ev[out_k[0]]["pop"]
+    assert d["fz_top"] == max(raw[s] for s in smis if s != "bad" and keys[s] not in (None, "kpool"))
+    assert all(e["raw_fz"] <= d["fz_top"] for e in ev.values())
+    assert list(json.loads(json.dumps(ev))) == out_k
+
+
+@needs_src
+def test_pc_cand_gate_channel_cell_failure_tolerant(tmp_path, monkeypatch, capsys):
+    """Ячейка канала (subprocess подменён): старый pc_lists.json удаляется до раннера — сбой раннера без файла даёт пустой
+    PC и «PUBCHEM CHANNEL FAILED» (без флага прочёлся бы старый файл); ненулевой код выхода с записанным файлом — только
+    громкий лог, списки читаются (как у E006); таймаут — пустой PC; ноутбук не падает ни в одном случае."""
+    monkeypatch.chdir(tmp_path)
+    cells = {f: _cell(_build(fl)[0], pk.PC_RUN_OLD) for f, fl in (("old", []), ("new", PCG))}
+    good = {"m1": {"pc": ["A"], "pc_keys": ["kA"], "promotion_evidence": {}}}
+
+    def run_cell(which, rc, write, raise_timeout=False):
+        work = tmp_path / f"w_{which}_{rc}_{write}_{raise_timeout}"
+        work.mkdir()
+        (work / "pc_lists.json").write_text(json.dumps({"stale": {"pc": ["OLD"]}}))
+
+        def fake_run(argv, **kw):
+            if raise_timeout:
+                raise subprocess.TimeoutExpired(argv, 1)
+            if write:
+                pathlib.Path(argv[7]).write_text(json.dumps(good))      # <out_json> раннера
+            return SimpleNamespace(returncode=rc, stdout="out", stderr="err")
+        g = {"os": os, "sys": sys, "json": json, "time": time, "T0": time.time(), "Path": pathlib.Path,
+             "subprocess": SimpleNamespace(run=fake_run), "V3CODE": "c", "V3MOD": "m", "POOL_DIR": "p", "PC_DIR": "d",
+             "COMP": "comp"}
+        exec(compile(cells[which].replace("/kaggle/working", str(work)), "pc_channel", "exec"), g)
+        return g["PC"], capsys.readouterr().out
+    pc, out = run_cell("new", 1, False)
+    assert pc == {} and "PUBCHEM CHANNEL FAILED" in out and "PUBCHEM RUNNER EXIT CODE 1" in out
+    assert run_cell("old", 1, False)[0] == {"stale": {"pc": ["OLD"]}}    # E006: старый файл прочёлся бы
+    pc, out = run_cell("new", -11, True)
+    assert pc == good and "PUBCHEM RUNNER EXIT CODE -11" in out and "PUBCHEM CHANNEL FAILED" not in out
+    pc, out = run_cell("new", 0, True)
+    assert pc == good and "EXIT CODE" not in out and "FAILED" not in out
+    pc, out = run_cell("new", 0, False, raise_timeout=True)
+    assert pc == {} and "PUBCHEM CHANNEL FAILED" in out
+
+
+def _pcg_ev(s, raw, S, pop):
+    return dict(smiles=s, raw_fz=raw, S=S, pop=pop)
+
+
+def _pcg_toy_pc():
+    """Списки PubChem после ICE/GL (как их видит слияние): лидер сдвинут / нет, доказательств нет / не тот SMILES /
+    нечисловые / без поля; best_pool_fz = NaN."""
+    def pc(lead, fz_top, S, pop, best=800.0, **kw):
+        k = ["k" + x for x in lead]
+        return dict(pc=list(lead), pc_keys=k, pc_fz=[S, 1.0], fz_top=fz_top, S=S, top_pop=pop, best_pool_fz=best,
+                    target=300.0, **kw)
+    return {
+        "m1": pc("BA", 1000.0, 7.0, 6.0, promotion_evidence={"kA": _pcg_ev("A", 1000.0, 7.0, 6.0),
+                                                             "kB": _pcg_ev("B", 900.0, 2.0, 0.0)}),   # T → F, сдвиг
+        "m2": pc("AB", 1000.0, 7.0, 6.0, promotion_evidence={"kA": _pcg_ev("A", 1000.0, 7.0, 6.0),
+                                                             "kB": _pcg_ev("B", 900.0, 2.0, 0.0)}),   # T → T
+        "m3": pc("AB", 1000.0, 2.0, 0.0),                                                             # нет: rel 200
+        "m4": pc("AB", 900.0, 2.0, 0.0, promotion_evidence={"kA": _pcg_ev("A2", 1000.0, 9.0, 9.0)}),  # не тот SMILES
+        "m5": pc("AB", 900.0, 7.0, 6.0, promotion_evidence={"kA": _pcg_ev("A", float("nan"), 7.0, 6.0)}),
+        "m6": pc("BA", 900.0, 8.0, 1.0, promotion_evidence={"kA": _pcg_ev("A", 900.0, 8.0, 1.0),
+                                                            "kB": _pcg_ev("B", 850.0, 6.5, 5.5)}),    # F → T (pop)
+        "m7": pc("AB", 2000.0, 9.0, 9.0),                                                             # lib_max ≥ 0.9
+        "m9": pc("AB", 100.0, 1.0, 0.0, best=float("nan"),
+                 promotion_evidence={"kA": _pcg_ev("A", 100.0, 1.0, 0.0)}),                           # rel = 1e9
+        "m10": pc("AB", 900.0, 2.0, 0.0, promotion_evidence={"kA": dict(smiles="A", raw_fz=1.0, pop=0.0)}),
+        "m11": pc("AB", 900.0, 2.0, 0.0, promotion_evidence=None)}
+
+
+def _run_merge_cell(cell, PC, work, mids=None):
+    """Ячейка слияния сборки на игрушке: BASE из трёх строк (m7 — lib_max ≥ LIB_TAU), m8 без PubChem; → (финальные
+    списки, глобальные имена)."""
+    work.mkdir()
+    comp = work / "comp"
+    comp.mkdir()
+    mids = mids or [f"m{i}" for i in range(1, 12)]
+    pd.DataFrame({"molecule_id": mids, "smiles": "CCO"}).to_csv(comp / "sample_submission.csv", index=False)
+    base = {m: (["b1", "b2", "b3"], ["kb1", "kb2", "kb3"], 0.95 if m == "m7" else 0.5) for m in mids}
+    g = {"np": np, "pd": pd, "os": os, "json": json, "time": time, "T0": time.time(), "COMP": str(comp),
+         "te": pd.DataFrame({"molecule_id": mids}), "BASE": base, "PC": copy.deepcopy(PC), "LIB_TAU": 0.9,
+         "REL_TH": 600.0, "SLOTS_AGG": [2, 4, 6, 8, 10], "SLOTS_GENTLE": [4, 8, 12, 16, 20], "n_err": 0,
+         "CLAW_ICE_HEALTH": "ok", "CLAW_GL_HEALTH": "ok", "MAN": {"families": []}, "E2_BANKS_INFO": {},
+         "E2_NOFP_OURS_INFO": {}, "PC_E1_INFO": {}, "dev": "cpu", "torch": None}
+    cwd = os.getcwd()
+    os.chdir(work)
+    try:
+        exec(compile(cell, "merge", "exec"), g)
+    finally:
+        os.chdir(cwd)
+    sub = pd.read_csv(work / "submission.csv")
+    return {r.molecule_id: r.smiles.split(";") for r in sub.itertuples()}, g
+
+
+@needs_src
+def test_pc_cand_gate_merge_toy(tmp_path, capsys):
+    """Ячейка слияния c15-подобной сборки (c12 + гейт) на игрушке: продвижение — по доказательствам лидера после ICE/GL
+    (m1: старый гейт продвинул бы B по числам A, новый — нет; m6: наоборот, по pop лидера), слоты — по rel канала;
+    без доказательств / не тот SMILES / нечисловые / без поля / None — старый гейт этой молекулы, счёт откатов по
+    причинам; PC_CAND_GATE в логе и run_manifest.json, pubchem_promotion_audit.csv (заголовок — и без строк); счёт
+    доказательств лидера по всем спискам (untouched тоже); смена лидера считается и у откатов. Без promotion_evidence
+    совсем (раннер без патча) — побайтно сабмит старого гейта и предупреждение."""
+    nb0, nb1 = _build(C12A)[0], _build(C12A + PCG)[0]
+    old, new = _cell(nb0, pk.PCG_MERGE_MARK), _cell(nb1, pk.PCG_MERGE_MARK)
+    PC = _pcg_toy_pc()
+    f0, g0 = _run_merge_cell(old, PC, tmp_path / "old")
+    capsys.readouterr()
+    f1, g1 = _run_merge_cell(new, PC, tmp_path / "new")
+    out = capsys.readouterr().out
+    assert f0["m1"][0] == "B" and f1["m1"][0] == "b1" and f1["m1"][:4] == ["b1", "b2", "b3", "B"]   # мягкие слоты
+    assert f0["m6"][0] == "b1" and f1["m6"][0] == "B"
+    for m in ("m2", "m3", "m4", "m5", "m7", "m8", "m9", "m10", "m11"):
+        assert f1[m] == f0[m], m
+    assert f1["m2"][0] == f1["m3"][0] == f1["m5"][0] == f1["m9"][0] == "A" and f1["m4"][0] == f1["m10"][0] == "b1"
+    gate = g1["PC_CAND_GATE"]
+    assert gate == dict(rel_promo=150.0, lists=10, lists_evidence=4, eligible=9, evidence=4, leader_moved=2,
+                        old_promoted=5, new_promoted=5, changed=2, true_to_false=1, false_to_true=1,
+                        fallback={"missing": 2, "mismatch": 1, "nonfinite": 1, "error KeyError": 1})
+    assert g1["stats"]["promoted"] == 5 and g1["stats"] == g0["stats"]
+    assert ("PC-CAND-GATE: lists with leader evidence 4 of 10 (all PubChem lists after ICE/GL, untouched included)"
+            in out)
+    assert ("PC-CAND-GATE: eligible 9 | leader evidence 4 (leader moved by ICE/GL 2) | fallback to the channel gate 5 "
+            "{'missing': 2, 'mismatch': 1, 'nonfinite': 1, 'error KeyError': 1} | promoted old 5 -> new 5 | decisions "
+            "changed 2 (True->False 1, False->True 1)") in out and "WARNING" not in out
+    man = json.load(open(tmp_path / "new" / "run_manifest.json"))
+    assert man["pc_cand_gate"] == json.loads(json.dumps(gate)) and "pc_cand_gate" not in json.load(
+        open(tmp_path / "old" / "run_manifest.json"))
+    audit = pd.read_csv(tmp_path / "new" / "pubchem_promotion_audit.csv")
+    assert list(audit.molecule_id) == ["m1", "m2", "m3", "m4", "m5", "m6", "m9", "m10", "m11"]
+    assert list(audit.columns) == ["molecule_id", "leader_key", "leader_smiles", "original_S", "original_pop",
+                                   "channel_rel", "candidate_S", "candidate_pop", "candidate_rel", "old_promote",
+                                   "new_promote", "changed", "fallback", "leader_moved"]
+    r1 = audit.set_index("molecule_id").loc["m1"]
+    assert r1.leader_key == "kB" and r1.channel_rel == 200.0 and r1.candidate_rel == 100.0 and bool(r1.leader_moved)
+    bare = {m: {k: v for k, v in p.items() if k != "promotion_evidence"} for m, p in PC.items()}
+    f2, g2 = _run_merge_cell(new, bare, tmp_path / "bare")
+    out = capsys.readouterr().out
+    assert f2 == f0
+    assert (tmp_path / "bare" / "submission.csv").read_bytes() == (tmp_path / "old" / "submission.csv").read_bytes()
+    assert g2["PC_CAND_GATE"]["fallback"] == {"missing": 9} and g2["PC_CAND_GATE"]["changed"] == 0
+    assert g2["PC_CAND_GATE"]["lists_evidence"] == 0 and g2["PC_CAND_GATE"]["leader_moved"] == 0
+    assert "PC-CAND-GATE WARNING: no leader evidence at all" in out
+    untouched = {"m7": {**PC["m7"], "promotion_evidence": {"kA": _pcg_ev("A", 2000.0, 9.0, 9.0)}}}   # коммит: подходящих
+    _, g4 = _run_merge_cell(new, untouched, tmp_path / "untouched")          # нет, а доказательства видны
+    g4 = g4["PC_CAND_GATE"]
+    assert (g4["eligible"], g4["lists"], g4["lists_evidence"]) == (0, 1, 1) and "WARNING" not in capsys.readouterr().out
+    _, g5 = _run_merge_cell(new, {"m7": PC["m7"]}, tmp_path / "untouched_bare")
+    assert g5["PC_CAND_GATE"]["eligible"] == 0 and "WARNING: no leader evidence at all" in capsys.readouterr().out
+    moved = copy.deepcopy(PC)                                              # откат при сдвинутом лидере: сдвиг в счёте
+    moved["m4"].update(pc=["B", "A"], pc_keys=["kB", "kA"])
+    _, g6 = _run_merge_cell(new, moved, tmp_path / "moved")
+    assert g6["PC_CAND_GATE"]["leader_moved"] == 3 and g6["PC_CAND_GATE"]["fallback"]["missing"] == 3
+    f3, g3 = _run_merge_cell(new, {}, tmp_path / "empty")                 # канал упал: PC пуст
+    assert g3["PC_CAND_GATE"]["eligible"] == 0 and all(v == ["b1", "b2", "b3"] for v in f3.values())
+    assert (g3["PC_CAND_GATE"]["lists"], g3["PC_CAND_GATE"]["lists_evidence"]) == (0, 0)
+    empty = pd.read_csv(tmp_path / "empty" / "pubchem_promotion_audit.csv")   # заголовок есть и без строк
+    assert empty.empty and list(empty.columns) == list(audit.columns)
+
+
+@needs_src
+def test_pc_cand_gate_pc_e1_end_to_end(tmp_path, monkeypatch, capsys):
+    """Настоящий pc_runner (свой процесс; канал E006 на нашей игрушечной паре FPNet, сборка m3 + гейт): у каждой молекулы
+    promotion_evidence по всем ключам списка в его порядке, SMILES = список, S = pc_fz, S / top_pop канала —
+    доказательства первого ключа, raw_fz ≤ fz_top, всё конечно; слияние на этом PC обходится без откатов, а при
+    одинаковом лидере (без ICE/GL) доказательства лидера — числа канала (rel лидера ≤ rel канала: fz_top — лучшее сырое
+    f·z вне пула)."""
+    pytest.importorskip("rdkit")
+    nb = _build(M3 + PCG)[0]
+    g, pm = _pc_e1_toy_channel(tmp_path, monkeypatch, nb)
+    PC, rr = g["PC"], g.get("rr")
+    assert sorted(PC) == ["m0", "m1", "m2"], (rr.stdout[-2000:], rr.stderr[-3000:]) if rr else None
+    for m, v in PC.items():
+        ev = v["promotion_evidence"]
+        assert list(ev) == v["pc_keys"] and [ev[k]["smiles"] for k in v["pc_keys"]] == v["pc"], m
+        assert [ev[k]["S"] for k in v["pc_keys"]] == v["pc_fz"] and ev[v["pc_keys"][0]]["S"] == v["S"]
+        assert ev[v["pc_keys"][0]]["pop"] == v["top_pop"]
+        for e in ev.values():
+            assert np.isfinite([e["raw_fz"], e["S"], e["pop"]]).all() and e["raw_fz"] <= v["fz_top"], (m, e)
+    capsys.readouterr()
+    merge = _cell(_build(C12A + PCG)[0], pk.PCG_MERGE_MARK)             # та же ячейка слияния c-линии (порог 150)
+    f1, g1 = _run_merge_cell(merge, PC, tmp_path / "merge", mids=sorted(PC))
+    gate = g1["PC_CAND_GATE"]
+    assert gate["eligible"] == len(PC) == gate["evidence"] and gate["fallback"] == {} and gate["leader_moved"] == 0
+    assert gate["lists"] == gate["lists_evidence"] == len(PC)
+    for _, r in pd.read_csv(tmp_path / "merge" / "pubchem_promotion_audit.csv").iterrows():
+        assert r.candidate_S == r.original_S and r.candidate_pop == r.original_pop and r.candidate_rel <= r.channel_rel
+
+
+@needs_pc465
+def test_pc_cand_gate_sources_verbatim():
+    """Строки патча — дословно sanpier V2 (яч. 34 / 43) и dmitriigluzdov V26 (яч. 46 / 55): прежние строки V17_PATCH и
+    RUNNER (OLD) есть в V1 / V25 и в скачанном E006, новые — в V2 / V26 (у V26 запись доказательств — одной строкой);
+    правило и функция поиска — строки V2 (кроме отката); удаление pc_lists.json и rr.check_returncode() — только у V2.
+    Константы гейта у V2 и у нас те же; POP_LAM — разный (V2 0.15, E006 0.25: S считается из своего pop, как и в старом
+    гейте). Откат на старый гейт — условие hailonglv. Только JSON и AST, без исполнения."""
+    v1, v2 = _pc465("sp_v1.raw.json"), _pc465("sp_v2.raw.json")
+    d25, d26 = _pc465("dm_v25.raw.json"), _pc465("dm_v26.raw.json")
+    ch = {p: _src_cell(p, "V17_PATCH = ") for p in (v1, v2, d25, d26) if p}
+    mg = {p: _src_cell(p, pk.PCG_MERGE_MARK) for p in (v1, v2, d25, d26) if p}
+    e006 = _e006_cell(pk.PC_RUN_OLD) if SRC else None
+    olds = [p for p in (v1, d25) if p]
+    for name, pairs in (("V17_PATCH", pk.PCG_PROBE), ("RUNNER", pk.PCG_RUNNER)):
+        for old, new in pairs:
+            for p in olds:
+                assert _lit(ch[p], name).count(old) == 1, (p.name, old[:60])
+            if e006:
+                assert _lit(e006, name).count(old) == 1, old[:60]
+            added = [ln for ln in new.splitlines(keepends=True) if ln not in old.splitlines(keepends=True)
+                     and "PC-CAND-GATE (kratosyan" not in ln]
+            assert "".join(added) in _lit(ch[v2], name) and new.replace(
+                "    # PC-CAND-GATE (kratosyan; sanpier V2): S, pop и сырое f·z каждого ключа списка — для гейта "
+                "продвижения\n", "") in _lit(ch[v2], name), (name, new[:60])
+    ev2 = [pk.PCG_PROBE[1][1].splitlines()[1], pk.PCG_PROBE[1][1].splitlines()[2]]
+    one = " ".join(" ".join(ev2).split())
+    assert any(" ".join(ln.split()) == one for ln in _lit(ch[d26], "V17_PATCH").splitlines())
+    for ln in ("    promotion_evidence = {}\n", "    diag['promotion_evidence'] = promotion_evidence\n",
+               pk.PCG_RUNNER[0][1]):
+        assert ln in (_lit(ch[d26], "V17_PATCH") + _lit(ch[d26], "RUNNER")), ln[:60]
+    unlink = "Path('/kaggle/working/pc_lists.json').unlink(missing_ok=True)"
+    assert unlink in _lines(ch[v2]) and unlink in _lines(pk.PCG_UNLINK) and unlink not in _lines(ch[d26])
+    assert "rr.check_returncode()" in _lines(ch[v2]) and "rr.check_returncode()" not in _lines(ch[d26])
+    assert "rr.check_returncode()" in pk.PCG_RC and "rr.check_returncode()" not in _lines(pk.PCG_RC)   # не портирована
+    gate = pk.PCG_GATE_NEW.replace("__REL__", "150.0")
+    ours = _lines(gate) + _lines(pk.PCG_FN)
+    from_v2 = ["old_S = p.get('S'); old_pop = float(p.get('top_pop') or 0.0)",
+               "old_promote = bool((old_S is not None and float(old_S) > S_TAU and old_pop >= POP_TAU) or rel > 150.0)",
+               "new_promote = bool((S > S_TAU and pop_top >= POP_TAU) or candidate_rel > 150.0)",
+               "leader_smiles=p['pc'][0], original_S=old_S, original_pop=old_pop,",
+               "channel_rel=rel, candidate_S=S, candidate_pop=pop_top, candidate_rel=candidate_rel,",
+               "# Only promotion uses candidate-specific evidence; interleaving slots retain channel rel.",
+               "key = p['pc_keys'][0]", "S, pop, raw = (float(evidence[x]) for x in ('S', 'pop', 'raw_fz'))",
+               "# Preserve the baseline's no-pool-evidence convention.",
+               "rel = raw - p['best_pool_fz'] if np.isfinite(p['best_pool_fz']) else 1e9", "if new_promote:"]
+    for ln in from_v2:
+        assert ln in ours and ln in _lines(mg[v2]), ln
+    for ln in from_v2[:3]:
+        assert ln in _lines(mg[d26]), ln
+    for p in olds:
+        assert "candidate_promotion_evidence" not in mg[p] and "promotion_evidence" not in _lit(ch[p], "V17_PATCH")
+    kw = next(n for n in ast.walk(ast.parse(mg[v2])) if isinstance(n, ast.Call) and ast.unparse(n.func) == "dict"
+              and any(k.arg == "leader_key" for k in n.keywords))
+    ours_kw = next(n for n in ast.walk(ast.parse(textwrap.dedent(gate).replace("if new_promote:", "pass")))
+                   if isinstance(n, ast.Call) and ast.unparse(n.func) == "dict" and any(k.arg == "leader_key"
+                                                                                       for k in n.keywords))
+    assert {k.arg for k in kw.keywords} <= {k.arg for k in ours_kw.keywords}          # аудит V2 ⊂ наш аудит
+    setup = {p: next(s for s in _src_cells(p) if "LIB_TAU, REL_TH = " in s) for p in (v2, d26)}
+    for p in (v2, d26):
+        assert "S_TAU, POP_TAU = 6.0, 5.0" in _lines(mg[p]) and "LIB_TAU, REL_TH = 0.9, 600.0" in _lines(setup[p])
+        assert "SLOTS_AGG, SLOTS_GENTLE = [2, 4, 6, 8, 10], [4, 8, 12, 16, 20]" in _lines(setup[p])
+        assert any(ln.startswith("POP_LAM, POP_UNION = 0.15, 200") for ln in _lines(setup[p]))
+    if SRC:
+        s0 = next(s for s in _src_cells(SRC) if "LIB_TAU, REL_TH = " in s)
+        assert "LIB_TAU, REL_TH = 0.9, 600.0" in _lines(s0) and "S_TAU, POP_TAU = 6.0, 5.0" in _lines(
+            _e006_cell(pk.PCG_MERGE_MARK))
+        assert any(ln.startswith("POP_LAM, POP_UNION = 0.25, 200") for ln in _lines(s0))
+    hl = _pc465("hl_v2.ipynb")
+    if hl:
+        h = _lines(_src_cell(hl, pk.PCG_MERGE_MARK))
+        assert "if not ev or ev.get('smiles') != p['pc'][0]:" in h and "if _ev is None:" in h
+        assert "if not all(np.isfinite(v) for v in (S, pop, raw)):" in h and \
+            "if not all(np.isfinite(v) for v in (S, pop, raw)):" in _lines(pk.PCG_FN)

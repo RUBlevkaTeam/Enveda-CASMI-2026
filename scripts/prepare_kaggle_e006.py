@@ -190,6 +190,18 @@ N кандидатов PubChem-канала (структуры вне пула)
    только у N1-строк варианта, прочие — _rerank_covered. Несовместим с --msnet-lam.
 --n1-budget S (только с --n1a): бюджет драйвера N1 на скоринге, 60…3600 с (v15: 1200; коммит — 600; подпроцесс
    убивается через бюджет + 600 с).
+--pc-cand-gate (гейт pc465, docs/public-notebooks-2026-10-24.md §2.1, §6 п. 1; sanpier/pubchem-neural025-lb-0-466 V2, run
+   361467701; dmitriigluzdov V26): продвижение PubChem на 1-е место — по доказательствам лидера списка после ICE/GL, а не
+   лидера канала: probe_one (V17_PATCH) хранит promotion_evidence[ключ] = {smiles, raw_fz, S, pop}, раннер кладёт его в
+   pc_lists.json (строки V2 дословно), слияние — (S > S_TAU и pop ≥ POP_TAU) или raw_fz − best_pool_fz > порога rel
+   старого гейта (E006 250 / --pc-rel); слоты — по rel канала. Без доказательств / не тот SMILES / нечисловые — у молекулы
+   старый гейт (hailonglv), счёт откатов и изменённых решений — строка «PC-CAND-GATE: eligible …», PC_CAND_GATE в
+   run_manifest, pubchem_promotion_audit.csv; строка «PC-CAND-GATE: lists with leader evidence N of M» — по всем спискам
+   после ICE/GL (на коммите все молекулы untouched, ожидается 12 of 12). Входы канала у V2 другие (fold0, объединение
+   хранилищ, бонусы pop, POP_LAM 0.15): эффект +0.001 к нам не переносится. Старый pc_lists.json удаляется до раннера;
+   ненулевой код выхода раннера — только лог (у V2 rr.check_returncode(): канал выключился бы и при падении на выходе
+   после записи файла). Только канал E006 (c-линия, --pc-e1: тот же код канала, гейт уже в его единицах); --pc-ours,
+   --clean без --pc-e1, --join-n, --pseudo / --bench — отказ.
 
 --ours-kernel K: модель --ours-model берётся из выхода кернела K (этап обучения): в ours_input подключается только его
    папка models/ (в results/ — одноимённый файл оценки, find нашего ноутбука взял бы первое совпадение).
@@ -234,6 +246,8 @@ N кандидатов PubChem-канала (структуры вне пула)
       --out e006_c13_kernel                                             # c12 + N1A + N1-челленджер
   python scripts/prepare_kaggle_e006.py ... <флаги m12> --n1a --n1-joint --slug casmi26-clean-m13 \\
       --out clean_m13_kernel                                            # m12 + N1A + N1-челленджер
+  python scripts/prepare_kaggle_e006.py ... <флаги c12> --e2-nofp-bal --n1a --n1-joint --pc-cand-gate \\
+      --slug casmi26-e006-c15 --out e006_c15_kernel                     # c14 + N1A + челленджер + гейт pc465
 """
 from __future__ import annotations
 
@@ -778,6 +792,160 @@ print(f'E006 ENGINE-2 CELL APPLIED mode={MODE}:', json.dumps(_st), flush=True)
 '''
 # порог продвижения топ-1 PubChem по структурному отрыву (seyitkaangunes: 250 → 150 даёт 0.442 → 0.446)
 PC_REL_OLD = "or (rel > 250.0):"
+PC_REL_NEW = "or (rel > {rel!r}):  # kratosyan fork: E006 250.0"
+
+# ---- --pc-cand-gate: гейт pc465 (sanpier/pubchem-neural025-lb-0-466 V2, run 361467701, LB 0.464 → 0.465; повтор —
+# dmitriigluzdov/casmi-26-the-data-behind-spectra-to-structures V26, run 361683020; docs/public-notebooks-2026-10-24.md §2.1)
+# Продвижение PubChem на 1-е место решается по доказательствам лидера канала (fz_top — лучшее сырое f·z вне пула, S и
+# top_pop — лидера по S до ICE/GL), а на 1-е место встаёт лидер списка ПОСЛЕ перестановки ICE/GL (ячейка ICE/GLACIER
+# переставляет p['pc'] / p['pc_keys'], гейт видит прежние числа). Патч — строки sanpier V2 дословно: probe_one (V17_PATCH)
+# хранит по каждому ключу списка promotion_evidence[k] = {smiles, raw_fz, S, pop}, раннер кладёт его в pc_lists.json,
+# слияние берёт доказательства текущего лидера pc_keys[0]: (S > S_TAU и pop ≥ POP_TAU) или raw_fz − best_pool_fz > порога
+# rel (тот же, что у старого гейта: E006 250.0 / --pc-rel); слоты (REL_TH) — по rel канала, как раньше. Константы гейта
+# у V2 и у нас те же (S_TAU 6.0, POP_TAU 5.0, REL_TH 600, rel 150 с --pc-rel 150), входы канала — нет. У V2 (и у V26,
+# hailonglv — одна родословная): f·z с третьей FPNet fold0 (V2: 1.5·mean(A, B, fold0) = mean(A, B) + 0.5·fold0; V26 /
+# hailonglv: z_AB + 0.5·mean(fold)), окно — объединение хранилищ (основное + delta_pc + growth_pc), pop = log1p SID +
+# log1p PMID + SRC_BONUS 0.5 + NP_BONUS 1.0 + LOTUS_W 0.5·ln(1 + ссылок LOTUS) + _SYN_W 0.5·синонимы, POP_LAM 0.15. У нас
+# (E006): пара A+B, одно хранилище, pop = log1p SID + log1p PMID, POP_LAM 0.25. Внутри нашей линии единицы согласованы
+# (S, pop, raw_fz — из нашего probe_one, те же величины, что у старого гейта; 150 — порог --pc-rel), но 150 у V2 — другой
+# отрыв: +0.001 V2 (три повтора одной родословной, реплей V2: 5 смен из 101, все True → False) к c15 не переносится —
+# эффект у нас не измерен. Отличия от V2: вместо assert'ов (нет доказательств / не тот SMILES / нечисловые) — у
+# этой молекулы старый гейт (как hailonglv/casmi26-v16-candidate-aware-promotion; guhongbin v499 упал на assert), счёт
+# откатов в логе и run_manifest; rr.check_returncode() V2 — только громкий лог: ненулевой код выхода раннера (например,
+# падение на выходе после json.dump) у E006 не выключал канал и здесь не выключает, а старый pc_lists.json удаляется до
+# запуска (unlink V2, в try). Канал E006 и его единицы — в c-линии и с --pc-e1 (m-линия: тот же код канала на нашей паре
+# FPNet той же архитектуры, гейт уже в этих единицах); --pc-ours (свой канал, Calibration.apply) — отказ.
+PCG_PROBE_AT = "# ---- v17 patch: popularity prior"          # литерал V17_PATCH (CORE тоже содержит probe_one)
+PCG_PROBE = [
+    ("    out, out_s, out_k, out_p, out_sc, seen = [], [], [], [], [], set()\n",
+     "    # PC-CAND-GATE (kratosyan; sanpier V2): S, pop и сырое f·z каждого ключа списка — для гейта продвижения\n"
+     "    promotion_evidence = {}\n"
+     "    out, out_s, out_k, out_p, out_sc, seen = [], [], [], [], [], set()\n"),
+    ("        out.append(smis[idx[j]]); out_s.append(float(sc[j])); out_k.append(k); out_p.append(float(pop[idx[j]])); "
+     "out_sc.append(float(sc[j]))\n",
+     "        out.append(smis[idx[j]]); out_s.append(float(sc[j])); out_k.append(k); out_p.append(float(pop[idx[j]])); "
+     "out_sc.append(float(sc[j]))\n"
+     "        promotion_evidence[k] = dict(smiles=smis[idx[j]], raw_fz=float(fz[j]),\n"
+     "                                     S=float(sc[j]), pop=float(pop[idx[j]]))\n"),
+    ("    diag['n_listed'] = len(out)\n",
+     "    diag['n_listed'] = len(out)\n    diag['promotion_evidence'] = promotion_evidence\n")]
+PCG_RUNNER_AT = "PubChem-only channel for the final submission"
+PCG_RUNNER = [("            res[mid] = dict(pc=smis, pc_fz=fzs, pc_keys=keys, fz_top=d.get('fz_top'), S=d.get('S'), "
+               "top_pop=d.get('top_pop', 0.0), **extra[mid])\n",
+               "            res[mid] = dict(pc=smis, pc_fz=fzs, pc_keys=keys, fz_top=d.get('fz_top'), S=d.get('S'), "
+               "top_pop=d.get('top_pop', 0.0), promotion_evidence=d.get('promotion_evidence', {}), **extra[mid])\n")]
+PCG_UNLINK_AT = "print('v17 patch appended to probe_core2:', 'def probe_one' in V17_PATCH)\n"
+PCG_UNLINK = """try:                                     # PC-CAND-GATE (kratosyan; sanpier V2): pc_lists.json прежнего прогона не читается
+    Path('/kaggle/working/pc_lists.json').unlink(missing_ok=True)
+except Exception as e:
+    print('PC-CAND-GATE: old pc_lists.json not removed:', repr(e), flush=True)
+"""
+PCG_RC_AT = "    print(rr.stdout[-3000:]); print(rr.stderr[-3000:])\n"
+PCG_RC = """    if rr.returncode != 0:               # PC-CAND-GATE: V2 — rr.check_returncode(); здесь лог, файл этого прогона читается
+        print('PUBCHEM RUNNER EXIT CODE', rr.returncode, '-> pc_lists.json of this run is read if it was written',
+              flush=True)
+"""
+PCG_MERGE_MARK = "def promote(base, base_keys, pc, pc_keys, slots, n=25):"
+PCG_FN_AT = "rows, stats = [], dict(untouched=0, gentle=0, aggressive=0, no_pc=0, promoted=0)\n"
+PCG_FN = '''def candidate_promotion_evidence(p):
+    """PC-CAND-GATE (kratosyan): доказательства текущего лидера списка PubChem (после ICE/GL) по его ключу — sanpier V2
+    (LB 0.465), dmitriigluzdov V26 → ((S, pop, rel), None). Нет / не тот SMILES / нечисловые → (None, причина): у молекулы
+    старый гейт (hailonglv); вместо assert'ов V2 — скрытый прогон из-за гейта не падает."""
+    try:
+        key = p['pc_keys'][0]
+        evidence = (p.get('promotion_evidence') or {}).get(key)
+        if not isinstance(evidence, dict):
+            return None, 'missing'
+        if evidence.get('smiles') != p['pc'][0]:
+            return None, 'mismatch'
+        S, pop, raw = (float(evidence[x]) for x in ('S', 'pop', 'raw_fz'))
+        if not all(np.isfinite(v) for v in (S, pop, raw)):
+            return None, 'nonfinite'
+        # Preserve the baseline's no-pool-evidence convention.
+        rel = raw - p['best_pool_fz'] if np.isfinite(p['best_pool_fz']) else 1e9
+        return (S, pop, rel), None
+    except Exception as e:
+        return None, 'error ' + type(e).__name__
+
+
+def candidate_leader_moved(p):
+    """PC-CAND-GATE (kratosyan, только аудит): сменил ли ICE/GL лидера списка — первый ключ promotion_evidence (порядок
+    probe_one) против pc_keys[0], и у молекул с откатом; без доказательств — None."""
+    try:
+        ev = p.get('promotion_evidence')
+        return bool(next(iter(ev)) != p['pc_keys'][0]) if isinstance(ev, dict) and ev and p.get('pc_keys') else None
+    except Exception:
+        return None
+
+
+promotion_audit = []
+'''
+PCG_GATE_OLD = ("        S = p.get('S'); pop_top = float(p.get('top_pop') or 0.0)\n"
+                "        # Skomuro LB 0.403 Rule: Promote on Popularity OR Structure-Evidence Margin!\n"
+                "        # rel > 250 captures confident PubChem outliers that popularity alone misses\n"
+                "        if (S is not None and float(S) > S_TAU and pop_top >= POP_TAU) __TAIL__\n")
+PCG_GATE_NEW = """        # PC-CAND-GATE (kratosyan; sanpier V2, dmitriigluzdov V26): продвижение на 1-е место — по доказательствам лидера
+        # списка после ICE/GL (его S, pop и сырое f·z против best_pool_fz), пороги прежние; без них — старый гейт (hailonglv)
+        old_S = p.get('S'); old_pop = float(p.get('top_pop') or 0.0)
+        old_promote = bool((old_S is not None and float(old_S) > S_TAU and old_pop >= POP_TAU) or rel > __REL__)
+        _ev, _why = candidate_promotion_evidence(p)
+        if _ev is None:
+            S, pop_top, candidate_rel, new_promote = None, None, None, old_promote
+        else:
+            S, pop_top, candidate_rel = _ev
+            new_promote = bool((S > S_TAU and pop_top >= POP_TAU) or candidate_rel > __REL__)
+        promotion_audit.append(dict(molecule_id=mid, leader_key=p['pc_keys'][0] if p.get('pc_keys') else None,
+            leader_smiles=p['pc'][0], original_S=old_S, original_pop=old_pop,
+            channel_rel=rel, candidate_S=S, candidate_pop=pop_top, candidate_rel=candidate_rel,
+            old_promote=old_promote, new_promote=new_promote, changed=old_promote != new_promote, fallback=_why,
+            leader_moved=candidate_leader_moved(p)))
+        # Only promotion uses candidate-specific evidence; interleaving slots retain channel rel.
+        if new_promote:
+"""
+PCG_STATS_AT = "print('merge stats', stats)\n"
+PCG_STATS = """_pa = promotion_audit                    # PC-CAND-GATE (kratosyan): итог гейта; строки — pubchem_promotion_audit.csv (V2)
+PC_CAND_GATE = dict(rel_promo=__REL__, lists=None, lists_evidence=None, eligible=len(_pa),
+                    evidence=sum(r['fallback'] is None for r in _pa), fallback={},
+                    leader_moved=sum(bool(r['leader_moved']) for r in _pa),
+                    old_promoted=sum(r['old_promote'] for r in _pa), new_promoted=sum(r['new_promote'] for r in _pa),
+                    changed=sum(r['changed'] for r in _pa),
+                    true_to_false=sum(r['old_promote'] and not r['new_promote'] for r in _pa),
+                    false_to_true=sum(r['new_promote'] and not r['old_promote'] for r in _pa))
+for _r in _pa:
+    if _r['fallback'] is not None:
+        PC_CAND_GATE['fallback'][_r['fallback']] = PC_CAND_GATE['fallback'].get(_r['fallback'], 0) + 1
+try:                                     # доказательства лидера у всех списков после ICE/GL, untouched тоже: на коммите
+    _pl = [p for p in (PC.get(m) for m in te.molecule_id.unique()) if p and p.get('pc')]   # подходящих нет, списки есть
+    PC_CAND_GATE['lists'] = len(_pl)
+    PC_CAND_GATE['lists_evidence'] = sum(candidate_promotion_evidence(p)[0] is not None for p in _pl)
+except Exception as e:
+    print('PC-CAND-GATE: list evidence count failed (log only):', repr(e), flush=True)
+print(f"PC-CAND-GATE: lists with leader evidence {PC_CAND_GATE['lists_evidence']} of {PC_CAND_GATE['lists']} (all "
+      "PubChem lists after ICE/GL, untouched included)", flush=True)
+print(f"PC-CAND-GATE: eligible {PC_CAND_GATE['eligible']} | leader evidence {PC_CAND_GATE['evidence']} (leader moved by "
+      f"ICE/GL {PC_CAND_GATE['leader_moved']}) | fallback to the channel gate {sum(PC_CAND_GATE['fallback'].values())} "
+      f"{PC_CAND_GATE['fallback']} | promoted old {PC_CAND_GATE['old_promoted']} -> new {PC_CAND_GATE['new_promoted']} | "
+      f"decisions changed {PC_CAND_GATE['changed']} (True->False {PC_CAND_GATE['true_to_false']}, False->True "
+      f"{PC_CAND_GATE['false_to_true']})", flush=True)
+if (PC_CAND_GATE['lists'] and not PC_CAND_GATE['lists_evidence']) or (PC_CAND_GATE['eligible']
+                                                                       and not PC_CAND_GATE['evidence']):
+    print('PC-CAND-GATE WARNING: no leader evidence at all -> the channel gate everywhere (runner without '
+          'promotion_evidence?)', flush=True)
+try:
+    pd.DataFrame(_pa, columns=['molecule_id', 'leader_key', 'leader_smiles', 'original_S', 'original_pop', 'channel_rel',
+                               'candidate_S', 'candidate_pop', 'candidate_rel', 'old_promote', 'new_promote', 'changed',
+                               'fallback', 'leader_moved']).to_csv('pubchem_promotion_audit.csv', index=False)
+except Exception as e:
+    print('PC-CAND-GATE: pubchem_promotion_audit.csv not written (log only):', repr(e), flush=True)
+"""
+PCG_MANIFEST_ADD = "               pc_cand_gate=PC_CAND_GATE,   # PC-CAND-GATE (kratosyan): решения гейта pc465 и откаты\n"
+PCG_ATTR = """- Candidate-aware PubChem promotion (`--pc-cand-gate`): sanpier (`pubchem-neural025-lb-0-466` V2, run 361467701; earlier
+  slug `candidate-aware-pubchem-promotion-0-465`), as repeated by dmitriigluzdov
+  (`casmi-26-the-data-behind-spectra-to-structures` V26): probe / runner lines and the rule verbatim; a molecule without
+  valid evidence of its leader keeps the channel gate, as in hailonglv `casmi26-v16-candidate-aware-promotion`. They
+  declare no licence for these additions; public Kaggle notebooks default to Apache-2.0 (not yet confirmed on the
+  notebook pages).
+"""
 
 MSNET_CELL = """# MSNET (kratosyan): скоры MSNet для кандидатов слияния → MS_SCORES {{mid: {{SMILES: скор}}}} (свой процесс)
 MS_LAM = {lam}
@@ -3823,6 +3991,35 @@ def patch_n1(nb: dict, args) -> list[str]:
     return notes
 
 
+def patch_pc_cand_gate(nb: dict, args) -> str:
+    """--pc-cand-gate (гейт pc465, sanpier V2): probe_one (V17_PATCH) и раннер пишут promotion_evidence по ключам списка;
+    ячейка канала удаляет старый pc_lists.json и громко пишет ненулевой код раннера (канал по-прежнему терпит сбой, как
+    E006); слияние решает продвижение по доказательствам текущего лидера (откат на старый гейт у молекулы без них),
+    PC_CAND_GATE — в лог и run_manifest. Порог rel — тот же, что у старого гейта (E006 250.0 / --pc-rel). Вызывается после
+    правки --pc-rel; каждая замена — ровно одно вхождение (иначе ошибка сборки). → заметка первой ячейки."""
+    promo = float(250.0 if args.pc_rel is None else args.pc_rel)
+    tail = PC_REL_OLD if args.pc_rel is None else PC_REL_NEW.format(rel=args.pc_rel)
+    patch_literal(nb, PC_WRITE_OLD, PCG_PROBE_AT, PCG_PROBE)
+    patch_literal(nb, PC_WRITE_OLD, PCG_RUNNER_AT, PCG_RUNNER)
+    patch_cell(nb, PC_RUN_OLD, [(PCG_UNLINK_AT, PCG_UNLINK_AT + PCG_UNLINK), (PCG_RC_AT, PCG_RC_AT + PCG_RC)])
+    patch_cell(nb, PCG_MERGE_MARK, [(PCG_FN_AT, PCG_FN + PCG_FN_AT),
+                                    (fill(PCG_GATE_OLD, {"__TAIL__": tail}),
+                                     PCG_GATE_NEW.replace("__REL__", repr(promo))),
+                                    (PCG_STATS_AT, PCG_STATS_AT + fill(PCG_STATS, {"__REL__": repr(promo)})),
+                                    (PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + PCG_MANIFEST_ADD)])
+    return ("candidate-aware PubChem promotion (the pc465 gate of sanpier/pubchem-neural025-lb-0-466 V2, run 361467701; "
+            "repeated in dmitriigluzdov/casmi-26-the-data-behind-spectra-to-structures V26): rank-1 promotion of the "
+            "PubChem list is decided on the stored evidence of the candidate that leads it after the ICE/GLACIER re-rank "
+            f"(its own S and popularity, its raw f·z margin over the best pool f·z; thresholds unchanged: S > 6 with pop "
+            f">= 5, or margin > {promo:g}) instead of the channel-level leader; interleaving slots keep the channel "
+            "margin; a molecule without valid evidence of its leader keeps the old gate (fallback as in "
+            "hailonglv/casmi26-v16-candidate-aware-promotion; counts in the log and run_manifest.json); a stale "
+            "pc_lists.json is removed before the runner and a non-zero runner exit is only logged (the channel stays "
+            "failure-tolerant as in E006). The channel inputs here are E006's (FPNet pair A+B, one store, pop = log1p "
+            "SID + log1p PMID with POP_LAM 0.25), not V2's (third FPNet fold0, store union, source / NP / LOTUS / synonym "
+            "bonuses, POP_LAM 0.15), so V2's +0.001 is not expected to carry over")
+
+
 def bench_ref(args) -> str:
     """Кернел --bench как ссылка kernel_sources: слаг без владельца — '<user>/<слаг>', '<owner>/<слаг>' — как есть."""
     return args.bench if "/" in args.bench else f"{args.user}/{args.bench}"
@@ -4218,6 +4415,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="N1-челленджер flexonafft v47 (ahmedberatozer v22): N1_COMPLEMENT=False + совместно ICE и прокси-GL "
                          "в финале")
     ap.add_argument("--n1-budget", type=int, default=None, metavar="S", help="бюджет драйвера N1 на скоринге, с (v15: 1200)")
+    ap.add_argument("--pc-cand-gate", action="store_true",
+                    help="гейт pc465 (sanpier pubchem-neural025-lb-0-466 V2; dmitriigluzdov V26): продвижение PubChem на "
+                         "1-е место — по доказательствам лидера списка после ICE/GL (S, pop, сырое f·z против пула), слоты "
+                         "— по rel канала; молекула без доказательств — старый гейт; только канал E006 (c-линия, --pc-e1)")
     ap.add_argument("--dump-keys", choices=PSEUDO_DUMP_KEYS, default=None,
                     help="ключи SMILES дампа --pseudo / --bench: offline (по умолчанию: в ядре только даровые, прочие — "
                          "scripts/pseudo_keys.py) или kernel (все в ядре, медленно)")
@@ -4395,6 +4596,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
+    if args.pc_cand_gate:
+        if args.pc_ours:
+            ap.error("--pc-cand-gate с --pc-ours: наш канал (casmi.pubchem_channel) переводит f·z и S в шкалу гейта "
+                     "калибровкой (Calibration.apply), поштучных доказательств лидера в его выходе нет — гейт pc465 "
+                     "только для канала E006 (c-линия, --pc-e1)")
+        if args.clean and not args.pc_e1:
+            ap.error("--pc-cand-gate: PubChem-канал выключен (--clean без --pc-e1) — продвигать нечего")
+        if args.join_n > 0:
+            ap.error("--pc-cand-gate с --join-n не проверялся (join правит ячейку канала)")
+        if args.pseudo or args.bench:
+            ap.error("--pc-cand-gate с --pseudo / --bench: pseudo_eval переигрывает старый гейт по pc_raw (S, top_pop, "
+                     "fz_top лидера канала)")
     if (args.pseudo or args.bench) and args.dump_keys is None:
         args.dump_keys = PSEUDO_DUMP_KEYS[0]
     if args.no_e1 and args.base_src is None:
@@ -4549,9 +4762,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.n1a:                                # N1A (+ челленджер): после patch_l0 — m-линия правит его GLC_GL_NEW
         notes += patch_n1(nb, args)
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
-        patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, f"or (rel > {args.pc_rel!r}):  # kratosyan fork: E006 250.0")])
+        patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
                      "(seyitkaangunes/casmi26-e006-pubchem-promo-rel-150-lb-0-446)")
+    if args.pc_cand_gate:                       # гейт pc465: после --pc-rel (строка правила — с его порогом)
+        notes.append(patch_pc_cand_gate(nb, args))
     pseudo_ds, bref = [], None
     if args.pseudo or args.bench:               # дамп K3: ключи по --dump-keys, исходники ячеек слияния, мета прогона
         dump = fill(PSEUDO_DUMP, {
@@ -4677,6 +4892,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                                                     + E2_DEPTH_ATTR_AT)])]
         if args.n1a:                            # N1A / челленджер: авторы и лицензии — перед пунктом ICEBERG / GLACIER
             attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, n1_attr(args) + ATTRIBUTION_E1_AT)])]
+        if args.pc_cand_gate:                   # гейт pc465: sanpier V2 / dmitriigluzdov V26 / откат hailonglv
+            attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, PCG_ATTR + ATTRIBUTION_E1_AT)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -4771,6 +4988,7 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; БЕНЧМАРК {args.bench}" if args.bench else "")
           + (f"; N1A ({'челленджер' if args.n1_joint else 'complement v15'}{', gap guard' if args.ours_gap_beta else ''}"
              + (f", бюджет {args.n1_budget} с" if args.n1_budget is not None else "") + ")" if args.n1a else "")
+          + ("; гейт pc465" if args.pc_cand_gate else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 
