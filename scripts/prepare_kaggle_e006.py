@@ -2866,6 +2866,43 @@ E2NOFP_OURS_ATTR = ("- Engine 2 nofp ranker rows (this build): ours, `sim_rank_r
                     "splits).\n")
 
 
+# ---- --e2-nofp-bal [mono|plain] (rowsdiag 2026-10-24): веса классов nofp-ранкера на наших строках ---------------------
+# fit_rankers E006: строкам класса 1 (S = 0) вес wA, класса 2 — 1 − wA (RANK.W_A = 0.35 / 0.55). У megayak классы равны
+# по числу строк (2250 + 2250 групп) и доля веса класса 1 = wA. Наши строки (casmi-e2rows-ob): класс 1 пишется, только
+# если у структуры остались спектры, — 391 группа против 2400, доля веса класса 1 0.059 / 0.125; ранкер учится не
+# верить совпадению с библиотекой (LB 0.401 → 0.392). Патч: веса — константы по классам, доля класса 1 = wA, сумма —
+# как у E006 (min_samples_leaf / l2 в тех же единицах); на строках с равными классами — веса E006. mono (по
+# умолчанию) — ещё монотонность по колонкам сходства с библиотекой (lib, lib_mean, libsh: значение и «− max» ↑,
+# ранг ↓; раскладка base|libx|anapol|fragx, 51 колонка — assert) и 500 итераций без ранней остановки.
+# Офлайн (rowsdiag wf/fix: megayak без артефакта порядка строк, enveda-np-examples, 500 групп): MRR 0.574 → 0.664
+# (plain) / 0.678 (mono); наши строки OOF: 0.883 → 0.874 / 0.878.
+E2NOFP_BAL_OLD = ("    rankers = [_hgb(X, Y, np.where(S == 0, wA, 1.0 - wA), sd, RANK.GBM) for wA in RANK.W_A "
+                  "for sd in RANK.SEEDS]\n")
+E2NOFP_BAL_NEW = '''    # E2-NOFP-BAL (kratosyan): доля веса класса 1 = wA при любом соотношении классов (наши строки: 391 / 2400 групп)
+    n0, n1 = int((S == 0).sum()), int((S == 1).sum())
+    assert n0 > 0 and n1 > 0, ("E2-NOFP-BAL: нет строк класса", n0, n1)
+    gbm = dict(RANK.GBM)
+    if __MONO__:   # монотонность по сходству с библиотекой: значение и «− max» ↑, ранг (0 — лучший) ↓; 500 итераций
+        blk = [str(b) for b in z["blocks"]]
+        assert blk == ["base", "libx", "anapol", "fragx"] and X.shape[1] == 51, ("E2-NOFP-BAL: раскладка", blk, X.shape)
+        mono = [0] * X.shape[1]
+        for j in (0, 3, 31, 33, 34, 36):     # lib, lib − max, lib_mean, lib_mean − max, libsh, libsh − max
+            mono[j] = 1
+        for j in (1, 32, 35):                # ранги lib, lib_mean, libsh
+            mono[j] = -1
+        gbm.update(monotonic_cst=mono, early_stopping=False)
+
+    def wbal(wA):
+        e = np.where(S == 0, wA, 1.0 - wA)
+        w = np.where(S == 0, wA / n0, (1.0 - wA) / n1)
+        return w * (e.sum() / w.sum())
+    rankers = [_hgb(X, Y, wbal(wA), sd, gbm) for wA in RANK.W_A for sd in RANK.SEEDS]
+    log(f"E2-NOFP-BAL: class-1 rows {n0:,} / class-2 rows {n1:,}; class-1 weight share = W_A {RANK.W_A}; "
+        f"mono {__MONO__}; n_iter {[int(m.n_iter_) for m in rankers]}")
+'''
+E2NOFP_BAL_MODES = ("mono", "plain")
+
+
 # ---- --e2-banks: банки кандидатов Engine 2 — выход нашего кернела (решение организаторов 22.10, compliance-2026-10-23) ----
 # Код Engine 2 не меняется: build_pool берёт coco_* из dirname(find('coco_fp.npy')), bio_* — из dirname(find('bio_fp.npy')),
 # eng_runner — fp_bits.npy рядом с coco_fp.npy. Ячейка E2-BANKS (перед Engine 2, после E2-NOFP-OURS) гарантирует, что эти
@@ -3964,6 +4001,17 @@ def check_e2_nofp_ours(nb: dict, ref: str) -> None:
         raise ValueError(f"--e2-nofp-ours: Engine 2 обучает nofp-ранкер не на наших строках: E.main(…{main_args}…), {calls}")
 
 
+def patch_e2_nofp_bal(nb: dict, args) -> str:
+    """--e2-nofp-bal (с --e2-nofp-ours): fit_rankers встроенного casmi_engine.py — веса классов с долей класса 1 = wA
+    (mono — ещё монотонность по сходству с библиотекой и 500 итераций без ранней остановки). → заметка."""
+    mono = args.e2_nofp_bal == "mono"
+    patch_literal(nb, "ENG_FILES = {", "def fit_pv_rankers(",
+                  [(E2NOFP_BAL_OLD, E2NOFP_BAL_NEW.replace("__MONO__", repr(mono)))])
+    return ("engine 2's nofp ranker with class weights balanced so that class-1 rows carry the W_A share (our rows: 391 "
+            "class-1 vs 2400 class-2 groups)" + ("; monotone in library similarity, 500 iterations without early "
+                                                 "stopping" if mono else ""))
+
+
 def e2banks_ref(args) -> str:
     """Кернел --e2-banks как ссылка kernel_sources (как e2nofp_ours_ref)."""
     return args.e2_banks if "/" in args.e2_banks else f"{args.user}/{args.e2_banks}"
@@ -4149,6 +4197,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--e2-nofp-ours", nargs="?", const=E2NOFP_OURS_KERNEL, default=None, metavar="KERNEL",
                     help="с --e2-nofp: nofp-ранкер Engine 2 на наших строках sim_rank_rows_nofp_ours.npz выхода KERNEL "
                          f"(по умолчанию {E2NOFP_OURS_KERNEL}) вместо строк megayak (датасет отключается)")
+    ap.add_argument("--e2-nofp-bal", nargs="?", const="mono", default=None, choices=E2NOFP_BAL_MODES,
+                    help="с --e2-nofp-ours: веса классов nofp-ранкера с долей класса 1 = W_A при любом соотношении групп "
+                         "(наши строки: 391 / 2400); mono (по умолчанию) — ещё монотонность по сходству с библиотекой "
+                         "и 500 итераций без ранней остановки, plain — только веса")
     ap.add_argument("--e2-banks", nargs="?", const=E2BANKS_KERNEL, default=None, metavar="KERNEL",
                     help="с --e2-nofp и --e2-nofp-ours: банки кандидатов Engine 2 (COCONUT coco_* + fp_bits, ChEBI / "
                          "LIPID MAPS bio_*) — выход нашего кернела KERNEL (scripts/prepare_kaggle_banks.py; по умолчанию "
@@ -4299,6 +4351,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error(f"--e2-nofp-ours: слаг кернела строк или '<owner>/<слаг>': {args.e2_nofp_ours!r}")
         if "/" in args.e2_nofp_ours and args.e2_nofp_ours.split("/")[0] not in set(E2OWN_TEAM) | {args.user}:
             ap.error(f"--e2-nofp-ours: владелец кернела не из команды ({', '.join(sorted(set(E2OWN_TEAM) | {args.user}))})")
+    if args.e2_nofp_bal is not None and args.e2_nofp_ours is None:
+        ap.error("--e2-nofp-bal — только с --e2-nofp-ours (веса классов nofp-ранкера на наших строках)")
     if args.e2_banks is not None:
         if not args.e2_nofp or args.e2_nofp_ours is None:
             ap.error("--e2-banks — только с --e2-nofp и --e2-nofp-ours: строки nofp-ранкера должны быть посчитаны на тех же "
@@ -4379,6 +4433,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.e2_nofp_ours:                       # BM2: nofp-ранкер на наших строках вместо строк megayak
         nofp_ref, nofp_note = patch_e2_nofp_ours(nb, args)
         notes.append(nofp_note)
+    if args.e2_nofp_bal:                        # rowsdiag: доля веса класса 1 = W_A на наших строках
+        notes.append(patch_e2_nofp_bal(nb, args))
     if args.e2_depth is not None:               # m5: глубина HGB-ранкеров Engine 2 (dmitriigluzdov v51)
         notes.append(patch_e2_depth(nb, args))
     e2_ks = []

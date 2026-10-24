@@ -4436,6 +4436,51 @@ def test_e2_nofp_ours_engine_and_check():
     assert "E.find('sim_rank_rows_nofp.npz'), None, fp_models," in _eng_sources(nb0)["eng_runner.py"]
 
 
+@needs_src
+def test_e2_nofp_bal_engine(tmp_path):
+    """--e2-nofp-bal (rowsdiag): fit_rankers встроенного casmi_engine.py — доля веса класса 1 = wA при любом соотношении
+    классов, сумма весов — как у E006 (на равных классах — веса E006); mono — монотонность по колонкам сходства с
+    библиотекой и без ранней остановки, plain — RANK.GBM как есть; без --e2-nofp-ours — ошибка parse_args; без флага
+    fit_rankers прежний."""
+    with pytest.raises(SystemExit):
+        _pa(M7 + ["--e2-nofp-bal"])
+    flags = M7 + ["--e2-nofp-ours", "kartu72/casmi-e2rows-long"]
+    nb0, _ = _build(flags)
+    assert pk.E2NOFP_BAL_OLD in _eng_sources(nb0)["casmi_engine.py"]
+    rng = np.random.default_rng(0)
+    for n0, n1 in ((40, 400), (200, 200)):                       # наши строки (класс 1 в меньшинстве) и строки megayak
+        S = np.r_[np.zeros(n0, np.int8), np.ones(n1, np.int8)]
+        p = tmp_path / f"sim_rank_rows_nofp_ours_{n0}.npz"
+        np.savez(p, X=rng.random((n0 + n1, 51)).astype(np.float32), Y=(rng.random(n0 + n1) < 0.1).astype(np.int8), S=S,
+                 G=np.arange(n0 + n1), Q=np.zeros(n0 + n1, np.int8), blocks=np.array(["base", "libx", "anapol", "fragx"]))
+        for mode in ("mono", "plain"):
+            nb, _ = _build(flags + ["--e2-nofp-bal", mode])
+            src = _eng_sources(nb)["casmi_engine.py"]
+            assert pk.E2NOFP_BAL_OLD not in src and src.count("E2-NOFP-BAL") >= 2
+            fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "fit_rankers")
+            got = []
+
+            class RANK:
+                W_A, SEEDS, GBM = (0.35, 0.55), (0, 1), {"max_iter": 5}
+            ns = {"np": np, "RANK": RANK, "log": lambda *a: None,
+                  "_hgb": lambda X, Y, W, sd, gbm: got.append((W, gbm)) or SimpleNamespace(n_iter_=5)}
+            exec(compile(ast.Module([fn], []), "fit_rankers", "exec"), ns)
+            rankers, blocks = ns["fit_rankers"](str(p))
+            assert len(rankers) == 4 and blocks == ["base", "libx", "anapol", "fragx"]
+            for (W, gbm), wa in zip(got, (0.35, 0.35, 0.55, 0.55)):
+                eng = np.where(S == 0, wa, 1.0 - wa)
+                assert math.isclose(W[S == 0].sum() / W.sum(), wa) and math.isclose(W.sum(), eng.sum())
+                if n0 == n1:
+                    assert np.allclose(W, eng)
+                if mode == "plain":
+                    assert gbm == RANK.GBM
+                else:
+                    c = gbm["monotonic_cst"]
+                    assert gbm["early_stopping"] is False and gbm["max_iter"] == 5 and len(c) == 51
+                    assert [j for j in range(51) if c[j] == 1] == [0, 3, 31, 33, 34, 36]
+                    assert [j for j in range(51) if c[j] == -1] == [1, 32, 35]
+
+
 def _toy_dump_scope(tmp_path, keys_mode="offline"):
     """Глобальные имена ноутбука к ячейке дампа: списки движков, файлы сабмитов и pc_lists.json (PubChem до перестановки
     ICE) в /kaggle/working, ICE / GL, BASE, te, chem (score_key, __file__), _form2, metric_identity с записью
@@ -5586,14 +5631,16 @@ def test_n1_budget(c13):
 E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A, "e006_c12_kernel", "casmi26-e006-c12"),
              "m11": (M11, "clean_m11_kernel", "casmi26-clean-m11"), "m12": (M12, "clean_m12_kernel", "casmi26-clean-m12"),
              "c13": (C12A + N1, "e006_c13_kernel", "casmi26-e006-c13"),
-             "m13": (M12 + N1, "clean_m13_kernel", "casmi26-clean-m13")}
+             "m13": (M12 + N1, "clean_m13_kernel", "casmi26-clean-m13"),
+             "c14": (C12A + ["--e2-nofp-bal"], "e006_c14_kernel", "casmi26-e006-c14"),
+             "m14": (M12 + ["--e2-nofp-bal"], "clean_m14_kernel", "casmi26-clean-m14")}
 
 
 @needs_src
 @pytest.mark.parametrize("name", sorted(E006_LINE))
 def test_e006_line_artifacts_match_build(name, tmp_path, monkeypatch):
-    """Собранные e006_c11 / c12, clean_m11 / m12 (и c13 / m13 с N1) совпадают со свежей сборкой побайтно: флаги N1 без
-    своих значений сборку не трогают."""
+    """Собранные e006_c11 / c12, clean_m11 / m12 (c13 / m13 с N1, c14 / m14 с --e2-nofp-bal) совпадают со свежей сборкой
+    побайтно: флаги N1 без своих значений сборку не трогают."""
     flags, out, slug = E006_LINE[name]
     ref = config.PROJECT_ROOT / "artifacts" / "kaggle" / out
     if not (ref / f"{slug}.ipynb").is_file():
