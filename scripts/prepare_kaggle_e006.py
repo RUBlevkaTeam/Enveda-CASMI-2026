@@ -2266,7 +2266,9 @@ GLC_ALL_ERR = ("--gl-covered-only all не реализован: переста�
 # 55 / 66 — по локальной копии V24). Лицензии: своей лицензии на добавленный код никто из них не объявляет (seyit и
 # flexonafft: upstream-код и датасеты — под своими лицензиями); «declares Apache-2.0» — фраза унаследованной ячейки
 # credits E006 (seyit / v15 / v22 яч. 3, flexonafft, dmitrii яч. 36) про ноутбук-источник; Apache-2.0 по умолчанию для
-# публичных ноутбуков Kaggle — не сверено на страницах. Правки блока (n1a_edits, каждая — ровно одно вхождение): N1-BUDGET
+# публичных ноутбуков Kaggle — сверено на страницах 25.10 (seyit, ahmed v15 / v22, flexonafft v47, а для гейта pc465 — sanpier,
+# dmitrii, hailonglv: «released under the Apache 2.0 open source license»; тексты в ноутбуке не меняли, чтобы собранные c13–c16
+# воспроизводились побайтно — обновить вместе с версией со своим раннером, docs/c-line-plan-2026-10-25.md §4). Правки блока (n1a_edits, каждая — ровно одно вхождение): N1-BUDGET
 # (--n1-budget), N1-JOINT (--n1-joint), N1-GAP-GUARD (с --ours-gap-beta; только вместе с --n1-joint: до драйвера, после
 # него, real в строке драйвера и в финале — ветка по окну 40), N1-SOFT и N1-LOG (всегда). Новых входов Kaggle нет: casmi26-glacier / casmi26-iceberg уже
 # подключены (CLEAN_ALLOWED SIM-1/2).
