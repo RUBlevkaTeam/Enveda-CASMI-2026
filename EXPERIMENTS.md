@@ -1415,3 +1415,17 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
   обёртки ICE и колёс site.
 - **Копия ms-pred в casmi26-iceberg** (src/ms_pred, 22 файла) — официальный ms-pred @708148c2 с CRLF вместо LF, без
   правок (sha256 из его MANIFEST.json = наши официальные файлы после LF→CRLF; дизайн WP11, задача D).
+
+### 43. Свои колёса site для ICE: кернел casmi-sim-wheels (25.10; WP11, шаг V1)
+- **Зачем.** Свой раннер ICEBERG (WP11, docs/icr-design.md §1.2) должен работать без датасета ahmedberatozer/casmi26-iceberg,
+  а оттуда c16h берёт и пять колёс site. Скачивание с PyPI разрешено пользователем (25.10). Сборщик
+  scripts/prepare_kaggle_simwheels.py (ревью: 1 major + 14 minor, все исправлены; тесты 58).
+- **Кернел** kratosyan/casmi-sim-wheels v1 (CPU, интернет, приватный, GOOD_IMAGE; 25.10 21:14 UTC, 1.5 с работы): по JSON
+  PyPI берёт запись с тем же именем файла, дайджест PyPI = пину, ссылка только files.pythonhosted.org/packages, предел
+  размера и времени, sha256 скачанного = пину. **PASS 5/5**: rdkit-2025.3.6 cp312 manylinux_2_28 (ed5565d4…),
+  pytorch_lightning-2.6.6 (71f95c7b…), torchmetrics-1.9.0 (bfdcbff3…), lightning_utilities-0.15.3 (6c55f1be…),
+  einops-0.8.2 (54058201…) — побайтно те же колёса, что ставит c16h (пины из нашего `ice_site/*.dist-info/direct_url.json`).
+- **Выход:** `wheels/<имя>.whl.ice` (голых `*.whl` нет; ни одно имя не совпадает с целями `find()` ноутбука c16h — AST-скан
+  40 шаблонов), `licenses/**` (лицензии из dist-info без распаковки кода, строки License из METADATA, список библиотек
+  rdkit.libs), NOTICE.md, `simwheels_manifest.json` a55d36bb… (17 файлов, 38.1 МБ). Пины выпуска —
+  scripts/simwheels_release.json (`--release` перепроверяет отчёт, sha PyPI = скачанного = пину и хосты).

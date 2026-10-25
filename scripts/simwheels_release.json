@@ -1,0 +1,22 @@
+{
+ "files": {
+  "NOTICE.md": "cb49eba9bd8f608b82b69075c8d9d922dbe3f8460af7d0f7fb1c0d18b186c641",
+  "licenses/einops/METADATA.license.txt": "eb42f79efd6745c673c152a8aeafeb0fc2abe16e185ac9ab469101fedd6513a7",
+  "licenses/einops/licenses/LICENSE": "30d984364296f51ffaecad4b01ee127e95250c5068918d4b66fc96206723e434",
+  "licenses/lightning_utilities/METADATA.license.txt": "e810c485d30838e368fdee8e5d8e58216e25dfb42e94c942b58f4b4078c37b77",
+  "licenses/lightning_utilities/licenses/LICENSE": "a41e2fae9915ae56028f8dbd0bf27995f1907613cbcd2d81a61b010ad34e9fe9",
+  "licenses/pytorch_lightning/METADATA.license.txt": "6469629ab0cf891b3fd3dea9590d6069dc32de92b5fa9fff5915e5eb06acb843",
+  "licenses/pytorch_lightning/licenses/LICENSE": "a41e2fae9915ae56028f8dbd0bf27995f1907613cbcd2d81a61b010ad34e9fe9",
+  "licenses/rdkit/LICENSE.md": "e39092217179a1f07b086c349ef4e2ef3e816742c7643dce5351e2e3b88df9d6",
+  "licenses/rdkit/METADATA.license.txt": "974708271993fb5ac2deaf1e71d517bac29dae83b782b90eec51ae2dba944e1d",
+  "licenses/rdkit/rdkit.libs.txt": "74bcfbcb1e976c828c03efc43786ccef5bb6a77b0bb7eb88b3fc54d1d3cdfd70",
+  "licenses/torchmetrics/METADATA.license.txt": "27973259eab04aeaab18be2a640b8be4f6b34855b3d125b17b023f4117710f38",
+  "licenses/torchmetrics/licenses/LICENSE": "fa31f433f5b4bc1fb730fb9c678f90182d93bf76b6d98ba4d00f40454ac8b832",
+  "wheels/einops-0.8.2-py3-none-any.whl.ice": "54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193",
+  "wheels/lightning_utilities-0.15.3-py3-none-any.whl.ice": "6c55f1bee70084a1cbeaa41ada96e4b3a0fea5909e844dd335bd80f5a73c5f91",
+  "wheels/pytorch_lightning-2.6.6-py3-none-any.whl.ice": "71f95c7b22f25c4f91cc659e1734bcdc6c69c8b66543f2ed2d78dbe29ce2f167",
+  "wheels/rdkit-2025.3.6-cp312-cp312-manylinux_2_28_x86_64.whl.ice": "ed5565d4d6423def7c52eb20a6263afcd979383757086dec92f57e77d7c7f856",
+  "wheels/torchmetrics-1.9.0-py3-none-any.whl.ice": "bfdcbff3dd1d96b3374bb2496eb39f23c4b28b8a845b6a18c313688e0d2d9ca1"
+ },
+ "manifest_sha256": "a55d36bb2db4c7c332eeb98cd658bcbbb0dde6a8a499905243548c90c77723a7"
+}
