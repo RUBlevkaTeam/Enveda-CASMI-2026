@@ -5641,7 +5641,8 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              "c14": (C12A + ["--e2-nofp-bal"], "e006_c14_kernel", "casmi26-e006-c14"),
              "m14": (M12 + ["--e2-nofp-bal"], "clean_m14_kernel", "casmi26-clean-m14"),
              "c15": (C12A + ["--e2-nofp-bal"] + N1 + ["--pc-cand-gate"], "e006_c15_kernel", "casmi26-e006-c15"),
-             "c16": (C12A + N1 + ["--pc-cand-gate"], "e006_c16_kernel", "casmi26-e006-c16")}
+             "c16": (C12A + N1 + ["--pc-cand-gate"], "e006_c16_kernel", "casmi26-e006-c16"),
+             "c17": (C12A + N1 + ["--pc-cand-gate", "--gl-covered-only", "final"], "e006_c17_kernel", "casmi26-e006-c17")}
 
 
 @needs_src
