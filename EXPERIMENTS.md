@@ -1398,3 +1398,17 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
 - **Replay v2 (kratosyan/casmi-glr-replay v2, casmi-glr v2 + чекпойнт из casmi-glacier-ckpt, вариант paper):** PASS,
   4555/4555 точно на 6 эталонах GL (gl_out.json побайтно, meta равна), N1 точно на c16 / c13 / c15 / m13, повтор точно.
   Скорость 77–83 предсказания/с — разброс сессии (коммит c16h с тем же чекпойнтом — 91/с; v1 — 85–93).
+
+### 42. Свой экспорт официальных чекпойнтов ICEBERG msg_all (25.10; шаг к своему раннеру ICE, WP11)
+- **Кернел** kratosyan/casmi-iceberg-ckpt v1 (CPU + интернет, scripts/prepare_kaggle_iceckpt.py; скачивание разрешено
+  пользователем 25.10): msg_all.zip из Dropbox README ms-pred (82 168 276 Б — как 15.10, sha256 2b890a2b…) →
+  gen/best.ckpt **77d78adf…** (PL 1.6.5.post0, эпоха 10, шаг 64 999, 6 334 422 параметров) и inten_contr/best.ckpt
+  **d2785ff3…** (эпоха 8, шаг 27 306, 4 117 153 параметров) — sha = замер 15.10; распаковка только через unpickler с
+  белым списком (заглушен лишь `pathlib.PosixPath` вне hp и весов).
+- **PASS:** экспорт {hyper_parameters, state_dict (OrderedDict с `_metadata`)} — `ckpt/gen.pt` **96aa974b…** (14 561 116 Б),
+  `ckpt/inten.pt` **a9bd8c89…** (13 792 909 Б); грузятся weights_only=True, тензоры побитно = официальным и = файлам
+  ahmed (gen.pt deef0451…, inten.pt c49e330e…), hp равны. Байты отличаются от ahmed только его лишним ключом `source`
+  (+128 Б в каждом). Это чекпойнты для своего раннера ICE (дизайн WP11 идёт); casmi26-iceberg в c16h пока нужен для
+  обёртки ICE и колёс site.
+- **Копия ms-pred в casmi26-iceberg** (src/ms_pred, 22 файла) — официальный ms-pred @708148c2 с CRLF вместо LF, без
+  правок (sha256 из его MANIFEST.json = наши официальные файлы после LF→CRLF; дизайн WP11, задача D).
