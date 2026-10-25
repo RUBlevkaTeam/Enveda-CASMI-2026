@@ -5642,7 +5642,8 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              "m14": (M12 + ["--e2-nofp-bal"], "clean_m14_kernel", "casmi26-clean-m14"),
              "c15": (C12A + ["--e2-nofp-bal"] + N1 + ["--pc-cand-gate"], "e006_c15_kernel", "casmi26-e006-c15"),
              "c16": (C12A + N1 + ["--pc-cand-gate"], "e006_c16_kernel", "casmi26-e006-c16"),
-             "c17": (C12A + N1 + ["--pc-cand-gate", "--gl-covered-only", "final"], "e006_c17_kernel", "casmi26-e006-c17")}
+             "c17": (C12A + N1 + ["--pc-cand-gate", "--gl-covered-only", "final"], "e006_c17_kernel", "casmi26-e006-c17"),
+             "c16g": (C12A + N1 + ["--pc-cand-gate", "--own-gl"], "e006_c16g_kernel", "casmi26-e006-c16g")}
 
 
 @needs_src
@@ -6093,3 +6094,49 @@ def test_pc_cand_gate_sources_verbatim():
         assert "if not ev or ev.get('smiles') != p['pc'][0]:" in h and "if _ev is None:" in h
         assert "if not all(np.isfinite(v) for v in (S, pop, raw)):" in h and \
             "if not all(np.isfinite(v) for v in (S, pop, raw)):" in _lines(pk.PCG_FN)
+
+
+@needs_src
+def test_own_gl_diff_vs_c16(tmp_path, monkeypatch):
+    """--own-gl (c16g): от c16 отличаются только яч. 0 (тексты), яч. ICE/GLACIER (три строки подключения → OWN-GL с пинами
+    снимка, шапка N1A и пин фасада в N1) и одна строка run_manifest; casmi-glr — в датасетах; обёртки нет (check_own_gl)."""
+    if N1_SRC is None:
+        pytest.skip("нет скачанного ahmedberatozer v15 ($CASMI_N1_SRC)")
+    monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
+    nbs = {}
+    for name, extra in (("a", []), ("b", ["--own-gl"])):
+        pk.main(["--user", "kratosyan", "--src", str(SRC), "--src-meta", str(SRC.parent / "kernel-metadata.json"),
+                 "--slug", "s", "--out", name] + E006_LINE["c16"][0] + extra)
+        nbs[name] = (json.load(open(tmp_path / "kaggle" / name / "s.ipynb")),
+                     json.load(open(tmp_path / "kaggle" / name / "kernel-metadata.json")))
+    (a, ma), (b, mb) = nbs["a"], nbs["b"]
+    src = lambda nb: ["".join(c["source"]) for c in nb["cells"]]  # noqa: E731
+    sa, sb = src(a), src(b)
+    assert len(sa) == len(sb)
+    changed = [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y]
+    rel = pk.glr_release()
+    i_gl = next(i for i, s in enumerate(sa) if pk.OWN_GL_OLD in s)
+    i_man = next(i for i, s in enumerate(sa) if pk.PC_OURS_MANIFEST_AT in s)
+    assert changed == sorted({0, i_gl, i_man})
+    assert sb[i_gl] == (sa[i_gl].replace(pk.OWN_GL_OLD, pk.fill(pk.OWN_GL_NEW, {
+        "__MANIFEST__": rel["manifest_sha256"], "__CKPT__": pk.OWN_GL_CKPT_GLOB}))
+        .replace(*pk.OWN_GL_HDR).replace(pk.OWN_GL_N1_OLD, pk.OWN_GL_N1_NEW.format(facade=rel["facade_sha256"])))
+    assert sb[i_man].count(pk.OWN_GL_MANIFEST_ADD) == 1 and sb[i_man].replace(pk.OWN_GL_MANIFEST_ADD, "") == sa[i_man]
+    assert mb["dataset_sources"] == ma["dataset_sources"] + ["kratosyan/casmi-glr"]
+    assert {k: v for k, v in mb.items() if k != "dataset_sources"} == {k: v for k, v in ma.items() if k != "dataset_sources"}
+    pk.check_own_gl(b)
+    with pytest.raises(ValueError, match="обёртка casmi26-glacier"):
+        pk.check_own_gl(a)
+
+
+def test_check_own_gl_ast():
+    """check_own_gl: код, а не строки — встроенный исходник с import gl_fuse допустим, настоящий импорт — нет."""
+    cell = lambda s: {"cell_type": "code", "source": [s]}  # noqa: E731
+    ok = pk.fill(pk.OWN_GL_NEW, {"__MANIFEST__": "0" * 64, "__CKPT__": pk.OWN_GL_CKPT_GLOB})
+    good = {"cells": [cell("try:\n" + ok + "except Exception:\n    pass\n"),
+                      cell("SRC = 'import gl_fuse\\nfind(\"casmi26-glacier/**/gl_runner.py\")'\n")]}
+    pk.check_own_gl(good)
+    for bad in ("import gl_fuse\n", "sys.path.append(GL_PKG)\n", "x = find('casmi26-glacier/**/gl_runner.py')\n",
+                "from gl_fuse import run_gl\n", "gl_fuse = None\n"):
+        with pytest.raises(ValueError):
+            pk.check_own_gl({"cells": good["cells"] + [cell(bad)]})

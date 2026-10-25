@@ -1015,6 +1015,7 @@ CLEAN_ALLOWED = [
     "{user}/casmi-e1-code",                           # WP0: MIT-код ahmedberatozer (casmi) отдельно от его весов
     "{user}/casmi-e1fpnet-code",                      # --pc-e1: MIT-порт casmi/e1 (fpnet, chem, spectra) + наш цикл
     "{user}/casmi-pseudo",                            # --pseudo: псевдотест MassBank
+    "{user}/casmi-glr",                               # --own-gl: свой раннер GLACIER (MIT; docs/own-glacier-runner.md)
     "sergiomalv/casmi-chebi-lmsd-structures",         # E2-8 (--bio-src sergiomalv): ChEBI + LIPID MAPS вместо prvsiyan
 ]
 # код, которого в чистой сборке быть не должно (загрузка недопустимых весов); проверяется после всех патчей
@@ -3805,6 +3806,121 @@ def patch_cell(nb: dict, marker: str, pairs: list[tuple[str, str]]) -> None:
     hit[0]["source"] = s.splitlines(keepends=True)
 
 
+# --own-gl (SIM-4, docs/own-glacier-runner.md §4): GLACIER на своём раннере kratosyan/casmi-glr (MIT, clean-room по
+# docs/glr-spec.md) вместо обёртки casmi26-glacier (gl_runner.py / gl_fuse.py / shim, лицензия не объявлена); из
+# casmi26-glacier читается только чекпойнт. Пины — из закоммиченного снимка scripts/glr_release.json (prepare_kaggle_glr.py
+# dataset --release), не из src: ноутбук сверяет sha манифеста и всех файлов датасета до run_gl.
+GLR_RELEASE = config.PROJECT_ROOT / "scripts" / "glr_release.json"
+OWN_GL_CKPT_GLOB = "casmi26-glacier/**/ckpt/glacier.pt"
+OWN_GL_OLD = """    GL_PKG = os.path.dirname(find('casmi26-glacier/**/gl_runner.py'))
+    sys.path.append(GL_PKG)
+    import gl_fuse
+"""
+OWN_GL_NEW = """    # OWN-GL (kratosyan, --own-gl): свой раннер GLACIER kratosyan/casmi-glr (MIT; clean-room по поведенческой спецификации)
+    # вместо обёртки casmi26-glacier; из casmi26-glacier читается только чекпойнт ckpt/glacier.pt (ms-pred MassSpecGym
+    # GLACIER, MIT; sha256 сверяет раннер). Версия датасета и все его файлы сверяются до run_gl: сбой -> GL FAILED и
+    # громкая проверка meta GL ниже.
+    import shutil as _glr_sh, importlib.util as _glr_iu
+    GLR_MANIFEST_SHA256 = '__MANIFEST__'
+    _glr_man = find('casmi-glr/**/glr_manifest.json')
+    assert sha256(_glr_man) == GLR_MANIFEST_SHA256, ('OWN-GL: casmi-glr не той версии', _glr_man)
+    GLR_DIR = os.path.dirname(_glr_man)
+    for _glr_r, _glr_h in json.load(open(_glr_man))['files'].items():
+        assert sha256(os.path.join(GLR_DIR, _glr_r)) == _glr_h['sha256'], ('OWN-GL: файл casmi-glr', _glr_r)
+    GL_PKG = '/tmp/glr_pkg'
+    os.makedirs(os.path.join(GL_PKG, 'ckpt'), exist_ok=True)
+    _glr_sh.copyfile(os.path.join(GLR_DIR, 'glr_facade.py'), os.path.join(GL_PKG, 'gl_runner.py'))
+    for _glr_s, _glr_d in ((os.path.join(GLR_DIR, 'glr'), os.path.join(GL_PKG, 'glr')),
+                           (find('__CKPT__'), os.path.join(GL_PKG, 'ckpt', 'glacier.pt'))):
+        if not os.path.lexists(_glr_d):
+            os.symlink(_glr_s, _glr_d)
+    _glr_spec = _glr_iu.spec_from_file_location('glr_fuse', os.path.join(GLR_DIR, 'glr', 'fuse.py'))
+    gl_fuse = _glr_iu.module_from_spec(_glr_spec)
+    sys.modules['glr_fuse'] = gl_fuse
+    _glr_spec.loader.exec_module(gl_fuse)
+    GLR_INFO = dict(kind='own', manifest_sha256=GLR_MANIFEST_SHA256,
+                    facade_sha256=sha256(os.path.join(GL_PKG, 'gl_runner.py')))
+    print('OWN-GL casmi-glr', GLR_DIR, GLR_INFO, flush=True)
+"""
+OWN_GL_N1_OLD = ("N1_GL_RUNNER_SHA256 = '5c4f74313ac54263d05d987c39d012d81ec57c5f35e1095ecd49a5bcb6440fca'   "
+                 "# casmi26-glacier gl_runner.py (B1 MANIFEST, bench)\n")
+OWN_GL_N1_NEW = ("N1_GL_RUNNER_SHA256 = '{facade}'   # OWN-GL (kratosyan): glr_facade.py casmi-glr "
+                 "(E006: 5c4f7431… casmi26-glacier)\n")
+OWN_GL_MANIFEST_ADD = ("               gl_runner=(dict(GLR_INFO, loads=gl_fuse.loads_audit(GL_PKG)) if 'GLR_INFO' in globals() "
+                       "else None),   # OWN-GL (kratosyan)\n")
+OWN_GL_HDR = ("GLACIER — ms-pred (MIT), пакет casmi26-glacier ahmedberatozer.",
+              "GLACIER — ms-pred (MIT), раннер — наш casmi-glr (OWN-GL).")
+OWN_GL_N1_ATTR = ("Proxies are scored by the attached `casmi26-glacier` package (see the\n  ICEBERG / GLACIER bullets).\n",
+                  "Proxies are scored by our GLACIER runner `casmi-glr` (see the\n  ICEBERG / GLACIER bullets).\n")
+OWN_GL_ATTR = ("""ICEBERG/GLACIER inference packages `casmi26-iceberg` /
+  `casmi26-glacier`, repackaged by ahmedberatozer; the licence of their wrapper code (ice_runner, fuse, gl_runner, shim)
+  is not stated (being clarified).
+""", """ICEBERG inference package `casmi26-iceberg`,
+  repackaged by ahmedberatozer; the licence of its wrapper code (ice_runner, fuse, shim) is not stated (being clarified).
+  GLACIER runs on our own runner `casmi-glr` (MIT: a clean-room implementation of the wrapper interface from a
+  behavioural specification; spectral kernels copied from ahmedberatozer's MIT `casmi` package; vendored ms-pred and
+  LinSATNet, MIT); from `casmi26-glacier` only the checkpoint `ckpt/glacier.pt` is read.
+""")
+OWN_GL_NOTE = ("GLACIER runs on our own runner kratosyan/casmi-glr (MIT; clean-room implementation of the casmi26-glacier "
+               "wrapper interface, dataset version and files sha256-checked before the run); only the checkpoint "
+               "ckpt/glacier.pt is read from casmi26-glacier")
+
+
+def glr_release() -> dict:
+    """Снимок выпущенной версии casmi-glr (scripts/glr_release.json): sha манифеста и фасада."""
+    if not GLR_RELEASE.is_file():
+        raise ValueError(f"--own-gl: нет {GLR_RELEASE} (python scripts/prepare_kaggle_glr.py dataset --user … --release)")
+    rel = json.loads(GLR_RELEASE.read_text())
+    for k in ("manifest_sha256", "facade_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", str(rel.get(k, ""))):
+            raise ValueError(f"--own-gl: {GLR_RELEASE}: {k} не sha256")
+    return rel
+
+
+def patch_own_gl(nb: dict, args) -> str:
+    """--own-gl: три строки подключения обёртки (яч. ICE/GLACIER) → OWN_GL_NEW с пинами снимка; run_manifest.gl_runner.
+    Правка блока N1 (N1_GL_RUNNER_SHA256) — в n1a_edits, тексты — в n1a_block / n1_attr / атрибуции. Вызывается после
+    patch_n1. → заметка первой ячейки."""
+    rel = glr_release()
+    patch_cell(nb, OWN_GL_OLD, [(OWN_GL_OLD, fill(OWN_GL_NEW, {"__MANIFEST__": rel["manifest_sha256"],
+                                                              "__CKPT__": OWN_GL_CKPT_GLOB}))])
+    patch_cell(nb, PC_OURS_MANIFEST_AT, [(PC_OURS_MANIFEST_AT, PC_OURS_MANIFEST_AT + OWN_GL_MANIFEST_ADD)])
+    return OWN_GL_NOTE
+
+
+def _call_name(f) -> str:
+    return f.id if isinstance(f, ast.Name) else f"{_call_name(f.value)}.{f.attr}" if isinstance(f, ast.Attribute) else ""
+
+
+def check_own_gl(nb: dict) -> None:
+    """--own-gl по AST (строковые литералы — встроенные исходники N1, докстринги — не код и не проверяются): обёртка
+    casmi26-glacier не подключается — нет import gl_fuse, sys.path.append/insert(GL_PKG), find/glob по casmi26-glacier,
+    кроме чекпойнта OWN_GL_CKPT_GLOB; gl_fuse присваивается только в OWN-GL и ровно раз. Иначе ValueError."""
+    bad, own = [], 0
+    for c in nb["cells"]:
+        if c["cell_type"] != "code":
+            continue
+        for n in ast.walk(ast.parse("".join(c["source"]))):
+            if isinstance(n, ast.Import) and any(a.name.split(".")[0] in ("gl_fuse", "gl_runner") for a in n.names):
+                bad.append(f"import {[a.name for a in n.names]}")
+            elif isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("gl_fuse", "gl_runner"):
+                bad.append(f"from {n.module} import")
+            elif isinstance(n, ast.Call):
+                name = _call_name(n.func)
+                if name in ("sys.path.append", "sys.path.insert") and any(
+                        isinstance(a, ast.Name) and a.id == "GL_PKG" for a in n.args):
+                    bad.append(f"{name}(GL_PKG)")
+                if name.split(".")[-1] in ("find", "glob", "find_all", "iglob"):
+                    lits = [a.value for a in ast.walk(n) if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                    bad += [f"{name}({v!r})" for v in lits if "casmi26-glacier" in v and v != OWN_GL_CKPT_GLOB]
+            elif isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "gl_fuse" for t in n.targets):
+                own += 1
+    if own != 1:
+        bad.append(f"gl_fuse присваивается {own} раз (нужно 1: OWN-GL)")
+    if bad:
+        raise ValueError(f"--own-gl: обёртка casmi26-glacier всё ещё подключена: {bad}")
+
+
 def patch_l0(nb: dict, args) -> list[str]:
     """Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only final и --fill-empty-ours.
     Каждая замена — ровно одно вхождение (patch_cell). → заметки для первой ячейки."""
@@ -3882,6 +3998,8 @@ def n1a_edits(args) -> list[tuple[str, str]]:
     после фильтра, страховка после драйвера и упражнение коммита), N1-SOFT и логи (всегда)."""
     joint, guard = bool(args.n1_joint), bool(args.ours_gap_beta)
     edits = []
+    if getattr(args, "own_gl", False):          # OWN-GL: пин фасада casmi-glr вместо gl_runner.py casmi26-glacier
+        edits.append((OWN_GL_N1_OLD, OWN_GL_N1_NEW.format(facade=glr_release()["facade_sha256"])))
     if args.n1_budget is not None:
         edits.append((N1A_BUDGET_OLD, N1A_BUDGET_NEW.format(budget=float(args.n1_budget))))
     if joint:
@@ -3896,7 +4014,8 @@ def n1a_edits(args) -> list[tuple[str, str]]:
 def n1a_block(args, e006_cell: str) -> tuple[str, str]:
     """(шапка + блок N1A с правками сборщика, лог PubChem) — для вставки в ячейку ICE/GLACIER."""
     block, pclog = n1a_source(args.n1a, e006_cell)
-    return N1A_HEADER + _subst(block, n1a_edits(args)), pclog
+    head = _subst(N1A_HEADER, [OWN_GL_HDR]) if getattr(args, "own_gl", False) else N1A_HEADER
+    return head + _subst(block, n1a_edits(args)), pclog
 
 
 def n1_doc(args) -> str:
@@ -3924,6 +4043,8 @@ def n1_attr(args) -> str:
   glb_core.py / glb_driver.py, sha256-pinned). Proxies are scored by the attached `casmi26-glacier` package (see the
   ICEBERG / GLACIER bullets).
 """
+    if getattr(args, "own_gl", False):
+        s = _subst(s, [OWN_GL_N1_ATTR])
     if args.n1_joint:
         s += """- N1 challenger (`--n1-joint`): flexonafft (`casmi26-closing-the-evidence-gap` v47, scriptVersionId 360486019, as cited
   by ahmedberatozer v22 and dmitriigluzdov), edits as in ahmedberatozer `casmi26-v22-n1-challenger` (the same edits are in
@@ -4349,6 +4470,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="шаг 0 комбинатора изомеров: перестановка групп формулы по GLACIER / запасному ICEBERG "
                          "двигает только членов со скором (final — финальное слияние; all — ещё уровень BASE, "
                          "не реализован)")
+    ap.add_argument("--own-gl", action="store_true",
+                    help="GLACIER на своём раннере kratosyan/casmi-glr (пины — scripts/glr_release.json); из "
+                         "casmi26-glacier — только чекпойнт (docs/own-glacier-runner.md)")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -4763,6 +4887,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     notes += patch_l0(nb, args)                 # шаг 0 комбинатора изомеров; без флагов — ничего
     if args.n1a:                                # N1A (+ челленджер): после patch_l0 — m-линия правит его GLC_GL_NEW
         notes += patch_n1(nb, args)
+    if args.own_gl:                             # OWN-GL: после patch_n1 (якорь run_manifest уже с N1_REPORT)
+        notes.append(patch_own_gl(nb, args))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -4896,6 +5022,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, n1_attr(args) + ATTRIBUTION_E1_AT)])]
         if args.pc_cand_gate:                   # гейт pc465: sanpier V2 / dmitriigluzdov V26 / откат hailonglv
             attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, PCG_ATTR + ATTRIBUTION_E1_AT)])]
+        if args.own_gl:                         # OWN-GL: обёртка GLACIER не используется, только чекпойнт
+            attribution = [_subst(attribution[0], [OWN_GL_ATTR])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -4914,6 +5042,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             raise ValueError(f"--bio-src sergiomalv: в списке датасетов src_meta нет {old} — заменять нечего")
     if args.e2_banks:                           # E2-BANKS: сторонние банки Engine 2 не подключаются (и без --clean)
         datasets = [d for d in datasets if d not in E2BANKS_DROP]
+    if args.own_gl and f"{args.user}/casmi-glr" not in datasets:   # OWN-GL: свой раннер GLACIER
+        datasets.append(f"{args.user}/casmi-glr")
     if args.clean:
         drop = (set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
                 | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
@@ -4952,6 +5082,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_e2_banks(nb, meta, banks_ref)
     if args.bench:                              # модели без структур бенчмарка, подмена COMP, маски, проверки, дампы
         check_bench(nb, meta, args)
+    if args.own_gl:                             # обёртка casmi26-glacier не подключается (только чекпойнт)
+        check_own_gl(nb)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -4991,6 +5123,7 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; N1A ({'челленджер' if args.n1_joint else 'complement v15'}{', gap guard' if args.ours_gap_beta else ''}"
              + (f", бюджет {args.n1_budget} с" if args.n1_budget is not None else "") + ")" if args.n1a else "")
           + ("; гейт pc465" if args.pc_cand_gate else "")
+          + ("; GLACIER — свой раннер casmi-glr" if args.own_gl else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 

@@ -18,6 +18,7 @@ reference/
 
 # окружение и служебное
 .venv/
+.numba-site/
 __pycache__/
 *.egg-info/
 .pytest_cache/

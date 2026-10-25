@@ -14,6 +14,9 @@ GLACIER, заменяются здесь своими модулями (sys.modu
   ray              — «не установлен» (необязательные модули тюнинга ms-pred пропускаются сами);
   einops, h5py, multiprocess, matplotlib, seaborn, cairosvg — если не установлены, заглушки уровня импорта (на пути
                      GLACIER не используются).
+load(inference=True) — путь инференса (раннер casmi.glr): модули ms-pred вне него (common.plot_utils,
+nn_utils.tune_utils, nn_utils.base_hyperopt) не исполняются, вместо них пустые модули (у plot_utils — пустышки plot_*,
+которые реэкспортирует ms_pred.common). Импорт вендора тогда не трогает matplotlib, seaborn, rdkit.Chem.Draw, ray, yaml.
 Вызывать load() в отдельном процессе (раннер, обучение): подмена модулей глобальна для процесса.
 """
 from __future__ import annotations
@@ -32,6 +35,10 @@ MS_PRED_COMMIT = "708148c2a8eb0c32120644436fefd2fe90cd2214"
 LINSAT_COMMIT = "bf4a44a6b0f5aa241dfb1a623426c573378e9aa2"
 BLOCKED = ("ray",)
 OPTIONAL = ("einops", "h5py", "multiprocess", "matplotlib", "seaborn", "cairosvg", "platformdirs", "tqdm")
+# load(inference=True): модуль вендора → имена функций-пустышек в нём
+INFERENCE_PLACEHOLDERS = {"ms_pred.common.plot_utils": ("plot_mol_as_vector", "plot_compare_ms", "plot_ms"),
+                          "ms_pred.nn_utils.tune_utils": (),
+                          "ms_pred.nn_utils.base_hyperopt": ()}
 _LOADED = False
 
 
@@ -78,24 +85,28 @@ class _AbsentModule(types.ModuleType):
 
 
 class _AbsentFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """Модули-заглушки для корней roots (и любых подмодулей)."""
+    """Искатель и загрузчик в одном объекте: любое имя с корнем из roots (сам корень и все его подмодули) получает
+    модуль-заглушку _AbsentModule. Заглушка оформлена пакетом с пустым __path__, поэтому и подмодули приходят
+    сюда."""
 
     def __init__(self, roots):
         self.roots = set(roots)
 
+    def _serves(self, name):
+        return name.partition(".")[0] in self.roots
+
     def find_spec(self, name, path=None, target=None):
-        if name.split(".")[0] not in self.roots:
-            return None
-        return importlib.machinery.ModuleSpec(name, self, is_package=True)
+        # spec без origin (у загрузчика нет файла), помечен пакетом
+        return importlib.util.spec_from_loader(name, self, is_package=True) if self._serves(name) else None
 
     def create_module(self, spec):
-        m = _AbsentModule(spec.name)
-        m.__path__ = []
-        m.__casmi_absent__ = True
-        return m
+        stub = _AbsentModule(spec.name)
+        stub.__path__ = []              # пакет без файлов: подмодули ищутся снова через meta_path
+        stub.__casmi_absent__ = True    # метка заглушки (по ней видно, какие корни подменены)
+        return stub
 
     def exec_module(self, module):
-        pass
+        """Тела у заглушки нет: всё нужное поставил create_module."""
 
 
 class _BlockFinder(importlib.abc.MetaPathFinder):
@@ -110,6 +121,34 @@ class _BlockFinder(importlib.abc.MetaPathFinder):
         if root in self.roots:
             raise ModuleNotFoundError(f"No module named {root!r} (casmi.glft.msp)", name=root)
         return None
+
+
+def _do_nothing(name):
+    def fn(*a, **k):
+        return None
+    fn.__name__ = fn.__qualname__ = name
+    return fn
+
+
+class _PlaceholderFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """Модули из таблицы {имя: функции} приходят пустыми, исходник вендора не исполняется: в модуле есть только
+    функции-пустышки (принимают что угодно, возвращают None). Ищется точное имя модуля, подмодули не затрагиваются."""
+
+    def __init__(self, table):
+        self.table = {k: tuple(v) for k, v in table.items()}
+
+    def find_spec(self, name, path=None, target=None):
+        if name not in self.table:
+            return None
+        return importlib.util.spec_from_loader(name, self)
+
+    def create_module(self, spec):
+        return None                     # обычный пустой модуль
+
+    def exec_module(self, module):
+        for fn in self.table[module.__name__]:
+            setattr(module, fn, _do_nothing(fn))
+        module.__casmi_placeholder__ = True
 
 
 # ---------------- dgl ----------------
@@ -349,10 +388,13 @@ def _importable(name: str) -> bool:
         return False
 
 
-def load(site: str | None = None) -> types.ModuleType:
-    """Подключает вендор и замены; → модуль ms_pred. Повторный вызов — без действий."""
+def load(site: str | None = None, inference: bool = False) -> types.ModuleType:
+    """Подключает вендор и замены; → модуль ms_pred. Повторный вызов, пока ms_pred загружен, — без действий; если
+    модули вендора выгружены (setup_env раннера glr выгружает их перед загрузкой), загрузка повторяется.
+
+    inference=True — только путь инференса: модули INFERENCE_PLACEHOLDERS приходят пустыми (_PlaceholderFinder)."""
     global _LOADED
-    if _LOADED:
+    if _LOADED and "ms_pred" in sys.modules:
         return sys.modules["ms_pred"]
     if site:
         sys.path.insert(0, str(site))
@@ -370,6 +412,8 @@ def load(site: str | None = None) -> types.ModuleType:
     absent = [m for m in OPTIONAL if not _importable(m)]
     if absent:
         sys.meta_path.insert(0, _AbsentFinder(absent))
+    if inference and not any(isinstance(f, _PlaceholderFinder) for f in sys.meta_path):
+        sys.meta_path.insert(0, _PlaceholderFinder(INFERENCE_PLACEHOLDERS))
     import warnings
     warnings.filterwarnings("ignore", category=SyntaxWarning)
     import ms_pred  # noqa: F401
