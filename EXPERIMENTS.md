@@ -1363,10 +1363,14 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
 - **Тесты:** test_glft_* — 41 passed (было 35; +4 стража, +2 на LinSAT и вход / разбор out.json). В фикстуре clean_peaks
   убрана ничья 25 / 25 на границе top-k: в ядре e1 неустойчивый argsort, порядок равных зависит от numpy / numba.
 - **Опубликованное (проверено `kaggle datasets files`).** kratosyan/casmi-code (последняя версия 15.10, 32 файла без
-  подпакетов) glft не содержит. kratosyan/casmi-train-code (версия 17.10) ещё содержит `casmi/glft/runner.py` и
-  `spectra.py` — нужна новая версия из текущего дерева; локальная папка artifacts/kaggle/train_code пересобрана
-  (`prepare_kaggle_train.py --code`), производных файлов в ней нет. Кернелы трека B перед запуском требуют эту новую
-  версию (в ней glft/score.py). Сабмиты c-линии не затронуты.
+  подпакетов) glft не содержит. kratosyan/casmi-train-code (версия 17.10) ещё содержал `casmi/glft/runner.py` и
+  `spectra.py`; 25.10 опубликована новая приватная версия из пересобранной папки artifacts/kaggle/train_code
+  (`prepare_kaggle_train.py --code`, `datasets version --dir-mode zip`). Проверка `datasets files` (две страницы по
+  200): 222 файла, все от 25.10, имена и размеры совпадают с локальной папкой; `glft/runner.py`,
+  `glft/spectra.py`, `__pycache__`/`*.pyc` нет, `glft/score.py` есть. Старая версия 17.10 остаётся в истории версий
+  датасета (Kaggle её не удаляет). Папка собрана до d35c215 (§41): в этой версии `glr/pins.py` ещё пинует чекпойнт
+  casmi26-glacier (9192e4c2…), и скрипты prepare_kaggle_e006 / glckpt / glr — старые; casmi.glr из этой версии с
+  нашим экспортом (83356654…) не пройдёт проверку пина — до этого нужна пересборка. Сабмиты c-линии не затронуты.
 
 ### 41. Свой экспорт официального чекпойнта GLACIER (T6); c16h = c16 + `--own-gl` без casmi26-glacier (25.10)
 - **Экспорт** (кернел kratosyan/casmi-glacier-ckpt v1, CPU + интернет, scripts/prepare_kaggle_glckpt.py; скачивание
