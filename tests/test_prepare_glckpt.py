@@ -80,6 +80,20 @@ def test_build_kernel(tmp_path):
     assert pkg._literal(src, "SOURCES")["glacier"] == pkg._literal(msp.RUN, "SOURCES")["glacier"]
 
 
+def test_build_is_pinned(tmp_path):
+    """Сборка для kratosyan — байт в байт та, что прошла на Kaggle (экспорт 83356654…): общий код с casmi-iceberg-ckpt
+    (prepare_kaggle_iceckpt.py берёт определения отсюда по имени) не должен менять кернел GLACIER. Меняется run.py
+    осознанно — пин переписывается вместе с новым прогоном на Kaggle."""
+    d = pkg.main(["--user", "kratosyan", "--out", str(tmp_path / "k")])
+    assert hashlib.sha256((d / "run.py").read_bytes()).hexdigest() == \
+        "25b76fe35efd6f37586bb8a039f058130747a8fdcba51ff4e1c197cb412c654d"
+    assert hashlib.sha256((d / "kernel-metadata.json").read_bytes()).hexdigest() == \
+        "992f0a76ac94cd14a281857359b29d83a90da86ec4bbba4adb47c293e42192e6"
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert meta["id"] == "kratosyan/casmi-glacier-ckpt"
+    assert meta["dataset_sources"] == ["ahmedberatozer/casmi26-glacier"]
+
+
 def test_shared_source_fails_loudly(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="no_such_name"):
         pkg.shared_source(("unpack", "no_such_name"))
