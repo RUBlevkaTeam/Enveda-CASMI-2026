@@ -1,7 +1,7 @@
 {
- "manifest_sha256": "bb9e5e79bae3ec5ff96065a43c8c651692fb98910ec37cb8ab95c237362678dc",
+ "manifest_sha256": "4e0199a82f6e3f83c4661ef9493d53be14f2041d88218a230898a235bbd83bd5",
  "facade_sha256": "d1167690c457aa2d24bd0fbb0ff556b29145ba66cbbafd4084793bd6d2df2cde",
  "n_files": 47,
- "bytes": 664002,
- "built": "2026-10-25 14:41:11 UTC"
+ "bytes": 664562,
+ "built": "2026-10-25 16:26:21 UTC"
 }

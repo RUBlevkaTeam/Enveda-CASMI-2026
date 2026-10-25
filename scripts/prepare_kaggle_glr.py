@@ -13,7 +13,8 @@
             ячейка 25 c16) на точных входах эталонных прогонов обёртки casmi26-glacier — gl_work/gl_in.json выходов
             кернелов c13 / c14 / c16 (= c12) / m11 / m12 (= m13) / m14 — и точное сравнение с их gl_out.json; драйвер N1
             (glb_driver.py, встроенный в c16, sha сверяется) с нашим фасадом на n1_work/n1_in.json c13 / c15 / c16 / m13.
-            Код ahmed не исполняется: из casmi26-glacier берётся только ckpt/glacier.pt, из casmi26-iceberg — колёса site.
+            Код ahmed не исполняется: чекпойнт — наш экспорт (выход кернела <user>/casmi-glacier-ckpt), из
+            casmi26-iceberg — только колёса site.
             Этапы: S1 — все варианты LinSAT на эталоне c16; S2 — лучшие --top на остальных эталонах; S3 — лучший вариант
             ещё раз отдельным процессом (детерминизм) и с --bs 16 (диагностика); S4 — N1 (DEFAULT_LINSAT пакета).
             Вердикт: /kaggle/working/glr_replay.json и строка «GLR REPLAY: PASS|FAIL variant=… exact=…».
@@ -42,11 +43,11 @@ RELEASE = ROOT / "scripts" / "glr_release.json"
 SLUG = "casmi-glr"
 PACK = "casmi_glr"      # единственная папка датасета (zip → плоская распаковка на Kaggle)
 REPLAY_SLUG = "casmi-glr-replay"
-GLACIER_DS = "ahmedberatozer/casmi26-glacier"     # только ckpt/glacier.pt (ms-pred MassSpecGym GLACIER, MIT)
+CKPT_KERNEL = "casmi-glacier-ckpt"     # наш экспорт официального ms-pred GLACIER (scripts/prepare_kaggle_glckpt.py)
 ICEBERG_DS = "ahmedberatozer/casmi26-iceberg"     # только колёса site (RDKit 2025.03.6, PL, torchmetrics, einops)
 # образ c16 (GOOD_IMAGE в prepare_kaggle_e006.py): Python 3.12.13, torch 2.10.0+cu128, numba
 GOOD_IMAGE = "gcr.io/kaggle-private-byod/python@sha256:37c64f7dd9c54116ecd1bcc88817c5469b88387388fade02bfa8bf3fc647d461"
-CKPT_SHA256 = "9192e4c2eeafe83317d5a2c2641e1fc4d68934488757a4faafeb66f2ab397a12"
+CKPT_SHA256 = "83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a"   # = glr.pins.GLR_CKPT_SHA256
 # эталоны: gl_out.json побайтно совпадает у c12≡c16, c14≡c15, m12≡m13 — берётся по одному кернелу на класс
 GL_REFS = {"c16": "casmi26-e006-c16", "c13": "casmi26-e006-c13", "c14": "casmi26-e006-c14",
            "m11": "casmi26-clean-m11", "m12": "casmi26-clean-m12", "m14": "casmi26-clean-m14"}
@@ -88,8 +89,9 @@ Third-party code included:
 - glr/vendor/LinSATNet — Thinklab-SJTU/LinSATNet v0.1.3, MIT (glr/vendor/LICENSE-LinSATNet).
 - glr/linsat.py — our implementation of LinSAT (Wang et al., ICML 2023, Algorithm 1).
 
-Not included: model weights. The notebook reads ckpt/glacier.pt (official MassSpecGym GLACIER checkpoint, ms-pred, MIT)
-from the dataset ahmedberatozer/casmi26-glacier; nothing else from that dataset is used.
+Not included: model weights. The notebook reads ckpt/glacier.pt from the output of our kernel
+kratosyan/casmi-glacier-ckpt: an export of the official ms-pred MassSpecGym GLACIER checkpoint (GLACIER_checkpoint/best.ckpt,
+sha256 5a47cecca707d3abd5a49c7dbac99d100aa2a586d5d4f848f1e8e35140d7db11; ms-pred MIT), tensors unchanged.
 """
 
 
@@ -233,7 +235,7 @@ def glr_pkg():
     bad = [r for r, h in files.items() if sha256(os.path.join(d, r)) != h["sha256"]]
     if bad:
         raise RuntimeError(f"casmi-glr: файлы не совпадают с манифестом: {bad[:5]}")
-    ck = find("casmi26-glacier/**/ckpt/glacier.pt")
+    ck = find("casmi-glacier-ckpt/**/ckpt/glacier.pt")
     pkg = "/tmp/glr_pkg"
     os.makedirs(os.path.join(pkg, "ckpt"), exist_ok=True)
     shutil.copyfile(os.path.join(d, "glr_facade.py"), os.path.join(pkg, "gl_runner.py"))
@@ -547,10 +549,10 @@ def build_replay(user: str, variants: list[str] | None = None, top: int = 2, out
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     (d / "run.py").write_text(replay_source(cfg))
-    ks = sorted({f"{user}/{s}" for s in list(GL_REFS.values()) + list(N1_REFS.values())})
+    ks = sorted({f"{user}/{s}" for s in list(GL_REFS.values()) + list(N1_REFS.values()) + [CKPT_KERNEL]})
     meta = {"id": f"{user}/{REPLAY_SLUG}", "title": REPLAY_SLUG, "code_file": "run.py", "language": "python",
             "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_tpu": False,
-            "enable_internet": False, "dataset_sources": [f"{user}/{SLUG}", GLACIER_DS, ICEBERG_DS],
+            "enable_internet": False, "dataset_sources": [f"{user}/{SLUG}", ICEBERG_DS],
             "competition_sources": [], "kernel_sources": ks, "model_sources": [], "machine_shape": "NvidiaTeslaT4",
             "docker_image": GOOD_IMAGE}
     (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=1) + "\n")

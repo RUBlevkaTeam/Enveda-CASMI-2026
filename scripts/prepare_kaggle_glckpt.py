@@ -52,7 +52,9 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import prepare_kaggle_mspcheck as msp  # noqa: E402
-from prepare_kaggle_glr import GLACIER_DS, GOOD_IMAGE  # noqa: E402
+from prepare_kaggle_glr import GOOD_IMAGE  # noqa: E402
+
+GLACIER_DS = "ahmedberatozer/casmi26-glacier"     # только цель сравнения: ckpt/glacier.pt, weights_only=True
 
 from casmi import config  # noqa: E402
 

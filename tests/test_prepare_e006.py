@@ -5643,7 +5643,8 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              "c15": (C12A + ["--e2-nofp-bal"] + N1 + ["--pc-cand-gate"], "e006_c15_kernel", "casmi26-e006-c15"),
              "c16": (C12A + N1 + ["--pc-cand-gate"], "e006_c16_kernel", "casmi26-e006-c16"),
              "c17": (C12A + N1 + ["--pc-cand-gate", "--gl-covered-only", "final"], "e006_c17_kernel", "casmi26-e006-c17"),
-             "c16g": (C12A + N1 + ["--pc-cand-gate", "--own-gl"], "e006_c16g_kernel", "casmi26-e006-c16g")}
+             # c16g (25.10, LB) — историческая: casmi-glr bb9e5e79… + чекпойнт casmi26-glacier; сборщик её больше не воспроизводит
+             "c16h": (C12A + N1 + ["--pc-cand-gate", "--own-gl"], "e006_c16h_kernel", "casmi26-e006-c16h")}
 
 
 @needs_src
@@ -6098,8 +6099,9 @@ def test_pc_cand_gate_sources_verbatim():
 
 @needs_src
 def test_own_gl_diff_vs_c16(tmp_path, monkeypatch):
-    """--own-gl (c16g): от c16 отличаются только яч. 0 (тексты), яч. ICE/GLACIER (три строки подключения → OWN-GL с пинами
-    снимка, шапка N1A и пин фасада в N1) и одна строка run_manifest; casmi-glr — в датасетах; обёртки нет (check_own_gl)."""
+    """--own-gl (c16h): от c16 отличаются только яч. 0 (тексты), яч. ICE/GLACIER (три строки подключения → OWN-GL с пинами
+    снимка и нашим чекпойнтом, шапка N1A и пин фасада в N1) и одна строка run_manifest; casmi-glr — в датасетах,
+    casmi26-glacier — нет, кернел экспорта чекпойнта — в kernel_sources; обёртки нет (check_own_gl)."""
     if N1_SRC is None:
         pytest.skip("нет скачанного ahmedberatozer v15 ($CASMI_N1_SRC)")
     monkeypatch.setenv("CASMI_ARTIFACTS", str(tmp_path))
@@ -6119,11 +6121,15 @@ def test_own_gl_diff_vs_c16(tmp_path, monkeypatch):
     i_man = next(i for i, s in enumerate(sa) if pk.PC_OURS_MANIFEST_AT in s)
     assert changed == sorted({0, i_gl, i_man})
     assert sb[i_gl] == (sa[i_gl].replace(pk.OWN_GL_OLD, pk.fill(pk.OWN_GL_NEW, {
-        "__MANIFEST__": rel["manifest_sha256"], "__CKPT__": pk.OWN_GL_CKPT_GLOB}))
+        "__MANIFEST__": rel["manifest_sha256"], "__CKPT__": pk.OWN_CKPT_GLOB}))
         .replace(*pk.OWN_GL_HDR).replace(pk.OWN_GL_N1_OLD, pk.OWN_GL_N1_NEW.format(facade=rel["facade_sha256"])))
     assert sb[i_man].count(pk.OWN_GL_MANIFEST_ADD) == 1 and sb[i_man].replace(pk.OWN_GL_MANIFEST_ADD, "") == sa[i_man]
-    assert mb["dataset_sources"] == ma["dataset_sources"] + ["kratosyan/casmi-glr"]
-    assert {k: v for k, v in mb.items() if k != "dataset_sources"} == {k: v for k, v in ma.items() if k != "dataset_sources"}
+    assert "ahmedberatozer/casmi26-glacier" in ma["dataset_sources"]
+    assert mb["dataset_sources"] == [d for d in ma["dataset_sources"] if d != "ahmedberatozer/casmi26-glacier"] + [
+        "kratosyan/casmi-glr"]
+    assert mb["kernel_sources"] == ma["kernel_sources"] + ["kratosyan/casmi-glacier-ckpt"]
+    rest = lambda m: {k: v for k, v in m.items() if k not in ("dataset_sources", "kernel_sources")}  # noqa: E731
+    assert rest(mb) == rest(ma)
     pk.check_own_gl(b)
     with pytest.raises(ValueError, match="обёртка casmi26-glacier"):
         pk.check_own_gl(a)
@@ -6132,11 +6138,13 @@ def test_own_gl_diff_vs_c16(tmp_path, monkeypatch):
 def test_check_own_gl_ast():
     """check_own_gl: код, а не строки — встроенный исходник с import gl_fuse допустим, настоящий импорт — нет."""
     cell = lambda s: {"cell_type": "code", "source": [s]}  # noqa: E731
-    ok = pk.fill(pk.OWN_GL_NEW, {"__MANIFEST__": "0" * 64, "__CKPT__": pk.OWN_GL_CKPT_GLOB})
+    ok = pk.fill(pk.OWN_GL_NEW, {"__MANIFEST__": "0" * 64, "__CKPT__": pk.OWN_CKPT_GLOB})
     good = {"cells": [cell("try:\n" + ok + "except Exception:\n    pass\n"),
                       cell("SRC = 'import gl_fuse\\nfind(\"casmi26-glacier/**/gl_runner.py\")'\n")]}
     pk.check_own_gl(good)
     for bad in ("import gl_fuse\n", "sys.path.append(GL_PKG)\n", "x = find('casmi26-glacier/**/gl_runner.py')\n",
-                "from gl_fuse import run_gl\n", "gl_fuse = None\n"):
+                "from gl_fuse import run_gl\n", "gl_fuse = None\n", "y = find('casmi26-glacier/**/ckpt/glacier.pt')\n",
+                "z = find('casmi-glacier-ckpt/**/ckpt/glacier.pt')\n"):
         with pytest.raises(ValueError):
             pk.check_own_gl({"cells": good["cells"] + [cell(bad)]})
+

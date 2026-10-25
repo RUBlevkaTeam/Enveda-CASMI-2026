@@ -370,7 +370,7 @@ JSON-список молекул:
 | порог fail-fast | 64 предсказания |
 | порог стража SMILES | 50 отказов |
 | ёмкость кэша признаков | 512 пар (canonical, adduct) — на результат не влияет |
-| pin чекпойнта (наше) | sha256 `9192e4c2eeafe83317d5a2c2641e1fc4d68934488757a4faafeb66f2ab397a12`, 60 531 887 байт |
+| pin чекпойнта (наше) | sha256 `83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a`, 60 531 695 байт — наш экспорт официального ms-pred GLACIER (кернел casmi-glacier-ckpt; до 25.10 — `9192e4c2…` из casmi26-glacier, те же тензоры и hyper_parameters) |
 
 ### 2.2 `is_covered(sp) -> bool`
 

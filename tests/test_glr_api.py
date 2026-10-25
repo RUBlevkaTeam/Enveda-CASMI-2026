@@ -168,7 +168,7 @@ def test_api_import_is_torch_free():
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, check=True)
     assert r.stdout.split() == ["0", "0", "0", pins.DEFAULT_LINSAT, pins.GLR_CKPT_SHA256, "False", "True"]
     assert LS.DEFAULT_LINSAT == api.DEFAULT_LINSAT == "paper"
-    assert api.GLR_CKPT_SHA256 == "9192e4c2eeafe83317d5a2c2641e1fc4d68934488757a4faafeb66f2ab397a12"
+    assert api.GLR_CKPT_SHA256 == "83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a"
 
 
 # ---------------- main: статусы ----------------

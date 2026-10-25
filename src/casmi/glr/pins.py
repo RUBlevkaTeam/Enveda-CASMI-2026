@@ -9,6 +9,9 @@
 # Переменной окружения нет; переопределение — только --linsat / load_model(..., linsat=...).
 DEFAULT_LINSAT = "paper"
 
-# Пин чекпойнта GLACIER (наше расширение, §3.6 п.2): <pkg>/ckpt/glacier.pt пакета casmi26-glacier.
-GLR_CKPT_SHA256 = "9192e4c2eeafe83317d5a2c2641e1fc4d68934488757a4faafeb66f2ab397a12"
-GLR_CKPT_BYTES = 60_531_887
+# Пин чекпойнта GLACIER (наше расширение, §3.6 п.2): <pkg>/ckpt/glacier.pt — наш экспорт официального ms-pred
+# GLACIER_checkpoint/best.ckpt (sha256 5a47cecc…), кернел kratosyan/casmi-glacier-ckpt (scripts/prepare_kaggle_glckpt.py):
+# те же 264 тензора побитно и те же hyper_parameters, что у ckpt/glacier.pt ahmedberatozer/casmi26-glacier (9192e4c2…,
+# 60 531 887 байт — там лишний ключ source); раннер читает только hyper_parameters и state_dict.
+GLR_CKPT_SHA256 = "83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a"
+GLR_CKPT_BYTES = 60_531_695

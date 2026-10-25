@@ -1365,3 +1365,18 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
   `spectra.py` — нужна новая версия из текущего дерева; локальная папка artifacts/kaggle/train_code пересобрана
   (`prepare_kaggle_train.py --code`), производных файлов в ней нет. Кернелы трека B перед запуском требуют эту новую
   версию (в ней glft/score.py). Сабмиты c-линии не затронуты.
+
+### 41. Свой экспорт официального чекпойнта GLACIER (T6); c16h = c16 + `--own-gl` без casmi26-glacier (25.10)
+- **Экспорт** (кернел kratosyan/casmi-glacier-ckpt v1, CPU + интернет, scripts/prepare_kaggle_glckpt.py; скачивание
+  разрешено пользователем 25.10): GLACIER_checkpoint.zip из Dropbox README ms-pred (181 602 669 Б, sha256 7e0fa24a…) →
+  best.ckpt sha256 **5a47cecc…db11** (= официальный, PL 1.6.5, эпоха 23, шаг 74 352, 15 108 154 параметров), распаковка
+  только через unpickler с белым списком (чужие глобалы — инертные заглушки, не понадобились: stubbed []). Экспорт
+  {hyper_parameters, state_dict} (OrderedDict с `_metadata`) → `ckpt/glacier.pt` **sha256 83356654…, 60 531 695 Б**,
+  детерминирован. **PASS:** 264/264 тензора побитно = официальным и = ckpt/glacier.pt ahmed (порядок, dtype, `_metadata`),
+  hyper_parameters равны (41 ключ, порядок тот же). Побайтно с файлом ahmed (9192e4c2…, 60 531 887 Б) не совпадает:
+  у него лишний верхний ключ `source` (его пометка), раннер читает только hyper_parameters и state_dict.
+- **Пин раннера** `glr.pins.GLR_CKPT_SHA256` → 83356654… (casmi-glr v2, манифест 4e0199a8…). `--own-gl` теперь берёт
+  чекпойнт из выхода кернела экспорта, ahmedberatozer/casmi26-glacier из датасетов убран (R10 закрыт); c16g —
+  историческая сборка (v1 + чекпойнт ahmed), в E006_LINE её заменяет c16h. Replay-кернел — тоже на нашем экспорте.
+- **Ожидание c16h:** коммит побайтно равен c16 / c16g (gl_out, n1_out, финал 64e657bd…); replay v2 (вариант paper) —
+  точное равенство на 6 эталонах GL и 4 N1.
