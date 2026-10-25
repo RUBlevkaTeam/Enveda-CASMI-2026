@@ -1,7 +1,9 @@
-"""Трек B: вендор ms-pred и свои замены (casmi.glft.msp), спектральные ядра скорера (casmi.glft.spectra), свой раннер
-(casmi.glft.runner) и цикл дообучения (casmi.glft.train) — на крошечной модели GLACIER со случайными весами на CPU."""
+"""Трек B: вендор ms-pred и свои замены (casmi.glft.msp), спектральные ядра скорера (casmi.glr.kernels / peaks), свой
+скорер (casmi.glft.score на ядре casmi.glr) и цикл дообучения (casmi.glft.train) — на крошечной модели GLACIER со
+случайными весами на CPU."""
 import json
 import math
+import sys
 
 import numpy as np
 import pandas as pd
@@ -9,7 +11,10 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from casmi.glft import msp, runner, spectra, train  # noqa: E402
+from casmi.glft import msp, score, train  # noqa: E402
+from casmi.glr import core as glr_core  # noqa: E402
+from casmi.glr import kernels as glr_kernels  # noqa: E402
+from casmi.glr import peaks as glr_peaks  # noqa: E402
 
 msp.load()
 from ms_pred.glacier import dataset as gl_ds  # noqa: E402
@@ -29,7 +34,7 @@ def tiny_hp() -> dict:
 def ckpt(tmp_path):
     torch.manual_seed(0)
     hp = tiny_hp()
-    m = runner.build_model(hp)
+    m = score.build_model(hp)
     p = tmp_path / "tiny.pt"
     torch.save({"hyper_parameters": hp, "state_dict": m.state_dict()}, p)
     return p, hp
@@ -92,7 +97,7 @@ def test_random_walk_pe_with_dgl_standin():
 
 def test_lightning_standin_hparams_and_freeze(ckpt):
     p, hp = ckpt
-    m = runner.build_model(hp)
+    m = score.build_model(hp)
     assert m.hparams["hidden_size"] == 32 and m.hparams["num_bins"] == 15000
     m.freeze()
     assert not any(q.requires_grad for q in m.parameters()) and not m.training
@@ -134,64 +139,66 @@ def test_entropy_sim_matches_reference_and_identity():
         qp /= qp.sum()
         cp = rng.random(len(cm))
         cp /= cp.sum()
-        assert spectra.entropy_sim(qm, qp, cm, cp, 0.01, 20.0) == pytest.approx(_ref_entropy_sim(qm, qp, cm, cp))
-    assert spectra.entropy_sim(qm, qp, qm, qp, 0.01, 20.0) == pytest.approx(1.0)
-    assert spectra.entropy_sim(qm, qp, np.zeros(0), np.zeros(0), 0.01, 20.0) == 0.0
+        assert glr_kernels.entropy_sim(qm, qp, cm, cp, 0.01, 20.0) == pytest.approx(_ref_entropy_sim(qm, qp, cm, cp))
+    assert glr_kernels.entropy_sim(qm, qp, qm, qp, 0.01, 20.0) == pytest.approx(1.0)
+    assert glr_kernels.entropy_sim(qm, qp, np.zeros(0), np.zeros(0), 0.01, 20.0) == 0.0
 
 
 def test_clean_and_prep_query_rules():
     mz = np.array([50.0, 60.0, 70.0, 80.0, 90.0, 210.0])
-    it = np.array([100.0, 0.05, 50.0, 25.0, 25.0, 1000.0])
-    m, i = spectra.clean_peaks(mz, it, 100.0, 0.001, 3, 2.0)
-    # 210 > прекурсор + 2 (и не задаёт максимум); 0.05 < 0.001 · 100; топ-3 (25 / 25 — берётся более поздний)
+    it = np.array([100.0, 0.05, 50.0, 20.0, 25.0, 1000.0])
+    m, i = glr_kernels.clean_peaks(mz, it, 100.0, 0.001, 3, 2.0)
+    # 210 > прекурсор + 2 (и не задаёт максимум); 0.05 < 0.001 · 100; топ-3 по интенсивности (порядок равных не
+    # фиксируется: в ядре e1 неустойчивый argsort, у numba и numpy он свой)
     assert m.dtype == np.float32 and m.tolist() == [50.0, 70.0, 90.0] and np.allclose(i, [1.0, 0.5, 0.25])
-    qm, qp = spectra.prep_query(mz[:5], it[:5], 0.002, 256, 1.0, True)
+    qm, qp = glr_kernels.prep_query(mz[:5], it[:5], 0.002, 256, 1.0, True)
     assert qm.tolist() == [50.0, 70.0, 80.0, 90.0]                         # 0.05 < 0.002 · 100
     it2 = np.array([100.0, 0.5, 50.0, 25.0, 25.0])
-    qm, qp = spectra.prep_query(mz[:5], it2, 0.002, 256, 1.0, True)
+    qm, qp = glr_kernels.prep_query(mz[:5], it2, 0.002, 256, 1.0, True)
     assert qm.tolist() == [50.0, 60.0, 70.0, 80.0, 90.0] and qp.sum() == pytest.approx(1.0)
     p = it2 / it2.sum()
     s = -(p * np.log(p)).sum()
     w = (p ** (0.25 + 0.25 * s))
     assert np.allclose(qp, w / w.sum())                                   # энтропийное взвешивание (S < 3)
-    u, v = spectra.post(np.array([[100.00001, 0.2], [100.00002, 0.5], [50.0, 0.0], [70.0, 0.25]]), k=100)
+    u, v = glr_peaks.post(np.array([[100.00001, 0.2], [100.00002, 0.5], [50.0, 0.0], [70.0, 0.25]]), k=100)
     assert u.tolist() == pytest.approx([70.0, 100.0]) and np.allclose(v, [0.5, 1.0])
-    mu, mi = spectra.merge([(np.array([10.0, 20.0]), np.array([1.0, 2.0])), (np.array([20.0]), np.array([4.0]))])
+    mu, mi = glr_peaks.merge([(np.array([10.0, 20.0]), np.array([1.0, 2.0])), (np.array([20.0]), np.array([4.0]))])
     assert mu.tolist() == [10.0, 20.0] and np.allclose(mi, [0.5 / 2.0, 1.0])
 
 
-# ---------------- раннер ----------------
+# ---------------- скорер ----------------
 
 def _spec(ce_ev=(20.0,), orig="20", units="eV", adduct="[M+H]+", mode="positive", instr="timsTOF"):
     return {"mz": [31.0178, 41.0386, 43.0542, 57.0699], "it": [10, 30, 100, 40], "prec": 75.0804, "adduct": adduct,
             "mode": mode, "instrument": instr, "ce_ev": list(ce_ev), "ce_orig": orig, "ce_units": units}
 
 
-def test_runner_plan_jobs_and_scoring():
+def test_scorer_plan_jobs_and_scoring():
     mol = {"mid": "m", "cands": ["CCCCO"], "spectra": [_spec(), _spec((20.0, 40.0, 60.0), "20,40,60"),
                                                        _spec(adduct="[M-H]-", mode="negative"),
                                                        _spec((1.0,), "30% (nominal)", "NCE", instr="Orbitrap")]}
-    plan = runner.molecule_plan(mol)
+    plan = glr_core.molecule_plan(mol["spectra"])
     assert [(p[2], p[3], p[4]) for p in plan] == [("[M+H]+", "QTOF", 20.0), ("[M+H]+", "QTOF", 40.0),
                                                   ("[M+H]+", "Orbitrap", 30.0)]
-    plan2 = runner.molecule_plan({"spectra": [_spec((), None)]})
+    plan2 = glr_core.molecule_plan([_spec((), None)])
     assert math.isnan(plan2[0][4])                                       # нет CE → суммарное предсказание
-    jobs = runner.molecule_jobs(plan2, ["X"])
+    jobs = glr_core.molecule_jobs(plan2, ["X"])
     assert jobs == {("X", "[M+H]+", "QTOF", ce) for ce in (20.0, 40.0, 60.0)}
     pred = (np.array([31.0178, 43.0542, 57.0699]), np.array([0.1, 1.0, 0.4]))
     cache = {("X", "[M+H]+", "QTOF", ce): pred for ce in (20.0, 40.0, 60.0)}
-    s = runner.score_molecule(plan2, ["X", "Y"], cache)
+    s = glr_core.score_molecule(plan2, ["X", "Y"], cache)
     assert 0 < s["X"] <= 1 and s["Y"] is None
-    assert runner.canon("C[Na]")[0] is not None and runner.canon("[U]")[0] is None and runner.canon("xx")[0] is None
-    assert runner.batch_size_for(40, 32) == 32 and runner.batch_size_for(80, 32) == 8
+    assert glr_core.canon("C[Na]") is not None and glr_core.canon("[U]") is None and glr_core.canon("xx") is None
+    assert score.canon_heavy("CCCCO") == ("CCCCO", 5) and score.canon_heavy("[U]") == (None, 0)
+    assert glr_core.batch_size(32, 40) == 32 and glr_core.batch_size(32, 80) == 8
 
 
-def test_runner_end_to_end_contract(ckpt, tmp_path):
+def test_scorer_end_to_end_contract(ckpt, tmp_path):
     p, hp = ckpt
     mols = [{"mid": "m1", "cands": ["CCCCO", "CCOCC", "[U]"], "spectra": [_spec(), _spec((20.0, 40.0, 60.0), "20,40,60")]},
             {"mid": "m2", "cands": ["CCO"], "spectra": [_spec(adduct="[M-H]-", mode="negative")]}]
     out = str(tmp_path / "out.json")
-    meta = runner.run(mols, str(p), out, device="cpu", bs=4, log=runner.Log(quiet=True))
+    meta = score.run(mols, str(p), out, device="cpu", bs=4, log=score.Log(quiet=True))
     res = json.load(open(out))
     assert meta["status"] == "ok" and meta["n_mols_covered"] == 1 and meta["n_bad_smiles"] == 1
     assert set(res) == {"m1", "m2"} and res["m2"]["CCO"] is None and res["m1"]["[U]"] is None
@@ -199,12 +206,73 @@ def test_runner_end_to_end_contract(ckpt, tmp_path):
     assert json.load(open(out + ".meta.json"))["status"] == "ok"
     # детерминизм: тот же чекпойнт — те же скоры
     out2 = str(tmp_path / "out2.json")
-    runner.run(mols, str(p), out2, device="cpu", bs=1, log=runner.Log(quiet=True))
+    score.run(mols, str(p), out2, device="cpu", bs=1, log=score.Log(quiet=True))
     r2 = json.load(open(out2))
     assert all(abs(res["m1"][c] - r2["m1"][c]) < 1e-6 for c in ("CCCCO", "CCOCC"))
     # бюджет 0 с — статус budget, валидный out.json
-    meta = runner.run(mols, str(p), str(tmp_path / "o3.json"), device="cpu", budget=1e-9, log=runner.Log(quiet=True))
+    meta = score.run(mols, str(p), str(tmp_path / "o3.json"), device="cpu", budget=1e-9, log=score.Log(quiet=True))
     assert meta["status"] == "budget" and json.load(open(tmp_path / "o3.json"))["m1"]["CCCCO"] is None
+
+
+def test_scorer_linsat_variant(ckpt, tmp_path):
+    from casmi.glr import linsat
+    from casmi.glr.pins import DEFAULT_LINSAT
+    p, hp = ckpt
+    jm = sys.modules[linsat.JOINT_MODEL]
+    vendor = jm.linsat_layer
+    mols = [{"mid": "m1", "cands": ["CCCCO", "CCOCC", "CC(C)CO"],
+             "spectra": [_spec(), _spec((20.0, 40.0, 60.0), "20,40,60")]}]
+    got = {}
+    for name in (None, "official"):
+        out = str(tmp_path / f"o_{name}.json")
+        meta = score.run(mols, str(p), out, device="cpu", bs=4, log=score.Log(quiet=True), linsat=name)
+        assert meta["status"] == "ok" and meta["linsat"] == (name or DEFAULT_LINSAT)
+        assert jm.linsat_layer is vendor                                   # после прогона — снова функция вендора
+        got[name] = json.load(open(out))["m1"]
+    assert all(0 <= v <= 1 for d in got.values() for v in d.values())
+    assert got[None] != got["official"]                 # вариант действует на выбор фрагментов (крошечная модель)
+    with score.linsat_scope("official") as name:
+        assert name == "official" and linsat.active_linsat() == "official"
+    assert jm.linsat_layer is vendor
+    meta = score.run(mols, str(p), str(tmp_path / "bad.json"), device="cpu", log=score.Log(quiet=True), linsat="nope")
+    assert meta["status"] == "error" and json.load(open(tmp_path / "bad.json"))["m1"]["CCCCO"] is None
+    assert jm.linsat_layer is vendor
+
+
+def _qrow(mol, adduct="[M+H]+", ce=(20.0,), orig="20", units="eV", sid="s"):
+    return {"molecule_id": mol, "spectrum_id": sid, "ms2_mzs": np.array([31.0178, 43.0542]),
+            "ms2_normalized_intensities": np.array([0.5, 1.0], np.float32), "precursor_mz": np.float64(75.0804),
+            "adduct": adduct, "ionization_mode": "negative" if adduct.endswith("-") else "positive",
+            "instrument_type": "timsTOF", "collision_energy_ev": None if ce is None else np.array(ce),
+            "collision_energy_orig": orig, "collision_energy_orig_units": units}
+
+
+def test_items_from_queries_and_scores_frame():
+    q = pd.DataFrame([_qrow("a", sid="s1"), _qrow("a", "[M-H]-", sid="s2"), _qrow("b", "[M-H]-", sid="s3"),
+                      _qrow("c", ce=None, orig=None, units=None, sid="s4"), _qrow("c", "[M+Na]+", sid="s5"),
+                      _qrow("z", sid="s6")])
+    c = pd.DataFrame({"molecule_id": ["c", "a", "a", "a", "b", "d"],
+                      "cand_smiles": ["CCO", "CCCCO", "CCOCC", "CCCCO", "CC", "CCN"]})
+    items = score.items_from_queries(c, q)
+    # порядок молекул — по cands, кандидаты без повторов, только [M+H]+; молекула без таких спектров — с пустым списком
+    assert [(it["mid"], it["cands"], [s["sid"] for s in it["spectra"]]) for it in items] == [
+        ("c", ["CCO"], ["s4"]), ("a", ["CCCCO", "CCOCC"], ["s1"]), ("b", ["CC"], []), ("d", ["CCN"], [])]
+    sp = items[1]["spectra"][0]
+    assert sp == {"mz": [31.0178, 43.0542], "it": [0.5, 1.0], "prec": 75.0804, "adduct": "[M+H]+", "mode": "positive",
+                  "instrument": "timsTOF", "ce_ev": [20.0], "ce_orig": "20", "ce_units": "eV", "sid": "s1"}
+    assert all(type(x) is float for x in sp["mz"] + sp["it"] + [sp["prec"]])
+    json.dumps(items, allow_nan=False)                                     # вход сериализуется без NaN
+    sp4 = items[0]["spectra"][0]
+    assert sp4["ce_ev"] is None and sp4["ce_orig"] is None and math.isnan(glr_core.spectrum_ce(sp4))
+    every = score.items_from_queries(c, q, adducts=None)
+    assert [len(it["spectra"]) for it in every] == [2, 2, 1, 0]
+    # разбор out.json: ok — число, none — null, missing — нет пары; индекс — индекс cands
+    res = {"a": {"CCCCO": 0.5, "CCOCC": None}, "c": {"CCO": 0}, "b": {}}
+    sub = c.iloc[::-1]
+    f = score.scores_frame(res, sub)
+    assert list(f.index) == list(sub.index) and list(f.columns) == ["gl", "status"]
+    assert f["status"].tolist() == ["missing", "missing", "ok", "none", "ok", "ok"]
+    assert f["gl"].tolist()[2:] == [0.5, pytest.approx(np.nan, nan_ok=True), 0.5, 0.0]
 
 
 # ---------------- обучение ----------------
@@ -228,7 +296,7 @@ def items_dir(tmp_path, n_keys=6):
 
 def test_set_trainable_modes(ckpt):
     p, hp = ckpt
-    m = runner.build_model(hp)
+    m = score.build_model(hp)
     fixed = train.mark_fixed(m)
     assert "adduct_embedder" in fixed and "instrument_embedder" in fixed
     full = train.set_trainable(m, "full")
@@ -268,8 +336,8 @@ def test_train_steps_export_strict_and_resume(ckpt, tmp_path):
     assert s["step"] == 3 and s["stop"] == "max_batches" and np.isfinite(s["val_loss_last"])
     assert (out / "export_best.pt").exists() and (out / "export_last.pt").exists() and (out / "state.pt").exists()
     # экспорт грузится раннером строго; граформер в режиме dec не изменился, декодер — изменился
-    m0 = runner.load_model(str(p), "cpu", log=lambda *a: None)
-    m1 = runner.load_model(str(out / "export_last.pt"), "cpu", log=lambda *a: None)
+    m0 = score.load_model(str(p), "cpu", log=lambda *a: None)
+    m1 = score.load_model(str(out / "export_last.pt"), "cpu", log=lambda *a: None)
     sd0, sd1 = m0.state_dict(), m1.state_dict()
     assert all(torch.equal(sd0[k], sd1[k]) for k in sd0 if k.startswith("root_module."))
     assert any(not torch.equal(sd0[k], sd1[k]) for k in sd0 if k.startswith("inten_decoder."))
@@ -280,7 +348,7 @@ def test_train_steps_export_strict_and_resume(ckpt, tmp_path):
     s2 = train.train(cfg, it, p, out, resume=out / "state.pt", device="cpu", log=lambda *a: None, max_batches=5)
     assert s2["step"] == 5
     # L2-SP: на старте ноль
-    m = runner.build_model(hp, torch.load(p, weights_only=False)["state_dict"])
+    m = score.build_model(hp, torch.load(p, weights_only=False)["state_dict"])
     train.mark_fixed(m)
     train.set_trainable(m, "full")
     assert float(train.l2sp(m, train.anchor(m)).detach()) == 0.0
@@ -310,9 +378,9 @@ def test_iso_pairs_and_cluster_order():
 
 def test_frag_kd_jaccard_and_l2sp_pull(ckpt, tmp_path):
     p, hp = ckpt
-    hp_, sd = runner.read_checkpoint(str(p))
+    hp_, sd = score.read_checkpoint(str(p))
     teacher = train.build_teacher(hp_, sd, torch.device("cpu"))
-    m = runner.build_model(hp_, sd)
+    m = score.build_model(hp_, sd)
     train.mark_fixed(m)
     train.set_trainable(m, "cal")
     train.fp32_linsat(m)

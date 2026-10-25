@@ -1328,3 +1328,40 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
   n_pred 1507, сбоев 0, n_scored 748, errors [], RDKit 2025.03.6, 87 предсказаний/с (c16 86); N1 ok, 1817, 101/с.
   Журнал загрузок: 2 (GL и N1), оба paper / 9192e4c2…. Лог: «OWN-GL casmi-glr … bb9e5e79…», «gl_runner.py d1167690…
   matches … True», N1A verdict OK, «CLAW STAGE SCORED | ice=11 gl=11». **Отправлен 25.10 15:35 UTC** (5-й сабмит дня).
+
+### 40. Трек B без производного кода: casmi.glft.runner / spectra → casmi.glft.score на ядре casmi.glr (25.10; WP11 / R9)
+- **Почему.** n-gram аудит чистой комнаты (25.10) против обёртки ahmedberatozer casmi26-glacier (лицензии нет — производные
+  распространять нельзя): `src/casmi/glft/runner.py` FAIL (покрытие 20-граммами 42.65%, 21 общий прогон ≥ 40 токенов:
+  Featurizer, batch_to_device, Predictor, цикл flush, done), `src/casmi/glft/spectra.py` FAIL (прогоны вне MIT-кода). Ноутбуки
+  c-линии их не исполняли, но сборщики датасетов (prepare_kaggle.py → casmi-code, его подключает prepare_kaggle_e006.py;
+  prepare_kaggle_train.py → casmi-train-code; fpnet / msnet / gen / pcchan) копируют `src/casmi` целиком.
+- **Что сделано (вариант a — перенос, не исключение).** Оба файла удалены. Новый `src/casmi/glft/score.py` — только обвязка
+  трека B над чистым `casmi.glr` (docs/glr-spec.md; при написании файлы обёртки, docs/own-glacier-runner.md и удалённые
+  модули не открывались): канонизация, план, задания, Featurizer, Predictor, цикл чанков и gl_ex_mean — из glr.core;
+  read_checkpoint / build_model / load_model (без пина sha: у дообучений свои файлы), batch_to_device, canon_heavy,
+  items_from_queries / scores_frame (статусы ok / none / missing как у шардов bcsim), run (порядок §1.5) и CLI
+  `python -m casmi.glft.score`. Перенесены пользователи: `glft/train.py` (load_items, BatchData → glr Featurizer, teacher,
+  train, run_val), `scripts/glft_train.py` (v2mini), `scripts/prepare_kaggle_glft_score.py` (кернел: `-m casmi.glft.score`),
+  тесты test_glft_model / test_glft_kernels (ядра спектров — glr.kernels / glr.peaks, MIT-копия e1).
+- **LinSAT.** Скоринг идёт с вариантом glr по умолчанию `paper` (на эталонах GL — 4555/4555 точно, §39), только на время
+  `run` (`linsat_scope` возвращает функцию вендора: дообучение в том же процессе не меняется). Прежний раннер считал с
+  вендорным LinSATNet = `official`. Чёрный ящик (выходы старого кода записаны до удаления, затем тот же вход через новый
+  код): с `linsat='official'` скоры, meta-счётчики и статус budget совпадают **точно** (max|Δ| 0 при bs 1 / 4 / 32), как и
+  признаки Featurizer, канонизация (форма, тяжёлые атомы), state_dict / режим build_model, batch_to_device, scores_frame;
+  вход отличается только лишним `sid` и `ce_ev: null` вместо `[]` (оба → CE NaN). С `paper` на крошечной случайной модели
+  Δ до 0.06 (вариант меняет выбор фрагментов); у прежнего раннера скоры зависели и от bs (Δ до 0.05 между 1 и 32), у
+  нового с `paper` — нет (≤ 1e-8). Результатов трека B на старом раннере нет (G0 считали по шардам bcsim, G0-b / G1 не
+  запускались) — сравнивать не с чем.
+- **Повторный аудит** (тот же скрипт, только наши строки): score.py PASS (покрытие 2.76%, макс. прогон 33 < 40), train.py,
+  data.py, evaluate.py, glft_train.py, prepare_kaggle_glft_score.py и тесты — PASS (0 прогонов ≥ 40).
+- **Страж** `tests/test_glft_cleanroom.py`: файлов нет в дереве; ни один .py / .ipynb в src / scripts / tests / notebooks не
+  ссылается на `casmi.glft.runner|spectra` (и относительные импорты в glft); все сборщики, копирующие `src/casmi` целиком
+  (в их числе prepare_kaggle.py и prepare_kaggle_train.py), копируют с `ignore_patterns("__pycache__", "*.pyc")`, и такая
+  копия пакета производных файлов (и их байткода) не содержит.
+- **Тесты:** test_glft_* — 41 passed (было 35; +4 стража, +2 на LinSAT и вход / разбор out.json). В фикстуре clean_peaks
+  убрана ничья 25 / 25 на границе top-k: в ядре e1 неустойчивый argsort, порядок равных зависит от numpy / numba.
+- **Опубликованное (проверено `kaggle datasets files`).** kratosyan/casmi-code (последняя версия 15.10, 32 файла без
+  подпакетов) glft не содержит. kratosyan/casmi-train-code (версия 17.10) ещё содержит `casmi/glft/runner.py` и
+  `spectra.py` — нужна новая версия из текущего дерева; локальная папка artifacts/kaggle/train_code пересобрана
+  (`prepare_kaggle_train.py --code`), производных файлов в ней нет. Кернелы трека B перед запуском требуют эту новую
+  версию (в ней glft/score.py). Сабмиты c-линии не затронуты.

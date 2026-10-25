@@ -7,8 +7,8 @@
   python scripts/glft_train.py k1 --summary artifacts/glft/run_cal/summary.json \\
          --v2mini artifacts/glft/run_cal/v2mini.json --out artifacts/glft/run_cal/k1.json
 
-v2mini — по n молекул V2-A и V2-B (случайно, seed): свой раннер (casmi.glft.runner) с базовым и новым чекпойнтом на одних
-и тех же парах, iso-MRR GL в блоке и Δ (casmi.glft.evaluate.v2_compare).
+v2mini — по n молекул V2-A и V2-B (случайно, seed): свой скорер (casmi.glft.score на ядре casmi.glr) с базовым и новым
+чекпойнтом на одних и тех же парах, iso-MRR GL в блоке и Δ (casmi.glft.evaluate.v2_compare).
 K1 (заданы заранее; решение — по порядку изомеров, а не по косинусу: косинус в своём домене растёт почти всегда):
   сигнал — KILL, если Δ iso-MRR на V2-A < +0.01 или на V2-B < −0.01 (n = 300 на сплит, SE Δ ≈ 0.01–0.015);
   фрагменты — ONLY_F1, если Jaccard наборов фрагментов лучшего экспорта с официальной моделью на внутреннем val < 0.9
@@ -42,7 +42,7 @@ K1_ISO_B = -0.01         # Δ iso-MRR V2-B не меньше
 
 def cmd_v2mini(a) -> dict:
     from casmi.glft import evaluate as ev
-    from casmi.glft import runner
+    from casmi.glft import score
     t0 = time.time()
     data = Path(a.data)
     c = pd.read_parquet(data / "v2_cands.parquet")
@@ -54,12 +54,12 @@ def cmd_v2mini(a) -> dict:
         if len(mids):
             take += list(rng.choice(mids, min(a.n, len(mids)), replace=False))
     c = c[c["molecule_id"].isin(set(take))].reset_index(drop=True)
-    items = runner.items_from_queries(c, q)
+    items = score.items_from_queries(c, q)
     res, metas = {}, {}
     tmp = Path(tempfile.mkdtemp())
     for name, ck in (("base", a.base), ("new", a.new)):
         out = str(tmp / f"{name}.json")
-        metas[name] = runner.run(items, ck, out, device=a.device, budget=a.budget_min * 60, bs=a.bs)
+        metas[name] = score.run(items, ck, out, device=a.device, budget=a.budget_min * 60, bs=a.bs)
         r = json.load(open(out))
         res[name] = {(m, s): v for m, d in r.items() for s, v in d.items() if v is not None}
     cmp_ = ev.v2_compare(c, res["base"], res["new"], a.n_boot)

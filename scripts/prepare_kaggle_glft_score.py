@@ -1,5 +1,5 @@
-"""Трек B: GPU-кернел скоринга GLACIER своим раннером (casmi.glft.runner; docs/glacier-ft-plan.md §4–5). Публикация —
-только по согласию пользователя.
+"""Трек B: GPU-кернел скоринга GLACIER своим скорером (casmi.glft.score на ядре casmi.glr; docs/glacier-ft-plan.md
+§4–5). Публикация — только по согласию пользователя.
 
 Режимы:
   parity — G0 (≤ 0.5 T4-ч): parity_n молекул валидации (у которых есть официальные скоры шардов kartu72 bcsim), вход
@@ -158,7 +158,7 @@ def run_ours(items, ckpt, tag, budget, site=None):
     if os.path.exists(out + ".meta.json"):
         os.remove(out + ".meta.json")
     env = dict(os.environ, PYTHONPATH=CODE)
-    cmd = [sys.executable, "-m", "casmi.glft.runner", inp, out, "--ckpt", ckpt, "--device", DEVICE,
+    cmd = [sys.executable, "-m", "casmi.glft.score", inp, out, "--ckpt", ckpt, "--device", DEVICE,
            "--budget", str(max(60.0, budget)), "--bs", str(CFG["bs"])] + (["--site", site] if site else [])
     r = subprocess.run(cmd, env=env, cwd=WORK, timeout=max(120.0, budget + 600))
     meta = json.load(open(out + ".meta.json")) if os.path.exists(out + ".meta.json") else {"status": f"rc {r.returncode}"}
@@ -202,29 +202,29 @@ def load_pairs():
 def parity(c, q, ckpt):
     """Паритет: свой раннер (основное окружение и site RDKit 2025.03) против gl_runner на том же входе и против
     официальных шардов bcsim."""
-    from casmi.glft import runner
+    from casmi.glft import score as gls
     off = pd.concat([pd.read_parquet(p) for p in find_all("art/bc/gl/gl_scores_*of*.parquet")], ignore_index=True)
     off = off[(off["set"] == "valid") & (off["status"] == "ok")]
     mols = np.array(sorted(set(off["molecule_id"].astype(str)) & set(c["molecule_id"].astype(str))))
     rng = np.random.default_rng(int(CFG["seed"]))
     pick = set(rng.choice(mols, min(int(CFG["parity_n"]), len(mols)), replace=False))
     cc = c[c["molecule_id"].astype(str).isin(pick)].reset_index(drop=True)
-    items = runner.items_from_queries(cc, q)
+    items = gls.items_from_queries(cc, q)
     budget = float(CFG["hours"]) * 3600 / 4
     res = {"n_mols": len(pick), "n_pairs": int(len(cc))}
     sc = cc[["molecule_id", "cand_smiles", "split", "modes"]].copy()
     o = off.drop_duplicates(["molecule_id", "cand_smiles"]).set_index(["molecule_id", "cand_smiles"])["gl"]
     sc["official"] = o.reindex(list(zip(sc["molecule_id"], sc["cand_smiles"]))).to_numpy(np.float64)
     r_main, m_main = run_ours(items, ckpt, "ours_main", budget)
-    sc["ours_main"] = runner.scores_frame(r_main, sc)["gl"].to_numpy()
+    sc["ours_main"] = gls.scores_frame(r_main, sc)["gl"].to_numpy()
     res["meta_ours_main"] = {k: m_main.get(k) for k in ("status", "rdkit", "pred_per_s", "seconds", "n_scored")}
     try:
         site, pkg = ice_site()
         r_site, m_site = run_ours(items, ckpt, "ours_site", budget, site=site)
-        sc["ours_site"] = runner.scores_frame(r_site, sc)["gl"].to_numpy()
+        sc["ours_site"] = gls.scores_frame(r_site, sc)["gl"].to_numpy()
         res["meta_ours_site"] = {k: m_site.get(k) for k in ("status", "rdkit", "pred_per_s", "seconds", "n_scored")}
         r_gl, m_gl = run_gl_runner(items, site, pkg, budget)
-        sc["gl_runner"] = runner.scores_frame(r_gl, sc)["gl"].to_numpy()
+        sc["gl_runner"] = gls.scores_frame(r_gl, sc)["gl"].to_numpy()
         res["meta_gl_runner"] = {k: m_gl.get(k) for k in ("status", "rdkit", "pred_per_s", "seconds", "n_scored")}
     except Exception as e:
         res["site_error"] = repr(e)[:500]
@@ -267,7 +267,7 @@ def parity(c, q, ckpt):
 
 
 def score(c, q, build, ckpt):
-    from casmi.glft import runner
+    from casmi.glft import score as gls
     k, n = int(CFG["shard"]), int(CFG["n_shards"])
     c = c[shard_of(c["molecule_id"].astype(str), k, n)].reset_index(drop=True)
     sub = "bc/glft" if CFG["mode"] == "valid" else "glft/v2"
@@ -285,9 +285,9 @@ def score(c, q, build, ckpt):
             log(f"бюджет: стоп на чанке {ci}")
             break
         sel = c["molecule_id"].astype(str).isin(set(ms)).to_numpy()
-        items = runner.items_from_queries(c[sel], q)
+        items = gls.items_from_queries(c[sel], q)
         r, meta = run_ours(items, ckpt, f"chunk{ci}", budget)
-        f = runner.scores_frame(r, c[sel])
+        f = gls.scores_frame(r, c[sel])
         c.loc[sel, "gl"], c.loc[sel, "status"] = f["gl"].to_numpy(), f["status"].to_numpy()
         c.loc[sel, "src"], c.loc[sel, "chunk"] = "glft", ci
         c.to_parquet(out_path + ".tmp", index=False)

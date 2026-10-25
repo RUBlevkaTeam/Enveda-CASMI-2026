@@ -110,7 +110,8 @@ def reserve_minutes(cfg: TrainConfig) -> float:
 def load_items(items_dir: Path, src: str = "AB") -> pd.DataFrame:
     """items_*.parquet (G2) → кадр элементов с канонической формой prepare_entry (как у раннера) и числом тяжёлых
     атомов; элементы с отклонённым SMILES — мимо."""
-    from casmi.glft import runner
+    from casmi.glft import msp, score
+    msp.load()
     files = sorted(Path(items_dir).glob("items_*.parquet"))
     if not files:
         raise FileNotFoundError(f"нет items_*.parquet в {items_dir}")
@@ -119,7 +120,7 @@ def load_items(items_dir: Path, src: str = "AB") -> pd.DataFrame:
     if "form" not in d.columns:
         d["form"] = ""
     d["form"] = d["form"].fillna("").astype(str)
-    can = {s: runner.canon(s) for s in pd.unique(d["smiles"])}
+    can = {s: score.canon_heavy(s) for s in pd.unique(d["smiles"])}
     d["can"] = d["smiles"].map(lambda s: can[s][0])
     d["heavy"] = d["smiles"].map(lambda s: can[s][1]).astype(np.int64)
     return d[d["can"].notna()].reset_index(drop=True)
@@ -210,7 +211,8 @@ class BatchData:
 
     def _featurizer(self):
         if self.fz is None:
-            from casmi.glft import msp, runner
+            from casmi.glft import msp
+            from casmi.glr.core import Featurizer
             msp.load()
 
             class _M:  # параметры TreeProcessor из гиперпараметров (модель в воркере не нужна)
@@ -218,7 +220,7 @@ class BatchData:
                 embed_elem_group = self.hp.get("embed_elem_group", False)
                 multi_hop_max_dist = self.hp.get("multi_hop_max_dist", 5)
 
-            self.fz = runner.Featurizer(_M, cap=2048)
+            self.fz = Featurizer(_M, cache_size=2048)
         return self.fz
 
     def __getitem__(self, i: int) -> dict:
@@ -227,7 +229,8 @@ class BatchData:
         pos = self.batches[i]
         items = []
         for j in pos:
-            it = fz.item(c["can"][j], c["adduct"][j], float(c["ce"][j]), c["instr"][j], name=str(c["key"][j]))
+            it = fz((c["can"][j], c["adduct"][j], c["instr"][j], float(c["ce"][j])))
+            it["name"] = str(c["key"][j])
             it["inten_targs"] = np.stack([np.asarray(c["mz"][j], np.float32), np.asarray(c["it"][j], np.float32)], 1)
             it["precursor"] = float(c["prec"][j])
             items.append(it)
@@ -341,8 +344,8 @@ def fp32_linsat(model) -> None:
 
 def build_teacher(hp: dict, sd: dict, device):
     """Замороженная стартовая модель (учитель выбора фрагментов)."""
-    from casmi.glft import runner
-    t = runner.build_model(hp, sd)
+    from casmi.glft import score
+    t = score.build_model(hp, sd)
     for p in t.parameters():
         p.requires_grad = False
     fp32_linsat(t)
@@ -462,7 +465,7 @@ def run_val(model, vals: dict, device, amp: bool, cfg: TrainConfig, ref: dict | 
     упорядоченных пар изомеров iso_acc_<src> и (если задан ref — наборы фрагментов учителя) средний Jaccard наборов
     фрагментов jac_<src>, jac_min. → (метрики, наборы фрагментов по источникам и батчам, если want_frags)."""
     import torch
-    from casmi.glft.runner import batch_to_device
+    from casmi.glft.score import batch_to_device
     was = model.training
     model.eval()
     res, tot, n = {}, 0.0, 0
@@ -534,15 +537,15 @@ def train(cfg: TrainConfig, items_dir: Path, init: Path, out: Path, resume: Path
     import torch
     from torch.utils.data import DataLoader
 
-    from casmi.glft import runner
+    from casmi.glft import score
     t0 = time.time()
     out.mkdir(parents=True, exist_ok=True)
     dev = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     random.seed(cfg.seed)
     np.random.seed(cfg.seed)
     torch.manual_seed(cfg.seed)
-    hp, sd = runner.read_checkpoint(str(init))
-    model = runner.build_model(hp, sd)
+    hp, sd = score.read_checkpoint(str(init))
+    model = score.build_model(hp, sd)
     model.step = cfg.magma_step
     mark_fixed(model)
     counts = set_trainable(model, cfg.mode)
@@ -640,7 +643,7 @@ def train(cfg: TrainConfig, items_dir: Path, init: Path, out: Path, resume: Path
             st["pos"] += 1
             unscaled, skipped = False, False
             try:
-                b = runner.batch_to_device(batch, dev)
+                b = score.batch_to_device(batch, dev)
                 with torch.autocast(device_type=dev.type, dtype=torch.float16,
                                     enabled=cfg.amp and dev.type == "cuda"):
                     r = step_losses(model, b, cfg, teacher if use_kd else None)

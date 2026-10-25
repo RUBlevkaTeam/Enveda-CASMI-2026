@@ -328,9 +328,8 @@ r × (0.014…0.021), где r — доля, на которую вырасте�
 |---|---|
 | `src/casmi/glft/evaluate.py` | iso-MRR в блоке, перестановки K0, бутстреп (кластер — молекула сплита), sumCE, бенч V2, вердикты K0 (с веткой GO-NP) / G5 |
 | `src/casmi/glft/data.py` | правила строки (CE / прибор / аддукт), таргет ms-pred, исключения по ключу и формуле + предохранители, формула по SMILES, отбор B, бенч V2 (одна структура на формулу, предел семьи), шарды элементов |
-| `src/casmi/glft/spectra.py` | свои ядра скорера: чистка пиков, энтропийное сходство (Li et al., 2021), post / merge |
 | `src/casmi/glft/msp.py` | загрузка вендора и замены: DGL (граф для PE), torch_scatter (scatter / scatter_max), pygmtools (sinkhorn, hungarian), pytorch_lightning (LightningModule и др.), блок ray, заглушки уровня импорта для отсутствующих необязательных пакетов |
-| `src/casmi/glft/runner.py` | свой скорер gl_ex_mean (WP11): контракт in.json → out.json, бюджет, чанки, OOM, fail-fast; вход из таблиц запросов |
+| `src/casmi/glft/score.py` | скорер gl_ex_mean на чистом ядре `casmi.glr` (docs/glr-spec.md): контракт in.json → out.json, бюджет, чанки, OOM, fail-fast (ядро glr); модель для дообучения; вход из таблиц запросов. Прежние `glft/runner.py` и `glft/spectra.py` производны от обёртки casmi26-glacier (n-gram аудит 2026-10-25 FAIL) и удалены — EXPERIMENTS §40 |
 | `src/casmi/glft/train.py` | цикл дообучения: режимы cal / dec / full, KD фрагментов, изомерный отступ и кластеры формулы, развязанная L2-SP, AMP со счётом пропусков, OOM, резюме с переносом экспорта, экспорт, val (косинус, порядок пар, Jaccard), K2 |
 | `src/casmi/glft/vendor/` | ms-pred (MIT, 28 файлов) + LinSATNet (MIT, 2 файла) без изменений, LICENSE, `NOTICE.md` |
 | `scripts/glft_eval.py` | `eval` (G0 / G5 на окнах A4R, `--k0`, `--v2-json`, `--manifest`, `--k0-json`), `v2` (бенч V2), `merge` (шарды скоринга) |

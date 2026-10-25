@@ -21,14 +21,14 @@ import prepare_kaggle_glft_eval as pke  # noqa: E402
 import prepare_kaggle_glft_score as pks  # noqa: E402
 import prepare_kaggle_glft_train as pkt  # noqa: E402
 
-from casmi.glft import runner  # noqa: E402
+from casmi.glft import score  # noqa: E402
 from test_glft_model import items_dir, tiny_hp  # noqa: E402
 
 
 def _ckpt(path: pathlib.Path):
     torch.manual_seed(0)
     hp = tiny_hp()
-    m = runner.build_model(hp)
+    m = score.build_model(hp)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"hyper_parameters": hp, "state_dict": m.state_dict()}, path)
     return path
@@ -142,11 +142,11 @@ def test_score_kernel_parity_against_own_scores(tmp_path):
     # «официальные» шарды — скоры того же раннера на том же входе: паритет пути обязан пройти
     b = inp / "casmi-train-bccore" / "art" / "bc" / "bc1"
     c = pd.read_parquet(b / "gl_cands.parquet")
-    items = runner.items_from_queries(c, pd.read_parquet(b / "gl_queries.parquet"))
+    items = score.items_from_queries(c, pd.read_parquet(b / "gl_queries.parquet"))
     out = str(tmp_path / "ref.json")
-    runner.run(items, str(inp / "casmi26-glacier" / "x" / "ckpt" / "glacier.pt"), out, device="cpu", bs=4,
-               log=runner.Log(quiet=True))
-    f = runner.scores_frame(json.load(open(out)), c)
+    score.run(items, str(inp / "casmi26-glacier" / "x" / "ckpt" / "glacier.pt"), out, device="cpu", bs=4,
+               log=score.Log(quiet=True))
+    f = score.scores_frame(json.load(open(out)), c)
     g = c.assign(gl=f["gl"].to_numpy(), status=f["status"].to_numpy())
     (inp / "k72" / "art" / "bc" / "gl").mkdir(parents=True)
     g.to_parquet(inp / "k72" / "art" / "bc" / "gl" / "gl_scores_0of1.parquet", index=False)
