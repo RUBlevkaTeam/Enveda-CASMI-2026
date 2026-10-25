@@ -1322,3 +1322,9 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
   побайтно равны c16, финал = c16 (64e657bd…), LB **ровно 0.443**. Любое Δ ≠ 0 — ошибка интеграции, не шум (эталоны
   детерминированы). Изменения ноутбука только под флагом: три строки подключения → OWN-GL (sha манифеста и всех файлов
   casmi-glr до run_gl), пин фасада в N1, `run_manifest.gl_runner`, атрибуция; `check_own_gl` по AST.
+- **Коммит c16g (25.10 15:33 UTC):** A/A пройден. gl_in / gl_out / n1_in / n1_out / ice_out, списки движков и
+  experiment_audit_factorial.json побайтно равны c16 (контроль c3a8e2df…, финал 64e657bd…); отличаются только meta
+  (наши ключи происхождения: runner casmi-glr, linsat paper, ckpt 9192e4c2…, numba 0.60.0) и тайминги. Meta GL: ok,
+  n_pred 1507, сбоев 0, n_scored 748, errors [], RDKit 2025.03.6, 87 предсказаний/с (c16 86); N1 ok, 1817, 101/с.
+  Журнал загрузок: 2 (GL и N1), оба paper / 9192e4c2…. Лог: «OWN-GL casmi-glr … bb9e5e79…», «gl_runner.py d1167690…
+  matches … True», N1A verdict OK, «CLAW STAGE SCORED | ice=11 gl=11». **Отправлен 25.10 15:35 UTC** (5-й сабмит дня).
