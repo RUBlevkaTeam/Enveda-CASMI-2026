@@ -1,6 +1,6 @@
 """Ядро раннера ICEBERG (docs/icr-spec.md §3.3–3.7; docs/icr-design.md §2.6): проверка SMILES кандидата
 (accept_smiles), постобработка выхода модели (post_ice), размер батча по длине SMILES (cut_size) и пакетный
-предсказатель (IcePredictor, правила P1–P8 и E1–E5).
+предсказатель (IcePredictor, правила P1–P8 и E1–E6).
 
 Чистая комната: правила — по спецификации, а не по коду обёртки. План, задания, скор и цикл чанков берутся из
 неизменённого glr (_glr.core.build_plans / score_all(check=accept_smiles)): у предсказателя score_all использует только
@@ -166,30 +166,44 @@ class IcePredictor:
             return [post_ice(s.float().cpu().numpy(), K_POST) for s in res['spec']]
 
     def _run(self, cond, smis):
-        """Батч с правилами E1–E5 → список выходов по порядку (None — нет выхода). Исключение класса Exception в
-        вызове модели или постобработке: строка лога, empty_cache (устройство не 'cpu'); OOM при n > OOM_MIN_KEYS
-        уменьшает рабочий bs до min(bs, max(OOM_MIN_KEYS, ⌊n/2⌋)); n = 1 → [None]; иначе части по
-        max(1, ⌊n/SPLIT_PARTS⌋) — рекурсивно, выходы склеиваются (P5 и P6 к частям не применяются). IcrUnsupported —
-        так же, плюс счётчик n_unsupported."""
+        """Батч с правилами E1–E6 → список выходов по порядку (None — нет выхода).
+
+        Исключение класса Exception в вызове модели или постобработке разбирается в два этапа (E6, F-ice-19):
+        1. пока исключение ещё обрабатывается (внутри except) — _on_failure: E1 (строка лога; empty_cache, если
+           устройство не 'cpu'), E2 (OOM при n > OOM_MIN_KEYS: рабочий bs = min(bs, max(OOM_MIN_KEYS, ⌊n/2⌋))), E5
+           (IcrUnsupported → n_unsupported);
+        2. обработчик завершён: исключение не сохраняется (имя из except Python удаляет на выходе), поэтому объект
+           исключения, его traceback и кадры упавшего вызова (на CUDA — с тензорами батча) уже освобождены. Только
+           теперь n = 1 → [None] (E3), иначе части по max(1, ⌊n/SPLIT_PARTS⌋), каждая — снова _run (E4, рекурсивно;
+           P5 и P6 к частям не применяются), выходы склеиваются по порядку.
+        Следствие: на старте любого вызова модели sys.exc_info() пуст, исключение части не сцеплено с исключением
+        батча (__context__ — None)."""
+        n = len(smis)
         try:
             return self._forward(cond, smis)
-        except Exception as e:
-            n = len(smis)
-            if isinstance(e, self._unsupported):                          # E5
-                self.n_unsupported += 1
-            self.log(f'batch of {n} SMILES failed {cond}: {e!r}'[:LOG_CHARS])   # E1
-            if self.dev != 'cpu':
-                import torch
-                torch.cuda.empty_cache()
-            if OOM_TEXT in str(e).lower() and n > OOM_MIN_KEYS:           # E2
-                nb = min(self.bs, max(OOM_MIN_KEYS, n // 2))
-                if nb < self.bs:
-                    self.log(f'OOM on a batch of {n} SMILES -> bs {nb}')
-                self.bs = nb
-            if n == 1:                                                    # E3
-                return [None]
-            step = max(1, n // SPLIT_PARTS)                               # E4
-            out = []
-            for s in range(0, n, step):
-                out.extend(self._run(cond, smis[s:s + step]))
-            return out
+        except Exception as exc:
+            self._on_failure(cond, n, exc)
+        # E6: здесь обработка исключения уже закончена — ни ссылки на него, ни его кадров
+        if n == 1:                                                        # E3
+            return [None]
+        step = max(1, n // SPLIT_PARTS)                                   # E4
+        joined = []
+        for start in range(0, n, step):
+            joined.extend(self._run(cond, smis[start:start + step]))
+        return joined
+
+    def _on_failure(self, cond, n, exc):
+        """E1, E2, E5 для упавшего батча из n SMILES. Вызывается внутри except, пока исключение живо (E6): empty_cache
+        идёт раньше освобождения кадров упавшего вызова, их блоки остаются в кэше аллокатора. exc никуда не
+        записывается: ссылка живёт только в кадре этого вызова."""
+        if isinstance(exc, self._unsupported):                            # E5
+            self.n_unsupported += 1
+        self.log(f'batch of {n} SMILES failed {cond}: {exc!r}'[:LOG_CHARS])   # E1
+        if self.dev != 'cpu':
+            import torch
+            torch.cuda.empty_cache()
+        if OOM_TEXT in str(exc).lower() and n > OOM_MIN_KEYS:             # E2
+            nb = min(self.bs, max(OOM_MIN_KEYS, n // 2))
+            if nb < self.bs:
+                self.log(f'OOM on a batch of {n} SMILES -> bs {nb}')
+            self.bs = nb

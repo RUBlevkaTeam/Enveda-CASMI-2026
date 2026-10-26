@@ -1016,6 +1016,7 @@ CLEAN_ALLOWED = [
     "{user}/casmi-e1fpnet-code",                      # --pc-e1: MIT-порт casmi/e1 (fpnet, chem, spectra) + наш цикл
     "{user}/casmi-pseudo",                            # --pseudo: псевдотест MassBank
     "{user}/casmi-glr",                               # --own-gl: свой раннер GLACIER (MIT; docs/own-glacier-runner.md)
+    "{user}/casmi-icr",                               # --own-ice: свой раннер ICEBERG (MIT; docs/icr-design.md)
     "sergiomalv/casmi-chebi-lmsd-structures",         # E2-8 (--bio-src sergiomalv): ChEBI + LIPID MAPS вместо prvsiyan
 ]
 # код, которого в чистой сборке быть не должно (загрузка недопустимых весов); проверяется после всех патчей
@@ -3931,6 +3932,265 @@ def check_own_gl(nb: dict) -> None:
         raise ValueError(f"--own-gl: обёртка casmi26-glacier всё ещё подключена: {bad}")
 
 
+# --own-ice (WP11 / SIM-4, docs/icr-design.md §1.3, §1.4, §4): ICEBERG на своём раннере kratosyan/casmi-icr (MIT,
+# clean-room по docs/icr-spec.md) вместо обёртки casmi26-iceberg (ice_runner.py / fuse.py / shim, лицензия не объявлена);
+# чекпойнты gen / inten — наш экспорт официальных ms-pred MassSpecGym msg_all (выход кернела <user>/casmi-iceberg-ckpt,
+# scripts/prepare_kaggle_iceckpt.py; sha256 сверяет раннер), колёса site — выход кернела <user>/casmi-sim-wheels
+# (scripts/prepare_kaggle_simwheels.py: пять колёс PyPI под пинами, суффикс .ice); casmi26-iceberg не подключается.
+# Требует --own-gl (якорь run_manifest — строка OWN-GL; GLACIER и N1 берут колёса из ICE_PKG/wheels). Пины — из
+# закоммиченных снимков scripts/icr_release.json (prepare_kaggle_icr.py dataset --release) и
+# scripts/simwheels_release.json (prepare_kaggle_simwheels.py --release), не из src: ноутбук сверяет sha манифестов и
+# всех файлов до run_ice. Вариант B (--ice-wheels iceberg, без PyPI): casmi26-iceberg подключён только ради пяти колёс
+# wheels/*.whl.ice (sha256 — пины дизайна §1.2 = PINS prepare_kaggle_simwheels.py), его код не импортируется.
+ICR_RELEASE = config.PROJECT_ROOT / "scripts" / "icr_release.json"
+SIMWHEELS_RELEASE = config.PROJECT_ROOT / "scripts" / "simwheels_release.json"
+OWN_ICE_DS = "casmi-icr"                                # датасет <user>/casmi-icr (prepare_kaggle_icr.py dataset)
+OWN_ICE_MANIFEST_GLOB = "casmi-icr/**/icr_manifest.json"
+OWN_ICE_RUNNER = "icr_runner.py"                        # копия фасада в ICE_PKG (= RUNNER src/casmi/icr/fuse.py)
+OWN_ICE_CKPT_KERNEL = "casmi-iceberg-ckpt"
+OWN_ICE_CKPT_GLOBS = ("casmi-iceberg-ckpt/**/ckpt/gen.pt", "casmi-iceberg-ckpt/**/ckpt/inten.pt")
+OWN_ICE_WHEELS_KERNEL = "casmi-sim-wheels"
+OWN_ICE_WHEELS_GLOB = "casmi-sim-wheels/**/simwheels_manifest.json"
+OWN_ICE_B_GLOB = "casmi26-iceberg/**/wheels/rdkit-2025.3.6-*.whl.ice"   # вариант B: каталог колёс casmi26-iceberg
+OWN_ICE_DROP = ["ahmedberatozer/casmi26-iceberg"]       # в варианте B не используется (датасет — ради колёс)
+OWN_ICE_WHEELS = ("simwheels", "iceberg")               # --ice-wheels: A (по умолчанию) — кернел колёс, B — датасет
+OWN_ICE_OLD = """    ICE_PKG = os.path.dirname(find('casmi26-iceberg/**/ice_runner.py'))
+    sys.path.append(ICE_PKG)
+    import fuse as ice_fuse
+"""
+OWN_ICE_C8_OLD = "_simulator_pkg = os.path.dirname(find('casmi26-iceberg/**/ice_runner.py'))\n"
+OWN_ICE_NEW = """\
+    # OWN-ICE (kratosyan, --own-ice): свой раннер ICEBERG kratosyan/casmi-icr (MIT; clean-room по поведенческой спецификации)
+    # вместо обёртки casmi26-iceberg; чекпойнты gen / inten — наш экспорт официальных ms-pred MassSpecGym msg_all (кернел
+    # kratosyan/casmi-iceberg-ckpt; sha256 сверяет раннер); колёса site — SIM_WHEELS_DIR (ячейка настройки). ICE_PKG и
+    # симлинк wheels — до проверок: GLACIER и N1 берут колёса из ICE_PKG и при сбое ICE. Версия датасета и все его файлы
+    # сверяются до run_ice: сбой -> ICE FAILED.
+    import shutil as _icr_sh, importlib.util as _icr_iu
+    ICE_PKG = '/tmp/icr_pkg'
+    os.makedirs(os.path.join(ICE_PKG, 'ckpt'), exist_ok=True)
+    if not os.path.lexists(os.path.join(ICE_PKG, 'wheels')):
+        os.symlink(SIM_WHEELS_DIR, os.path.join(ICE_PKG, 'wheels'))
+    ICR_MANIFEST_SHA256 = '__MANIFEST__'
+    _icr_man = find('__ICR_GLOB__')
+    assert sha256(_icr_man) == ICR_MANIFEST_SHA256, ('OWN-ICE: casmi-icr не той версии', _icr_man)
+    ICR_DIR = os.path.dirname(_icr_man)
+    for _icr_r, _icr_h in json.load(open(_icr_man))['files'].items():
+        assert sha256(os.path.join(ICR_DIR, _icr_r)) == _icr_h['sha256'], ('OWN-ICE: файл casmi-icr', _icr_r)
+    _icr_sh.copyfile(os.path.join(ICR_DIR, 'icr_facade.py'), os.path.join(ICE_PKG, 'icr_runner.py'))
+    for _icr_s, _icr_d in ((os.path.join(ICR_DIR, 'icr'), os.path.join(ICE_PKG, 'icr')),
+                           (find('__GEN__'), os.path.join(ICE_PKG, 'ckpt', 'gen.pt')),
+                           (find('__INTEN__'), os.path.join(ICE_PKG, 'ckpt', 'inten.pt'))):
+        if not os.path.lexists(_icr_d):
+            os.symlink(_icr_s, _icr_d)
+    _icr_spec = _icr_iu.spec_from_file_location('icr_fuse', os.path.join(ICR_DIR, 'icr', 'fuse.py'))
+    ice_fuse = _icr_iu.module_from_spec(_icr_spec)
+    sys.modules['icr_fuse'] = ice_fuse
+    _icr_spec.loader.exec_module(ice_fuse)
+    ICR_INFO = dict(kind='own', manifest_sha256=ICR_MANIFEST_SHA256,
+                    facade_sha256=sha256(os.path.join(ICE_PKG, 'icr_runner.py')),
+                    wheels_manifest_sha256=SIM_WHEELS_MANIFEST_SHA256)
+    print('OWN-ICE casmi-icr', ICR_DIR, ICR_INFO, flush=True)
+"""
+OWN_ICE_C8_NEW = {"simwheels": """\
+# OWN-ICE (kratosyan, --own-ice): колёса site симулятора — выход нашего кернела kratosyan/casmi-sim-wheels (пять колёс
+# PyPI под пинами, суффикс .ice) вместо wheels/ датасета casmi26-iceberg (он не подключён). Версия манифеста и все его
+# файлы сверяются здесь, вне try: сбой громкий. _simulator_pkg — каталог с wheels/ (simulator_rdkit_wheel ниже).
+SIM_WHEELS_MANIFEST_SHA256 = '__WHEELS__'
+_simwheels_man = find('__WHEELS_GLOB__')
+assert sha256(_simwheels_man) == SIM_WHEELS_MANIFEST_SHA256, ('OWN-ICE: casmi-sim-wheels не той версии', _simwheels_man)
+_simulator_pkg = os.path.dirname(_simwheels_man)
+for _sw_r, _sw_h in json.load(open(_simwheels_man))['files'].items():
+    assert sha256(os.path.join(_simulator_pkg, _sw_r)) == _sw_h['sha256'], ('OWN-ICE: файл casmi-sim-wheels', _sw_r)
+SIM_WHEELS_DIR = os.path.join(_simulator_pkg, 'wheels')
+""", "iceberg": """\
+# OWN-ICE (kratosyan, --own-ice --ice-wheels iceberg; вариант B без PyPI): колёса site симулятора — каталог wheels/
+# датасета casmi26-iceberg: он подключён только ради этих пяти сторонних колёс (sha256 запинены ниже), его код не
+# импортируется и не запускается. Сверка — здесь, вне try: сбой громкий.
+SIM_WHEELS_MANIFEST_SHA256 = None
+SIM_WHEELS_PINS = {
+__PINS__}
+SIM_WHEELS_DIR = os.path.dirname(find('__B_GLOB__'))
+_simulator_pkg = os.path.dirname(SIM_WHEELS_DIR)
+for _sw_r, _sw_h in SIM_WHEELS_PINS.items():
+    assert sha256(os.path.join(SIM_WHEELS_DIR, _sw_r)) == _sw_h, ('OWN-ICE: колесо casmi26-iceberg', _sw_r)
+# site ставит ВСЕ колёса wheels/ (_claw_preseed_site, раннеры): датасет смонтирован без версии — лишнее колесо новой
+# версии встало бы без пина. Поэтому в wheels/ ровно запиненные файлы
+_sw_found = sorted(os.path.basename(_p) for _p in glob.glob(os.path.join(SIM_WHEELS_DIR, '*.whl*')))
+assert _sw_found == sorted(SIM_WHEELS_PINS), ('OWN-ICE: в wheels/ casmi26-iceberg не ровно запиненные колёса', _sw_found)
+"""}
+OWN_ICE_MANIFEST_ADD = ("               ice_runner=(dict(ICR_INFO, loads=ice_fuse.loads_audit(ICE_PKG)) "
+                        "if 'ICR_INFO' in globals() else None),   # OWN-ICE (kratosyan)\n")
+_OWN_ICE_SITE = {   # колёса site в атрибуции: вариант A — PyPI через наш кернел, B — файлы casmi26-iceberg
+    "simwheels": """
+  The simulator's site wheels are rdkit 2025.3.6 (BSD-3-Clause), pytorch_lightning 2.6.6, torchmetrics 1.9.0 and
+  lightning_utilities 0.15.3 (Apache-2.0) and einops 0.8.2 (MIT), taken from PyPI by our kernel `casmi-sim-wheels`
+  (sha256-pinned, files byte-identical to PyPI). `casmi26-iceberg` and `casmi26-glacier` are not attached.
+""",
+    "iceberg": """
+  The simulator's site wheels are rdkit 2025.3.6 (BSD-3-Clause), pytorch_lightning 2.6.6, torchmetrics 1.9.0 and
+  lightning_utilities 0.15.3 (Apache-2.0) and einops 0.8.2 (MIT): the five wheel files of `casmi26-iceberg`, which is
+  attached only for them (sha256-pinned to the PyPI files; none of its code is imported or run). `casmi26-glacier` is
+  not attached.
+"""}
+OWN_ICE_ATTR = {w: (OWN_GL_ATTR[1], """ICEBERG and GLACIER run on our own
+  runners `casmi-icr` and `casmi-glr` (MIT: clean-room implementations of the wrapper interfaces from behavioural
+  specifications; spectral kernels copied from ahmedberatozer's MIT `casmi` package; vendored ms-pred, and LinSATNet for
+  GLACIER, MIT). Their checkpoints are our own exports of the official ms-pred checkpoints (downloaded from the ms-pred
+  README links, sha256-pinned, tensors unchanged): ICEBERG MassSpecGym msg_all gen/inten (kernel `casmi-iceberg-ckpt`)
+  and GLACIER `GLACIER_checkpoint/best.ckpt` (kernel `casmi-glacier-ckpt`).""" + site)
+                for w, site in _OWN_ICE_SITE.items()}
+OWN_ICE_ATTR_CKPT = ("""The
+  checkpoints in `casmi26-iceberg` / `casmi26-glacier` are presented by ahmedberatozer as the ms-pred MassSpecGym models;
+  their tensor equality with the official ms-pred checkpoints is being verified (originals: Dropbox shares from the
+""", """The
+  checkpoints used here are our own exports of the official ms-pred checkpoints (kernels `casmi-iceberg-ckpt` and
+  `casmi-glacier-ckpt`, tensors unchanged; originals: Dropbox shares from the
+""")
+OWN_ICE_NOTE = {w: ("ICEBERG runs on our own runner kratosyan/casmi-icr (MIT; clean-room implementation of the "
+                    "casmi26-iceberg wrapper interface, dataset version and files sha256-checked before the run) with "
+                    "our own export of the official ms-pred MassSpecGym msg_all checkpoints (kernel "
+                    "kratosyan/casmi-iceberg-ckpt) " + tail) for w, tail in (
+    ("simwheels", "and the simulator site wheels from PyPI (kernel kratosyan/casmi-sim-wheels, sha256-pinned); "
+                  "casmi26-iceberg is not attached"),
+    ("iceberg", "and the simulator site wheels of casmi26-iceberg (attached only for these five third-party wheels, "
+                "sha256-pinned; none of its code is used)"))}
+
+
+def icr_release() -> dict:
+    """Снимок выпущенной версии casmi-icr (scripts/icr_release.json): sha манифеста и фасада."""
+    if not ICR_RELEASE.is_file():
+        raise ValueError(f"--own-ice: нет {ICR_RELEASE} (scripts/prepare_kaggle_icr.py dataset --user … --release)")
+    rel = json.loads(ICR_RELEASE.read_text())
+    for k in ("manifest_sha256", "facade_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", str(rel.get(k, ""))):
+            raise ValueError(f"--own-ice: {ICR_RELEASE}: {k} не sha256")
+    return rel
+
+
+def ice_wheel_pins() -> dict[str, str]:
+    """Пины пяти колёс site (дизайн §1.2 = PINS prepare_kaggle_simwheels.py): {<имя>.whl.ice: sha256}."""
+    from prepare_kaggle_simwheels import PINS, SUFFIX
+    return {f"{f}{SUFFIX}": h for _p, _v, f, h in PINS}
+
+
+def simwheels_release() -> dict:
+    """Снимок выхода кернела casmi-sim-wheels (scripts/simwheels_release.json): sha манифеста и файлов; колёса в нём —
+    ровно пять пинов ice_wheel_pins()."""
+    if not SIMWHEELS_RELEASE.is_file():
+        raise ValueError(f"--own-ice: нет {SIMWHEELS_RELEASE} (python scripts/prepare_kaggle_simwheels.py --release …)")
+    rel = json.loads(SIMWHEELS_RELEASE.read_text())
+    files = rel.get("files")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(rel.get("manifest_sha256", ""))) or not isinstance(files, dict) or not all(
+            re.fullmatch(r"[0-9a-f]{64}", str(h)) for h in files.values()):
+        raise ValueError(f"--own-ice: {SIMWHEELS_RELEASE}: manifest_sha256 / files — не sha256")
+    whl = {r[len("wheels/"):]: h for r, h in files.items() if r.startswith("wheels/")}
+    if whl != ice_wheel_pins():
+        raise ValueError(f"--own-ice: {SIMWHEELS_RELEASE}: колёса не равны пинам §1.2: {sorted(whl)}")
+    return rel
+
+
+def own_ice_c8(wheels: str) -> str:
+    """Блок ячейки настройки вместо OWN_ICE_C8_OLD: SIM_WHEELS_DIR, _simulator_pkg, SIM_WHEELS_MANIFEST_SHA256."""
+    if wheels == "simwheels":
+        return fill(OWN_ICE_C8_NEW[wheels], {"__WHEELS__": simwheels_release()["manifest_sha256"],
+                                             "__WHEELS_GLOB__": OWN_ICE_WHEELS_GLOB})
+    pins = "".join(f"    {f!r}: {h!r},\n" for f, h in ice_wheel_pins().items())
+    return fill(OWN_ICE_C8_NEW[wheels], {"__B_GLOB__": OWN_ICE_B_GLOB, "__PINS__": pins})
+
+
+def own_ice_new() -> str:
+    """Блок try ICE вместо OWN_ICE_OLD с пинами снимка casmi-icr."""
+    return fill(OWN_ICE_NEW, {"__MANIFEST__": icr_release()["manifest_sha256"], "__ICR_GLOB__": OWN_ICE_MANIFEST_GLOB,
+                              "__GEN__": OWN_ICE_CKPT_GLOBS[0], "__INTEN__": OWN_ICE_CKPT_GLOBS[1]})
+
+
+def patch_own_ice(nb: dict, args) -> str:
+    """--own-ice: три строки подключения обёртки в try ICE (яч. ICE/GLACIER) → OWN_ICE_NEW с пинами снимка casmi-icr;
+    строка _simulator_pkg ячейки настройки → own_ice_c8 (колёса site); run_manifest.ice_runner — после строки OWN-GL.
+    Тексты атрибуции — в build. Вызывается после patch_own_gl. → заметка первой ячейки."""
+    patch_cell(nb, OWN_ICE_OLD, [(OWN_ICE_OLD, own_ice_new())])
+    patch_cell(nb, OWN_ICE_C8_OLD, [(OWN_ICE_C8_OLD, own_ice_c8(args.ice_wheels))])
+    patch_cell(nb, OWN_GL_MANIFEST_ADD, [(OWN_GL_MANIFEST_ADD, OWN_GL_MANIFEST_ADD + OWN_ICE_MANIFEST_ADD)])
+    return OWN_ICE_NOTE[args.ice_wheels]
+
+
+def _bound_names(n: ast.AST) -> list[str]:
+    """Имена, которые узел связывает: Name в контексте Store и импорт (as-имя или первый компонент)."""
+    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+        return [n.id]
+    if isinstance(n, (ast.Import, ast.ImportFrom)):
+        return [a.asname or a.name.split(".")[0] for a in n.names]
+    return []
+
+
+def check_own_ice(nb: dict, meta: dict, wheels: str = "simwheels") -> None:
+    """--own-ice по AST (строковые литералы — встроенные исходники N1 и прочих, докстринги — не код и не проверяются) и
+    по метаданным; wheels — вариант колёс (--ice-wheels). Обёртка casmi26-iceberg не подключается: нет import fuse /
+    ice_runner (и from …), sys.path.append/insert(ICE_PKG), литералов с casmi26-iceberg в find/glob/find_all/iglob (в
+    варианте B — ровно один поиск OWN_ICE_B_GLOB, каталог колёс). ice_fuse и _simulator_pkg связываются ровно по разу;
+    глобы чекпойнтов gen / inten и колёс (A — OWN_ICE_WHEELS_GLOB, B — OWN_ICE_B_GLOB) и манифеста casmi-icr ищутся ровно
+    по разу; ICE_PKG присваивается ровно раз, и он и симлинк wheels (os.symlink(SIM_WHEELS_DIR, …)) — раньше поиска
+    манифеста casmi-icr (порядок — ячейка, строка, столбец). Метаданные: casmi26-iceberg не в dataset_sources (в варианте
+    B — обязан быть), <user>/casmi-icr — в dataset_sources, <user>/casmi-iceberg-ckpt и (вариант A) <user>/casmi-sim-wheels
+    — в kernel_sources. Иначе ValueError."""
+    if wheels not in OWN_ICE_WHEELS:
+        raise ValueError(f"--own-ice: вариант колёс {wheels!r} не из {OWN_ICE_WHEELS}")
+    wglob = OWN_ICE_WHEELS_GLOB if wheels == "simwheels" else OWN_ICE_B_GLOB
+    globs = {g: 0 for g in OWN_ICE_CKPT_GLOBS + (wglob, OWN_ICE_MANIFEST_GLOB)}
+    bad, bound, at = [], {"ice_fuse": 0, "_simulator_pkg": 0}, {"ICE_PKG": [], "wheels": [], "manifest": []}
+    for i, c in enumerate(nb["cells"]):
+        if c["cell_type"] != "code":
+            continue
+        for n in ast.walk(ast.parse("".join(c["source"]))):
+            pos = (i, getattr(n, "lineno", 0), getattr(n, "col_offset", 0))
+            if isinstance(n, ast.Import) and any(a.name.split(".")[0] in ("fuse", "ice_runner") for a in n.names):
+                bad.append(f"import {[a.name for a in n.names]}")
+            elif isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("fuse", "ice_runner"):
+                bad.append(f"from {n.module} import")
+            elif isinstance(n, ast.Call):
+                name = _call_name(n.func)
+                if name in ("sys.path.append", "sys.path.insert") and any(
+                        isinstance(a, ast.Name) and a.id == "ICE_PKG" for a in n.args):
+                    bad.append(f"{name}(ICE_PKG)")
+                if (name == "os.symlink" and n.args and isinstance(n.args[0], ast.Name)
+                        and n.args[0].id == "SIM_WHEELS_DIR"):
+                    at["wheels"].append(pos)
+                if name.split(".")[-1] in ("find", "glob", "find_all", "iglob"):
+                    lits = [a.value for a in ast.walk(n) if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                    bad += [f"{name}({v!r})" for v in lits
+                            if "casmi26-iceberg" in v and not (wheels == "iceberg" and v == OWN_ICE_B_GLOB)]
+                    for v in lits:
+                        if v in globs:
+                            globs[v] += 1
+                    if OWN_ICE_MANIFEST_GLOB in lits:
+                        at["manifest"].append(pos)
+            for x in _bound_names(n):
+                if x in bound:
+                    bound[x] += 1
+                if x == "ICE_PKG":
+                    at["ICE_PKG"].append(pos)
+    bad += [f"{x} связывается {k} раз (нужно 1: OWN-ICE)" for x, k in bound.items() if k != 1]
+    bad += [f"{g} ищется {k} раз (нужно 1)" for g, k in globs.items() if k != 1]
+    if len(at["ICE_PKG"]) != 1:
+        bad.append(f"ICE_PKG присваивается {len(at['ICE_PKG'])} раз (нужно 1: OWN-ICE)")
+    first = min(at["manifest"], default=None)
+    for what in ("ICE_PKG", "wheels"):
+        if first is None or not at[what] or min(at[what]) > first:
+            bad.append(f"{what} не раньше проверки манифеста casmi-icr ({min(at[what], default=None)} / {first})")
+    user = meta["id"].split("/")[0]
+    ds, ks = meta["dataset_sources"], meta["kernel_sources"]
+    if wheels == "simwheels" and set(OWN_ICE_DROP) & set(ds):
+        bad.append(f"{OWN_ICE_DROP} в dataset_sources")
+    if wheels == "iceberg" and not set(OWN_ICE_DROP) <= set(ds):
+        bad.append(f"вариант B: {OWN_ICE_DROP} нет в dataset_sources (колёса)")
+    if f"{user}/{OWN_ICE_DS}" not in ds:
+        bad.append(f"{user}/{OWN_ICE_DS} нет в dataset_sources")
+    bad += [f"{user}/{k} нет в kernel_sources" for k in (OWN_ICE_CKPT_KERNEL,) + (
+        (OWN_ICE_WHEELS_KERNEL,) if wheels == "simwheels" else ()) if f"{user}/{k}" not in ks]
+    if bad:
+        raise ValueError(f"--own-ice: обёртка casmi26-iceberg всё ещё подключена или раскладка не та: {bad}")
+
+
 def patch_l0(nb: dict, args) -> list[str]:
     """Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only final и --fill-empty-ours.
     Каждая замена — ровно одно вхождение (patch_cell). → заметки для первой ячейки."""
@@ -4484,6 +4744,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="GLACIER на своём раннере kratosyan/casmi-glr (пины — scripts/glr_release.json) с нашим "
                          "экспортом официального чекпойнта (кернел <user>/casmi-glacier-ckpt); casmi26-glacier не "
                          "подключается (docs/own-glacier-runner.md)")
+    ap.add_argument("--own-ice", action="store_true",
+                    help="ICEBERG на своём раннере kratosyan/casmi-icr (пины — scripts/icr_release.json) с нашим "
+                         "экспортом официальных чекпойнтов (кернел <user>/casmi-iceberg-ckpt) и колёсами site "
+                         "(--ice-wheels); casmi26-iceberg не подключается (docs/icr-design.md §4); только с --own-gl")
+    ap.add_argument("--ice-wheels", choices=OWN_ICE_WHEELS, default=None,
+                    help="с --own-ice: колёса site симулятора — simwheels (по умолчанию: выход кернела "
+                         "<user>/casmi-sim-wheels, пины scripts/simwheels_release.json) или iceberg (вариант B без PyPI: "
+                         "casmi26-iceberg подключён только ради пяти колёс, sha256 запинены)")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -4730,6 +4998,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.n1a and args.ours_gap_beta and not args.n1_joint:
         ap.error("--n1a с --ours-gap-beta требует --n1-joint: N1-GAP-GUARD оставляет прокси только при конечном ICE, "
                  "complement v15 — только без него; вместе — пусто")
+    if args.ice_wheels is not None and not args.own_ice:
+        ap.error("--ice-wheels — только с --own-ice (колёса site нашего раннера ICEBERG)")
+    if args.own_ice:
+        if not args.own_gl:
+            ap.error("--own-ice требует --own-gl: без своего раннера GLACIER не проверялось (GLACIER и N1 берут колёса "
+                     "site из ICE_PKG/wheels; строка run_manifest — после строки OWN-GL)")
+        if args.pseudo or args.bench:
+            ap.error("--own-ice с --pseudo / --bench: не проверялось (дамп и переигровка pseudo_eval сверены с модулем "
+                     "ice_fuse обёртки)")
+        args.ice_wheels = args.ice_wheels or OWN_ICE_WHEELS[0]
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
@@ -4900,6 +5178,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes += patch_n1(nb, args)
     if args.own_gl:                             # OWN-GL: после patch_n1 (якорь run_manifest уже с N1_REPORT)
         notes.append(patch_own_gl(nb, args))
+    if args.own_ice:                            # OWN-ICE: после patch_own_gl (якорь run_manifest — строка OWN-GL)
+        notes.append(patch_own_ice(nb, args))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -5035,6 +5315,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             attribution = [_subst(attribution[0], [(ATTRIBUTION_E1_AT, PCG_ATTR + ATTRIBUTION_E1_AT)])]
         if args.own_gl:                         # OWN-GL: обёртка GLACIER не используется, только чекпойнт
             attribution = [_subst(attribution[0], [OWN_GL_ATTR])]
+        if args.own_ice:                        # OWN-ICE: текст OWN-GL → оба раннера свои; чекпойнты — наши экспорты
+            attribution = [_subst(attribution[0], [OWN_ICE_ATTR[args.ice_wheels], OWN_ICE_ATTR_CKPT])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -5057,6 +5339,10 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         datasets.append(f"{args.user}/casmi-glr")
     if args.own_gl:                             # OWN-GL: чекпойнт — выход нашего кернела, casmi26-glacier прочь
         datasets = [d for d in datasets if d not in OWN_CKPT_DROP]
+    if args.own_ice and f"{args.user}/{OWN_ICE_DS}" not in datasets:   # OWN-ICE: свой раннер ICEBERG
+        datasets.append(f"{args.user}/{OWN_ICE_DS}")
+    if args.own_ice and args.ice_wheels == "simwheels":   # OWN-ICE: casmi26-iceberg прочь (вариант B — ради колёс)
+        datasets = [d for d in datasets if d not in OWN_ICE_DROP]
     if args.clean:
         drop = (set(CLEAN_DROP) | (set(PC_OURS_DROP) if args.pc_ours else set())
                 | (set(E2OWN_DROP) if args.e2_own_fp else set()) | ({E2OWN_MEGAYAK} if args.e2_nofp_ours else set()))
@@ -5080,6 +5366,9 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     kernels += [k for k in (nofp_ref, bref, banks_ref) if k and k not in kernels]   # строки nofp, бенчмарк, банки E2
     if args.own_gl:                             # OWN-GL: наш экспорт чекпойнта GLACIER
         kernels.append(f"{args.user}/{OWN_CKPT_KERNEL}")
+    if args.own_ice:                            # OWN-ICE: наш экспорт чекпойнтов ICEBERG и (вариант A) колёса site с PyPI
+        kernels += [f"{args.user}/{k}" for k in (OWN_ICE_CKPT_KERNEL,) + (
+            (OWN_ICE_WHEELS_KERNEL,) if args.ice_wheels == "simwheels" else ()) if f"{args.user}/{k}" not in kernels]
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -5101,6 +5390,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_own_gl(nb)
         if set(OWN_CKPT_DROP) & set(meta["dataset_sources"]):
             raise ValueError(f"--own-gl-ckpt: {OWN_CKPT_DROP} всё ещё в dataset_sources")
+    if args.own_ice:                            # обёртка casmi26-iceberg не подключается (вариант B — только колёса)
+        check_own_ice(nb, meta, args.ice_wheels)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -5141,6 +5432,8 @@ def main(argv: list[str] | None = None) -> None:
              + (f", бюджет {args.n1_budget} с" if args.n1_budget is not None else "") + ")" if args.n1a else "")
           + ("; гейт pc465" if args.pc_cand_gate else "")
           + ("; GLACIER — свой раннер casmi-glr и свой экспорт чекпойнта" if args.own_gl else "")
+          + (f"; ICEBERG — свой раннер casmi-icr и свой экспорт чекпойнтов, колёса: {args.ice_wheels}"
+             if args.own_ice else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 

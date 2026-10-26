@@ -7,13 +7,15 @@
 - IcePredictor с фейковой моделью, которая записывает вызовы, в связке с неизменённым _glr.core.score_all: таблица
   §9.1 на шести эталонных ice_in (размеры батчей по условиям, сумма = n_pred эталонной meta) и КАЖДЫЙ вектор §9.6 в
   канонической записи §9.6.0 (sha256 из спецификации): несколько чанков (200 / 500), синтетика со смешанными аддуктами,
-  корзиной NaN-CE и NCE, пустой и короткий выход, внесённые OOM и не-OOM исключение.
+  корзиной NaN-CE и NCE, пустой и короткий выход, внесённые OOM и не-OOM исключение, освобождение упавшего вызова до
+  частей (c4, E6).
 - Поведение: дедлайн и t_pred (подменённые часы), n = 1 → None, пустой выход не неудача, None не пересчитывается, кэш
   между чанками, P7 (короткий и длинный выход), IcrUnsupported → n_unsupported, аргументы predict_mol, E1 empty_cache,
   bs ≤ 0, BaseException не ловится.
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import math
@@ -21,6 +23,7 @@ import os
 import subprocess
 import sys
 import types
+import weakref
 from pathlib import Path
 
 import numpy as np
@@ -223,17 +226,23 @@ class FakeModel:
         self.chunk = {"conds": []}
         self.kwargs = []
 
-    def predict_mol(self, **kw):
+    def note(self, kw, size):
+        """Вызов модели в запись чанка: номер вызова, аргументы, размер (−n — упавший вызов) в своём условии."""
         self.n_calls += 1
         self.kwargs.append(kw)
-        smis = kw["smi"]
-        n = len(smis)
         cond = [kw["adduct"][0], kw["instrument"][0], kw["collision_eng"][0]]
-        exc = self.fail(self.n_calls, cond, smis) if self.fail else None
         conds = self.chunk["conds"]
         if not conds or conds[-1][:3] != cond:
             conds.append(cond + [[]])
-        conds[-1][3].append(-n if exc is not None else n)
+        conds[-1][3].append(size)
+        return cond
+
+    def predict_mol(self, **kw):
+        smis = kw["smi"]
+        n = len(smis)
+        cond = [kw["adduct"][0], kw["instrument"][0], kw["collision_eng"][0]]
+        exc = self.fail(self.n_calls + 1, cond, smis) if self.fail else None
+        self.note(kw, -n if exc is not None else n)
         if exc is not None:
             raise exc
         spec = [torch.zeros((0, 2)) if s in self.empty else
@@ -255,9 +264,10 @@ def reject(*bad):
     return check
 
 
-def run_score_all(mols, bs, chunk_jobs, check=accept_all, deadline=math.inf, dev="cpu", **model_kw):
-    """_glr.core.score_all + IcePredictor + FakeModel → (запись §9.6.0, sha256, предсказатель, модель, meta, out)."""
-    model = FakeModel(**model_kw)
+def run_score_all(mols, bs, chunk_jobs, check=accept_all, deadline=math.inf, dev="cpu", model=None, **model_kw):
+    """_glr.core.score_all + IcePredictor + FakeModel (или готовая model) → (запись §9.6.0, sha256, предсказатель,
+    модель, meta, out)."""
+    model = model if model is not None else FakeModel(**model_kw)
     pred = C.IcePredictor(model, dev, bs, lambda *a: None)
     chunks = []
     meta = dict(n_mols_scored=0, n_scored=0, errors=[])
@@ -503,6 +513,63 @@ def test_c3_non_oom_exception_single_smiles():
     assert sha == "7ca6069f0bad9a14ccf271e809e09962cf3a726869b6ae647b4a58ecae25aba0"
 
 
+class Mark:
+    """Метка в кадре упавшего вызова модели: на неё можно взять слабую ссылку."""
+
+
+class MarkerModel(FakeModel):
+    """(c4) §9.6.3: вызов с n > 1 создаёт в своём кадре метку (снаружи — только слабая ссылка) и бросает RuntimeError
+    с 'out of memory'; n = 1 — непустой спектр. На старте каждого вызова пишет число ещё живых меток прошлых упавших
+    вызовов и пуст ли sys.exc_info(); у каждого своего исключения — нет ли __context__. Исключение не держится
+    локальной переменной кадра, который сам попадёт в traceback (иначе цикл ссылок, и освободит его только gc)."""
+
+    def __init__(self):
+        super().__init__()
+        self.marks, self.alive, self.exc_clean, self.no_context = [], [], [], []
+
+    def predict_mol(self, **kw):
+        self.alive.append(sum(r() is not None for r in self.marks))
+        self.exc_clean.append(sys.exc_info() == (None, None, None))
+        n = len(kw["smi"])
+        if n == 1:
+            return super().predict_mol(**kw)
+        self.note(kw, -n)
+        mark = Mark()
+        self.marks.append(weakref.ref(mark))
+        try:
+            raise RuntimeError(f"CUDA out of memory: batch of {n} SMILES")
+        except RuntimeError as err:
+            self.no_context.append(err.__context__ is None)
+            raise
+
+
+C4 = ('{"bs":8,"chunk_jobs":3000,"chunks":[{"mols":1,"jobs":8,"new":8,"conds":[["[M+H]+","QTOF",20.0,'
+      '[-8,-2,1,1,-2,1,1,-2,1,1,-2,1,1]]]}],"n_pred":8,"n_pred_fail":0,"bs_end":4}')
+
+
+def test_c4_failed_call_released_before_parts():
+    """(c4) E6 (F-ice-19): одна молекула, спектр по умолчанию ([M+H]+ QTOF 20), кандидаты C … CCCCCCCC, --bs 8. Вызов 8
+    падает с OOM → bs = min(8, max(4, 4)) = 4, части по 2 падают (n ≤ 4: bs не меняется) → одиночки. Состав вызовов и
+    sha256 — из спецификации. На старте КАЖДОГО вызова модели метки всех прежних упавших вызовов мертвы без gc
+    (кадры упавшего вызова освобождены до частей), sys.exc_info() пуст, исключения частей без __context__. Если
+    считать части внутри обработчика, на вызовах частей живы одна (глубина 1) или две (глубина 2) метки."""
+    mols = [dict(mid="m", spectra=[sp()], cands=["C" * k for k in range(1, 9)])]
+    model = MarkerModel()
+    gc_was_on = gc.isenabled()
+    gc.disable()                                        # только счётчик ссылок: сборщик циклов меткам не поможет
+    try:
+        rec, sha, pred, model, meta, _ = run_score_all(mols, 8, 3000, model=model)
+    finally:
+        if gc_was_on:
+            gc.enable()
+    assert json.dumps(rec, separators=(",", ":")) == C4
+    assert sha == "55b2233a2bf0f305065492db3673a12a55cb49f98ebf6ec8368974bd4b0a1def"
+    assert (pred.n_pred, pred.n_pred_fail, pred.bs, model.n_calls) == (8, 0, 4, 13)
+    assert model.alive == [0] * 13 and model.exc_clean == [True] * 13
+    assert len(model.marks) == 5 and all(r() is None for r in model.marks) and model.no_context == [True] * 5
+    assert all(v is not None for v in pred.cache.values()) and len(pred.cache) == 8 and meta["finished"]
+
+
 # ------------------------------------------------------------------------------------------- поведение P / E ----
 def jobs_of(smis, ce=40.0, adduct="[M+H]+", instr="QTOF"):
     return {(s, adduct, instr, ce) for s in smis}
@@ -663,7 +730,7 @@ def test_e1_empty_cache_unless_device_is_cpu(monkeypatch):
 
 
 def test_postprocessing_exception_follows_e_rules():
-    """Исключение в постобработке (не в вызове модели) — те же правила E1–E5."""
+    """Исключение в постобработке (не в вызове модели) — те же правила E1–E6."""
     class BadSpec(FakeModel):
         def predict_mol(self, **kw):
             r = super().predict_mol(**kw)

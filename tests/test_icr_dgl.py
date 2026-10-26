@@ -11,7 +11,8 @@ L3 — AST-инвентарь имён dgl.* / torch_scatter.* и членов �
 имя разрешается в наших модулях, имена вне поверхности дизайна §3.2 при вызове дают IcrUnsupported; строки import
 вендора исполняются в подпроцессе с нашими модулями в sys.modules.
 
-Наши модули в sys.modules процесса pytest не ставятся. CUDA-случаи без CUDA пропускаются (на Kaggle — icr.selfcheck).
+Наши модули в sys.modules процесса pytest не ставятся. CUDA-случаи без CUDA пропускаются (на Kaggle — replay-кернел,
+icr.selfcheck('cuda'): device_rules, determinism, raise_rows, dgl_ref).
 """
 from __future__ import annotations
 
@@ -48,7 +49,8 @@ VEN_FILES = (["__init__.py"]
              + [f"nn_utils/{n}.py" for n in ("__init__", "dgl_graph_ops", "dgl_modules", "form_embedder", "mol_graph",
                                              "nn_utils", "transformer_layer")])
 OFF_FILES = ["iceberg/gen_model.py", "iceberg/inten_model.py", "iceberg/joint_model.py", "magma/run_magma.py"]
-CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="нет CUDA: случай покрывает icr.selfcheck на Kaggle")
+CUDA = pytest.mark.skipif(not torch.cuda.is_available(),
+                          reason="нет CUDA: на Kaggle — icr.selfcheck('cuda') (device_rules, determinism)")
 
 MODS = dglsub.build()
 dgl, fn = MODS["dgl"], MODS["dgl.function"]
@@ -380,6 +382,10 @@ def _g4():
         g2.update_all(fn.copy_e("x", "m"), fn.sum("m", "o"))
     with pytest.raises(IndexError):                                       # u_mul_v: приёмник ≥ R — сборка
         g2.update_all(fn.u_mul_v("h", "v", "m"), fn.sum("m", "o"))
+    g2.ndata["s"], g2.edata["y"] = torch.ones(3), torch.ones(2)          # F-ice-21: одномерное сообщение —
+    for f in (fn.copy_u("s", "m"), fn.copy_e("y", "m")):                  # класс ошибки index_add_ — IndexError
+        with pytest.raises(IndexError):
+            g2.update_all(f, fn.sum("m", "o"))
     with pytest.raises(IndexError):                                       # маска длины N, конец ≥ N
         dgl.node_subgraph(g2, torch.ones(3, dtype=torch.bool))
     assert lst(dgl.sum_nodes(g2, "h")) == [[3.0, 3.0]]
@@ -392,9 +398,11 @@ def _g4():
 def _g5():
     g = dgl.graph(([0, 1, 2], [1, 2]), num_nodes=3)
     assert g.num_edges() == 3 and lst(g.batch_num_edges()) == [3] and lst(g.in_degrees()) == [0, 1, 1]
-    g.ndata["h"] = torch.ones(3, 2)
-    with pytest.raises(RuntimeError):                                     # 3 сообщения, 2 приёмника
-        g.update_all(fn.copy_u("h", "m"), fn.sum("m", "o"))
+    g.ndata["h"], g.ndata["s"] = torch.ones(3, 2), torch.ones(3)
+    for field in ("h", "s"):                                              # 3 сообщения, 2 приёмника: RuntimeError
+        with pytest.raises(RuntimeError) as ei:                           # при любом числе осей (F-ice-21)
+            g.update_all(fn.copy_u(field, "m"), fn.sum("m", "o"))
+        assert not isinstance(ei.value, IndexError)
     assert dgl.graph(([0, 1], [])).num_nodes() == 2
 
 
@@ -430,6 +438,9 @@ def _g6():
         g = dgl.graph(([0, 1], [-1, 2]), num_nodes=3)                       # отрицательный приёмник → index_add_
         g.ndata["h"], g.edata["w"] = h, torch.ones(2, 2)
         with pytest.raises(RuntimeError):
+            g.update_all(f, fn.sum("m", "o"))
+        g.ndata["h"], g.edata["w"] = torch.arange(3.0), torch.ones(2)      # одномерное сообщение: IndexError
+        with pytest.raises(IndexError):                                   # (F-ice-21)
             g.update_all(f, fn.sum("m", "o"))
     for dst, exc in ((-1, RuntimeError), (-4, IndexError)):               # u_mul_v: < −R — сборка по приёмнику
         g = dgl.graph(([0, 1], [dst, 2]), num_nodes=3)
@@ -589,7 +600,7 @@ def _s6():
 @row("S7")
 def _s7():
     if not torch.cuda.is_available():
-        pytest.skip("нет CUDA: S7 покрывает icr.selfcheck на Kaggle")
+        pytest.skip("нет CUDA: на Kaggle S7 покрывает icr.selfcheck('cuda') (device_rules)")
     g = mk([0, 1], [1, 2], h=torch.ones(3, 1))
     sg = g.subgraph(torch.tensor([True, True, False], device="cuda"))
     assert sg.device == torch.device("cpu") and sg.ndata["h"].device == torch.device("cpu")
@@ -752,6 +763,12 @@ def _a9():
             with pytest.raises(RuntimeError) as ei:
                 run([0, 1], [1, d], f)
             assert not isinstance(ei.value, IndexError)
+        # F-ice-21: класс ошибки index_add_ — по числу осей сообщения; одномерное (поле формы (·,)) → IndexError
+        g1 = dgl.graph(([0, 1], [1, d]), num_nodes=3)
+        g1.ndata["s"], g1.edata["y"] = torch.ones(3), torch.ones(2)
+        for f in (fn.copy_u("s", "m"), fn.copy_e("y", "m"), fn.u_mul_e("s", "y", "m"), fn.u_add_e("s", "y", "m")):
+            with pytest.raises(IndexError):
+                g1.update_all(f, fn.sum("m", "o"))
     with pytest.raises(IndexError):
         run([0, 1], [1, 3], fn.u_mul_v("h", "h", "m"))
     with pytest.raises(RuntimeError):
@@ -779,9 +796,11 @@ def _a10():
 @row("A11")
 def _a11():
     g = mk([0, 1], [1, 2], h=torch.ones(3, 2))
-    g.edata["x"] = torch.ones(3, 2)
-    with pytest.raises(RuntimeError):
-        g.update_all(fn.copy_e("x", "m"), fn.sum("m", "o"))
+    for x in (torch.ones(3, 2), torch.ones(3)):                           # при любом числе осей (F-ice-21)
+        g.edata["x"] = x
+        with pytest.raises(RuntimeError) as ei:
+            g.update_all(fn.copy_e("x", "m"), fn.sum("m", "o"))
+        assert not isinstance(ei.value, IndexError)
 
 
 @row("N1")
@@ -797,8 +816,10 @@ def _n1():
 def _n2():
     g = mk([0], [1], h=torch.ones(2, 2))
     for f in (dgl.sum_nodes, dgl.mean_nodes):
-        with pytest.raises(RuntimeError):
-            f(g, torch.ones(3, 2))
+        for x in (torch.ones(3, 2), torch.ones(3)):                       # при любом числе осей (F-ice-21)
+            with pytest.raises(RuntimeError) as ei:
+                f(g, x)
+            assert not isinstance(ei.value, IndexError)
     with pytest.raises(RuntimeError):
         dgl.nn.AvgPooling()(g, torch.ones(1, 2))
 

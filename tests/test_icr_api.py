@@ -873,6 +873,83 @@ def test_wrong_rdkit_without_any_rdkit_is_error(tmp_path):
     assert list(meta) == BASE_KEYS + TAIL_KEYS + OUR_KEYS
 
 
+@pytest.mark.parametrize("stage,root", [("torch", "torch"), ("vendor", "einops")])
+def test_torch_or_vendor_import_failure_error_keys(tmp_path, stage, root):
+    """F-ice-20 (§1.4, принятое расхождение): у нас torch и вендор ms_pred импортируются в setup_env
+    (loader.load_iceberg, дизайн §2.3 шаг 5), раньше записи rdkit / torch / device в meta. Сбой импорта torch или
+    вендора (здесь — подставной пакет torch или einops, который бросает ImportError) → status error, в meta нет ни
+    одного из ключей 8–10 (rdkit, torch, device) и t_load; out — все null, код 0. Эталон в этих стадиях пишет ключ 8 или
+    8–10; ноутбук при error падает на яч.32:18 при любом наборе ключей."""
+    pkg, env = facade_layout(tmp_path)
+    fake = tmp_path / "planted" / root
+    fake.mkdir(parents=True)
+    (fake / "__init__.py").write_text(f"raise ImportError('planted: no {root}')\n")
+    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path / "planted"), env["PYTHONPATH"]])
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "in.json").write_text(json.dumps(e2e_items()))
+    r = subprocess.run([sys.executable, str(pkg / "icr_runner.py"), str(pkg), str(work / "in.json"),
+                        str(work / "out.json"), "--site", "none", "--any-rdkit", "--icr-stub-pl", "--device", "cpu",
+                        "--quiet"], capture_output=True, text=True, env=env, cwd=work, timeout=600)
+    assert r.returncode == 0, r.stderr[-3000:]
+    out, meta, _ = read_out(work / "out.json")
+    assert meta["status"] == "error" and f"planted: no {root}" in meta["errors"][-1]
+    assert list(meta) == BASE_KEYS + TAIL_KEYS + OUR_KEYS
+    assert meta["n_unsupported"] is None and meta["gen_sha256"] is None
+    assert (meta["torch_cpu_capability"] is None) is (stage == "torch")
+    assert all(v is None for d in out.values() for v in d.values())
+
+
+# Подставной корень h5py (необязательный корень §2.3: при сбое импорта его обслуживает absent-заглушка, как и без
+# h5py в окружении). Его импорт в loader.load_iceberg идёт на шаге 2 — после замен dgl / torch_scatter, но до
+# перенаправления кэша правил (шаг 4) и проверки происхождения (шаг 6); код ниже готовит сбой одного из этих шагов
+# и бросает ImportError.
+PLANTED_H5PY = {
+    # чужая запись ms_pred.* в sys.modules в обход вендора → VendorProvenanceError
+    "provenance": "import sys, types\n"
+                  "mod = types.ModuleType('ms_pred.planted')\n"
+                  "mod.__file__ = {elsewhere!r}\n"
+                  "sys.modules['ms_pred.planted'] = mod\n",
+    # запрещённым корнем кэша становится /tmp → защита redirect_cache (§2.8) бросает ValueError
+    "redirect": "import sys\n"
+                "sys.modules['_icr_pkg.patches'].FORBIDDEN_CACHE_ROOT = '/tmp'\n",
+}
+PLANTED_ERRORS = {"provenance": ("VendorProvenanceError", "ms_pred.planted"),
+                  "redirect": ("ValueError", "redirect_cache")}
+
+
+@pytest.mark.parametrize("stage", sorted(PLANTED_H5PY))
+def test_setup_env_step5_other_failures_error_keys(tmp_path, stage):
+    """F-ice-22 (§1.4, §10; уточняет F-ice-20): принятое расхождение покрывает сбой любого действия шага 5 setup_env,
+    а не только импорт torch и вендора. Здесь падает перенаправление кэша правил (§2.8) или наша проверка
+    происхождения вендора → status error, в meta нет ни одного из ключей rdkit / torch / device / t_load; out — все
+    null, код 0; строк лога о заглушённых корнях и о каталоге кэша нет (load_iceberg не дошёл до конца). Эталон в
+    этих случаях пишет 8–10 (проверки происхождения у него нет)."""
+    pkg, env = facade_layout(tmp_path)
+    planted = tmp_path / "planted" / "h5py"
+    planted.mkdir(parents=True)
+    body = PLANTED_H5PY[stage].format(elsewhere=str(tmp_path / "elsewhere" / "planted.py"))
+    (planted / "__init__.py").write_text(body + "raise ImportError('planted h5py')\n")
+    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path / "planted"), env["PYTHONPATH"]])
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "in.json").write_text(json.dumps(e2e_items()))
+    r = subprocess.run([sys.executable, str(pkg / "icr_runner.py"), str(pkg), str(work / "in.json"),
+                        str(work / "out.json"), "--site", "none", "--any-rdkit", "--icr-stub-pl", "--device", "cpu",
+                        "--quiet"], capture_output=True, text=True, env=env, cwd=work, timeout=600)
+    assert r.returncode == 0, r.stderr[-3000:]
+    out, meta, _ = read_out(work / "out.json")
+    exc_name, needle = PLANTED_ERRORS[stage]
+    assert meta["status"] == "error" and exc_name in meta["errors"][-1] and needle in meta["errors"][-1]
+    assert not any(k in meta for k in ENV_KEYS)
+    assert list(meta) == BASE_KEYS + TAIL_KEYS + OUR_KEYS
+    assert meta["n_unsupported"] is None and meta["gen_sha256"] is None and meta["torch_cpu_capability"] is not None
+    assert not any(s in line for line in meta["log_tail"]
+                   for s in ("stubbed (absent) modules", "tautomer rules cache dir"))
+    assert all(v is None for d in out.values() for v in d.values())
+    assert sorted(os.listdir(work)) == ["in.json", "out.json", "out.json.meta.json"]
+
+
 def test_setup_env_site_path_order(tmp_path):
     """setup_env в подпроцессе: site с маркером '' и без колёс готов; sys.path = [icr/vendor, site, …] без повторов;
     ms_pred — из icr/vendor; строка лога о заглушённых корнях."""

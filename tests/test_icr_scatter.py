@@ -7,7 +7,8 @@ L0 — ручные векторы §6.6: трансляция индекса, �
 L1 — эталоны float64 для сегментных sum / mean / softmax / max / min.
 L2 — трассы TorchDispatchMode по таблице §6.7 (M7–M12): scatter_add_ в new_zeros, scatter_reduce amax / amin с
 include_self, new_full(−inf), gather / eq / where / full для arg, деления после clamp(min=1).
-CUDA-случаи без CUDA пропускаются (на Kaggle — icr.selfcheck).
+CUDA-случаи без CUDA пропускаются (на Kaggle — replay-кернел, icr.selfcheck('cuda'): scatter_ref, determinism,
+raise_rows).
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ from casmi.icr.dglsub import IcrUnsupported
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "docs" / "icr-spec.md"
-CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="нет CUDA: случай покрывает icr.selfcheck на Kaggle")
+CUDA = pytest.mark.skipif(not torch.cuda.is_available(),
+                          reason="нет CUDA: на Kaggle — icr.selfcheck('cuda') (scatter_ref, determinism)")
 ts = tscatter.build()
 L = torch.long
 T = torch.tensor
@@ -188,6 +190,15 @@ def _t4():
             f(src, T([0, -1, 1]))
         with pytest.raises(RuntimeError):
             f(src, T([0, -1, 1]), dim_size=3)
+    # F-ice-21: scatter_add_ / scatter_reduce бросают RuntimeError при любом числе осей (в отличие от index_add_)
+    src2 = torch.ones(2, 3)
+    for name, f in ALL_FNS.items():
+        for bad, size in ((T([[0, 4, 1], [1, 0, 2]]), 3), (T([[0, -1, 1], [1, 0, 2]]), None)):
+            with pytest.raises(RuntimeError) as ei:
+                f(src2, bad, dim=1, dim_size=size)
+            assert not isinstance(ei.value, IndexError), name
+        with pytest.raises(RuntimeError):                                 # одномерный индекс по оси dim
+            f(src2, T([0, 3, 1]), dim=1, dim_size=2)
 
 
 @row("T5")

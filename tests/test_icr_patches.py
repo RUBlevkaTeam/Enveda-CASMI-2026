@@ -13,7 +13,8 @@ L1-оракулы — функции вендора, исполненные на
 
 Всё, что ставит вендор и замены в sys.modules, — в подпроцессе с -B: пакет icr грузится по пути под приватным именем
 _icr_pkg (дизайн §1.4), tests/fixtures/icr_einops — в PYTHONPATH подпроцесса (плейсхолдер einops только для тестов),
-PL — заглушка (stub_pl=True). CUDA-случаи без CUDA пропускаются (на Kaggle — icr.selfcheck).
+PL — заглушка (stub_pl=True). CUDA-случаи без CUDA пропускаются (на Kaggle — icr.selfcheck('cuda'): ggc_oracle,
+ggc_edgeless, pack_oracle).
 """
 from __future__ import annotations
 

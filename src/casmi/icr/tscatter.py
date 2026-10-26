@@ -86,27 +86,32 @@ def _extreme(src, index, dim, dim_size, reduce):
     return vals, arg
 
 
+_EXTREMES = {'max': 'amax', 'min': 'amin'}   # имя свёртки torch_scatter → reduce у scatter_reduce (M11)
+
+
 def scatter_max(src, index, dim=-1, out=None, dim_size=None):
     """→ (значения, arg); пустой слот: 0 и длина оси (T8); out игнорируется."""
-    return _extreme(src, index, dim, dim_size, 'amax')
+    return _extreme(src, index, dim, dim_size, _EXTREMES['max'])
 
 
 def scatter_min(src, index, dim=-1, out=None, dim_size=None):
-    """→ (значения, arg); пустой слот: 0 и длина оси (метки connected_components вендора); out игнорируется."""
-    return _extreme(src, index, dim, dim_size, 'amin')
+    """→ (значения, arg) с amin вместо amax; пустой слот — 0 (на этом держатся метки connected_components вендора)
+    и arg = длина оси; out не используется."""
+    return _extreme(src, index, dim, dim_size, _EXTREMES['min'])
 
 
 def scatter(src, index, dim=-1, out=None, dim_size=None, reduce='sum'):
-    """reduce: sum / add → scatter_sum (с out); mean → scatter_mean; max / min → только значения; иное → T9."""
-    if reduce in ('sum', 'add'):
-        return scatter_sum(src, index, dim, out, dim_size)
+    """Общий вход torch_scatter.scatter (§6.6). reduce проверяется первым — вне REDUCES → IcrNotImplemented
+    (NotImplementedError, T9) ещё до нормировки dim; 'max' / 'min' → только значения _extreme; 'mean' → scatter_mean
+    (out не нужен); 'sum' / 'add' → scatter_sum с out."""
+    if reduce not in REDUCES:
+        raise IcrNotImplemented(f'torch_scatter.scatter: reduce={reduce!r} не поддерживается (§6.6, T9)')
+    if reduce in _EXTREMES:
+        values, _ = _extreme(src, index, dim, dim_size, _EXTREMES[reduce])
+        return values
     if reduce == 'mean':
-        return scatter_mean(src, index, dim, out, dim_size)
-    if reduce == 'max':
-        return scatter_max(src, index, dim, out, dim_size)[0]
-    if reduce == 'min':
-        return scatter_min(src, index, dim, out, dim_size)[0]
-    raise IcrNotImplemented(f'torch_scatter.scatter: reduce={reduce!r} не поддерживается (§6.6, T9)')
+        return scatter_mean(src, index, dim, dim_size=dim_size)
+    return scatter_sum(src, index, dim, out, dim_size)
 
 
 def scatter_softmax(src, index, dim=-1, dim_size=None):

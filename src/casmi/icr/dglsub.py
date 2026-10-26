@@ -72,6 +72,12 @@ def _counts(values, device):
     return torch.tensor(values, dtype=torch.int64, device=device)
 
 
+def _degree_counts(ends, n):
+    """Степени вершин по одному концу рёбер (§6.1): torch.bincount с minlength = n — конец ≥ n удлиняет вектор,
+    отрицательный конец — ошибка bincount (G4, G6)."""
+    return torch.bincount(ends, minlength=n)
+
+
 # ------------------------------------------------------------------------------------------------------ граф ----
 class DGLGraph:
     """Граф §6.1: концы рёбер (long, порядок = eid), N, ndata / edata (обычные dict), счётчики членов батча BN / BE
@@ -106,25 +112,32 @@ class DGLGraph:
     def batch_size(self):
         return int(self._bn.numel())
 
-    # -------- размеры и структура
+    # -------- рёбра: концы, их число, степени (§6.1)
+    def edges(self, form='uv', order='eid', etype=None):
+        """(источники, приёмники) — те самые тензоры, что хранит граф, в порядке eid; form, order и etype на результат
+        не влияют."""
+        return (self._src, self._dst)
+
+    def num_edges(self, etype=None):
+        """E — длина тензора источников (int); тип рёбер не учитывается."""
+        return int(self._src.size(0))
+
+    def out_degrees(self):
+        """Исходящие степени (по источникам); аргументов нет — в отличие от DGL."""
+        return _degree_counts(self._src, self._n)
+
+    def in_degrees(self):
+        """Входящие степени (по приёмникам); аргументов нет — в отличие от DGL."""
+        return _degree_counts(self._dst, self._n)
+
+    # -------- вершины
     def num_nodes(self, ntype=None):
+        """N; тип вершин не учитывается."""
         return self._n
 
     def number_of_nodes(self):
-        return self._n
-
-    def num_edges(self, etype=None):
-        return int(self._src.shape[0])
-
-    def edges(self, form='uv', order='eid', etype=None):
-        """Сами хранимые тензоры концов (порядок eid); аргументы формы и порядка игнорируются."""
-        return self._src, self._dst
-
-    def in_degrees(self):
-        return torch.bincount(self._dst, minlength=self._n)
-
-    def out_degrees(self):
-        return torch.bincount(self._src, minlength=self._n)
+        """Старое имя DGL для num_nodes(); аргументов не принимает."""
+        return self.num_nodes()
 
     def batch_num_nodes(self, ntype=None):
         return self._bn

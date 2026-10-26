@@ -214,33 +214,41 @@ def _value(sc, i, smis, keys):
     return found
 
 
-def rerank(smis, keys, scores, formulas, ice_scores, lam=0.5, top_n=60, min_covered=2):
-    """Новый порядок списка — перестановка индексов 0..n−1 (§5.4, правила E1–E9).
+def _formula_groups(formulas, m):
+    """E2: позиции 0..m−1 по значению formulas[pos] (равенство и хеш) — группы в порядке первого появления формулы,
+    позиции внутри группы по возрастанию; группы из одной позиции отброшены."""
+    by_formula = {}
+    for pos in range(m):
+        by_formula.setdefault(formulas[pos], []).append(pos)
+    return [slots for slots in by_formula.values() if len(slots) > 1]
 
-    n = 0 или ice_scores ложно → тождество. Группы — позиции 0..m−1 (m = min(int(top_n), n)) с равными formulas[i],
-    позиции по возрастанию, группы в порядке первого появления; группы из одного члена пропускаются. Значения ICE
-    членов (E3) очищаются (E4); группа обрабатывается, если не-None значений ≥ max(2, min_covered). fused_j =
-    z(сырые scores)_j + lam · z(очищенные)_j (lam не приводится к float, сетки равенств нет); члены сортируются по
-    (−fused_j, j) и занимают слоты группы по возрастанию. Всё вне обработанных групп и за top_n не трогается."""
-    n = len(smis)
-    order = list(range(n))
-    if n == 0 or not ice_scores:
-        return order
-    groups = {}
-    for i in range(min(int(top_n), n)):
-        groups.setdefault(formulas[i], []).append(i)
-    gate = max(2, min_covered)
-    for idx in groups.values():
-        if len(idx) < 2:
+
+def rerank(smis, keys, scores, formulas, ice_scores, lam=0.5, top_n=60, min_covered=2):
+    """Перестановка позиций списка кандидатов 0..n−1 по сигналу ICE (§5.4, E1–E9) → list[int].
+
+    Пустой список или ложный ice_scores — тождество (E1). Иначе среди первых min(int(top_n), n) позиций берутся группы
+    с одинаковой формулой (E2, _formula_groups). У группы значения ICE членов (E3 _value) очищаются (E4 _clean); если
+    не-None среди них меньше max(2, min_covered), группа остаётся как есть (E5). Иначе
+    fused_j = z(сырые scores)_j + lam · z(очищенные значения)_j (E6 _z, E7: lam как передан, без сетки равенств), члены
+    упорядочиваются по (−fused_j, j) и раскладываются в позиции группы по возрастанию (E8). Прочие позиции не
+    меняются (E9)."""
+    count = len(smis)
+    perm = list(range(count))
+    if not count or not ice_scores:                                       # E1
+        return perm
+    groups = _formula_groups(formulas, min(int(top_n), count))
+    need = max(2, min_covered)                                            # E5
+    for slots in groups:
+        ice = [_clean(_value(ice_scores, pos, smis, keys)) for pos in slots]
+        if sum(v is not None for v in ice) < need:
             continue
-        vals = [_clean(_value(ice_scores, i, smis, keys)) for i in idx]
-        if sum(v is not None for v in vals) < gate:
-            continue
-        fused = [f + (lam * z) for f, z in zip(_z([scores[i] for i in idx]), _z(vals))]
-        new = sorted(range(len(idx)), key=lambda j: (-fused[j], j))
-        for slot, src in zip(idx, new):
-            order[slot] = idx[src]
-    return order
+        z_base = _z([scores[pos] for pos in slots])
+        z_ice = _z(ice)
+        fused = [z_base[j] + lam * z_ice[j] for j in range(len(slots))]
+        ranked = sorted(range(len(slots)), key=lambda j: (-fused[j], j))
+        for pos, j in zip(slots, ranked):
+            perm[pos] = slots[j]
+    return perm
 
 
 # ------------------------------------------------------------------------------------------------- loads_audit ----

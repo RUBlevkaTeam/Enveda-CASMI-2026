@@ -16,7 +16,7 @@
 - **Источники.** Документ ссылается только на спецификацию A (в репозитории — `docs/icr-spec.md` без тегов), наш код, официальный ms-pred 708148c2 и ячейки c16h как потребителей.
 - **Чего нет.** Нет кода обёртки, её строк и её внутренних имён. Правила записаны прозой, таблицами и векторами, а не кодом.
 - **Скраб ред. 2** (`scrub.py`, §5.3):
-  - общих с обёрткой идентификаторов вне белого корпуса — 14; все они — публичные имена API DGL/torch_scatter (`_ID`, `in_degrees`, `copy_src`, `scatter_mean`, …) и имя контракта `ice_ex_mean`;
+  - общих с обёрткой идентификаторов вне белого корпуса — 14; все они — публичные имена API DGL/torch_scatter (`_ID`, `in_degrees`, `copy_src`, `scatter_mean`, …) и имя контракта среднего скора ICE (§4.5);
   - серий из ≥ 10 токенов — 2; обе — контракт §5 (`__all__` и сигнатура `run_ice`).
 - **Спецификация A** проходит тот же скраб в T1. После этого документ можно отдать чистой стороне вместе с `docs/icr-spec.md`.
 
@@ -201,7 +201,7 @@ tests/test_prepare_icr.py, tests/test_prepare_simwheels.py
 | §2.5 ядра `clean_peaks`, `prep_query`, `entropy_sim`, `SIM_EPS`, `cache=False`, запасной путь без numba | `glr/kernels.py` (MIT-копия casmi.e1) |
 | §4.2 `prep_spectrum`; §4.4 `merge`; FLOOR/TOPK/POWER/ENTW/TOL/PPM | `glr/peaks.py:15-32, 57-68` |
 | §4.3 план и задания | `glr/core.py:116-142`, `build_plans` `:368-379` |
-| §4.5 `ice_ex_mean` | `glr/core.py:145-188` |
+| §4.5 средний скор ICE ноутбука (среднее конечных сходств плана) | `glr/core.py:145-188` |
 | §4.6 цикл чанков: дедупликация, memo проверки, первые 5 отказов, страж 50, порог после добавления, flush | `glr/core.py:396-458`: `score_all(..., check=core.accept_smiles)`; у предиктора использует только `.cache` и `.predict(jobs, deadline)` |
 | константы | `glr/core.py:28-32` (`OOM_MIN_KEYS`, `SPLIT_PARTS`, `GUARD_REJECTS`, `LOGGED_REJECTS`); `glr/api.py:44-58` (`SITE_MARKER`, `PIP_INSTALL`, `PIP_TAIL`, `CUBLAS_CFG`, `ERR_TAIL`, `BAD_INPUT_CHARS`, `LOG_TAIL`) |
 | §1.3/1.4 атомарный `write_json` (`allow_nan=False`); `Log` | `glr/api.py:63-95` |
@@ -741,7 +741,9 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 - отчёт B, заметки taskc/taskD, `docs/own-glacier-runner.md`, критики К1/К2 (в них есть строки обёртки);
 - `tests/test_prepare_e006.py:874-1000` (`GL_FUSE_REF`, `ICE_RERANK_REF`);
 - `scripts/prepare_kaggle_bcsim.py:814-870` (`FAKE_FUSE`);
-- **`scripts/prepare_kaggle_e006.py:2097-2160`** (`GL_COVERED_CELL`, К2-H2) — до выполнения T14;
+- **`scripts/prepare_kaggle_e006.py`: присваивание `GL_COVERED_CELL` и 3 строки за ним** (К2-H2) — до выполнения T14;
+  границы — по AST, как `KNOWN_T14` в `tests/test_cleanroom_scan.py` (сейчас 2098-2161; на fae82f6 было 2097-2160 —
+  строка `CLEAN_ALLOWED` выше блока сдвинула его на одну строку);
 - любые файлы casmi26-iceberg, кроме колёс.
 
 ### 5.3 Скраб (T1; К2-H1)
@@ -824,7 +826,22 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
   - `src/casmi/e1/*` и `glr/kernels.py` (MIT ahmed);
   - glr/api.py:344-359 (CLI);
   - строка `prepare_kaggle_bcsim.py:147` и `:236-239` (pip-контракт).
-- До T14 ожидаемые находки — B:2106-2148 и tests :874-1000. Они помечены xfail с номером задачи.
+- До T14 ожидаемые находки — внутри `GL_COVERED_CELL` (`_gc_z`, сейчас B:2107-2149) и tests :874-1000 (`GL_FUSE_REF`,
+  `ICE_RERANK_REF`). Они помечены xfail с номером задачи; диапазоны `KNOWN_T14` тест берёт из AST (присваивание + хвост
+  3 / 7 строк), а не из номеров строк.
+
+**Скан артефактов выпуска** (`artifacts/kaggle/{casmi_icr, icr_replay, e006_c16i_kernel}`; `artifacts/` в git не входит, и
+`--scan-repo` его не сканирует). Известные ожидаемые находки — не код WP11, а дословный блок N1A_MCE публичного ноутбука
+ahmedberatozer/casmi26-v15-n1a (sha-пины `glb_core.py` f7a3b8cd…, `glb_driver.py` e919a154…; `N1_CORE_SHA256` /
+`N1_DRIVER_SHA256` в `prepare_kaggle_glr.py`):
+- c16i, яч. 25: помощник `n1_run` (25:1080-1086 = c16h 25:1053-1059; 49 ток.) и исходник `glb_driver.py` в `N1_DRIVER_SRC`
+  (25:932-938 = c16h 25:905-911; 49 ток.); оба есть и в c16h без изменений;
+- `icr_replay/run.py`: тот же текст `glb_driver.py` в `CFG['n1_src']` (pprint-строки; одна серия 49 ток. и близкие 30–39).
+
+Ожидание для c16i называет блок N1A, а не T14. Ячейки c16i, изменённые против c16h (0; 8:74-83; 25:59-88; 27:169), —
+без серий ≥ 30 ток. Если политике выпуска нужно ноль таких серий в публикуемых ноутбуках — убирать плечо N1A, а не
+переписывать его. Режим скана артефактов (с наследованием белого списка источников) и сборка строк `''.join([...])`
+(`N1_CORE_SRC`, `N1_DRIVER_SRC` ноутбука сейчас сканом не собираются) — доработка скрипта грязной стороны.
 
 ---
 
@@ -990,12 +1007,16 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
     - `ice_out` побайтно;
     - `n_pred_fail` и `n_bad_smiles` как в эталоне;
     - `n_unsupported` = 0;
-    - pred/s ≥ 0.95 × meta эталона — сравнение между сессиями, при провале повтор.
+    - pred/s ≥ 0.95 × meta эталона — сравнение между сессиями, при провале повтор;
+  - sha раннера в выходе не записан (provenance `unknown`) — прогон всё равно делается, результат остаётся в отчёте, но
+    стадия — `INCONCLUSIVE` и в ворота не входит (вход мог посчитать другой версией casmi26-iceberg).
 - **S6:**
   - `status ok`;
   - `n_unsupported` = 0;
   - `n_pred_fail` = 0, или каждый случай объяснён таблицей §6.8;
-  - прогноз времени на 400 молекул ≤ 1.05 × оценка эталона (~4100 с).
+  - прогноз времени на 400 молекул ≤ 1.05 × оценка эталона (~4100 с). Прогноз — по нашему времени на этом входе
+    (`t_load` + остальное × 400 / `n_mols`); отношение скоростей к эталону — только если эталон считал тот же вход тем же
+    раннером (S5 с provenance `match`). pred/s коммита c16h (12 молекул) — для сведения: pred/s зависит от состава входа.
 - **V4:**
   - побайтно равно c16h по всем файлам из «Цели»;
   - ICE meta: ok / 1507 / 0 неудач / 748 / `errors []` / 2025.03.6;
@@ -1009,7 +1030,7 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 
 **Ворота V3 → V4:**
 - S1, S2, S3, S4 — PASS;
-- S5 — PASS, если данные есть;
+- S5 — PASS, если данные есть и раннер эталона тот же (иначе `INCONCLUSIVE`, вне ворот);
 - S6 — PASS;
 - S7 — PASS, если согласован.
 
@@ -1033,7 +1054,7 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 | R8. Дрейф общих `_glr` / vendor | снимок в `test_prepare_icr` | новый выпуск casmi-icr + replay; glr ради ICE не трогать. От msp.py icr больше не зависит |
 | R9. CPU ISA и окружение (numba fastmath, SIMD-argsort, хэш-сид) | S0, провенанс в meta | окружение ноутбука в S1; повтор на AVX512 |
 | R10. Ничьи `argsort` в `post_ice` | спец. O2 | тот же образ; на эталонах ничьих нет |
-| R11. Код из обёртки вне WP11 (B:2106-2148, tests :874-1000) | `test_cleanroom_scan` | T14 до финала A и до 30.11 |
+| R11. Код из обёртки вне WP11 (`_gc_z` в `GL_COVERED_CELL`, сейчас B:2107-2149; tests :874-1000) | `test_cleanroom_scan` | T14 до финала A и до 30.11 |
 
 **Запасной путь, если побитное равенство невозможно.** Применяется только тогда, когда стадия D ограничила причину тем, что нельзя воспроизвести без обёртки.
 1. **Офлайн-ворота:**
@@ -1105,7 +1126,7 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 - **К2-H2.**
   - Задача T14: `_gc_z` → арифметика `glr.fuse._z` со своим A/A; замена эталонов в тестах.
   - Скан всего репозитория (§5.7).
-  - B:2097-2160 запрещён для чистой стороны.
+  - `GL_COVERED_CELL` (сейчас B:2098-2161, границы по AST) запрещён для чистой стороны.
   - Проверено: в c16h `_gc_z` нет (0 вхождений), поэтому T14 не на критическом пути c16i.
 - **К2-H3.**
   - Векторы §9.6 (F-ice-7).
@@ -1161,14 +1182,14 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 | T4 | Пакет icr: `core`, `api`, `facade`, `fuse`, `pins` | `src/casmi/icr/{core,api,facade,fuse,pins,__init__}.py` | `test_icr_{core,api,fuse}` зелёные, включая §9.1, §9.6, структурный replay и крошечные чекпойнты | 1–1.5 д | чистая |
 | T5 | n-gram аудит (+ `_glr`), поведенческое ревью, `test_cleanroom_scan` | `…/scratchpad/icr_audit/ngram_audit.py`, `tests/test_icr_cleanroom.py`, `tests/test_cleanroom_scan.py` | аудит PASS по всем файлам OURS; в ревью нет открытых пунктов (поправки внесены, T3/T4 перепроверены) | 0.5 д | грязная (тесты-охранники — любая) |
 | T6 | Упаковка: датасет и replay-кернел; кернел колёс | `scripts/prepare_kaggle_icr.py`, `scripts/prepare_kaggle_simwheels.py`, `tests/test_prepare_{icr,simwheels}.py` | тесты зелёные; `check_names` с `find`-целями; снимок актуален | 0.5 д | чистая |
-| T7 | Сборщик `--own-ice` (+ `--ice-wheels`) | `scripts/prepare_kaggle_e006.py` (без чтения B:2097-2160), `tests/test_prepare_e006.py` | зелёные `test_own_ice_diff_vs_c16h`, `test_check_own_ice_ast`, `test_e006_line_artifacts_match_build` (все 12 + c16i); старые сборки побайтно те же | 0.75 д | чистая |
+| T7 | Сборщик `--own-ice` (+ `--ice-wheels`) | `scripts/prepare_kaggle_e006.py` (без чтения `GL_COVERED_CELL`, сейчас B:2098-2161), `tests/test_prepare_e006.py` | зелёные `test_own_ice_diff_vs_c16h`, `test_check_own_ice_ast`, `test_e006_line_artifacts_match_build` (все 12 + c16i); старые сборки побайтно те же | 0.75 д | чистая |
 | T8 | V1: запуск casmi-sim-wheels (**после согласия**) или решение «вариант B» | `scripts/simwheels_release.json` | 5/5 sha = PyPI = пины §1.2; в выходе нет голых `*.whl` и `find`-целей | 0.1 д + ожидание | любая |
 | T9 | V2: выпуск приватного casmi-icr | `scripts/icr_release.json` | манифест = снимок; `check_names` PASS | 0.1 д | любая |
 | T10 | V3: replay S0–S6 (+ стадия D при FAIL) | replay-кернел из T6 | ворота §7 (S1 6/6, S2, S3, S4, S5 при наличии данных, S6) | 0.5 д + 1.7 T4-ч за итерацию | любая (запуск); разбор FAIL — грязная → поправки |
 | T11 | S7 (**только с согласия**) | тот же кернел, флаг `--s7` | `ice_out` побайтно на всём видимом тесте; pred/s ≥ 0.95 в одной сессии | +2.3 T4-ч | грязная (исполнение эталона) |
 | T12 | V4: сборка c16i и коммит; карточка в EXPERIMENTS.md до сборки | `artifacts/kaggle/e006_c16i_kernel/`, `EXPERIMENTS.md` | все хэши из «Цели» равны c16h; маркеры в логе; casmi26-iceberg не смонтирован | 0.25 д + 0.5 T4-ч | любая |
 | T13 | V5: LB A/A | — | LB ровно 0.443 | 0.1 д | любая |
-| T14 | Вне c16i, до финала A и до 30.11: `_gc_z` (B:2106-2148) → арифметика `glr.fuse._z`, новая сборка c17 + A/A; заменить `GL_FUSE_REF`/`ICE_RERANK_REF` (tests :874-1000) записанными векторами и оракулами `glr.fuse`/`icr.fuse`, удалить эти тексты | `scripts/prepare_kaggle_e006.py`, `tests/test_prepare_e006.py` | `test_cleanroom_scan` без xfail; A/A c17 Δ = 0 | 0.75 д + коммит + сабмит | чистая (по векторам) |
+| T14 | Вне c16i, до финала A и до 30.11: `_gc_z` (в `GL_COVERED_CELL`, сейчас B:2107-2149) → арифметика `glr.fuse._z`, новая сборка c17 + A/A; заменить `GL_FUSE_REF`/`ICE_RERANK_REF` (tests :874-1000) записанными векторами и оракулами `glr.fuse`/`icr.fuse`, удалить эти тексты | `scripts/prepare_kaggle_e006.py`, `tests/test_prepare_e006.py` | `test_cleanroom_scan` без xfail; A/A c17 Δ = 0 | 0.75 д + коммит + сабмит | чистая (по векторам) |
 | T15 | `--pin-ahmed-sha`: кернел `casmi-ahmed-sha`, `scripts/ahmed_sha.json`, блок в c8 | `scripts/prepare_kaggle_ahmedsha.py`, `scripts/prepare_kaggle_e006.py`, тесты | хэширование ≤ 120 с; дифф только в c8; иначе отсрочка записана в карточку | 0.5 д | любая |
 | T16 | V6 (позже) | — | отдельные A/A | — | — |
 
