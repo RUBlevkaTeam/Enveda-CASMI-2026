@@ -27,10 +27,12 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import pseudo_eval as pe  # noqa: E402
-from test_prepare_e006 import GL_FUSE_REF, ICE_RERANK_REF  # noqa: E402
 
-SRC_GL = "import math\n" + GL_FUSE_REF
-SRC_ICE = "import math\n" + GL_FUSE_REF.split("def _getter")[0] + ICE_RERANK_REF
+# модули перестановки дампа (sources.gl_fuse / sources.ice_fuse) — наши casmi.glr.fuse и casmi.icr.fuse (T14): оба
+# рассчитаны на исполнение исходного текста в пустом модуле; их равенство поведению модулей Kaggle —
+# test_prepare_e006.test_rerank_oracles_match_recorded_vectors
+SRC_GL = (ROOT / "src" / "casmi" / "glr" / "fuse.py").read_text(encoding="utf-8")
+SRC_ICE = (ROOT / "src" / "casmi" / "icr" / "fuse.py").read_text(encoding="utf-8")
 M7_NB = ROOT / "artifacts" / "kaggle" / "clean_m7_kernel" / "casmi26-clean-m7.ipynb"
 SCRATCH = pathlib.Path("/tmp/claude-1002/-home-ashot-Documents-casmi/1b8071dd-f254-45cf-bd13-0b8852457e3f/scratchpad")
 REAL = {n: pathlib.Path(p) for n, p in (

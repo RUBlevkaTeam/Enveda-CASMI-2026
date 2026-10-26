@@ -716,7 +716,8 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
   - метаданные: −1 датасет, +1 датасет, +2 кернела;
   - `check_own_ice` проходит на новой сборке и падает на старой.
 - `test_check_own_ice_ast` — в том числе проверка, что `ICE_PKG` присвоен раньше проверок.
-- `test_rerank_reference_is_verbatim` (:1016) для own-ice пропускается. Полная замена эталонных текстов — задача T14.
+- `test_rerank_reference_is_verbatim` (:1016) для own-ice пропускался. После T14 его заменил
+  `test_dump_fuse_modules_match_vectors` (векторы `tests/fixtures/t14`, без пропуска для own-ice).
 
 ---
 
@@ -739,11 +740,13 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
 **Нельзя:**
 - `…/scratchpad/ice/ahmed_iceberg/**`, `…/scratchpad/glr/**`, `…/scratchpad/icr_review/**`;
 - отчёт B, заметки taskc/taskD, `docs/own-glacier-runner.md`, критики К1/К2 (в них есть строки обёртки);
-- `tests/test_prepare_e006.py:874-1000` (`GL_FUSE_REF`, `ICE_RERANK_REF`);
+- `tests/test_prepare_e006.py:874-1000` (`GL_FUSE_REF`, `ICE_RERANK_REF`) — до T14; после T14 этих текстов в рабочем
+  дереве нет, запрет остаётся на их историю в git (коммиты до T14);
 - `scripts/prepare_kaggle_bcsim.py:814-870` (`FAKE_FUSE`);
-- **`scripts/prepare_kaggle_e006.py`: присваивание `GL_COVERED_CELL` и 3 строки за ним** (К2-H2) — до выполнения T14;
-  границы — по AST, как `KNOWN_T14` в `tests/test_cleanroom_scan.py` (сейчас 2100-2163; на fae82f6 было 2097-2160 —
-  строка `CLEAN_ALLOWED` выше блока сдвинула его на одну строку, две строки примера c16i в докстринге (T15) — ещё на две);
+- **`scripts/prepare_kaggle_e006.py`: присваивание `GL_COVERED_CELL` и 3 строки за ним** (К2-H2) — до выполнения T14
+  (после T14 запрет — на прежний текст: git до T14 и ячейки с sha256 `GLC_CELL_OLD_SHA256` в старых сборках artifacts/kaggle);
+  до T14 границы брались по AST (`KNOWN_T14`, тогда 2100-2163; на fae82f6 — 2097-2160); после T14 на этом месте
+  новая ячейка чистой стороны (сейчас 2104-2186, sha256 текста b90bd791…), она под сканом `test_t14_cell_clean`;
 - любые файлы casmi26-iceberg, кроме колёс.
 
 ### 5.3 Скраб (T1; К2-H1)
@@ -826,9 +829,9 @@ c25:62 и всё, что дальше, не меняется. `_claw_preseed_sit
   - `src/casmi/e1/*` и `glr/kernels.py` (MIT ahmed);
   - glr/api.py:344-359 (CLI);
   - строка `prepare_kaggle_bcsim.py:147` и `:236-239` (pip-контракт).
-- До T14 ожидаемые находки — внутри `GL_COVERED_CELL` (`_gc_z`, сейчас B:2109-2151) и tests :874-1000 (`GL_FUSE_REF`,
-  `ICE_RERANK_REF`). Они помечены xfail с номером задачи; диапазоны `KNOWN_T14` тест берёт из AST (присваивание + хвост
-  3 / 7 строк), а не из номеров строк.
+- До T14 ожидаемые находки были внутри `GL_COVERED_CELL` (`_gc_z`, B:2109-2151) и tests :874-1000 (`GL_FUSE_REF`,
+  `ICE_RERANK_REF`) и помечались xfail. После T14 известных находок нет: xfail и `--expect` убраны, отдельный тест
+  `test_t14_cell_clean` проверяет, что находки не задевают присваивание `GL_COVERED_CELL` (границы по AST).
 
 **Скан артефактов выпуска** (`artifacts/kaggle/{casmi_icr, icr_replay, e006_c16i_kernel}`; `artifacts/` в git не входит, и
 `--scan-repo` его не сканирует). Известные ожидаемые находки — не код WP11, а дословный блок N1A_MCE публичного ноутбука
@@ -1054,7 +1057,7 @@ ahmedberatozer/casmi26-v15-n1a (sha-пины `glb_core.py` f7a3b8cd…, `glb_dri
 | R8. Дрейф общих `_glr` / vendor | снимок в `test_prepare_icr` | новый выпуск casmi-icr + replay; glr ради ICE не трогать. От msp.py icr больше не зависит |
 | R9. CPU ISA и окружение (numba fastmath, SIMD-argsort, хэш-сид) | S0, провенанс в meta | окружение ноутбука в S1; повтор на AVX512 |
 | R10. Ничьи `argsort` в `post_ice` | спец. O2 | тот же образ; на эталонах ничьих нет |
-| R11. Код из обёртки вне WP11 (`_gc_z` в `GL_COVERED_CELL`, сейчас B:2109-2151; tests :874-1000) | `test_cleanroom_scan` | T14 до финала A и до 30.11 |
+| R11. Код из обёртки вне WP11 (`_gc_z` в `GL_COVERED_CELL`, B:2109-2151 до T14; tests :874-1000) | `test_cleanroom_scan` | T14 до финала A и до 30.11 (реализована, ждёт гейта грязной стороны и A/A) |
 
 **Запасной путь, если побитное равенство невозможно.** Применяется только тогда, когда стадия D ограничила причину тем, что нельзя воспроизвести без обёртки.
 1. **Офлайн-ворота:**
@@ -1189,7 +1192,7 @@ ahmedberatozer/casmi26-v15-n1a (sha-пины `glb_core.py` f7a3b8cd…, `glb_dri
 | T11 | S7 (**только с согласия**) | тот же кернел, флаг `--s7` | `ice_out` побайтно на всём видимом тесте; pred/s ≥ 0.95 в одной сессии | +2.3 T4-ч | грязная (исполнение эталона) |
 | T12 | V4: сборка c16i и коммит; карточка в EXPERIMENTS.md до сборки | `artifacts/kaggle/e006_c16i_kernel/`, `EXPERIMENTS.md` | все хэши из «Цели» равны c16h; маркеры в логе; casmi26-iceberg не смонтирован | 0.25 д + 0.5 T4-ч | любая |
 | T13 | V5: LB A/A | — | LB ровно 0.443 | 0.1 д | любая |
-| T14 | Вне c16i, до финала A и до 30.11: `_gc_z` (в `GL_COVERED_CELL`, сейчас B:2109-2151) → арифметика `glr.fuse._z`, новая сборка c17 + A/A; заменить `GL_FUSE_REF`/`ICE_RERANK_REF` (tests :874-1000) записанными векторами и оракулами `glr.fuse`/`icr.fuse`, удалить эти тексты | `scripts/prepare_kaggle_e006.py`, `tests/test_prepare_e006.py` | `test_cleanroom_scan` без xfail; A/A c17 Δ = 0 | 0.75 д + коммит + сабмит | чистая (по векторам) |
+| T14 | Вне c16i, до финала A и до 30.11: `_gc_z` (в `GL_COVERED_CELL`, сейчас B:2109-2151) → арифметика `glr.fuse._z`, новая сборка c17 + A/A; заменить `GL_FUSE_REF`/`ICE_RERANK_REF` (tests :874-1000) записанными векторами и оракулами `glr.fuse`/`icr.fuse`, удалить эти тексты | `scripts/prepare_kaggle_e006.py`, `tests/test_prepare_e006.py` | `test_cleanroom_scan` без xfail; A/A c17 Δ = 0 | 0.75 д + коммит + сабмит | чистая (по векторам). Сделано чистой стороной: новая ячейка (sha256 текста b90bd791…), векторы `tests/fixtures/t14`, оракулы glr/icr, c17 пересобрана (отличие — только яч. 33), новая линия c18 = c16i + `--gl-covered-only final`; ждёт гейта, коммита и A/A |
 | T15 | `--pin-ahmed-sha`: кернел `casmi-ahmed-sha`, `scripts/ahmed_sha.json`, блок в c8 | `scripts/prepare_kaggle_ahmedsha.py`, `scripts/prepare_kaggle_e006.py`, тесты | хэширование ≤ 120 с; дифф только в c8; иначе отсрочка записана в карточку | 0.5 д | любая |
 | T16 | V6 (позже) | — | отдельные A/A | — | — |
 

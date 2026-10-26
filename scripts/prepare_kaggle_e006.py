@@ -2097,65 +2097,91 @@ E2OWN_ATTR_PT = ("\n  PairTail ranker (this build): imranarif536's V44 PairTail 
 # (её выход — контроль E004) и rerank_row оверлея E005–E007, который этот контроль восстанавливает (ice_fallback=False,
 # assert на совпадение) и строит вариант. Правятся оба, иначе восстановление контроля падает. Функция — своя ячейка
 # перед оверлеем (gl_fuse там может быть не импортирован: GLACIER упал → GL пуст, ветка не вызывается).
-GL_COVERED_CELL = r'''# GL-COVERED (kratosyan, docs/isomer-combiner-plan.md §8a): перестановка групп одной формулы в финальном слиянии
-# (оверлей metric_identity_fusion и rerank_row E005–E007) двигает только членов группы со скором симулятора. В группе
-# с >= 2 покрытыми членами скор = z(слитый скор по ВСЕМ членам группы в окне) + lam * z(скор симулятора по покрытым);
-# покрытые переставляются между своими слотами, непокрытые стоят на месте (в E006 им ставился z = 0 и они уступали
-# слоты покрытым изомерам). При полном покрытии — ровно gl_fuse.rerank_multi(..., [{}, sim], [ICE_LAM, lam]) и
-# ice_fuse.rerank(..., sim, lam=lam): та же арифметика z, при равенстве — порядок слотов.
+# T14 (docs/icr-design.md): ячейка написана заново по поведенческой спецификации, арифметика — casmi.glr.fuse (_z, _value,
+# _clean; тесты — векторы tests/fixtures/t14 и оракул на glr). Прежний текст (sha256 GLC_CELL_OLD_SHA256) остался только
+# в исторических сборках artifacts/kaggle; тесты побайтности нормируют его этим хэшем.
+GLC_CELL_OLD_SHA256 = "50d2b57d9777394e6bcecd3f7e4d2115ddf267458d838d4cec96ccce19e42131"
+GL_COVERED_CELL = '''\
+# GL-COVERED (kratosyan, --gl-covered-only final; docs/isomer-combiner-plan.md §8, T14 docs/icr-design.md): в финальном
+# слиянии группа одной формулы переставляется только среди членов со скором симулятора (GLACIER или запасной ICEBERG),
+# по их же слотам; члены без скора стоят на месте. Арифметика — та же, что у casmi.glr.fuse (_z, _value, _clean), но
+# только stdlib: ячейка не трогает gl_fuse / ice_fuse ноутбука (при упавшем GLACIER модуля может не быть).
 import math as _gc_math
+
 GL_COVERED_ONLY = 'final'
-GL_COVERED_STATS = {}
-def _gc_z(vals):
-    """= gl_fuse._z / ice_fuse._z: (x - mean) / std(ddof=1) по конечным значениям; прочие, n < 2, std 0 -> 0."""
-    ok = [v is not None and isinstance(v, (int, float)) and _gc_math.isfinite(v) for v in vals]
-    xs = [float(v) for v, o in zip(vals, ok) if o]
-    n = len(xs)
-    if n < 2:
-        return [0.0] * len(vals)
-    mu = sum(xs) / n
-    sd = _gc_math.sqrt(sum((x - mu) ** 2 for x in xs) / (n - 1))
-    if not sd > 0:
-        return [0.0] * len(vals)
-    return [((float(v) - mu) / sd) if o else 0.0 for v, o in zip(vals, ok)]
-def _rerank_covered(candidates, keys, scores, forms, sim, lam, top_n=None, tag='final'):
-    """Новый порядок (индексы candidates). candidates / keys / scores / forms — вдоль текущего порядка; sim —
-    {SMILES | ключ: скор | None} (как у gl_fuse: сначала SMILES, потом ключ) или список вдоль candidates."""
-    n = len(candidates)
-    order = list(range(n))
-    if n == 0 or not sim:
+GL_COVERED_STATS = {}   # тег вызова -> {'calls', 'groups', 'partial_groups', 'uncovered_kept'}, теги по первому вызову
+
+
+def _gc_z(xs):
+    """z-нормировка, побитно = casmi.glr.fuse._z. Годны экземпляры int / float с конечным значением; при < 2 годных
+    или разбросе не > 0 — все нули, иначе (x - среднее) / разброс у годных и 0.0 у прочих. Среднее и сумма квадратов —
+    встроенным sum (в CPython >= 3.12 компенсированный), квадрат — оператором ** 2 (переполнение — OverflowError)."""
+    out = [0.0] * len(xs)
+    ok = [(at, float(x)) for at, x in enumerate(xs) if isinstance(x, (int, float)) and _gc_math.isfinite(x)]
+    cnt = len(ok)
+    if cnt < 2:
+        return out
+    mu = sum([x for _, x in ok]) / cnt
+    sd = _gc_math.sqrt(sum([(x - mu) ** 2 for _, x in ok]) / (cnt - 1))
+    if sd > 0:
+        for at, x in ok:
+            out[at] = (x - mu) / sd
+    return out
+
+
+def _gc_sim(sim, at, cands, alt_keys):
+    """Очищенный скор симулятора позиции at или None. dict — по кандидату, при None и заданных alt_keys — по ключу;
+    иначе последовательность по позиции. float(); TypeError / ValueError и нефинитное значение -> None."""
+    if isinstance(sim, dict):
+        got = sim.get(cands[at])
+        if got is None and alt_keys is not None:
+            got = sim.get(alt_keys[at])
+    else:
+        got = sim[at] if at < len(sim) else None
+    if got is None:
+        return None
+    try:
+        got = float(got)
+    except (TypeError, ValueError):
+        return None
+    return got if _gc_math.isfinite(got) else None
+
+
+def _rerank_covered(cands, alt_keys, base, labels, sim, lam, top_n=None, tag='final'):
+    """Перестановка order (order[слот] = индекс кандидата) по группам одной метки среди первых top_n позиций:
+    fused = z(base по группе) + lam * z(скор симулятора по группе); переставляются только покрытые члены (>= 2 в
+    группе) по (-fused, номер в группе) на слотах покрытых. Пустой список или ложный sim — тождество без счётчиков."""
+    size = len(cands)
+    order = list(range(size))
+    if size == 0 or not sim:
         return order
-    def _of(i):
-        if isinstance(sim, dict):
-            v = sim.get(candidates[i])
-            if v is None and keys is not None:
-                v = sim.get(keys[i])
-        else:
-            v = sim[i] if i < len(sim) else None
-        try:
-            return float(v) if v is not None and _gc_math.isfinite(float(v)) else None
-        except (TypeError, ValueError):
-            return None
-    st = GL_COVERED_STATS.setdefault(tag, dict(calls=0, groups=0, partial_groups=0, uncovered_kept=0))
+    st = GL_COVERED_STATS.setdefault(tag, {'calls': 0, 'groups': 0, 'partial_groups': 0, 'uncovered_kept': 0})
     st['calls'] += 1
-    groups = {}
-    for i in range(n if top_n is None else min(int(top_n), n)):
-        groups.setdefault(forms[i], []).append(i)
-    for idx in groups.values():
-        if len(idx) < 2:
+    lim = size if top_n is None else min(int(top_n), size)
+    by_label = {}
+    for at in range(lim):
+        by_label.setdefault(labels[at], []).append(at)
+    for members in by_label.values():
+        if len(members) < 2:
             continue
-        v = [_of(i) for i in idx]
-        cov = [k for k, x in enumerate(v) if x is not None]
-        if len(cov) < 2:
+        sv = [_gc_sim(sim, at, cands, alt_keys) for at in members]
+        hit = [k for k, v in enumerate(sv) if v is not None]
+        if len(hit) < 2:
             continue
-        fused = [a + float(lam) * b for a, b in zip(_gc_z([scores[i] for i in idx]), _gc_z(v))]
-        for k, src in zip(cov, sorted(cov, key=lambda k: (-fused[k], k))):   # cov по возрастанию — слоты покрытых
-            order[idx[k]] = idx[src]
+        zb = _gc_z([base[at] for at in members])
+        zs = _gc_z(sv)
+        w = float(lam)
+        mix = [zb[k] + (w * zs[k]) for k in range(len(members))]
+        ranked = sorted(hit, key=lambda k: (-mix[k], k))
+        for k_slot, k_new in zip(hit, ranked):
+            order[members[k_slot]] = members[k_new]
         st['groups'] += 1
-        if len(cov) < len(idx):
+        if len(hit) < len(members):
             st['partial_groups'] += 1
-            st['uncovered_kept'] += len(idx) - len(cov)
+            st['uncovered_kept'] += len(members) - len(hit)
     return order
+
+
 print('GL-COVERED-ONLY:', GL_COVERED_ONLY, '(final fusion: overlay + rerank_row)', flush=True)
 '''
 GLC_OVERLAY_OLD = ("            _order = gl_fuse.rerank_multi(_candidates, _keys, _scores,\n"
@@ -4317,7 +4343,7 @@ def _ahmed_lit_hit(v: str, names: tuple[str, ...], base: tuple[str, ...]) -> boo
     """Строковый литерал v указывает на файл ahmed: содержит имя датасета / файла (_ahmed_names) или его последняя
     компонента — маска glob (* ? [) не из одних звёздочек / точек, подходящая к базовому имени файла ahmed
     ('fpnet_full1*.pt', '*.pkl'). Голые '**' / '*' (каталоги, как в def find) — не чтение."""
-    import fnmatch                            # локально: импорт наверху сдвинул бы GL_COVERED_CELL (KNOWN_T14)
+    import fnmatch                            # локально (до T14 импорт наверху сдвигал GL_COVERED_CELL)
     if any(x in v for x in names):
         return True
     last = v.rsplit("/", 1)[-1]

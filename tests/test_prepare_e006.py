@@ -223,15 +223,17 @@ GOLDEN = {
     # сборки --pseudo: эталон ноутбука пересчитан намеренно (2026-10-18, дамп K3 — docs/benchmark-plan.md, BM3: ключи
     # offline, PSEUDO-IDENT, итоговый дамп после rank2 с rank2_applied); прочие правки --pseudo — прежние
     # (test_pseudo_changes_only_listed), kernel-metadata.json — прежний. Было: c10p 1c9185a2…, pseudo 93f6b8cb…, noglp
-    # 377b9ff1….
+    # 377b9ff1…. T14 (2026-10-26): дамп --pseudo несёт исходник GL_COVERED_CELL (sources.gl_covered_cell) — эталоны
+    # пересчитаны с новой ячейкой; с прежним текстом ячейки (sha256 GLC_CELL_OLD_SHA256) сборка давала ровно прежние
+    # c10p c9804a5b…, pseudo 2ac27e1b…, noglp 8249ac85…, kernel-metadata.json не менялся.
     "c10p": (C10 + ["--pseudo", "kratosyan/casmi-pseudo"],
-             "c9804a5b909226ce911a85c0389ca7cb991da2dfeca0c9392609f1edd0de4018",
+             "27f543b0345a0f7be45cca1af67ce780afe58e7524362f86998263788f911875",
              "32ae4866d0136bf36cabd163e2c0d05d2b76a746b3cb7e03ecf0f7b78436b655"),
     "pseudo": (["--ours-gap-beta", "1.0", "--pseudo", "kratosyan/casmi-pseudo"],
-               "2ac27e1bd62717efcb526b27e85abd8ae695c68c35b711a11cb20d806d659be7",
+               "8dc33d37c50b88759c4ba4830cabb51860aca05ebe19e655f69d2baed1f4fc26",
                "0f3d23e00cb9fd86d0220f0ec171cae6797fabaa209bae0a8f7a34d73ddc609c"),
     "noglp": (["--ours-nogl-beta", "1.0", "--pc-rel", "200", "--pseudo", "kratosyan/casmi-pseudo", "--e2rank2"],
-              "8249ac85d228954fd521a0c6bd35341ecb0a6f3dbfbdba07d9ac0cae48db2966",
+              "f962c85323baf7503e90da37e9d746df4d1b14c411bd6155cfb257d9ef30f155",
               "be0fe7e62d54888983048e8b2ede16f8acc3c5145dea146456ec1570200434aa"),
     "a4g3": (["--pairtail", "--ours-all-beta", "0.5", "--ours-model", "A4G3", "--ours-kernel", "casmi-train-a4g3",
               "--msnet-lam", "0.5"], "abd2ec206967e2087596cb63f3384d0fbcd8394e6cbdc9f4e994cad96f9522c3",
@@ -252,14 +254,31 @@ def _without_dump(nb):
     return [c for c in nb["cells"] if not "".join(c["source"]).startswith(DUMP_TAGS)]
 
 
+def _glc_t14_normalized(raw: bytes) -> bytes:
+    """Ноутбук, собранный до T14 (ячейка covered-only — прежний текст, sha256 pk.GLC_CELL_OLD_SHA256), с этой ячейкой,
+    замененной текущим pk.GL_COVERED_CELL; сериализация — как у сборщика (json, ensure_ascii=False, indent=1). Ноутбук
+    без прежней ячейки возвращается как есть. Текст прежней ячейки не читается и не печатается: только её хэш."""
+    nb = json.loads(raw)
+    hit = [c for c in nb["cells"] if c["cell_type"] == "code"
+           and hashlib.sha256("".join(c["source"]).encode("utf-8")).hexdigest() == pk.GLC_CELL_OLD_SHA256]
+    if not hit:
+        return raw
+    assert json.dumps(nb, ensure_ascii=False, indent=1).encode("utf-8") == raw, "сериализация ноутбука не сборщика"
+    for c in hit:
+        c["source"] = pk.GL_COVERED_CELL.splitlines(keepends=True)
+    return json.dumps(nb, ensure_ascii=False, indent=1).encode("utf-8")
+
+
 def _assert_artifact(new, ref, slug, flags):
     """Свежая сборка (каталог new) = собранный артефакт ref: kernel-metadata.json и ноутбук побайтно. У сборок --pseudo
     ноутбук — без ячеек дампа: дамп K3 поменял их намеренно (собранные раньше clean_*_pseudo — со старым дампом, ключи в
-    ядре), а в свежей сборке дамп — новый (ключи offline) с PSEUDO-IDENT и итоговым дампом."""
+    ядре), а в свежей сборке дамп — новый (ключи offline) с PSEUDO-IDENT и итоговым дампом. Артефакт, собранный до T14 с
+    --gl-covered-only, сравнивается после замены прежней ячейки covered-only текущей (_glc_t14_normalized); сравнение —
+    по sha256, чтобы при расхождении не печатать текст ячеек."""
     assert (new / "kernel-metadata.json").read_bytes() == (ref / "kernel-metadata.json").read_bytes()
-    a, b = (new / f"{slug}.ipynb").read_bytes(), (ref / f"{slug}.ipynb").read_bytes()
+    a, b = (new / f"{slug}.ipynb").read_bytes(), _glc_t14_normalized((ref / f"{slug}.ipynb").read_bytes())
     if "--pseudo" not in flags:
-        assert a == b
+        assert hashlib.sha256(a).hexdigest() == hashlib.sha256(b).hexdigest()
         return
     na, nr = json.loads(a), json.loads(b)
     assert _without_dump(na) == _without_dump(nr)
@@ -869,128 +888,9 @@ def test_name_check_catches_engine1_leftovers():
 
 
 # ---- шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only, --fill-empty-ours ------------
-# Эталон перестановки E006 — дословно функции gl_fuse.py (casmi26-glacier) и fuse.py (casmi26-iceberg) из пакетов
-# ahmedberatozer (исходники сохранены в дампе псевдотеста, PSEUDO_DUMP['sources']); только для сравнения в тестах.
-GL_FUSE_REF = r'''def _z(vals):
-    """= fuse._z: pandas groupby-transform z: (x - mean) / std(ddof=1) over non-missing; missing / std 0 / n < 2 -> 0."""
-    ok = [v is not None and isinstance(v, (int, float)) and math.isfinite(v) for v in vals]
-    xs = [float(v) for v, o in zip(vals, ok) if o]
-    n = len(xs)
-    if n < 2:
-        return [0.0] * len(vals)
-    mu = sum(xs) / n
-    sd = math.sqrt(sum((x - mu) ** 2 for x in xs) / (n - 1))
-    if not sd > 0:
-        return [0.0] * len(vals)
-    return [((float(v) - mu) / sd) if o else 0.0 for v, o in zip(vals, ok)]
-
-
-def _getter(smis, keys, sc):
-    if isinstance(sc, dict):
-        def of(i):
-            v = sc.get(smis[i])
-            if v is None and keys is not None:
-                v = sc.get(keys[i])
-            return v
-    else:
-        def of(i):
-            return sc[i] if sc is not None and i < len(sc) else None
-    return of
-
-
-def _clean(v):
-    try:
-        return float(v) if v is not None and math.isfinite(float(v)) else None
-    except (TypeError, ValueError):
-        return None
-
-
-def rerank_multi(smis, keys, scores, formulas, score_dicts, lams, top_n=60, min_covered=2, tie_eps=1e-9):
-    """New order (list of indices into smis) after re-scoring same-formula groups inside the top_n with several
-    re-scorers. smis / keys / scores / formulas: aligned lists in the CURRENT ranked order (index 0 = best); scores =
-    ranker score (higher = better). score_dicts: list of {smiles: score | None} (a key from `keys` is also accepted)
-    or lists aligned with smis (None / {} = re-scorer absent); lams: one weight per re-scorer. For each formula group
-    among the first top_n positions with >= 2 members of which >= min_covered are covered by at least ONE re-scorer,
-    the members are re-sorted by z(score) + sum_k lam_k * z(score_k) (all z within the group; uncovered -> z 0;
-    stable on ties) and put back into the SAME positions. Everything else stays put.
-    Ties: when >= 2 re-scorers contribute to a group, fused values are compared on a tie_eps grid, so exact-arithmetic
-    ties that float rounding would break at random (e.g. a 2-member group where ice and gl both oppose the ranker:
-    +-0.7071 * (1 - 0.5 - 0.5) = 0 for both) keep the current order ("stable on ties"); tie_eps=0 disables this.
-    One contributing re-scorer -> identical arithmetic to fuse.rerank, so with a single score dict the result is
-    exactly fuse.rerank(smis, keys, scores, formulas, score_dicts[0], lams[0], top_n, min_covered)."""
-    n = len(smis)
-    order = list(range(n))
-    if len(score_dicts) != len(lams):
-        raise ValueError('one lam per score dict')
-    use = [(_getter(smis, keys, sc), float(l)) for sc, l in zip(score_dicts, lams) if sc]
-    if n == 0 or not use:
-        return order
-    m = min(int(top_n), n)
-    groups = {}
-    for i in range(m):
-        groups.setdefault(formulas[i], []).append(i)
-    for f, idx in groups.items():
-        if len(idx) < 2:
-            continue
-        cols = []
-        for of, lam in use:
-            v = [_clean(of(i)) for i in idx]
-            cols.append((v, lam, sum(x is not None for x in v)))
-        if not any(c >= max(2, min_covered) for _, _, c in cols):
-            continue
-        fused = _z([scores[i] for i in idx])
-        n_act = 0
-        for v, lam, c in cols:
-            if c >= 2:                                   # n < 2 -> z 0 (fuse._z); skip the no-op addition
-                zi = _z(v)
-                fused = [a + lam * b for a, b in zip(fused, zi)]
-                n_act += 1
-        if n_act >= 2 and tie_eps > 0:
-            fused = [round(x / tie_eps) for x in fused]  # monotone: never reverses an order, only merges float noise
-        new = [idx[k] for k in sorted(range(len(idx)), key=lambda k: (-fused[k], k))]
-        for slot, src in zip(idx, new):                  # idx is ascending = the group's slots
-            order[slot] = src
-    return order
-'''
-ICE_RERANK_REF = r'''def rerank(smis, keys, scores, formulas, ice_scores, lam=0.5, top_n=60, min_covered=2):
-    """New order (list of indices into smis) after ICEBERG re-scoring of same-formula groups inside the top_n.
-
-    smis / keys / scores / formulas: aligned lists in the CURRENT ranked order (index 0 = best); scores = ranker
-    score (higher = better). ice_scores: {smiles: score | None} (runner output for this molecule; a key from `keys`
-    is also accepted) or a list aligned with smis. For each formula group among the first top_n positions with
-    >= min_covered covered members, the group's members are re-sorted by z(score) + lam * z(ice) (both z within the
-    group; uncovered -> z 0; stable on ties) and put back into the SAME positions. Everything else stays put."""
-    n = len(smis)
-    order = list(range(n))
-    if n == 0 or not ice_scores:
-        return order
-    m = min(int(top_n), n)
-    if isinstance(ice_scores, dict):
-        def ice_of(i):
-            v = ice_scores.get(smis[i])
-            if v is None and keys is not None:
-                v = ice_scores.get(keys[i])
-            return v
-    else:
-        def ice_of(i):
-            return ice_scores[i] if i < len(ice_scores) else None
-    groups = {}
-    for i in range(m):
-        groups.setdefault(formulas[i], []).append(i)
-    for f, idx in groups.items():
-        if len(idx) < 2:
-            continue
-        ice = [ice_of(i) for i in idx]
-        ice = [float(v) if v is not None and math.isfinite(float(v)) else None for v in ice]
-        if sum(v is not None for v in ice) < max(2, min_covered):
-            continue
-        zs = _z([scores[i] for i in idx]); zi = _z(ice)
-        fused = [a + lam * b for a, b in zip(zs, zi)]
-        new = [idx[k] for k in sorted(range(len(idx)), key=lambda k: (-fused[k], k))]
-        for slot, src in zip(idx, new):                      # idx is ascending = the group's slots
-            order[slot] = src
-    return order
-'''
+# Оракулы перестановки E006 (T14, docs/icr-design.md): наши модули casmi.glr.fuse (gl_fuse) и casmi.icr.fuse (ice_fuse).
+# Поведение модулей, работавших на Kaggle, записано векторами tests/fixtures/t14/vectors_ref.json.gz, поведение блока
+# covered-only (GL_COVERED_CELL) — vectors_gc.json.gz; загрузчик — tests/helpers.py (t14_*).
 
 
 L0 = ["--gl-covered-only", "final", "--fill-empty-ours"]
@@ -1001,9 +901,12 @@ L0_TAGS = ["GL-COVERED", "_rerank_covered", "FILL-EMPTY-OURS", "FILL_EMPTY_OURS"
 
 
 def _ref_fuse():
-    g = {"math": math}
-    exec(compile(GL_FUSE_REF + "\n\n" + ICE_RERANK_REF, "e006_rerank_ref", "exec"), g)
-    return g
+    """Оракулы перестановки E006: нормировка glr.fuse._z, многоскорерная glr.fuse.rerank_multi (= gl_fuse), односкорерная
+    icr.fuse.rerank (= ice_fuse); их равенство записанному поведению модулей Kaggle —
+    test_rerank_oracles_match_recorded_vectors."""
+    from casmi.glr import fuse as glr_fuse
+    from casmi.icr import fuse as icr_fuse
+    return {"_z": glr_fuse._z, "rerank_multi": glr_fuse.rerank_multi, "rerank": icr_fuse.rerank}
 
 
 def _covered_cell():
@@ -1012,13 +915,142 @@ def _covered_cell():
     return g
 
 
+def _t14_ref_cases(kind):
+    """Случаи vectors_ref: multi → (args, kwargs) вызова rerank_multi, single → вызова icr rerank; ожидание."""
+    from helpers import t14_sim, t14_value, t14_vectors
+    for c in t14_vectors("vectors_ref")[kind]:
+        i = c["input"]
+        head = (i["names"], i["alt_names"], [t14_value(v) for v in i["base"]], i["groups"])
+        if kind == "multi":
+            args = head + ([t14_sim(x) for x in i["signals"]], [t14_value(v) for v in i["weights"]])
+            kw = dict(top_n=t14_value(i["window"]), min_covered=i["min_covered"], tie_eps=t14_value(i["grid"]))
+        else:
+            args = head + (t14_sim(i["scorer"]),)
+            kw = dict(lam=t14_value(i["weight"]), top_n=t14_value(i["window"]), min_covered=i["min_covered"])
+        yield args, kw, c["output"]
+
+
+def _t14_check_ref(fn, kind):
+    from helpers import t14_call
+    n = bad = raised = 0
+    for args, kw, want in _t14_ref_cases(kind):
+        got = t14_call(fn, args, kw)
+        n += 1
+        raised += "raises" in want
+        bad += got != want
+    return n, bad, raised
+
+
+def test_rerank_oracles_match_recorded_vectors():
+    """Оракулы _ref_fuse = записанное поведение модулей перестановки, работавших на Kaggle (vectors_ref: multi —
+    rerank_multi, single — rerank; порядок или класс исключения): glr.fuse.rerank_multi и icr.fuse.rerank."""
+    ref = _ref_fuse()
+    assert _t14_check_ref(ref["rerank_multi"], "multi") == (505, 0, 5)
+    assert _t14_check_ref(ref["rerank"], "single") == (502, 0, 25)
+
+
 @pytest.mark.skipif(not os.environ.get("CASMI_PSEUDO_DUMP"), reason="нет дампа псевдотеста ($CASMI_PSEUDO_DUMP)")
-def test_rerank_reference_is_verbatim():
-    """Эталон в тесте — дословно функции модулей, которые работают на Kaggle (исходники из дампа прогона --pseudo)."""
+def test_dump_fuse_modules_match_vectors():
+    """Модули перестановки из дампа прогона --pseudo (sources.gl_fuse / sources.ice_fuse, загрузка как в Replay) ведут
+    себя как записанные векторы: rerank_multi модуля GL — multi, rerank модуля ICE — single (и у сборки --own-ice, где
+    ice_fuse — наш icr/fuse.py)."""
+    import pseudo_eval as pe
     src = json.load(open(os.environ["CASMI_PSEUDO_DUMP"]))["sources"]
-    if pk.OWN_ICE_RUNNER in src["ice_fuse"]:          # --own-ice: ice_fuse — наш icr/fuse.py (RUNNER); эталоны заменит T14
-        pytest.skip("дамп сборки --own-ice: эталон обёртки к icr/fuse.py не относится")
-    assert GL_FUSE_REF in src["gl_fuse"] and ICE_RERANK_REF in src["ice_fuse"]
+    gl, ice = pe.load_module("gl_fuse", src["gl_fuse"]), pe.load_module("ice_fuse", src["ice_fuse"])
+    assert _t14_check_ref(gl.rerank_multi, "multi") == (505, 0, 5)
+    assert _t14_check_ref(ice.rerank, "single") == (502, 0, 25)
+
+
+def _covered_oracle(smis, keys, scores, forms, sim, lam, top_n=None):
+    """Оракул блока covered-only на арифметике glr.fuse (_z, _value, _clean): в каждой группе одной метки среди первых
+    top_n позиций с >= 2 покрытыми покрытые члены сортируются по (-(z(база) + lam * z(sim)), номер) на свои слоты."""
+    from casmi.glr import fuse as FU
+    n = len(smis)
+    order = list(range(n))
+    if not n or not sim:
+        return order
+    groups = {}
+    for i in range(n if top_n is None else min(int(top_n), n)):
+        groups.setdefault(forms[i], []).append(i)
+    for idx in groups.values():
+        vals = [FU._clean(FU._value(sim, i, smis, keys)) for i in idx]
+        cov = [k for k, v in enumerate(vals) if v is not None]
+        if len(idx) < 2 or len(cov) < 2:
+            continue
+        fused = [a + (float(lam) * b) for a, b in zip(FU._z([scores[i] for i in idx]), FU._z(vals))]
+        for k_slot, k_new in zip(cov, sorted(cov, key=lambda k: (-fused[k], k))):
+            order[idx[k_slot]] = idx[k_new]
+    return order
+
+
+def test_covered_cell_matches_recorded_vectors():
+    """Блок covered-only (GL_COVERED_CELL) в свежем пространстве имён на каждый случай vectors_gc: порядок, счётчики
+    тега (или их отсутствие) и класс исключения; нормировка _gc_z — побитно (float.hex) или класс исключения. Тот же
+    случай на оракуле glr (_covered_oracle): порядок и класс исключения."""
+    from helpers import t14_call, t14_sim, t14_value, t14_vectors
+    V = t14_vectors("vectors_gc")
+    assert len(V["reorder"]) == 475 and len(V["z"]) == 639
+    n_raised = n_moved = 0
+    for c in V["reorder"]:
+        i = c["input"]
+        g = {"print": lambda *a, **k: None}
+        exec(compile(pk.GL_COVERED_CELL, "gl_covered", "exec"), g)
+        kw = {"tag": i["tag"]}
+        if i["window"] is not None:
+            kw["top_n"] = t14_value(i["window"])
+        args = (i["names"], i["alt_names"], [t14_value(v) for v in i["base"]], i["groups"], t14_sim(i["sim"]),
+                t14_value(i["weight"]))
+        got = t14_call(g["_rerank_covered"], args, kw)
+        assert dict(got, stats_for_tag=g["GL_COVERED_STATS"].get(i["tag"])) == c["output"], c["id"]
+        assert t14_call(_covered_oracle, args, {k: v for k, v in kw.items() if k != "tag"}) == got, c["id"]
+        n_raised += "raises" in got
+        n_moved += "order" in got and got["order"] != list(range(len(i["names"])))
+    assert n_raised == 18 and n_moved == 241
+    z = _covered_cell()["_gc_z"]
+    for c in V["z"]:
+        xs = [t14_value(v) for v in c["input"]]
+        try:
+            got = {"values": [v.hex() for v in z(xs)]}
+        except Exception as e:  # noqa: BLE001
+            got = {"raises": type(e).__name__}
+        assert got == c["output"], c["input"]
+
+
+def test_covered_cell_log_and_stats_repr(capsys):
+    """Ячейка печатает ровно строку лога GL-COVERED-ONLY и пишет пустой GL_COVERED_STATS; repr счётчиков (строка
+    GLC_STATS_PRINT) — теги в порядке первого вызова, счётчики calls, groups, partial_groups, uncovered_kept."""
+    g = {}
+    exec(compile(pk.GL_COVERED_CELL, "gl_covered", "exec"), g)
+    assert capsys.readouterr().out == "GL-COVERED-ONLY: final (final fusion: overlay + rerank_row)\n"
+    assert g["GL_COVERED_ONLY"] == "final" and g["GL_COVERED_STATS"] == {}
+    rc = g["_rerank_covered"]
+    rc(["A", "B", "C"], None, [3.0, 2.9, 2.8], ["F"] * 3, {"A": 0.0, "C": 1.0}, 3.0, tag="overlay")
+    rc(["A", "B"], None, [1.0, 2.0], ["F", "G"], {"A": 1.0}, 1.0, tag="control")
+    rc([], None, [], [], {"A": 1.0}, 1.0, tag="final")
+    rc(["A"], None, [1.0], ["F"], {}, 1.0, tag="ice_final")
+    assert repr(g["GL_COVERED_STATS"]) == ("{'overlay': {'calls': 1, 'groups': 1, 'partial_groups': 1, 'uncovered_kept': "
+                                           "1}, 'control': {'calls': 1, 'groups': 0, 'partial_groups': 0, "
+                                           "'uncovered_kept': 0}}")
+    # повторное исполнение ячейки — пустые счётчики
+    exec(compile(pk.GL_COVERED_CELL, "gl_covered", "exec"), g)
+    assert g["GL_COVERED_STATS"] == {}
+
+
+def test_covered_cell_is_stdlib_only():
+    """Блок исполняется без пакета casmi и без gl_fuse / ice_fuse: импорты — только math, ни одного чтения глобалей
+    ноутбука при определении; все свои имена — GL_COVERED_ONLY, GL_COVERED_STATS, _rerank_covered и _gc_*."""
+    tree = ast.parse(pk.GL_COVERED_CELL)
+    imps = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert [(a.name, a.asname) for n in imps for a in n.names] == [("math", "_gc_math")]
+    names = {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets} | {
+        n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert names == {"GL_COVERED_ONLY", "GL_COVERED_STATS", "_rerank_covered", "_gc_z", "_gc_sim"}
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {
+        n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    assert not used & {"gl_fuse", "ice_fuse", "casmi", "fsum"}, used
+    g = {"__builtins__": builtins.__dict__}
+    exec(compile(pk.GL_COVERED_CELL, "gl_covered", "exec"), g)
+    assert set(g) - {"__builtins__"} == names | {"_gc_math"}
 
 
 def test_rerank_covered_full_coverage_is_rerank_multi():
@@ -5650,7 +5682,11 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              # c16i = c16h + --own-ice (WP11, docs/icr-design.md §4.5): свой раннер ICEBERG casmi-icr, колёса site —
              # выход кернела casmi-sim-wheels; + --pin-ahmed-sha (§4.4, T15): пины sha256 всех файлов ahmed
              "c16i": (C12A + N1 + ["--pc-cand-gate", "--own-gl", "--own-ice", "--pin-ahmed-sha"], "e006_c16i_kernel",
-                      "casmi26-e006-c16i")}
+                      "casmi26-e006-c16i"),
+             # c18 = c16i + --gl-covered-only final (T14, docs/icr-design.md): ячейка covered-only — новый текст
+             # GL_COVERED_CELL (c17 пересобрана с ним же); отличия от c16i — test_c18_diff_vs_c16i
+             "c18": (C12A + N1 + ["--pc-cand-gate", "--own-gl", "--own-ice", "--pin-ahmed-sha", "--gl-covered-only",
+                                  "final"], "e006_c18_kernel", "casmi26-e006-c18")}
 
 
 @needs_src
@@ -6722,3 +6758,37 @@ def test_pin_ahmed_sha_release_matches_json():
     assert rel["source_sha256"] == src and rel["kernel"].endswith("/casmi-ahmed-sha")
     assert rel["seconds_total"] <= pah.GATE_S == 120.0
     assert pk.AHMED_SHA_RELEASE == pah.RELEASE
+
+
+# ---- c18 = c16i + --gl-covered-only final (T14, docs/icr-design.md): новая ячейка covered-only на линии c16i --------
+def test_c18_diff_vs_c16i():
+    """c18 против c16i: вставлена ровно одна ячейка — текущий GL_COVERED_CELL — сразу перед оверлеем; в оверлее
+    GLC_OVERLAY_OLD → GLC_OVERLAY_NEW; в ячейке _factorial_entry замены GLACIER / ICEBERG финала и печать счётчиков после
+    FACTORIAL_CALL; яч. 0 — заметка шага 0; прочие ячейки и метаданные (датасеты, кернелы) — те же. Прежнего текста
+    ячейки (sha256 GLC_CELL_OLD_SHA256) в сборке нет."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    (a, ma), (b, mb) = _build(E006_LINE["c16i"][0]), _build(E006_LINE["c18"][0])
+    sa, sb = _srcs(a), _srcs(b)
+    i_gl = sb.index(pk.GL_COVERED_CELL)
+    assert len(sb) == len(sa) + 1 and sb.count(pk.GL_COVERED_CELL) == 1
+    assert b["cells"][i_gl]["cell_type"] == "code" and b["cells"][i_gl]["outputs"] == []
+    sb_rest = sb[:i_gl] + sb[i_gl + 1:]
+    diff = [i for i, (x, y) in enumerate(zip(sa, sb_rest)) if x != y]
+    i_ov = next(i for i, s in enumerate(sa) if pk.GLC_OVERLAY_OLD in s)
+    i_fac = next(i for i, s in enumerate(sa) if "def _factorial_entry(scope):" in s)
+    assert diff == [0, i_ov, i_fac] and i_ov == i_gl
+    assert sb_rest[i_ov] == sa[i_ov].replace(pk.GLC_OVERLAY_OLD, pk.GLC_OVERLAY_NEW)
+    # _factorial_entry: те же правки covered-only, что c16 → c17 (с N1-JOINT замена GLACIER — N1J_GLC_NEW)
+    c16, c17 = _srcs(_build(E006_LINE["c16"][0])[0]), _srcs(_build(E006_LINE["c17"][0])[0])
+    j_fac = next(i for i, s in enumerate(c16) if "def _factorial_entry(scope):" in s)
+    assert c16[j_fac] == sa[i_fac] and c17[j_fac + 1] == sb_rest[i_fac]
+    fac = sb_rest[i_fac]
+    assert fac.count(pk.GLC_ICE_NEW) == 1 and fac.count(pk.GLC_STATS_PRINT) == 1 and 'scope["ice_fuse"].rerank(' not in fac
+    assert c17.count(pk.GL_COVERED_CELL) == 1
+    assert "isomer-combiner step 0 (covered-only)" in sb[0] and "isomer-combiner step 0" not in sa[0]
+    assert ma == mb
+    old = [s for s in sb if hashlib.sha256(s.encode("utf-8")).hexdigest() == pk.GLC_CELL_OLD_SHA256]
+    assert not old
+    pk.check_own_ice(b, mb)
+    pk.check_own_gl(b)

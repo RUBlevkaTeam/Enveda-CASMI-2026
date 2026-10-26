@@ -556,7 +556,7 @@ glr/{__init__,kernels,peaks,conds,linsat,core,api,fuse}.py  glr/msp.py (= glft/m
 | 2259–2300, 3838–3877 | пины N1A: `N1A_BLOCK_SHA256` (2277), `N1A_PCLOG_SHA256` (2278), `N1A_LITERAL_SHA256` (2279–2280); сверка `n1a_source` с исходной ячейкой E006 из `args.src` | без изменений: пины на источник, до правок; от порядка патчей не зависят |
 | 3879–3894 | `n1a_edits` | + правка строки 25:185 (и при желании assert вместо печати) |
 | 3958–3970 | `patch_n1`, якоря `N1A_AT_GLFAIL` / `N1A_AT_GLOF` | должны пережить наш патч |
-| 2095–2200 | GL-COVERED: `_gc_z`, `_rerank_covered` | свой код, образец z-арифметики для нашего `rerank_multi` |
+| 2095–2186 | GL-COVERED: `GL_COVERED_CELL` (`_gc_z`, `_gc_sim`, `_rerank_covered`), `GLC_CELL_OLD_SHA256` | образцом не служит: T14 (docs/icr-design.md) выполнена — прежний блок заменён ячейкой, написанной заново чистой стороной по поведенческой спецификации (арифметика — `casmi.glr.fuse`: `_z`, `_value`, `_clean`; тесты — векторы `tests/fixtures/t14` и оракулы `glr.fuse` / `icr.fuse`); прежний текст остаётся только как sha256 для старых сборок |
 | 546, 572 | псевдо-дамп: `inspect.getsource(gl_fuse)`, meta GL | с `--own-gl` в дамп попадёт наш модуль |
 | 2550–2559, 3904–3908, 3922–3925 | титры, `n1_doc`, `n1_attr` | текст |
 | 4412 | место для аргумента `--own-gl` | новый флаг |

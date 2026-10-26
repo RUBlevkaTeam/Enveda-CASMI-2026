@@ -159,3 +159,64 @@ def manifest_file_changed(man: dict, name: str = "bio_meta.pkl") -> dict:
     m = copy.deepcopy(man)
     m["files"][name]["sha256"] = "f" * 64 if m["files"][name]["sha256"] != "f" * 64 else "e" * 64
     return m
+
+
+# ---- T14: записанные векторы перестановки E006 (tests/fixtures/t14; формат — поле encoding файлов) --------------------
+# vectors_gc — блок covered-only сборщика (prepare_kaggle_e006.GL_COVERED_CELL): reorder[] и z[]; vectors_ref — поведение
+# модулей перестановки на Kaggle: multi[] = casmi.glr.fuse.rerank_multi, single[] = casmi.icr.fuse.rerank.
+T14_FIXTURES = __import__("pathlib").Path(__file__).resolve().parent / "fixtures" / "t14"
+
+
+def t14_vectors(name: str) -> dict:
+    """tests/fixtures/t14/<name>.json.gz → dict (name: vectors_gc | vectors_ref)."""
+    import gzip
+    import json
+    with gzip.open(T14_FIXTURES / f"{name}.json.gz", "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def t14_value(v):
+    """Значение вектора → объект Python: null → None, {'float': hex}, {'int': str}, {'bool'}, {'str'}, {'decimal'},
+    {'np_float32': hex}, {'np_float64': hex}, {'np_int64': str}."""
+    if not isinstance(v, dict):
+        return v
+    (kind, x), = v.items()
+    if kind == "float":
+        return float.fromhex(x)
+    if kind == "int":
+        return int(x)
+    if kind == "bool":
+        return bool(x)
+    if kind == "str":
+        return x
+    if kind == "decimal":
+        from decimal import Decimal
+        return Decimal(x)
+    if kind == "np_float32":
+        return np.float32(float.fromhex(x))
+    if kind == "np_float64":
+        return np.float64(float.fromhex(x))
+    if kind == "np_int64":
+        return np.int64(int(x))
+    raise ValueError(f"t14_value: {v!r}")
+
+
+def t14_sim(s):
+    """sim вектора: {'by_name': [[имя, значение], ...]} → dict (порядок вставки), {'by_position': [...]} → list,
+    null → None."""
+    if s is None:
+        return None
+    (kind, x), = s.items()
+    if kind == "by_name":
+        return {k: t14_value(v) for k, v in x}
+    if kind == "by_position":
+        return [t14_value(v) for v in x]
+    raise ValueError(f"t14_sim: {s!r}")
+
+
+def t14_call(fn, args: tuple, kwargs: dict) -> dict:
+    """Вызов fn → {'order': ...} или {'raises': имя класса исключения}."""
+    try:
+        return {"order": list(fn(*args, **kwargs))}
+    except Exception as e:  # noqa: BLE001 — сравнивается класс исключения
+        return {"raises": type(e).__name__}
