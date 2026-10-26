@@ -248,6 +248,8 @@ N кандидатов PubChem-канала (структуры вне пула)
       --out clean_m13_kernel                                            # m12 + N1A + N1-челленджер
   python scripts/prepare_kaggle_e006.py ... <флаги c12> --e2-nofp-bal --n1a --n1-joint --pc-cand-gate \\
       --slug casmi26-e006-c15 --out e006_c15_kernel                     # c14 + N1A + челленджер + гейт pc465
+  python scripts/prepare_kaggle_e006.py ... <флаги c12> --n1a --n1-joint --pc-cand-gate --own-gl --own-ice \\
+      --pin-ahmed-sha --slug casmi26-e006-c16i --out e006_c16i_kernel   # c16h + свой ICE + пины sha всех файлов ahmed
 """
 from __future__ import annotations
 
@@ -3944,6 +3946,7 @@ def check_own_gl(nb: dict) -> None:
 # wheels/*.whl.ice (sha256 — пины дизайна §1.2 = PINS prepare_kaggle_simwheels.py), его код не импортируется.
 ICR_RELEASE = config.PROJECT_ROOT / "scripts" / "icr_release.json"
 SIMWHEELS_RELEASE = config.PROJECT_ROOT / "scripts" / "simwheels_release.json"
+AHMED_SHA_RELEASE = config.PROJECT_ROOT / "scripts" / "ahmed_sha.json"   # --pin-ahmed-sha (ниже)
 OWN_ICE_DS = "casmi-icr"                                # датасет <user>/casmi-icr (prepare_kaggle_icr.py dataset)
 OWN_ICE_MANIFEST_GLOB = "casmi-icr/**/icr_manifest.json"
 OWN_ICE_RUNNER = "icr_runner.py"                        # копия фасада в ICE_PKG (= RUNNER src/casmi/icr/fuse.py)
@@ -4189,6 +4192,204 @@ def check_own_ice(nb: dict, meta: dict, wheels: str = "simwheels") -> None:
         (OWN_ICE_WHEELS_KERNEL,) if wheels == "simwheels" else ()) if f"{user}/{k}" not in ks]
     if bad:
         raise ValueError(f"--own-ice: обёртка casmi26-iceberg всё ещё подключена или раскладка не та: {bad}")
+
+
+# --pin-ahmed-sha (WP11 T15, docs/icr-design.md §4.4; план c-линии §4: «assert sha на все файлы ahmed»; допуск весов —
+# docs/compliance-2026-10-23.md §1): пять датасетов ahmedberatozer смонтированы без версий (а fpnet_full1 грузится
+# глобом без sha), поэтому в ячейке настройки сразу после find / sha256 и до первого чтения их файлов (MANIFEST v4b,
+# пути движков, пул, PubChem) каждый файл всех пяти датасетов сверяется с пинами: множество файлов, размер, sha256.
+# Пины — литералом из закоммиченного снимка scripts/ahmed_sha.json (prepare_kaggle_ahmedsha.py release: выход нашего
+# кернела <user>/casmi-ahmed-sha), не из src. Расхождение — RuntimeError (на непроверенных весах не продолжаем); на
+# вычисления блок не влияет (новые имена — только AHMED_SHA_* / _ahmed_sha_*). Атрибуция ячейки 0: веса и данные ahmed —
+# его кодом casmi26-training-code (MIT, 19.10), пробелы записей — по compliance §1 (fe_D / ranker_v4b — условно).
+AHMED_SHA_MARK = "def sha256(path, n=1 << 22):\n"   # ячейка настройки (c8): find / sha256 до первого чтения входов
+AHMED_SHA_AT = "    return h.hexdigest()\nPOP_LAM, POP_UNION = 0.25, 200"
+AHMED_SHA_BLOCK = """\
+# AHMED-SHA (kratosyan, --pin-ahmed-sha; docs/icr-design.md §4.4): датасеты ahmedberatozer смонтированы без версий, поэтому
+# до первого чтения их файлов (ниже в этой ячейке и дальше) каждый файл всех пяти датасетов сверяется с пинами — снимком
+# выхода нашего кернела __KERNEL__ v__VERSION__ (scripts/ahmed_sha.json): множество файлов (ни лишних, ни недостающих),
+# размер и sha256 (чанками, sha256 выше). Любое расхождение — RuntimeError: на непроверенных весах не продолжаем. На
+# вычисления не влияет. Корень датасета — /kaggle/input/datasets/<owner>/<slug> или /kaggle/input/<slug>; иначе поиск
+# папок <slug>: сначала те, что лежат в папке <owner> (у dmitriigluzdov внутри есть своя casmi26-pubchem-tier), иначе
+# самые мелкие (как find: кратчайший путь); корень должен быть ровно один.
+AHMED_SHA_INPUT = '/kaggle/input'
+AHMED_SHA_PINS_SHA256 = '__SOURCE__'   # sha256 ahmed_sha.json кернела __KERNEL__ v__VERSION__
+AHMED_SHA_PINS = {   # {датасет: {файл от корня: (байт, sha256)}}
+__PINS__}
+def _ahmed_sha_roots(slug):
+    owner, name = slug.split('/')
+    for p in (os.path.join(AHMED_SHA_INPUT, 'datasets', owner, name), os.path.join(AHMED_SHA_INPUT, name)):
+        if os.path.isdir(p):
+            return [p]
+    hits = {os.path.realpath(p) for p in glob.glob(os.path.join(AHMED_SHA_INPUT, '**', name), recursive=True)
+            if os.path.isdir(p)}
+    own = sorted(p for p in hits if os.path.basename(os.path.dirname(p)) == owner)
+    if own or not hits:
+        return own
+    top = min(p.count(os.sep) for p in hits)
+    return sorted(p for p in hits if p.count(os.sep) == top)
+def _ahmed_sha_check(pins):
+    t0, bad, n, nb = time.time(), [], 0, 0
+    for slug, files in pins.items():
+        roots = _ahmed_sha_roots(slug)
+        if len(roots) != 1:
+            bad.append(f'{slug}: {len(roots)} dataset roots {roots[:3]}')
+            continue
+        found = set()
+        for dp, dn, fn in os.walk(roots[0]):
+            found.update(os.path.relpath(os.path.join(dp, f), roots[0]) for f in fn)
+        bad += [f'{slug}/{r}: not pinned' for r in sorted(found - set(files))]
+        bad += [f'{slug}/{r}: missing' for r in sorted(set(files) - found)]
+        for r in sorted(found & set(files)):
+            p, (size, h) = os.path.join(roots[0], r), files[r]
+            if os.path.getsize(p) != size:
+                bad.append(f'{slug}/{r}: {os.path.getsize(p)} bytes, pinned {size}')
+            elif sha256(p) != h:
+                bad.append(f'{slug}/{r}: sha256 differs from the pin')
+            else:
+                n, nb = n + 1, nb + size
+    if bad:
+        raise RuntimeError(f'AHMED-SHA: {len(bad)} mismatch(es) with the pins of __KERNEL__: {bad[:8]}')
+    print(f'AHMED-SHA OK: {n} files, {nb} bytes, {time.time() - t0:.1f} s (pins {AHMED_SHA_PINS_SHA256[:12]})', flush=True)
+_ahmed_sha_check(AHMED_SHA_PINS)
+"""
+AHMED_SHA_NOTE = ("every file of ahmedberatozer's five datasets (casmi26-fpnet-full1, casmi26-pubchem-tier, "
+                  "casmi26-v2-pool, casmi26-v3-models, casmi26-v4b-models; mounted without versions) is checked by size "
+                  "and sha256 against pins from our kernel kratosyan/casmi-ahmed-sha before any of them is read; any "
+                  "mismatch stops the notebook")
+AHMED_SHA_ATTR = ("is MIT since 2026-10-13. ", """is MIT since 2026-10-13. His weights used here (FPNet A, B and full1,
+  fe_D, ranker_v4b, fragnet stage A/B, prior tables) and his data `casmi26-v2-pool` and `casmi26-pubchem-tier` were
+  produced by his public training code `ahmedberatozer/casmi26-training-code` (MIT, published 2026-10-19; the sha256 of
+  the weight files match its README). Its records have gaps: no seeds recorded for FPNet B and full1 (the full1 command
+  was reconstructed); the fe_D EMA re-wrapping was done by hand and its extraction script written afterwards; ranker_v4b
+  has no training log; the ranker_v4b, fragnet and prior-table scripts were edited after the runs. We have not re-run
+  that code. Every file of his five datasets attached here (`casmi26-fpnet-full1`, `casmi26-pubchem-tier`,
+  `casmi26-v2-pool`, `casmi26-v3-models`, `casmi26-v4b-models`) is checked by size and sha256 against pins from our
+  kernel `casmi-ahmed-sha` before use; the notebook stops on any mismatch.
+  """)
+AHMED_SHA_ATTR_FORBIDDEN = ("being verified", "COCONUT (CC BY")   # план c-линии §4: эти формулировки в c16i сведены
+
+
+def ahmed_sha_release() -> dict:
+    """Снимок scripts/ahmed_sha.json (prepare_kaggle_ahmedsha.load_release: ровно пять датасетов ahmed, sha256 / bytes)."""
+    from prepare_kaggle_ahmedsha import load_release
+    return load_release(AHMED_SHA_RELEASE)
+
+
+def ahmed_sha_pins(rel: dict | None = None) -> dict[str, dict[str, tuple[int, str]]]:
+    """Пины ноутбука из снимка: {датасет: {файл: (байт, sha256)}} в порядке AHMED_SLUGS и имён файлов."""
+    from prepare_kaggle_ahmedsha import AHMED_SLUGS
+    rel = rel or ahmed_sha_release()
+    return {s: {r: (v["bytes"], v["sha256"]) for r, v in sorted(rel["datasets"][s]["files"].items())}
+            for s in AHMED_SLUGS}
+
+
+def ahmed_sha_block(rel: dict | None = None) -> str:
+    """Блок AHMED-SHA ячейки настройки с пинами снимка (литерал)."""
+    rel = rel or ahmed_sha_release()
+    pins = "".join(f"    {s!r}: {{\n" + "".join(f"        {r!r}: ({b}, {h!r}),\n" for r, (b, h) in files.items())
+                   + "    },\n" for s, files in ahmed_sha_pins(rel).items())
+    return fill(AHMED_SHA_BLOCK, {"__SOURCE__": rel["source_sha256"], "__PINS__": pins}).replace(
+        "__KERNEL__", rel["kernel"]).replace("__VERSION__", str(rel["kernel_version"]))
+
+
+def patch_pin_ahmed_sha(nb: dict) -> str:
+    """--pin-ahmed-sha: блок AHMED-SHA в ячейку настройки сразу после def sha256 (до POP_LAM и первого find по входам).
+    Тексты атрибуции — в build. → заметка первой ячейки."""
+    patch_cell(nb, AHMED_SHA_MARK, [(AHMED_SHA_AT, AHMED_SHA_AT.replace(
+        "POP_LAM", ahmed_sha_block() + "POP_LAM", 1))])
+    return AHMED_SHA_NOTE
+
+
+def _ahmed_names() -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Имена, по которым ноутбук находит файлы ahmed. → (подстроки: имена датасетов и базовые имена всех файлов, кроме
+    исходников .py — веса и ресурсы под code/ (fragnet stageA / B, prior_tables …) тоже; базовые имена всех файлов —
+    для масок)."""
+    from prepare_kaggle_ahmedsha import AHMED_SLUGS
+    names, base = {s.split("/")[1] for s in AHMED_SLUGS}, set()
+    for files in ahmed_sha_pins().values():
+        base |= {r.rsplit("/", 1)[-1] for r in files}
+    names |= {b for b in base if not b.endswith(".py")}
+    return tuple(sorted(names)), tuple(sorted(base))
+
+
+def _ahmed_lit_hit(v: str, names: tuple[str, ...], base: tuple[str, ...]) -> bool:
+    """Строковый литерал v указывает на файл ahmed: содержит имя датасета / файла (_ahmed_names) или его последняя
+    компонента — маска glob (* ? [) не из одних звёздочек / точек, подходящая к базовому имени файла ahmed
+    ('fpnet_full1*.pt', '*.pkl'). Голые '**' / '*' (каталоги, как в def find) — не чтение."""
+    import fnmatch                            # локально: импорт наверху сдвинул бы GL_COVERED_CELL (KNOWN_T14)
+    if any(x in v for x in names):
+        return True
+    last = v.rsplit("/", 1)[-1]
+    return (any(ch in last for ch in "*?[") and not set(last) <= set("*?.")
+            and any(fnmatch.fnmatchcase(b, last) for b in base))
+
+
+def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
+    """--pin-ahmed-sha по AST и метаданным: AHMED_SHA_PINS присваивается ровно раз, его литерал = пинам снимка
+    scripts/ahmed_sha.json, AHMED_SHA_PINS_SHA256 = source_sha256 снимка; _ahmed_sha_check определяется и вызывается
+    (с AHMED_SHA_PINS, на верхнем уровне) ровно по разу, в ячейке с def sha256 и после неё; вызов — раньше любого вызова,
+    в строковых литералах которого есть имя датасета или файла ahmed (кроме .py) или маска glob к его файлу
+    (_ahmed_lit_hit; порядок — ячейка, строка, столбец). Метаданные: все пять датасетов ahmed — в dataset_sources (иначе блок упадёт на Kaggle). Ячейка 0:
+    атрибуция AHMED_SHA_ATTR на месте, формулировок AHMED_SHA_ATTR_FORBIDDEN нет. Иначе ValueError."""
+    from prepare_kaggle_ahmedsha import AHMED_SLUGS
+    rel = ahmed_sha_release()
+    want = ahmed_sha_pins(rel)
+    names, base = _ahmed_names()
+    bad, at = [], {"pins": [], "src": [], "def": [], "call": [], "sha256": [], "read": []}
+    for i, c in enumerate(nb["cells"]):
+        if c["cell_type"] != "code":
+            continue
+        tree = ast.parse("".join(c["source"]))
+        for n in ast.walk(tree):
+            pos = (i, getattr(n, "lineno", 0), getattr(n, "col_offset", 0))
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "AHMED_SHA_PINS" for t in n.targets):
+                at["pins"].append(pos)
+                try:
+                    if ast.literal_eval(n.value) != want:
+                        bad.append("литерал AHMED_SHA_PINS ≠ scripts/ahmed_sha.json")
+                except ValueError:
+                    bad.append("AHMED_SHA_PINS — не литерал")
+            elif isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "AHMED_SHA_PINS_SHA256"
+                                                   for t in n.targets):
+                at["src"].append(pos)
+                if not (isinstance(n.value, ast.Constant) and n.value.value == rel["source_sha256"]):
+                    bad.append("AHMED_SHA_PINS_SHA256 ≠ source_sha256 снимка")
+            elif isinstance(n, ast.FunctionDef) and n.name in ("_ahmed_sha_check", "sha256"):
+                at["def" if n.name == "_ahmed_sha_check" else "sha256"].append(pos)
+            elif isinstance(n, ast.Call):
+                if _call_name(n.func) == "_ahmed_sha_check":
+                    at["call"].append(pos)
+                    if not (len(n.args) == 1 and not n.keywords and isinstance(n.args[0], ast.Name)
+                            and n.args[0].id == "AHMED_SHA_PINS"
+                            and any(isinstance(e, ast.Expr) and e.value is n for e in tree.body)):
+                        bad.append("_ahmed_sha_check вызывается не так: нужно _ahmed_sha_check(AHMED_SHA_PINS) на "
+                                   "верхнем уровне ячейки")
+                lits = [a.value for a in ast.walk(n) if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                if any(_ahmed_lit_hit(v, names, base) for v in lits):
+                    at["read"].append(pos)
+    for k, what in (("pins", "AHMED_SHA_PINS присваивается"), ("src", "AHMED_SHA_PINS_SHA256 присваивается"),
+                    ("def", "_ahmed_sha_check определяется"), ("call", "_ahmed_sha_check вызывается")):
+        if len(at[k]) != 1:
+            bad.append(f"{what} {len(at[k])} раз (нужно 1)")
+    if len(at["call"]) == 1:
+        call = at["call"][0]
+        if not any(p[0] == call[0] and p < call for p in at["sha256"]):
+            bad.append("_ahmed_sha_check не после def sha256 своей ячейки")
+        if at["def"] and min(at["def"]) > call:
+            bad.append("_ahmed_sha_check вызывается до определения")
+        first = min(at["read"], default=None)
+        if first is not None and first < call:
+            bad.append(f"файлы ahmed ищутся раньше сверки: {first} < {call}")
+    miss = [s for s in AHMED_SLUGS if s not in meta["dataset_sources"]]
+    if miss:
+        bad.append(f"датасетов ahmed нет в dataset_sources: {miss}")
+    head = "".join(nb["cells"][0]["source"]) if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
+    if AHMED_SHA_ATTR[1] not in head:
+        bad.append("в ячейке 0 нет атрибуции AHMED-SHA (casmi26-training-code, пины)")
+    bad += [f"в ячейке 0 осталось {x!r}" for x in AHMED_SHA_ATTR_FORBIDDEN if x in head]
+    if bad:
+        raise ValueError(f"--pin-ahmed-sha: {bad}")
 
 
 def patch_l0(nb: dict, args) -> list[str]:
@@ -4752,6 +4953,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="с --own-ice: колёса site симулятора — simwheels (по умолчанию: выход кернела "
                          "<user>/casmi-sim-wheels, пины scripts/simwheels_release.json) или iceberg (вариант B без PyPI: "
                          "casmi26-iceberg подключён только ради пяти колёс, sha256 запинены)")
+    ap.add_argument("--pin-ahmed-sha", action="store_true",
+                    help="с --own-ice: в ячейке настройки до первого чтения входов каждый файл пяти датасетов "
+                         "ahmedberatozer сверяется (множество файлов, размер, sha256) с пинами scripts/ahmed_sha.json "
+                         "(кернел <user>/casmi-ahmed-sha, prepare_kaggle_ahmedsha.py); в атрибуции — код обучения "
+                         "casmi26-training-code (docs/icr-design.md §4.4)")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -5008,6 +5214,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error("--own-ice с --pseudo / --bench: не проверялось (дамп и переигровка pseudo_eval сверены с модулем "
                      "ice_fuse обёртки)")
         args.ice_wheels = args.ice_wheels or OWN_ICE_WHEELS[0]
+    if args.pin_ahmed_sha and not args.own_ice:
+        ap.error("--pin-ahmed-sha — только с --own-ice (план c-линии §4: атрибуция и пины ahmed — в версии со своим "
+                 "раннером; без него в атрибуции остаются тексты про обёртки casmi26-iceberg / -glacier)")
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
@@ -5180,6 +5389,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(patch_own_gl(nb, args))
     if args.own_ice:                            # OWN-ICE: после patch_own_gl (якорь run_manifest — строка OWN-GL)
         notes.append(patch_own_ice(nb, args))
+    if args.pin_ahmed_sha:                      # AHMED-SHA: пины всех файлов ahmed в ячейке настройки после def sha256
+        notes.append(patch_pin_ahmed_sha(nb))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -5317,6 +5528,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             attribution = [_subst(attribution[0], [OWN_GL_ATTR])]
         if args.own_ice:                        # OWN-ICE: текст OWN-GL → оба раннера свои; чекпойнты — наши экспорты
             attribution = [_subst(attribution[0], [OWN_ICE_ATTR[args.ice_wheels], OWN_ICE_ATTR_CKPT])]
+        if args.pin_ahmed_sha:                  # AHMED-SHA: код обучения ahmed (compliance §1) и пины его файлов
+            attribution = [_subst(attribution[0], [AHMED_SHA_ATTR])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -5392,6 +5605,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             raise ValueError(f"--own-gl-ckpt: {OWN_CKPT_DROP} всё ещё в dataset_sources")
     if args.own_ice:                            # обёртка casmi26-iceberg не подключается (вариант B — только колёса)
         check_own_ice(nb, meta, args.ice_wheels)
+    if args.pin_ahmed_sha:                      # все файлы ahmed сверяются до первого чтения; атрибуция на месте
+        check_pin_ahmed_sha(nb, meta)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -5434,6 +5649,7 @@ def main(argv: list[str] | None = None) -> None:
           + ("; GLACIER — свой раннер casmi-glr и свой экспорт чекпойнта" if args.own_gl else "")
           + (f"; ICEBERG — свой раннер casmi-icr и свой экспорт чекпойнтов, колёса: {args.ice_wheels}"
              if args.own_ice else "")
+          + ("; пины sha256 всех файлов ahmed (scripts/ahmed_sha.json)" if args.pin_ahmed_sha else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 

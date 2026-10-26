@@ -48,7 +48,7 @@ F-ice-1…F-ice-7 и поведенческого ревью SR-1…SR-13 (по�
 - отчёт B, заметки taskc/taskD, `docs/own-glacier-runner.md`, критики К1/К2 (в них есть строки обёртки);
 - `tests/test_prepare_e006.py:874-1000` (`GL_FUSE_REF`, `ICE_RERANK_REF`);
 - `scripts/prepare_kaggle_bcsim.py:814-870` (`FAKE_FUSE`);
-- `scripts/prepare_kaggle_e006.py`: присваивание `GL_COVERED_CELL` и 3 строки за ним (К2-H2; сейчас 2098-2161, на
+- `scripts/prepare_kaggle_e006.py`: присваивание `GL_COVERED_CELL` и 3 строки за ним (К2-H2; сейчас 2100-2163, на
   fae82f6 — 2097-2160; границы по AST, `tests/test_cleanroom_scan.py`) — до выполнения T14;
 - любые файлы casmi26-iceberg, кроме колёс.
 

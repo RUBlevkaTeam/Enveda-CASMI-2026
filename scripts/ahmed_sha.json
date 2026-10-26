@@ -1,0 +1,429 @@
+{
+ "bytes": 11191964072,
+ "datasets": {
+  "ahmedberatozer/casmi26-fpnet-full1": {
+   "bytes": 198791233,
+   "files": {
+    "fpnet_full1.pt": {
+     "bytes": 198791233,
+     "sha256": "d13a3611e499d7783c4a6fce5b04363eb297dcf70f2d7d00bb66f9ff1f547123"
+    }
+   },
+   "n_files": 1,
+   "seconds": 1.4
+  },
+  "ahmedberatozer/casmi26-pubchem-tier": {
+   "bytes": 7214128278,
+   "files": {
+    "pc_mass.npy": {
+     "bytes": 847004040,
+     "sha256": "e0d7b6d7f5640c1709ec52b235ee7e7ec4615efcb2e5cb80b7886d7d261f6d94"
+    },
+    "pc_off.npy": {
+     "bytes": 847004048,
+     "sha256": "0aa81667eccdeeea3f521d621100a597104014504a6f19ad292401da03460392"
+    },
+    "pc_smiles.npy": {
+     "bytes": 5520120190,
+     "sha256": "7a888630a74c1f84027dacf4dec804798d2bc18a40043eb901eca6f0b959f34e"
+    }
+   },
+   "n_files": 3,
+   "seconds": 45.5
+  },
+  "ahmedberatozer/casmi26-v2-pool": {
+   "bytes": 1684590501,
+   "files": {
+    "fp_bits.npy": {
+     "bytes": 41032,
+     "sha256": "c3869e86449d6fed6e79e9655f8a7d35bd55c3138ecddfc1dae5072627e78677"
+    },
+    "pool_fp.npy": {
+     "bytes": 908986707,
+     "sha256": "f02d91eeb4e2be5687ce678c199aa09a3acda1e821478372fc23fd1c7edf55e8"
+    },
+    "pool_frag_mass.npy": {
+     "bytes": 357116708,
+     "sha256": "9afbdc02856b287e06e6c9f61a9f0032b2dd53b20557942c1d00542d9c490ffc"
+    },
+    "pool_frag_off.npy": {
+     "bytes": 5685744,
+     "sha256": "354015a6eab8b6762f9124384e959d606e961c35b999d1b088153d69538765e7"
+    },
+    "pool_meta.parquet": {
+     "bytes": 36692358,
+     "sha256": "82b8c40315611289b9a4004b3af18d6d3402b3cd5baa4ee5723da07b7e2f6bb0"
+    },
+    "train_fp_sel.npy": {
+     "bytes": 352761118,
+     "sha256": "0e6ddfbfb188b6cffb9f1b0ad9c7ba268ef709ce60b2711d05f98096cd772a8d"
+    },
+    "train_structs.parquet": {
+     "bytes": 23306834,
+     "sha256": "f20aa1cac23af42e430a6633707fda34e48dea97114bdc3e443897f692df3656"
+    }
+   },
+   "n_files": 7,
+   "seconds": 11.1
+  },
+  "ahmedberatozer/casmi26-v3-models": {
+   "bytes": 411860921,
+   "files": {
+    "code/casmi/__init__.py": {
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "code/casmi/build.py": {
+     "bytes": 4979,
+     "sha256": "86776c14e237dc64dbf965d9bc200cc670dc7226bf946938380729d7e80c56f8"
+    },
+    "code/casmi/chem.py": {
+     "bytes": 12328,
+     "sha256": "99474f23d8a67040b0c0f8c70e73592a6f7f656f50103e350ca473451e2169f1"
+    },
+    "code/casmi/derive.py": {
+     "bytes": 6929,
+     "sha256": "7c1e8c3afb4c17a3ae58fbc6c36fd4cfc552da97b9129c9b46cca3cdc6ee4892"
+    },
+    "code/casmi/engine.py": {
+     "bytes": 26449,
+     "sha256": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27"
+    },
+    "code/casmi/fpnet.py": {
+     "bytes": 9551,
+     "sha256": "0ea6e372d1f045a877d350234c2ccf5d93fdd98cb23bd4c22376bf7e99547608"
+    },
+    "code/casmi/frag.py": {
+     "bytes": 11172,
+     "sha256": "809f5582494cee4cf6dcace4b04699b8427e81022b78d42162cc0239a57773de"
+    },
+    "code/casmi/graphs.py": {
+     "bytes": 2850,
+     "sha256": "8dcbe16bbf3b34b7a08866234eb9abf2de713d21c93c653e7156e94e9debcd55"
+    },
+    "code/casmi/library.py": {
+     "bytes": 7577,
+     "sha256": "21ee24dee9f39123da518fb17802a394e6dc46b147d5dbdf276210b60185f831"
+    },
+    "code/casmi/pool.py": {
+     "bytes": 2370,
+     "sha256": "279444f6c03834adbbfc0fad321e24187585d7cd5afdc363eff083dc263a0286"
+    },
+    "code/casmi/ranker.py": {
+     "bytes": 4189,
+     "sha256": "a7ee491b5a3d3decb3887afe3931adb10c11964468fb204e8c27b42757424fe4"
+    },
+    "code/casmi/spectra.py": {
+     "bytes": 10057,
+     "sha256": "e2481761cdfb2515e8a945751f85f6b9e885680a8e974d7ac35c78bbf279ae74"
+    },
+    "code/casmi/structs.py": {
+     "bytes": 2791,
+     "sha256": "2c70df89e8f96b3e716651fe8815d0a05af3ad26e2b448e552ea53c26ede334a"
+    },
+    "code/casmi/traindata.py": {
+     "bytes": 9425,
+     "sha256": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc"
+    },
+    "code/casmi/xenc.py": {
+     "bytes": 6938,
+     "sha256": "89fbb470e6fc085f7363bf79e4517c06d43eed3c1df197b7f374b65dacdb7310"
+    },
+    "fpnet_0.pt": {
+     "bytes": 198790165,
+     "sha256": "edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a"
+    },
+    "fpnet_1.pt": {
+     "bytes": 198790165,
+     "sha256": "6f60a22b3c3b21aa48d47328bb9523bdf07cc004bfb72966e0f9713507c24f2e"
+    },
+    "ranker_0.pkl": {
+     "bytes": 14162986,
+     "sha256": "b7d5e5bf7a70b35526a78a999def236c795ae1f114e4e360728f1cea068e8e68"
+    }
+   },
+   "n_files": 18,
+   "seconds": 4.3
+  },
+  "ahmedberatozer/casmi26-v4b-models": {
+   "bytes": 1682593139,
+   "files": {
+    "LICENSE-NOTICE.txt": {
+     "bytes": 1363,
+     "sha256": "b9c26d77338c03cb4387ae61bf4f6524eb77ee59c8530bc9f8d33a742a913a3b"
+    },
+    "MANIFEST.json": {
+     "bytes": 9209,
+     "sha256": "e64b960037769971e146a35932e29ed3f042de1716e4dbe281ebd84a7cfc3b6a"
+    },
+    "code/casmi/__init__.py": {
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "code/casmi/build.py": {
+     "bytes": 4979,
+     "sha256": "86776c14e237dc64dbf965d9bc200cc670dc7226bf946938380729d7e80c56f8"
+    },
+    "code/casmi/chem.py": {
+     "bytes": 12328,
+     "sha256": "99474f23d8a67040b0c0f8c70e73592a6f7f656f50103e350ca473451e2169f1"
+    },
+    "code/casmi/derive.py": {
+     "bytes": 6929,
+     "sha256": "7c1e8c3afb4c17a3ae58fbc6c36fd4cfc552da97b9129c9b46cca3cdc6ee4892"
+    },
+    "code/casmi/dreams_model.py": {
+     "bytes": 32798,
+     "sha256": "5c09c3d22e8d2c09678b796cb1d57a449442437847e094f49f6ed2619a73a83c"
+    },
+    "code/casmi/engine.py": {
+     "bytes": 26449,
+     "sha256": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27"
+    },
+    "code/casmi/fpnet.py": {
+     "bytes": 9551,
+     "sha256": "0ea6e372d1f045a877d350234c2ccf5d93fdd98cb23bd4c22376bf7e99547608"
+    },
+    "code/casmi/fpnet6.py": {
+     "bytes": 14661,
+     "sha256": "32542bb0039b2d24d9911030559f13221e630cef7df0d10c7d65f54424da2633"
+    },
+    "code/casmi/frag.py": {
+     "bytes": 11172,
+     "sha256": "809f5582494cee4cf6dcace4b04699b8427e81022b78d42162cc0239a57773de"
+    },
+    "code/casmi/graphs.py": {
+     "bytes": 2850,
+     "sha256": "8dcbe16bbf3b34b7a08866234eb9abf2de713d21c93c653e7156e94e9debcd55"
+    },
+    "code/casmi/library.py": {
+     "bytes": 7577,
+     "sha256": "21ee24dee9f39123da518fb17802a394e6dc46b147d5dbdf276210b60185f831"
+    },
+    "code/casmi/pool.py": {
+     "bytes": 2370,
+     "sha256": "279444f6c03834adbbfc0fad321e24187585d7cd5afdc363eff083dc263a0286"
+    },
+    "code/casmi/ranker.py": {
+     "bytes": 4189,
+     "sha256": "a7ee491b5a3d3decb3887afe3931adb10c11964468fb204e8c27b42757424fe4"
+    },
+    "code/casmi/spectra.py": {
+     "bytes": 10057,
+     "sha256": "e2481761cdfb2515e8a945751f85f6b9e885680a8e974d7ac35c78bbf279ae74"
+    },
+    "code/casmi/structs.py": {
+     "bytes": 2791,
+     "sha256": "2c70df89e8f96b3e716651fe8815d0a05af3ad26e2b448e552ea53c26ede334a"
+    },
+    "code/casmi/traindata.py": {
+     "bytes": 9425,
+     "sha256": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc"
+    },
+    "code/casmi/xenc.py": {
+     "bytes": 6938,
+     "sha256": "89fbb470e6fc085f7363bf79e4517c06d43eed3c1df197b7f374b65dacdb7310"
+    },
+    "code/fe_v4/chemfeat.py": {
+     "bytes": 6158,
+     "sha256": "8fedf317042f989b1569ca65c0d6d87a0387f9fc9934504420a95d8d973f8746"
+    },
+    "code/fe_v4/ctxlib.py": {
+     "bytes": 20737,
+     "sha256": "c050e4b0ac937a7d65fa14ac55c6904e2232cb077830a20b653ac6df22922943"
+    },
+    "code/fe_v4/derive6.py": {
+     "bytes": 8635,
+     "sha256": "0e4b436d6b978b2e2e1af8767d6b3c32a6b1fc0e4b64960d5eeeaa8885ddf68a"
+    },
+    "code/fe_v4/fams/__init__.py": {
+     "bytes": 0,
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "code/fe_v4/fams/analog_struct.py": {
+     "bytes": 30583,
+     "sha256": "2311219220c65bc83c2cd447a8cdb07db27a984124f6c88d687494556e7337b6"
+    },
+    "code/fe_v4/fams/derivation.py": {
+     "bytes": 29276,
+     "sha256": "eb9aa474bef8e1d067cadccec0101042878ebb5aedf50d1168dc9dfd884dceae"
+    },
+    "code/fe_v4/fams/frag2.py": {
+     "bytes": 29368,
+     "sha256": "bf17577ef673f8ab0121caa1c9335dc1e827e2f1eb44b3bbde0b0c0cbe858e6c"
+    },
+    "code/fe_v4/fams/fragnet.py": {
+     "bytes": 46806,
+     "sha256": "d0952d34d227013b8486eff36c30a4233f491d2e32c3f816b9d000c493b7234e"
+    },
+    "code/fe_v4/fams/model_views.py": {
+     "bytes": 3492,
+     "sha256": "aa964b12265bb70144d2d653b600a7f1a4972829032274bab76ea9e39afd7e79"
+    },
+    "code/fe_v4/fragcaps.py": {
+     "bytes": 6766,
+     "sha256": "ba6280f9a46ca28cd72b8a7a0324724a73fd0c67a13acdd82a8193ac30d17a83"
+    },
+    "code/fe_v4/hooks_v1.py": {
+     "bytes": 4338,
+     "sha256": "d0cb1e37566a54bbb3082ccd29579ac47fc2526c5d64ef073dc0e628ee5657e8"
+    },
+    "code/fe_v4/res/analog_struct/pool_coresmi_buf.npy": {
+     "bytes": 19703633,
+     "sha256": "c0b2ce3ff292cae239fbb1f1670f345462dbab31e920b17d2e52bef9f9e5fc53"
+    },
+    "code/fe_v4/res/analog_struct/pool_coresmi_off.npy": {
+     "bytes": 5685744,
+     "sha256": "570664567fb313291f46e30aecfd9e82e8526eadde651cb2dbb98ead8d2220d5"
+    },
+    "code/fe_v4/res/analog_struct/pool_elsmi_buf.npy": {
+     "bytes": 35033614,
+     "sha256": "f54697041c9f384a617bbfaca0d5ad0ff68f48df7b472c38d62b44a44c15c6e9"
+    },
+    "code/fe_v4/res/analog_struct/pool_elsmi_off.npy": {
+     "bytes": 5685744,
+     "sha256": "4624def96688547f5edf7fa347cf9498ff0ac80a9fb669dd53d4bfc20212602e"
+    },
+    "code/fe_v4/res/analog_struct/pool_fvec.npy": {
+     "bytes": 14214148,
+     "sha256": "8eebe4be5c87aa87a498fb998ce013cdc0d0f9aa251d6184ec22f7aad755e07b"
+    },
+    "code/fe_v4/res/analog_struct/pool_hash.npy": {
+     "bytes": 45484992,
+     "sha256": "9835d50a54a5ac4b568d2fd5e1221455af86b12cd048df8eef27b6ae4848fa68"
+    },
+    "code/fe_v4/res/analog_struct/pool_num.npy": {
+     "bytes": 11371344,
+     "sha256": "08f8831f7abada09392570fc27af1fd625a23dd2391ddca65bcb88b3cb2c7430"
+    },
+    "code/fe_v4/res/analog_struct/train_coresmi_buf.npy": {
+     "bytes": 6940196,
+     "sha256": "5352fdcbea2bc09be258cb4047644491919dd289d28422eb51d8f3fdea3a864e"
+    },
+    "code/fe_v4/res/analog_struct/train_coresmi_off.npy": {
+     "bytes": 2206616,
+     "sha256": "7f72b42397cb1198521cf09caa72ac4c2788544ba2673e8447cc12fbd6d8aece"
+    },
+    "code/fe_v4/res/analog_struct/train_elsmi_buf.npy": {
+     "bytes": 10880676,
+     "sha256": "9f2b3d602cb5ada97d86a10790f30bb7c070b6c990dfe7c099551cd60ee79d87"
+    },
+    "code/fe_v4/res/analog_struct/train_elsmi_off.npy": {
+     "bytes": 2206616,
+     "sha256": "4d84e388a066c85d3496b16f670ed2b39e3a297c8490d2625dd80e0a0f547854"
+    },
+    "code/fe_v4/res/analog_struct/train_fvec.npy": {
+     "bytes": 5516328,
+     "sha256": "f30560e0d23e04a3d9e23828a49ef0b9f08977789e41fb00005835d3d970cca2"
+    },
+    "code/fe_v4/res/analog_struct/train_hash.npy": {
+     "bytes": 17651968,
+     "sha256": "cf5c28edcf09e0a7a76df1b44db6a4638a42ca826ddacd9b2f2f8429a6293dc7"
+    },
+    "code/fe_v4/res/analog_struct/train_num.npy": {
+     "bytes": 4413088,
+     "sha256": "7267bb0bdc9e4d698328c4430f1cac2afd6e37a549ef597ee2eafb922f16997b"
+    },
+    "code/fe_v4/res/derivation/parity_fixture.pkl": {
+     "bytes": 98158,
+     "sha256": "bc12af267cbcd05942da8903d9058d20cc23d96c91233967d4a20102fe785176"
+    },
+    "code/fe_v4/res/derivation/prior_tables.pkl": {
+     "bytes": 20738118,
+     "sha256": "217905818dd187da47cb458a60aeae2a5f2b0139904b4e320f70e41a9bd74c90"
+    },
+    "code/fe_v4/res/frag2/caps.txt": {
+     "bytes": 149,
+     "sha256": "0ebe04b72563f828e4a6391bea393fdeb37777f87fc4c24aa408e41ea3d2ced2"
+    },
+    "code/fe_v4/res/frag2/pool_cap.npy": {
+     "bytes": 15635550,
+     "sha256": "6be43a73f773e50decde505a10e23a3114f09bdc2005fe9c51cc87bf0d851dbe"
+    },
+    "code/fe_v4/res/frag2/pool_f1_mass.npy": {
+     "bytes": 62531984,
+     "sha256": "0fab0a2076b997dd7ff579f2d7e2e54baededb9025b7a1b9fb0bbc3cda4d3272"
+    },
+    "code/fe_v4/res/frag2/pool_f1_off.npy": {
+     "bytes": 5685744,
+     "sha256": "de25d731fd3fb09319538949e07c34135a3671ac7bd48dd2dbf9eece08a3121d"
+    },
+    "code/fe_v4/res/fragnet/countsA.npz": {
+     "bytes": 1568346,
+     "sha256": "42f37e29b933552175b91e732d9bbbcb08c54bea849976dd55858bc115701f10"
+    },
+    "code/fe_v4/res/fragnet/featB.npz": {
+     "bytes": 131473600,
+     "sha256": "cbf40d3f16e2748dfaf71033bb87ae5bbb18957b7c76c16e8574caecc05bb33f"
+    },
+    "code/fe_v4/res/fragnet/rec_aoff.npy": {
+     "bytes": 5685744,
+     "sha256": "9aadeb10c9629498e20679aa24fc403b1e1e2b3b76dd9799ffc9c4c7d0c1187b"
+    },
+    "code/fe_v4/res/fragnet/rec_atom.npy": {
+     "bytes": 66704036,
+     "sha256": "4b33b9c3457cdacd0af9913e4bfbc82e30d5f6cddf7041012a81dd448b2b5ce1"
+    },
+    "code/fe_v4/res/fragnet/rec_boff.npy": {
+     "bytes": 5685744,
+     "sha256": "0d15c8c4072a3bdd23637edeb24843f6adbf9d9dd270adc8fdf82c00436d91da"
+    },
+    "code/fe_v4/res/fragnet/rec_bond.npy": {
+     "bytes": 71602625,
+     "sha256": "ca1caa5d1c8a2dc3dfcca0031cba402b99e9546c5fb85aaee21a6f7ea1eb901b"
+    },
+    "code/fe_v4/res/fragnet/rec_ok.npy": {
+     "bytes": 710829,
+     "sha256": "efa48d27dbc1ee7b512b8b376076bd6a6c544c5b86013166e6a52c352b451c68"
+    },
+    "code/fe_v4/res/fragnet/sets.pkl": {
+     "bytes": 9343635,
+     "sha256": "922fafcbb454509f1397de6da7bafb19d46edb43520f54405abdbc994c760551"
+    },
+    "code/fe_v4/res/fragnet/stageA.npz": {
+     "bytes": 268385,
+     "sha256": "3a501ecbfae647d86d7fda87605eda2d573475201b2482ca02a130aa2a3d7a68"
+    },
+    "code/fe_v4/res/fragnet/stageB.txt": {
+     "bytes": 544829,
+     "sha256": "6916c25c6f32fdea4a20f5c0b4b5cf45a3f6bbbfa625552195a7909e8ae8685b"
+    },
+    "code/fe_v4/v1engine.py": {
+     "bytes": 8391,
+     "sha256": "9074546910ba850a98bb95afe531669c62a26c15ab8b6bf9d6b6020c77ea0e8a"
+    },
+    "fe_A.pt": {
+     "bytes": 198790165,
+     "sha256": "edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a"
+    },
+    "fe_B.pt": {
+     "bytes": 198790165,
+     "sha256": "6f60a22b3c3b21aa48d47328bb9523bdf07cc004bfb72966e0f9713507c24f2e"
+    },
+    "fe_D.pt": {
+     "bytes": 486278727,
+     "sha256": "8ae5bee2c978f4f01ea7cfe29b514cd3e9112006ab51aa8b13f20e26e9365362"
+    },
+    "fpnet_0.pt": {
+     "bytes": 198790165,
+     "sha256": "edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a"
+    },
+    "ranker_v4b.pkl": {
+     "bytes": 14301548,
+     "sha256": "6172e926fb2de244f0b9189ed54e1ed8a15e76d166592b724129a4d6a34931da"
+    }
+   },
+   "n_files": 66,
+   "seconds": 16.3
+  }
+ },
+ "format": 1,
+ "gate_s": 120.0,
+ "kernel": "kratosyan/casmi-ahmed-sha",
+ "kernel_version": 1,
+ "log_checked": true,
+ "n_files": 95,
+ "seconds_total": 78.6,
+ "source": "ahmed_sha.json",
+ "source_sha256": "fc6fd76abdc7550d9cf4418aa0ed5496b4fc15a9a0d9cf49af358ddfb22452b0"
+}

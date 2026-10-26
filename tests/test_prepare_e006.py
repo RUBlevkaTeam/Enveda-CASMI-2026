@@ -5648,8 +5648,9 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              # c16g (25.10, LB) — историческая: casmi-glr bb9e5e79… + чекпойнт casmi26-glacier; сборщик её больше не воспроизводит
              "c16h": (C12A + N1 + ["--pc-cand-gate", "--own-gl"], "e006_c16h_kernel", "casmi26-e006-c16h"),
              # c16i = c16h + --own-ice (WP11, docs/icr-design.md §4.5): свой раннер ICEBERG casmi-icr, колёса site —
-             # выход кернела casmi-sim-wheels
-             "c16i": (C12A + N1 + ["--pc-cand-gate", "--own-gl", "--own-ice"], "e006_c16i_kernel", "casmi26-e006-c16i")}
+             # выход кернела casmi-sim-wheels; + --pin-ahmed-sha (§4.4, T15): пины sha256 всех файлов ahmed
+             "c16i": (C12A + N1 + ["--pc-cand-gate", "--own-gl", "--own-ice", "--pin-ahmed-sha"], "e006_c16i_kernel",
+                      "casmi26-e006-c16i")}
 
 
 @needs_src
@@ -6174,7 +6175,8 @@ def c16hi():
     if SRC is None or N1_SRC is None:
         pytest.skip("нет скачанного E006 или ahmedberatozer v15")
     return {"h": _build(C16H), "i": _build(C16H + ["--own-ice"]),
-            "b": _build(C16H + ["--own-ice", "--ice-wheels", "iceberg"])}
+            "b": _build(C16H + ["--own-ice", "--ice-wheels", "iceberg"]),
+            "p": _build(C16H + ["--own-ice", "--pin-ahmed-sha"])}
 
 
 def _srcs(nb):
@@ -6503,3 +6505,220 @@ def test_own_ice_block_on_icr_dataset(tmp_path):
         sys.modules.pop("icr_fuse", None)
         if saved is not None:
             sys.modules["icr_fuse"] = saved
+
+
+
+# ---- --pin-ahmed-sha (WP11 T15, docs/icr-design.md §4.4; план c-линии §4): пины sha256 всех файлов ahmed ---------------
+AHMED_SHA_JSON = config.PROJECT_ROOT / "scripts" / "ahmed_sha.json"
+
+
+def _json_pins():
+    """Пины прямо из scripts/ahmed_sha.json (без функций сборщика): {датасет: {файл: (байт, sha256)}}, sha источника."""
+    rel = json.loads(AHMED_SHA_JSON.read_text())
+    return ({s: {r: (v["bytes"], v["sha256"]) for r, v in d["files"].items()} for s, d in rel["datasets"].items()},
+            rel["source_sha256"])
+
+
+def _assigned(src, name):
+    for n in ast.walk(ast.parse(src)):
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+            return ast.literal_eval(n.value)
+    raise KeyError(name)
+
+
+def _pin_block(src, nb_cell):
+    """Ячейка c8 после вставки = ячейка без флага + блок AHMED-SHA сразу после def sha256 (перед POP_LAM)."""
+    return nb_cell.replace(pk.AHMED_SHA_AT, pk.AHMED_SHA_AT.replace("POP_LAM", src + "POP_LAM", 1))
+
+
+def test_pin_ahmed_sha_diff_vs_c16h(c16hi):
+    """c16i (--own-ice --pin-ahmed-sha): от c16h по-прежнему только яч. {0, 8, 25, 27}; от c16i без флага — только яч. 0
+    (заметка + атрибуция через _subst) и яч. 8 (блок AHMED-SHA сразу после def sha256, до первого find по входам);
+    метаданные — как у c16i без флага (dataset_sources не меняются, все пять датасетов ahmed в них); пины ноутбука =
+    scripts/ahmed_sha.json; check_pin_ahmed_sha проходит на c16i и падает без флага."""
+    (h, mh), (i, mi), (p, mp) = c16hi["h"], c16hi["i"], c16hi["p"]
+    sh, si, sp = _srcs(h), _srcs(i), _srcs(p)
+    assert len(sh) == len(si) == len(sp)
+    assert [k for k, (x, y) in enumerate(zip(sh, sp)) if x != y] == [0, 8, 25, 27]
+    assert [k for k, (x, y) in enumerate(zip(si, sp)) if x != y] == [0, 8]
+    assert sp[8] == _pin_block(pk.ahmed_sha_block(), si[8])
+    note = pk.OWN_ICE_NOTE["simwheels"] + "; "
+    assert sp[0] == pk._subst(si[0].replace(note, note + pk.AHMED_SHA_NOTE + "; "), [pk.AHMED_SHA_ATTR])
+    assert mp == mi
+    pins, src = _json_pins()
+    assert _assigned(sp[8], "AHMED_SHA_PINS") == pins and _assigned(sp[8], "AHMED_SHA_PINS_SHA256") == src
+    assert set(pins) <= set(mp["dataset_sources"]) and len(pins) == 5
+    assert sum(len(f) for f in pins.values()) == json.loads(AHMED_SHA_JSON.read_text())["n_files"]
+    c8 = sp[8]
+    assert c8.index("def sha256(") < c8.index("# AHMED-SHA") < c8.index("_ahmed_sha_check(AHMED_SHA_PINS)\n") < min(
+        c8.index(x) for x in ("find('pc_lsid.npy')", "find('casmi26-v4b-models", "find('pc_smiles.npy')",
+                              "find('pool_meta.parquet')", "os.path.join(V4MOD, 'MANIFEST.json')"))
+    for x in ("casmi26-training-code", "MIT, published 2026-10-19", "casmi-ahmed-sha", "COCONUT (CC0)"):
+        assert x in sp[0], x
+    for x in ("tensor equality", "being verified", "COCONUT (CC BY", "fully reproducible"):
+        assert x not in sp[0], x
+    pk.check_pin_ahmed_sha(p, mp)
+    with pytest.raises(ValueError, match="--pin-ahmed-sha"):
+        pk.check_pin_ahmed_sha(i, mi)
+
+
+def test_pin_ahmed_sha_no_name_errors(c16hi):
+    """Имена блока AHMED-SHA (os, glob, time, sha256 ячейки настройки) определены до использования."""
+    assert _name_errors(_code(c16hi["p"][0])) == _name_errors(_code(c16hi["h"][0]))
+
+
+def test_pin_ahmed_sha_flags(capsys):
+    """--pin-ahmed-sha — только с --own-ice; по умолчанию выключен."""
+    with pytest.raises(SystemExit):
+        _pa(["--pin-ahmed-sha"])
+    assert "только с --own-ice" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _pa(["--own-gl", "--pin-ahmed-sha"])
+    assert "только с --own-ice" in capsys.readouterr().err
+    assert _pa([]).pin_ahmed_sha is False and _pa(["--own-gl", "--own-ice", "--pin-ahmed-sha"]).pin_ahmed_sha is True
+
+
+def _fake_ahmed(root, layout):
+    """Фальшивые пять датасетов ahmed (с подпапкой у v4b) в раскладке layout: 'datasets' — <root>/datasets/<owner>/<slug>,
+    'flat' — <root>/<slug>; только поиск: 'owner' — <root>/ds2/<owner>/<slug>, 'nested' — <root>/x/<slug>. Рядом — приор
+    dmitriigluzdov в той же раскладке с вложенной копией casmi26-pubchem-tier/pc_*.npy (как на Kaggle; не пинуется).
+    → снимок формы scripts/ahmed_sha.json."""
+    from prepare_kaggle_ahmedsha import AHMED_SLUGS, PRIOR_SLUG
+    place = lambda owner, name: {"datasets": root / "datasets" / owner / name, "flat": root / name,  # noqa: E731
+                                 "owner": root / "ds2" / owner / name, "nested": root / "x" / name}[layout]
+    prior = place(*PRIOR_SLUG.split("/")) / "casmi26-pubchem-tier"
+    prior.mkdir(parents=True)
+    (prior / "pc_smiles.npy").write_bytes(b"dmitrii copy")
+    ds = {}
+    for k, slug in enumerate(AHMED_SLUGS):
+        owner, name = slug.split("/")
+        d = place(owner, name)
+        files = {"w.bin": bytes(range(k + 3)) * 1000, "code/casmi/engine.py": f"# {name}\n".encode()}
+        if k == 4:
+            files["MANIFEST.json"] = b"{}"
+        out = {}
+        for r, b in files.items():
+            (d / r).parent.mkdir(parents=True, exist_ok=True)
+            (d / r).write_bytes(b)
+            out[r] = {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)}
+        ds[slug] = {"files": out, "n_files": len(out), "bytes": sum(v["bytes"] for v in out.values()), "seconds": 0.1}
+    return {"kernel": "kratosyan/casmi-ahmed-sha", "kernel_version": 1, "source_sha256": "f" * 64, "datasets": ds}
+
+
+def _run_pin_block(rel, inp):
+    def sha256(path, n=1 << 10):                      # чанками, как sha256 ячейки настройки
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(n), b""):
+                h.update(b)
+        return h.hexdigest()
+    src = pk.ahmed_sha_block(rel)
+    assert src.count("AHMED_SHA_INPUT = '/kaggle/input'\n") == 1
+    src = src.replace("AHMED_SHA_INPUT = '/kaggle/input'\n", f"AHMED_SHA_INPUT = {str(inp)!r}\n")
+    g = {"os": os, "glob": glob, "time": time, "sha256": sha256}
+    exec(compile(src, "c8", "exec"), g)
+    return g
+
+
+@pytest.mark.parametrize("layout", ["datasets", "flat", "owner", "nested"])
+def test_pin_ahmed_sha_block_runs(tmp_path, capsys, layout):
+    """Блок AHMED-SHA на фальшивых деревьях (обе раскладки монтирования Kaggle и поиск; вложенная копия pubchem-tier у
+    приора dmitrii — не второй корень): OK-путь печатает
+    «AHMED-SHA OK: N files, B bytes, T s (pins <12>)»; лишний файл, недостающий файл, неверный sha256 (тот же размер),
+    неверный размер, датасет не смонтирован — RuntimeError со списком."""
+    inp = tmp_path / "input"
+    rel = _fake_ahmed(inp, layout)
+    _run_pin_block(rel, inp)
+    n = sum(d["n_files"] for d in rel["datasets"].values())
+    b = sum(d["bytes"] for d in rel["datasets"].values())
+    out = capsys.readouterr().out
+    assert re.search(rf"^AHMED-SHA OK: {n} files, {b} bytes, \d+\.\d s \(pins {'f' * 12}\)$", out, re.M), out
+    root = next(p for p in inp.rglob("casmi26-v4b-models") if p.is_dir())
+    (root / "code" / "extra.py").write_text("x")                                           # лишний файл
+    with pytest.raises(RuntimeError, match=r"code/extra\.py: not pinned"):
+        _run_pin_block(rel, inp)
+    (root / "code" / "extra.py").unlink()
+    data = (root / "MANIFEST.json").read_bytes()
+    (root / "MANIFEST.json").unlink()                                                     # недостающий файл
+    with pytest.raises(RuntimeError, match=r"MANIFEST\.json: missing"):
+        _run_pin_block(rel, inp)
+    (root / "MANIFEST.json").write_bytes(b"[]")                                           # тот же размер, другой sha
+    with pytest.raises(RuntimeError, match=r"MANIFEST\.json: sha256 differs"):
+        _run_pin_block(rel, inp)
+    (root / "MANIFEST.json").write_bytes(b"{} ")                                          # другой размер
+    with pytest.raises(RuntimeError, match=r"MANIFEST\.json: 3 bytes, pinned 2"):
+        _run_pin_block(rel, inp)
+    (root / "MANIFEST.json").write_bytes(data)
+    _run_pin_block(rel, inp)
+    full1 = next(p for p in inp.rglob("casmi26-fpnet-full1") if p.is_dir())
+    full1.rename(full1.with_name("unmounted"))                                          # не смонтирован
+    with pytest.raises(RuntimeError, match="casmi26-fpnet-full1: 0 dataset roots"):
+        _run_pin_block(rel, inp)
+    full1.with_name("unmounted").rename(full1)
+    if layout in ("owner", "nested"):                                                    # поиск: два равных корня
+        (inp / "y" / "casmi26-fpnet-full1").mkdir(parents=True)
+        if layout == "owner":
+            (inp / "ds3" / "ahmedberatozer" / "casmi26-fpnet-full1").mkdir(parents=True)
+        with pytest.raises(RuntimeError, match="casmi26-fpnet-full1: 2 dataset roots"):
+            _run_pin_block(rel, inp)
+    with pytest.raises(RuntimeError, match="AHMED-SHA"):                                 # настоящие пины ≠ фальшивым
+        _run_pin_block(None, inp)
+
+
+def _pin_nb(before="", after="x = find('casmi26-v4b-models/**/MANIFEST.json')\n", head=None, block=None):
+    """Минимальный ноутбук: ячейка 0 с атрибуцией, ячейка настройки (def sha256, [before], блок, after)."""
+    cell = lambda s: {"cell_type": "code", "source": [s]}  # noqa: E731
+    from prepare_kaggle_ahmedsha import AHMED_SLUGS
+    head = pk.AHMED_SHA_ATTR[1] if head is None else head
+    block = pk.ahmed_sha_block() if block is None else block
+    nb = {"cells": [{"cell_type": "markdown", "source": [head]},
+                    cell("def sha256(path):\n    return ''\n" + before + block + after)]}
+    return nb, {"dataset_sources": list(AHMED_SLUGS) + ["kratosyan/casmi-icr"]}
+
+
+def test_check_pin_ahmed_sha_ast():
+    """check_pin_ahmed_sha: пины = снимку, одна сверка на верхнем уровне после def sha256 и до первого поиска файлов ahmed,
+    датасеты в метаданных, атрибуция в ячейке 0 без сведённых формулировок."""
+    pk.check_pin_ahmed_sha(*_pin_nb())
+    pk.check_pin_ahmed_sha(*_pin_nb(before="y = find('pc_lsid.npy')\n"))          # dmitriigluzdov — не ahmed
+    pk.check_pin_ahmed_sha(*_pin_nb(before="y = glob.glob('/kaggle/input/**/rdkit-*.whl', recursive=True)\n"))
+    pk.check_pin_ahmed_sha(*_pin_nb(before="y = glob.glob(f'/kaggle/input/**/{p}', recursive=True)\n"))  # как def find
+    blk = pk.ahmed_sha_block()
+    sha0 = _json_pins()[0]["ahmedberatozer/casmi26-fpnet-full1"]["fpnet_full1.pt"][1]
+    for kw, match in ((dict(before="y = find('pc_smiles.npy')\n"), "раньше сверки"),
+                      (dict(before="y = os.path.dirname(find('casmi26-v3-models/**/ranker_0.pkl'))\n"), "раньше сверки"),
+                      (dict(before="y = find('stageA.npz')\n"), "раньше сверки"),          # вес под code/
+                      (dict(before="y = np.load(find('prior_tables.pkl'))\n"), "раньше сверки"),
+                      (dict(before="y = glob.glob('/kaggle/input/**/fpnet_full1*.pt', recursive=True)\n"),
+                       "раньше сверки"),                                                    # маска glob
+                      (dict(before="y = glob.glob(f'/kaggle/input/**/{d}/*.pkl')\n"), "раньше сверки"),
+                      (dict(after="_ahmed_sha_check(AHMED_SHA_PINS)\n"), "вызывается 2 раз"),
+                      (dict(block=blk.replace(sha0, "0" * 64)), "литерал AHMED_SHA_PINS"),
+                      (dict(block=blk.replace("AHMED_SHA_PINS_SHA256 = '", "AHMED_SHA_PINS_SHA256 = '0")), "source_sha256"),
+                      (dict(block=blk.replace("_ahmed_sha_check(AHMED_SHA_PINS)\n", "if True:\n    "
+                                              "_ahmed_sha_check(AHMED_SHA_PINS)\n")), "верхнем уровне"),
+                      (dict(block=blk.replace("_ahmed_sha_check(AHMED_SHA_PINS)\n", "")), "вызывается 0 раз"),
+                      (dict(head=pk.AHMED_SHA_ATTR[1] + "tensor equality ... is being verified"), "being verified"),
+                      (dict(head=pk.AHMED_SHA_ATTR[1] + "COCONUT (CC BY 4.0)"), "COCONUT"),
+                      (dict(head="Attribution"), "нет атрибуции")):
+        with pytest.raises(ValueError, match=match):
+            pk.check_pin_ahmed_sha(*_pin_nb(**kw))
+    nb, meta = _pin_nb()                                                              # блок до def sha256
+    nb["cells"][1]["source"] = [blk + "def sha256(path):\n    return ''\n"]
+    with pytest.raises(ValueError, match="после def sha256"):
+        pk.check_pin_ahmed_sha(nb, meta)
+    nb, meta = _pin_nb()
+    with pytest.raises(ValueError, match="casmi26-fpnet-full1"):                     # датасет не подключён
+        pk.check_pin_ahmed_sha(nb, dict(meta, dataset_sources=[d for d in meta["dataset_sources"]
+                                                               if not d.endswith("casmi26-fpnet-full1")]))
+
+
+def test_pin_ahmed_sha_release_matches_json():
+    """Пины сборщика = scripts/ahmed_sha.json; снимок — кернел casmi-ahmed-sha, пять датасетов, ворота §4.4 (≤ 120 с)."""
+    import prepare_kaggle_ahmedsha as pah
+    pins, src = _json_pins()
+    assert pk.ahmed_sha_pins() == pins and list(pins) == list(pah.AHMED_SLUGS)
+    rel = pk.ahmed_sha_release()
+    assert rel["source_sha256"] == src and rel["kernel"].endswith("/casmi-ahmed-sha")
+    assert rel["seconds_total"] <= pah.GATE_S == 120.0
+    assert pk.AHMED_SHA_RELEASE == pah.RELEASE
