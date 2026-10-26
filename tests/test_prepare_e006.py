@@ -5687,6 +5687,9 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
              # GL_COVERED_CELL (c17 пересобрана с ним же); отличия от c16i — test_c18_diff_vs_c16i
              "c18": (C12A + N1 + ["--pc-cand-gate", "--own-gl", "--own-ice", "--pin-ahmed-sha", "--gl-covered-only",
                                   "final"], "e006_c18_kernel", "casmi26-e006-c18")}
+# c19 = c18 + --e1-det: аддукт объединённого спектра E1 — первый максимум (casmi.engine пересобран в памяти в ячейке E1);
+# отличия от c18 — test_c19_diff_vs_c18
+E006_LINE["c19"] = (E006_LINE["c18"][0] + ["--e1-det"], "e006_c19_kernel", "casmi26-e006-c19")
 
 
 @needs_src
@@ -6792,3 +6795,233 @@ def test_c18_diff_vs_c16i():
     assert not old
     pk.check_own_ice(b, mb)
     pk.check_own_gl(b)
+
+
+# ---- c19 = c18 + --e1-det (E1-DET): выбор аддукта объединённого спектра Engine 1 без хеш-сида процесса ядра ----------
+def test_c19_diff_vs_c18():
+    """c19 против c18: ячеек столько же; отличаются только ячейка 0 (заметка E1DET_NOTE сразу после заметки AHMED-SHA) и
+    ячейка Engine 1 (блок e1det_block() сразу после строки E1DET_IMPORT); метаданные те же. Проверки сборки проходят;
+    у c18 check_e1_det падает."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    (a, ma), (b, mb) = _build(E006_LINE["c18"][0]), _build(E006_LINE["c19"][0])
+    sa, sb = _srcs(a), _srcs(b)
+    assert len(sa) == len(sb) and [c["cell_type"] for c in a["cells"]] == [c["cell_type"] for c in b["cells"]]
+    diff = [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y]
+    i_e1 = next(i for i, s in enumerate(sa) if pk.E1DET_IMPORT in s)
+    assert diff == [0, i_e1] and "E = Engine(L, P, tfp, EngineCfg(generate=True), bank)" in sa[i_e1]
+    assert sb[i_e1] == sa[i_e1].replace(pk.E1DET_IMPORT, pk.E1DET_IMPORT + pk.e1det_block(), 1)
+    assert sb[0] == sa[0].replace(pk.AHMED_SHA_NOTE, pk.AHMED_SHA_NOTE + "; " + pk.E1DET_NOTE, 1)
+    assert pk.E1DET_NOTE not in sa[0] and sb[0].count(pk.E1DET_NOTE) == 1
+    assert ma == mb and b["cells"][i_e1]["outputs"] == []
+    pk.check_e1_det(b)
+    pk.check_pin_ahmed_sha(b, mb)
+    pk.check_own_ice(b, mb)
+    pk.check_own_gl(b)
+    with pytest.raises(ValueError, match="--e1-det"):
+        pk.check_e1_det(a)
+    # блок после создания Engine — check_e1_det падает
+    bad = copy.deepcopy(b)
+    s = sb[i_e1].replace(pk.e1det_block(), "", 1)
+    at = "E = Engine(L, P, tfp, EngineCfg(generate=True), bank)\n"
+    bad["cells"][i_e1]["source"] = s.replace(at, at + pk.e1det_block(), 1).splitlines(keepends=True)
+    with pytest.raises(ValueError, match="до пересборки"):
+        pk.check_e1_det(bad)
+    # сверки sha с пином нет — check_e1_det падает
+    bad = copy.deepcopy(b)
+    pin = next(ln for ln in pk.e1det_block().splitlines(keepends=True) if ln.startswith("assert _e1d_sha == "))
+    bad["cells"][i_e1]["source"] = sb[i_e1].replace(pin, "", 1).splitlines(keepends=True)
+    with pytest.raises(ValueError, match="pin: 0"):
+        pk.check_e1_det(bad)
+    # casmi.engine в обход блока до пересборки (в ячейке 20 или в начале ячейки E1) — check_e1_det падает; после — можно
+    i_pre = i_e1 - 1
+    for alt in ("from casmi import engine as _e\n", "from casmi import chem, engine\n",
+                "import importlib\n_e = importlib.import_module('casmi.engine')\n", "_e = __import__('casmi.engine')\n",
+                "import casmi\n_E = casmi.engine.Engine\n"):
+        for i in (i_pre, i_e1):
+            bad = copy.deepcopy(b)
+            bad["cells"][i]["source"] = (alt + sb[i]).splitlines(keepends=True)
+            with pytest.raises(ValueError, match="в обход блока"):
+                pk.check_e1_det(bad)
+    ok = copy.deepcopy(b)
+    ok["cells"][i_e1]["source"] = (sb[i_e1] + "import casmi\n_E = casmi.engine.Engine\n").splitlines(keepends=True)
+    pk.check_e1_det(ok)
+    # строковый литерал (исходник подпроцесса), подключающий casmi.engine любым из путей, — check_e1_det падает
+    for lit in ("from casmi import engine", "from casmi import fpnet, engine as e", "import casmi.engine as m",
+                "importlib.import_module('casmi.engine')", "x = casmi.engine.Engine(L)"):
+        bad = copy.deepcopy(b)
+        bad["cells"][i_pre]["source"] = (f"_SRC = {lit!r}\n" + sb[i_pre]).splitlines(keepends=True)
+        with pytest.raises(ValueError, match="строковые литералы"):
+            pk.check_e1_det(bad)
+
+
+def test_e1_det_args():
+    """--e1-det — только с Engine 1 ahmed (с --no-e1 / --e1-own / --bench — ошибка разбора) и только с --pin-ahmed-sha
+    (блок сверяет sha256 пересобираемого engine.py с пином): без него — ошибка разбора."""
+    base = ["--user", "kratosyan", "--src", "x.ipynb", "--src-meta", "x.json", "--slug", "s", "--out", "o", "--e1-det"]
+    for extra in ([], ["--no-e1", "--clean", "--e2-nofp", "--ours-gap-beta", "1.0"], ["--e1-own"], ["--bench", "k"]):
+        with pytest.raises(SystemExit):
+            pk.parse_args(base + extra)
+    assert not pk.parse_args(base[:-1]).e1_det
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    c19 = E006_LINE["c19"][0]
+    assert _args(c19).e1_det and _args(c19).pin_ahmed_sha
+    with pytest.raises(SystemExit):
+        _args([f for f in c19 if f != "--pin-ahmed-sha"])
+
+
+E1DET_STUB = """\"\"\"Заглушка casmi.engine для теста E1-DET: та же строка выбора аддукта, что в engine.py ahmed.\"\"\"
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import List
+
+from . import chem
+
+
+@dataclass
+class EngineCfg:
+    generate: bool = False
+    tags: List[str] = field(default_factory=list)
+
+
+FEATURES: List[str] = ['lib_max', 'fz']
+
+
+class Engine:
+    def __init__(self, cfg: EngineCfg):
+        self.cfg = cfg
+
+    def merged_adducts(self, spectra):
+        out = []
+        for md in (1, -1):
+            grp = [s for s in spectra if s['mode'] == md]
+            if not grp:
+                continue
+            adducts = [s['adduct'] for s in grp]
+            ad = max(set(adducts), key=adducts.count)
+            out.append(chem.adduct_index(ad))
+        return out
+"""
+E1DET_CASES = [[("[M-H]-", -1), ("[M+CH2O2-H]-", -1), ("[M+CH2O2-H]-", -1), ("[M-H]-", -1)],   # m_068354
+               [("[M+NH4]+", 1), ("[M+H]+", 1)],                                              # m_517c87
+               [("[M+H]+", 1), ("[M+Na]+", 1)],                                               # m_62dd85
+               [("[M+CH2O2-H]-", -1), ("[M-H]-", -1), ("[M+Cl]-", -1)],
+               [("[M+Na]+", 1), ("[M+K]+", 1), ("[M+H]+", 1), ("[M+K]+", 1), ("[M+Na]+", 1), ("[M+H]+", 1)],
+               [("[M+H]+", 1), ("[M+Na]+", 1), ("[M+Na]+", 1), ("[M-H]-", -1), ("[M+Cl]-", -1)]]
+E1DET_RUN = """import json, sys
+sys.path.insert(0, sys.argv[1])
+CASES = [[dict(adduct=a, mode=m) for a, m in c] for c in json.loads(sys.argv[2])]
+import casmi.engine as _m0
+BEFORE = [_m0.Engine(_m0.EngineCfg()).merged_adducts(c) for c in CASES]
+g = {'__name__': '__main__', 'CASES': CASES, 'AHMED_SHA_PINS': json.loads(sys.argv[4])}
+exec(compile(sys.argv[3], '<cell>', 'exec'), g)
+print('RESULT', json.dumps(dict(before=BEFORE, after=g['AFTER'], hash_seed=sys.flags.hash_randomization)))
+"""
+
+
+def _e1det_stub(root: pathlib.Path, text: str = E1DET_STUB) -> pathlib.Path:
+    (root / "casmi").mkdir(parents=True)
+    (root / "casmi" / "__init__.py").write_text("")
+    (root / "casmi" / "chem.py").write_text("def adduct_index(a):\n    return a\n")
+    (root / "casmi" / "engine.py").write_text(text)
+    return root / "casmi" / "engine.py"
+
+
+def _e1det_run(root: pathlib.Path, seed: str, use: str, pin: str | None = None) -> subprocess.CompletedProcess:
+    """Ячейка E1 (строка импорта + блок + use) в подпроцессе; AHMED_SHA_PINS ячейки настройки — с пином pin для
+    engine.py (по умолчанию — sha256 заглушки)."""
+    cell = pk.E1DET_IMPORT + pk.e1det_block() + use
+    pin = pin or hashlib.sha256((root / "casmi" / "engine.py").read_bytes()).hexdigest()
+    pins = {pk.E1DET_PIN[0]: {pk.E1DET_PIN[1]: [0, pin]}}
+    env = dict(os.environ, PYTHONHASHSEED=seed)
+    return subprocess.run([sys.executable, "-c", E1DET_RUN, str(root), json.dumps(E1DET_CASES), cell, json.dumps(pins)],
+                          capture_output=True, text=True, env=env, timeout=120)
+
+
+def test_e1_det_patch_first_max_any_hash_seed(tmp_path):
+    """Блок E1-DET (как в ячейке E1: строка импорта + e1det_block()) на заглушке casmi.engine с той же строкой, в
+    подпроцессах с разными PYTHONHASHSEED: до патча выбор при равенстве зависит от сида (у разных сидов — разные
+    ответы), после — всегда первый максимум в порядке строк; строка лога — с sha256 файла; файл не меняется; повторно
+    импортированные Engine / EngineCfg / FEATURES — из пересобранного модуля (dataclass с default_factory, относительный
+    импорт работают)."""
+    eng = _e1det_stub(tmp_path / "stub")
+    raw = eng.read_bytes()
+    want = [[max([a for a, m in c if m == md], key=[a for a, m in c if m == md].count)
+             for md in (1, -1) if any(m == md for _, m in c)] for c in E1DET_CASES]
+    assert want[:3] == [["[M-H]-"], ["[M+NH4]+"], ["[M+H]+"]]
+    use = ("AFTER = [Engine(EngineCfg(generate=True)).merged_adducts(c) for c in CASES]\n"
+           "assert FEATURES == ['lib_max', 'fz'] and EngineCfg().tags == []\n")
+    before, seeds = set(), ["0", "1", "2", "3", "7", "42", "123", "2026", "random"]
+    for seed in seeds:
+        r = _e1det_run(tmp_path / "stub", seed, use)
+        assert r.returncode == 0, r.stderr[-2000:]
+        out = json.loads(next(ln for ln in r.stdout.splitlines() if ln.startswith("RESULT "))[7:])
+        assert out["after"] == want, (seed, out)
+        before.add(json.dumps(out["before"]))
+        log = [ln for ln in r.stdout.splitlines() if ln.startswith("E1-DET:")]
+        assert log == [pk.E1DET_LOG + hashlib.sha256(raw).hexdigest()[:12] + ")"]
+        assert log[0].startswith("E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; "
+                                 "file sha ")
+    assert len(before) > 1, "заглушка не воспроизводит зависимость от хеш-сида"
+    assert eng.read_bytes() == raw
+
+
+@pytest.mark.parametrize("n", [0, 2])
+def test_e1_det_patch_requires_single_line(tmp_path, n):
+    """Строки выбора аддукта нет или их две — assert блока E1-DET, Engine не создаётся."""
+    text = E1DET_STUB.replace(pk.E1DET_OLD, "ad = adducts[0]") if n == 0 else E1DET_STUB.replace(
+        "        return out\n", "        " + pk.E1DET_OLD + "\n        return out\n")
+    assert text.count(pk.E1DET_OLD) == n
+    _e1det_stub(tmp_path / "stub", text)
+    r = _e1det_run(tmp_path / "stub", "0", "AFTER = 1\n")
+    assert r.returncode != 0 and "AssertionError" in r.stderr and "E1-DET: tie-break line count" in r.stderr
+    assert "E1-DET: adduct" not in r.stdout
+
+
+def test_e1_det_patch_requires_pinned_file(tmp_path):
+    """sha256 файла casmi.engine ≠ пину AHMED_SHA_PINS — assert блока E1-DET до exec, лога нет; пин ahmed engine.py —
+    в снимке scripts/ahmed_sha.json."""
+    assert pk.E1DET_PIN[1] in pk.ahmed_sha_pins()[pk.E1DET_PIN[0]]
+    eng = _e1det_stub(tmp_path / "stub")
+    r = _e1det_run(tmp_path / "stub", "0", "AFTER = 1\n", pin=pk.ahmed_sha_pins()[pk.E1DET_PIN[0]][pk.E1DET_PIN[1]][1])
+    assert r.returncode != 0 and "AssertionError" in r.stderr and "E1-DET: casmi.engine is not the pinned file" in r.stderr
+    assert str(eng) in r.stderr and "E1-DET: adduct" not in r.stdout
+
+
+def _v4b_engine() -> pathlib.Path | None:
+    p = os.environ.get("CASMI_V4B_ENGINE")       # скачанный casmi26-v4b-models code/casmi/engine.py (только читать)
+    return pathlib.Path(p) if p and pathlib.Path(p).is_file() else None
+
+
+@pytest.mark.parametrize("which", ["port", "v4b"])
+def test_e1_det_replacement_on_real_engine(which):
+    """Замена E1-DET на настоящем тексте: наш порт src/casmi/e1/engine.py (та же строка дословно) и, если задан
+    $CASMI_V4B_ENGINE, скачанный engine.py ahmed (sha256 = пин scripts/ahmed_sha.json): строка ровно одна, после замены
+    файл компилируется, номера строк те же, других max(set(…)) нет."""
+    if which == "port":
+        p = config.PROJECT_ROOT / "src" / "casmi" / "e1" / "engine.py"
+    else:
+        p = _v4b_engine()
+        if p is None:
+            pytest.skip("нет скачанного engine.py v4b ($CASMI_V4B_ENGINE)")
+        pins = pk.ahmed_sha_pins()["ahmedberatozer/casmi26-v4b-models"]
+        assert hashlib.sha256(p.read_bytes()).hexdigest() == pins["code/casmi/engine.py"][1]
+    src = p.read_text(encoding="utf-8")
+    assert src.count(pk.E1DET_OLD) == 1 and src.count("max(set(") == 1
+    new = src.replace(pk.E1DET_OLD, pk.E1DET_NEW)
+    compile(new, str(p), "exec")
+    assert len(new.splitlines()) == len(src.splitlines()) and "max(set(" not in new
+    if which == "port":                          # пересборка в __dict__ настоящего модуля (как в ячейке E1) — подпроцесс
+        code = ("import casmi.e1.engine as m\n"
+                "old, F, C0 = m.Engine, list(m.FEATURES), m.EngineCfg\n"
+                f"exec(compile(open(m.__file__, encoding='utf-8').read().replace({pk.E1DET_OLD!r}, {pk.E1DET_NEW!r}), "
+                "m.__file__, 'exec'), m.__dict__)\n"
+                "from casmi.e1.engine import Engine, EngineCfg, FEATURES\n"
+                "assert Engine is m.Engine and Engine is not old and EngineCfg is not C0 and FEATURES == F\n"
+                "c = EngineCfg(generate=True); assert c.generate and c.search is not EngineCfg().search\n"
+                "print('PORT-OK', Engine.__module__, Engine.run.__code__.co_filename == m.__file__)\n")
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300,
+                           env=dict(os.environ, PYTHONHASHSEED="0"))
+        assert r.returncode == 0 and "PORT-OK casmi.e1.engine True" in r.stdout, r.stderr[-2000:]

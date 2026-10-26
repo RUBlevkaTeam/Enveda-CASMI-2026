@@ -4418,6 +4418,180 @@ def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
         raise ValueError(f"--pin-ahmed-sha: {bad}")
 
 
+# --e1-det (E1-DET, kratosyan): Engine 1 (casmi.engine ahmedberatozer, MIT; casmi26-v4b-models code/casmi/engine.py,
+# sha256 d914bf9d…, ≈стр. 356) выбирает аддукт объединённого спектра полярности как max(set(adducts), key=adducts.count).
+# При равенстве счётчиков (видимый тест: 4 молекулы из 400, в смоуке m_068354 — [M-H]- ×2 и [M+CH2O2-H]- ×2) победитель
+# зависит от порядка обхода множества строк, то есть от хеш-сида процесса ядра: PYTHONHASHSEED=0 (ячейка ROBUST) действует
+# только на подпроцессы. Отсюда два состояния списка E1 между коммитами. В ячейке Engine 1 сразу после импорта
+# casmi.engine (до первого использования Engine) модуль пересобирается в памяти из своего файла с одной заменой — первый
+# максимум в порядке строк (как в PubChem-канале E006, probe_core2: max(adducts, key=adducts.count)); файлы датасета не
+# меняются (пины AHMED-SHA те же), имена импорта ячейки импортируются заново. Подпроцессы E1 не вызывают: PubChem-канал —
+# своя копия ветки M с первым максимумом, наш движок / OURS / Engine 2 — не casmi.engine; V1FE (fe_v4/v1engine) берёт
+# аддукт для своих видов сам (merged_adduct: частота в train, затем алфавит — детерминирован) и FEATURES из
+# пересобранного модуля.
+# Правило «первый максимум» выбрано намеренно: оно совпадает с PubChem-каналом и с --robust (fix_adduct_ties), но НЕ с
+# fe_v4 (merged_adduct; на видимом тесте расходится у m_517c87: E1 — [M+NH4]+, fe_v4 — [M+H]+) и не с обучением FPNet
+# (traindata.item: аддукт случайного якоря среди спектров той же полярности; window_mrr — первая строка). Обучение ранкера
+# v4b шло на симуляциях со случайным хеш-сидом, так что ни одно правило не воспроизводит обучение; цель — только
+# воспроизводимость между сессиями.
+# --e1-det требует --pin-ahmed-sha: блок сверяет sha256 файла, из которого пересобирается casmi.engine (__file__), с пином
+# AHMED_SHA_PINS (ячейка настройки) — патч применяется только к закреплённому engine.py.
+E1DET_IMPORT = "from casmi.engine import Engine, EngineCfg, FEATURES\n"
+E1DET_OLD = "ad = max(set(adducts), key=adducts.count)"
+E1DET_NEW = "ad = max(adducts, key=adducts.count)"
+E1DET_LOG = "E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; file sha "
+E1DET_PIN = ("ahmedberatozer/casmi26-v4b-models", "code/casmi/engine.py")   # ключ пина engine.py в AHMED_SHA_PINS
+E1DET_BLOCK = """# E1-DET (kratosyan): аддукт объединённого спектра Engine 1 без зависимости от хеш-сида процесса ядра (PYTHONHASHSEED=0
+# действует только на подпроцессы). Модуль casmi.engine пересобирается в памяти из своего файла с одной заменой —
+# выбор через множество set(adducts) -> первый максимум в порядке строк (как в PubChem-канале). Файл не меняется;
+# имена ниже импортируются из пересобранного модуля заново. Литерал _E1D_OLD записан двумя частями: правка --robust
+# (fix_adduct_ties) переписывает эту строку во всём встроенном коде. sha256 файла сверяется с пином AHMED_SHA_PINS
+# (ячейка настройки): пересобирается только закреплённый engine.py.
+import hashlib as _e1d_hashlib
+import casmi.engine as _e1d_mod
+_E1D_OLD = __OLD__
+_E1D_NEW = __NEW__
+with open(_e1d_mod.__file__, 'rb') as _e1d_f:
+    _e1d_raw = _e1d_f.read()
+_e1d_sha = _e1d_hashlib.sha256(_e1d_raw).hexdigest()
+assert _e1d_sha == AHMED_SHA_PINS[__PIN__][1], ('E1-DET: casmi.engine is not the pinned file', _e1d_mod.__file__, _e1d_sha)
+_e1d_src = _e1d_raw.decode('utf-8')
+assert _e1d_src.count(_E1D_OLD) == 1, ('E1-DET: tie-break line count in casmi.engine', _e1d_src.count(_E1D_OLD))
+exec(compile(_e1d_src.replace(_E1D_OLD, _E1D_NEW), _e1d_mod.__file__, 'exec'), _e1d_mod.__dict__)
+__IMPORT__assert __SAME__
+print(f'__LOG__{_e1d_sha[:12]})', flush=True)
+"""
+E1DET_NOTE = ("Engine 1 merged-view adduct tie-break made deterministic: casmi.engine is re-executed in memory with "
+              "`max(adducts, key=adducts.count)` (first maximum in row order, as in the PubChem channel) instead of "
+              "`max(set(adducts), key=adducts.count)`, whose ties followed the kernel's random hash seed; the dataset "
+              "file is unchanged")
+
+
+E1DET_LIT_RE = re.compile(r"\bfrom\s+casmi\.engine\s+import\b|\bimport\s+casmi\.engine\b"
+                          r"|\bfrom\s+casmi\s+import\b[^\n]*\bengine\b|\b(?:import_module|__import__)\(\s*['\"]casmi\.engine"
+                          r"|\bcasmi\.engine\.\w")   # литералы (исходники подпроцессов), подключающие casmi.engine
+
+
+def _e1det_names(line: str = E1DET_IMPORT) -> list[str]:
+    """Имена строки импорта casmi.engine (без псевдонимов)."""
+    node = ast.parse(line).body[0]
+    assert isinstance(node, ast.ImportFrom) and node.module == "casmi.engine" and node.level == 0, line
+    assert all(a.asname is None for a in node.names), line
+    return [a.name for a in node.names]
+
+
+def e1det_block(line: str = E1DET_IMPORT) -> str:
+    """Блок E1-DET для вставки сразу после строки импорта line: пересборка casmi.engine, повторный импорт тех же имён,
+    проверка, что они из пересобранного модуля, строка лога."""
+    names = _e1det_names(line)
+    head, tail = E1DET_OLD.split(" key=")              # 'ad = max(set(adducts),' ' key=adducts.count)': один литерал
+    old = f"{head!r} {(' key=' + tail)!r}"                # для ast, но не шаблон ADDUCT_TIE_RE в тексте ячейки
+    assert ast.literal_eval(old) == E1DET_OLD and not ADDUCT_TIE_RE.search(old)
+    pin = f"{E1DET_PIN[0]!r}][{E1DET_PIN[1]!r}"
+    return fill(E1DET_BLOCK, {"__OLD__": old, "__NEW__": repr(E1DET_NEW), "__IMPORT__": line, "__PIN__": pin,
+                              "__SAME__": " and ".join(f"{n} is _e1d_mod.{n}" for n in names), "__LOG__": E1DET_LOG})
+
+
+def patch_e1_det(nb: dict) -> str:
+    """--e1-det: блок E1-DET в ячейку Engine 1 сразу после строки E1DET_IMPORT (до создания Engine). → заметка."""
+    patch_cell(nb, E1DET_IMPORT, [(E1DET_IMPORT, E1DET_IMPORT + e1det_block())])
+    return E1DET_NOTE
+
+
+def check_e1_det(nb: dict) -> None:
+    """--e1-det по AST всех ячеек (позиция — ячейка, строка, столбец): блок e1det_block() — ровно в одной ячейке, ровно
+    раз; _E1D_OLD / _E1D_NEW — литералы E1DET_OLD / E1DET_NEW (по разу); ровно один exec(compile(… .replace(_E1D_OLD,
+    _E1D_NEW) …)), перед ним assert … .count(_E1D_OLD) == 1; импортов из casmi.engine ровно два с одними именами — до exec
+    и после; import casmi.engine — один, до exec; первое использование (чтение) этих имён — после повторного импорта;
+    print со строкой лога E1DET_LOG — один, после exec; ни один строковый литерал (исходники подпроцессов) не импортирует
+    casmi.engine и не содержит E1DET_OLD, кроме _E1D_OLD; в ячейке 0 — заметка E1DET_NOTE. Сверка sha256 файла модуля с
+    AHMED_SHA_PINS[E1DET_PIN] — одна, до exec. Другие пути к casmi.engine (from casmi import engine, importlib.import_module /
+    __import__('casmi.engine…'), атрибут casmi.engine) — нигде до повторного импорта; в строковых литералах — нигде
+    (E1DET_LIT_RE). Иначе ValueError."""
+    block, bad = e1det_block(), []
+    if ADDUCT_TIE_RE.search(block):
+        bad.append("блок E1-DET содержит шаблон ADDUCT_TIE_RE (--robust его перепишет)")
+    texts = ["".join(c["source"]) for c in nb["cells"]]
+    hits = [i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and block in texts[i]]
+    if len(hits) != 1 or texts[hits[0]].count(block) != 1:
+        bad.append(f"блок E1-DET: ячеек {len(hits)}")
+    names = set(_e1det_names())
+    at = {"old": [], "new": [], "exec": [], "assert": [], "from": [], "import": [], "use": [], "log": [], "lit": [],
+          "pin": [], "alt": []}
+    pin_test = f"_e1d_sha == AHMED_SHA_PINS[{E1DET_PIN[0]!r}][{E1DET_PIN[1]!r}][1]"
+    for i, c in enumerate(nb["cells"]):
+        if c["cell_type"] != "code":
+            continue
+        for n in ast.walk(ast.parse(texts[i])):
+            pos = (i, getattr(n, "lineno", 0), getattr(n, "col_offset", 0))
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in ("_E1D_OLD", "_E1D_NEW")
+                                                 for t in n.targets):
+                key = "old" if n.targets[0].id == "_E1D_OLD" else "new"
+                at[key].append(pos)
+                if not (isinstance(n.value, ast.Constant)
+                        and n.value.value == (E1DET_OLD if key == "old" else E1DET_NEW)):
+                    bad.append(f"_E1D_{key.upper()} — не литерал {E1DET_OLD if key == 'old' else E1DET_NEW!r}")
+            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "exec"
+                  and ".replace(_E1D_OLD, _E1D_NEW)" in ast.unparse(n)):
+                at["exec"].append(pos)
+            elif (isinstance(n, ast.Assert) and isinstance(n.test, ast.Compare)
+                  and ast.unparse(n.test).endswith(".count(_E1D_OLD) == 1")):
+                at["assert"].append(pos)
+            elif isinstance(n, ast.Assert) and ast.unparse(n.test) == pin_test:
+                at["pin"].append(pos)
+            elif (isinstance(n, ast.ImportFrom) and n.module == "casmi" and n.level == 0
+                  and any(a.name == "engine" for a in n.names)):
+                at["alt"].append(pos)
+            elif (isinstance(n, ast.Call) and _call_name(n.func).rsplit(".", 1)[-1] in ("import_module", "__import__")
+                  and any(isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value.startswith("casmi.engine")
+                          for a in n.args)):
+                at["alt"].append(pos)
+            elif (isinstance(n, ast.Attribute) and n.attr == "engine" and isinstance(n.value, ast.Name)
+                  and n.value.id == "casmi"):
+                at["alt"].append(pos)
+            elif isinstance(n, ast.ImportFrom) and n.module == "casmi.engine":
+                at["from"].append((pos, sorted(a.name for a in n.names)))
+            elif isinstance(n, ast.Import) and any(a.name == "casmi.engine" for a in n.names):
+                at["import"].append(pos)
+            elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in names:
+                at["use"].append(pos)
+            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print"
+                  and E1DET_LOG in ast.unparse(n)):
+                at["log"].append(pos)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+                if E1DET_LIT_RE.search(n.value) or (E1DET_OLD in n.value and n.value != E1DET_OLD):
+                    at["lit"].append(pos)
+    for k in ("old", "new", "exec", "assert", "import", "log", "pin"):
+        if len(at[k]) != 1:
+            bad.append(f"{k}: {len(at[k])} (нужно 1)")
+    if len(at["from"]) != 2 or at["from"][0][1] != at["from"][1][1] or set(at["from"][0][1]) != names:
+        bad.append(f"импорты из casmi.engine: {at['from']}")
+    if not bad:
+        ex, re_imp = at["exec"][0], at["from"][1][0]
+        if not (at["import"][0] < at["assert"][0] < ex and at["from"][0][0] < ex < re_imp and at["log"][0] > ex):
+            bad.append(f"порядок: import {at['import']}, assert {at['assert']}, exec {ex}, from {at['from']}, "
+                       f"log {at['log']}")
+        if not at["old"][0] < at["assert"][0] or not at["new"][0] < ex:
+            bad.append("литералы _E1D_OLD / _E1D_NEW — после использования")
+        if not at["import"][0] < at["pin"][0] < ex:
+            bad.append(f"сверка sha с пином — не между import casmi.engine и exec: {at['pin']}")
+        if at["alt"] and min(at["alt"]) < re_imp:
+            bad.append(f"casmi.engine подключается в обход блока до пересборки: {min(at['alt'])} < {re_imp}")
+        if at["use"] and min(at["use"]) < re_imp:
+            bad.append(f"имена casmi.engine используются до пересборки: {min(at['use'])} < {re_imp}")
+        if not at["use"]:
+            bad.append("имена casmi.engine не используются")
+    if at["lit"]:
+        bad.append(f"строковые литералы с импортом casmi.engine или строкой выбора аддукта: {at['lit'][:4]}")
+    head = texts[0] if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
+    if E1DET_NOTE not in head:
+        bad.append("в ячейке 0 нет заметки E1-DET")
+    if E1DET_PIN[1] not in ahmed_sha_pins().get(E1DET_PIN[0], {}):
+        bad.append(f"пина {E1DET_PIN} нет в scripts/ahmed_sha.json")
+    if bad:
+        raise ValueError(f"--e1-det: {bad}")
+
+
 def patch_l0(nb: dict, args) -> list[str]:
     """Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only final и --fill-empty-ours.
     Каждая замена — ровно одно вхождение (patch_cell). → заметки для первой ячейки."""
@@ -4984,6 +5158,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "ahmedberatozer сверяется (множество файлов, размер, sha256) с пинами scripts/ahmed_sha.json "
                          "(кернел <user>/casmi-ahmed-sha, prepare_kaggle_ahmedsha.py); в атрибуции — код обучения "
                          "casmi26-training-code (docs/icr-design.md §4.4)")
+    ap.add_argument("--e1-det", action="store_true",
+                    help="Engine 1 (casmi.engine ahmed): при равенстве аддуктов полярности объединённый спектр берёт "
+                         "первый максимум в порядке строк — модуль пересобирается в памяти в ячейке E1 до создания "
+                         "Engine (выбор через set зависел от хеш-сида процесса ядра); файлы датасета не меняются")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -5243,6 +5421,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.pin_ahmed_sha and not args.own_ice:
         ap.error("--pin-ahmed-sha — только с --own-ice (план c-линии §4: атрибуция и пины ahmed — в версии со своим "
                  "раннером; без него в атрибуции остаются тексты про обёртки casmi26-iceberg / -glacier)")
+    if args.e1_det and (args.no_e1 or args.e1_own is not None):
+        ap.error("--e1-det — только с Engine 1 ahmed (casmi.engine v4b): без --no-e1 и --e1-own")
+    if args.e1_det and not args.pin_ahmed_sha:
+        ap.error("--e1-det требует --pin-ahmed-sha: блок E1-DET сверяет sha256 пересобираемого casmi.engine с пином "
+                 "AHMED_SHA_PINS (патч — только к закреплённому engine.py d914bf9d…)")
+    if args.e1_det and (args.pseudo or args.bench):
+        ap.error("--e1-det с --pseudo / --bench: не проверялось (бенчмарк правит ячейку Engine 1)")
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
@@ -5417,6 +5602,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(patch_own_ice(nb, args))
     if args.pin_ahmed_sha:                      # AHMED-SHA: пины всех файлов ahmed в ячейке настройки после def sha256
         notes.append(patch_pin_ahmed_sha(nb))
+    if args.e1_det:                             # E1-DET: пересборка casmi.engine в ячейке E1 до создания Engine
+        notes.append(patch_e1_det(nb))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -5633,6 +5820,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_own_ice(nb, meta, args.ice_wheels)
     if args.pin_ahmed_sha:                      # все файлы ahmed сверяются до первого чтения; атрибуция на месте
         check_pin_ahmed_sha(nb, meta)
+    if args.e1_det:                             # пересборка до первого использования Engine, лог, assert на единственность
+        check_e1_det(nb)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -5676,6 +5865,7 @@ def main(argv: list[str] | None = None) -> None:
           + (f"; ICEBERG — свой раннер casmi-icr и свой экспорт чекпойнтов, колёса: {args.ice_wheels}"
              if args.own_ice else "")
           + ("; пины sha256 всех файлов ahmed (scripts/ahmed_sha.json)" if args.pin_ahmed_sha else "")
+          + ("; E1-DET: аддукт объединённого спектра E1 — первый максимум" if args.e1_det else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 
