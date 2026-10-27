@@ -440,6 +440,36 @@
    "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
    "status": "PASS",
    "version": 1
+  },
+  "kratosyan/casmi-c12r-speccache": {
+   "files": {
+    "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",
+    "out/data/evalq.parquet": "d623bb9531e4e48ccfdd6edf4210130ee946a2c89c45f0adff2d707df6bb521b",
+    "out/data/fp_bits.npy": "c3869e86449d6fed6e79e9655f8a7d35bd55c3138ecddfc1dae5072627e78677",
+    "out/data/np_split.parquet": "d50da0fc7acd5343300730f2c5a10e66364ad9336c2c6cc7043168ca93d7c1d0",
+    "out/data/spec_it.npy": "9e127f00eb9d4217403991304e69166adc9a36a5e624ce7fd1ddbf6b1417cc23",
+    "out/data/spec_meta.parquet": "2c1046da0b9dd0adc77c664afc86b6d46566486f899d621013c7b18299def0e4",
+    "out/data/spec_mz.npy": "482332fec3fabcc46e06ce1b23d79e633af7009b8190a3dcd0a675121b42342b",
+    "out/data/spec_off.npy": "af2be108a532a278ec4563c023808b7fa19e40fdf4ea7dc888e980bb6f618e6c",
+    "out/data/split.parquet": "50674766423cc10442414946955ff267bd817b1aa979f40d9eee9657295253c5",
+    "out/data/train_fp_raw.npy": "639ad0e0e90d15bd088ad3ae5349fa63df116343bb55f9dc89e96747fbcf588b",
+    "out/data/train_structs.parquet": "a0403985006e0ac0efd8334dad0968fae393d51696bf5f1c1af4155c441d40ea",
+    "out/gates.json": "173ec93f7105a82e6f7e2591ab3415b80d2d848d77fc74b67ebdff46e9f6b1d0",
+    "out/logs/s01_train_structs.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s01_train_structs.log": "c34c977ccaee77e4978e4c1b0fdbf30f8de0ea2332dc8228514367a9f2937e07",
+    "out/logs/s03_spec_cache.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s03_spec_cache.log": "de7348f0f5298e24b8c16e93298146142af4005a9c88c71dc6f452f9c6c7e7a6",
+    "out/logs/s04_split.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s04_split.log": "a69334bde510f11dd0ee34b43b7a036128668f9358301170563bd41eb096ea0b",
+    "out/logs/s05_np_split.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s05_np_split.log": "90e5a6daed3337cac9d991c61f7a89a431df80be3472ec060bf6fad8dfb67738",
+    "out/logs/s06_evalsets.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s06_evalsets.log": "d888d0e47d20435b06f95870cd2326b1849f0846c93b6ffb64709a68e9a57bf2",
+    "out/speccache_report.json": "9e7b19edd6b45ba0b696642b8bc620c497f59e77013a9674f5067d41701b3b51"
+   },
+   "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+   "status": "PASS",
+   "version": 1
   }
  }
 }

@@ -1,0 +1,19 @@
+spectra 2539608
+unique structures 275810 9s
+  [train] 20000/275810 121s (165/s)
+  [train] 40000/275810 210s (191/s)
+  [train] 60000/275810 296s (203/s)
+  [train] 80000/275810 383s (209/s)
+  [train] 100000/275810 468s (214/s)
+  [train] 120000/275810 552s (217/s)
+  [train] 140000/275810 638s (219/s)
+  [train] 160000/275810 723s (221/s)
+  [train] 180000/275810 808s (223/s)
+  [train] 200000/275810 1159s (173/s)
+  [train] 220000/275810 1598s (138/s)
+  [train] 240000/275810 2198s (109/s)
+  [train] 260000/275810 2362s (110/s)
+  [train] done 275810/275810 ok in 2632s
+keys: raw 275810 score 274186 null keys 0
+formula mismatch vs given: 0.0
+done 2643s

@@ -1,0 +1,121 @@
+[{"stream_name":"stdout","time":1.245891251,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.245981735,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.246092229,"data":"C12R LIB k2_speccache 490855bd84f4 7992\n"}
+,{"stream_name":"stdout","time":1.246248316,"data":"C12R LIB speccache_cmp 319b19421620 3543\n"}
+,{"stream_name":"stdout","time":1.2904162129999999,"data":"[c12r       0s] C12R kernel k2 (casmi-c12r-speccache), run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z, draft False\n"}
+,{"stream_name":"stdout","time":24.334998282,"data":"[c12r      23s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":24.344218513,"data":"[c12r      23s] input COMP competition enveda-CASMI26-molecule-id-mass-spectra -\u003e /kaggle/input/competitions/enveda-CASMI26-molecule-id-mass-spectra\n"}
+,{"stream_name":"stdout","time":24.344255474,"data":"[c12r      23s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":24.344261519,"data":"[c12r      23s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":24.344270683,"data":"[c12r      23s] input SC dataset ahmedberatozer/casmi26-spec-cache -\u003e /kaggle/input/datasets/ahmedberatozer/casmi26-spec-cache\n"}
+,{"stream_name":"stdout","time":56.729887495,"data":"[c12r      55s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 366 files, 32s\n"}
+,{"stream_name":"stdout","time":62.12442305,"data":"[c12r      61s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":62.634271816,"data":"[c12r      61s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":62.642364934,"data":"[c12r      61s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642394739,"data":"[c12r      61s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.64240101,"data":"[c12r      61s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642407042,"data":"[c12r      61s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642412943,"data":"[c12r      61s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642418167,"data":"[c12r      61s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642423352,"data":"[c12r      61s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.642428836,"data":"[c12r      61s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":62.648988607,"data":"[c12r      61s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":62.649033834,"data":"[c12r      61s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":62.650374046,"data":"[c12r      61s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":62.651838564,"data":"[c12r      61s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":62.655626389,"data":"[c12r      61s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":62.658385934,"data":"[c12r      61s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":62.671007074,"data":"[c12r      61s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":62.676834333,"data":"[c12r      61s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":62.67685991,"data":"[c12r      61s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":62.679161602,"data":"[c12r      61s] layout: 28 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":73.493991054,"data":"[c12r      72s] GATE sc_pins: PASS {\"bad\": {}, \"n\": 6}\n"}
+,{"stream_name":"stdout","time":73.494357763,"data":"[c12r      72s] STEP s01_train_structs start: /usr/bin/python3 scripts/01_build_train_structs.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":83.683129459,"data":"[s01_train_structs] spectra 2539608\n"}
+,{"stream_name":"stdout","time":83.683164735,"data":"[s01_train_structs] unique structures 275810 9s\n"}
+,{"stream_name":"stdout","time":204.569178784,"data":"[s01_train_structs]   [train] 20000/275810 121s (165/s)\n"}
+,{"stream_name":"stdout","time":293.159586112,"data":"[s01_train_structs]   [train] 40000/275810 210s (191/s)\n"}
+,{"stream_name":"stdout","time":379.426301834,"data":"[s01_train_structs]   [train] 60000/275810 296s (203/s)\n"}
+,{"stream_name":"stdout","time":466.968940286,"data":"[s01_train_structs]   [train] 80000/275810 383s (209/s)\n"}
+,{"stream_name":"stdout","time":551.280801564,"data":"[s01_train_structs]   [train] 100000/275810 468s (214/s)\n"}
+,{"stream_name":"stdout","time":635.887421467,"data":"[s01_train_structs]   [train] 120000/275810 552s (217/s)\n"}
+,{"stream_name":"stdout","time":721.761486773,"data":"[s01_train_structs]   [train] 140000/275810 638s (219/s)\n"}
+,{"stream_name":"stdout","time":806.88975179,"data":"[s01_train_structs]   [train] 160000/275810 723s (221/s)\n"}
+,{"stream_name":"stdout","time":892.066352412,"data":"[s01_train_structs]   [train] 180000/275810 808s (223/s)\n"}
+,{"stream_name":"stdout","time":1242.206215639,"data":"[s01_train_structs]   [train] 200000/275810 1159s (173/s)\n"}
+,{"stream_name":"stdout","time":1681.384105034,"data":"[s01_train_structs]   [train] 220000/275810 1598s (138/s)\n"}
+,{"stream_name":"stdout","time":2281.362299588,"data":"[s01_train_structs]   [train] 240000/275810 2198s (109/s)\n"}
+,{"stream_name":"stdout","time":2445.912615709,"data":"[s01_train_structs]   [train] 260000/275810 2362s (110/s)\n"}
+,{"stream_name":"stdout","time":2715.7626299,"data":"[s01_train_structs]   [train] done 275810/275810 ok in 2632s\n"}
+,{"stream_name":"stdout","time":2717.009375403,"data":"[s01_train_structs] keys: raw 275810 score 274186 null keys 0\n"}
+,{"stream_name":"stdout","time":2717.009400057,"data":"[s01_train_structs] formula mismatch vs given: 0.0\n"}
+,{"stream_name":"stdout","time":2717.009423688,"data":"[s01_train_structs] done 2643s\n"}
+,{"stream_name":"stdout","time":2717.45003304,"data":"[c12r    2716s] STEP s01_train_structs end: rc 0, 2644.0s\n"}
+,{"stream_name":"stdout","time":2718.88994784,"data":"[c12r    2718s] GATE GS_a_train_structs: PASS {\"cols_ours\": [\"inchikey14\", \"smiles\", \"formula_given\", \"n_spec\", \"n_tims\", \"libmask\", \"formula\", \"mass\", \"n_heavy\", \"key\", \"rawkey\", \"sid\"], \"cols_ref\": [\"inchikey14\", \"smiles\", \"formula_given\", \"n_spec\", \"n_tims\", \"libmask\", \"formula\", \"mass\", \"n_heavy\", \"key\", \"rawkey\", \"sid\"], \"fallback\": false, \"kind\": \"parquet\", \"pandas_equal\": true, \"rows_ours\": 275810, \"rows_ref\": 275810, \"schema_diff\": {\"formula\": [\"string\", \"large_string\"], \"formula_given\": [\"string\", \"large_string\"], \"inchikey14\": [\"string\", \"large_string\"], \"key\": [\"string\", \"large_string\"], \"rawkey\": [\"string\", \"large_string\"], \"s\n"}
+,{"stream_name":"stdout","time":2718.890313462,"data":"[c12r    2718s] STEP s03_spec_cache start: /usr/bin/python3 scripts/03_build_spec_cache.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2734.857262694,"data":"[s03_spec_cache] rg 0: 131072 spectra, 8056471 peaks, total peaks 8056471, 15s\n"}
+,{"stream_name":"stdout","time":2743.599433392,"data":"[s03_spec_cache] rg 1: 131072 spectra, 7943857 peaks, total peaks 16000328, 24s\n"}
+,{"stream_name":"stdout","time":2752.448342128,"data":"[s03_spec_cache] rg 2: 131072 spectra, 7940932 peaks, total peaks 23941260, 32s\n"}
+,{"stream_name":"stdout","time":2760.723323757,"data":"[s03_spec_cache] rg 3: 131072 spectra, 7902093 peaks, total peaks 31843353, 41s\n"}
+,{"stream_name":"stdout","time":2768.671613967,"data":"[s03_spec_cache] rg 4: 131072 spectra, 7987759 peaks, total peaks 39831112, 49s\n"}
+,{"stream_name":"stdout","time":2776.798113439,"data":"[s03_spec_cache] rg 5: 131072 spectra, 7932300 peaks, total peaks 47763412, 57s\n"}
+,{"stream_name":"stdout","time":2784.603057615,"data":"[s03_spec_cache] rg 6: 131072 spectra, 7917009 peaks, total peaks 55680421, 65s\n"}
+,{"stream_name":"stdout","time":2792.420842303,"data":"[s03_spec_cache] rg 7: 131072 spectra, 7907716 peaks, total peaks 63588137, 72s\n"}
+,{"stream_name":"stdout","time":2800.252873544,"data":"[s03_spec_cache] rg 8: 131072 spectra, 8532604 peaks, total peaks 72120741, 80s\n"}
+,{"stream_name":"stdout","time":2807.407877758,"data":"[s03_spec_cache] rg 9: 131072 spectra, 11067599 peaks, total peaks 83188340, 87s\n"}
+,{"stream_name":"stdout","time":2811.983868962,"data":"[s03_spec_cache] rg 10: 131072 spectra, 6944108 peaks, total peaks 90132448, 92s\n"}
+,{"stream_name":"stdout","time":2821.689080219,"data":"[s03_spec_cache] rg 11: 131072 spectra, 11047607 peaks, total peaks 101180055, 102s\n"}
+,{"stream_name":"stdout","time":2825.722132384,"data":"[s03_spec_cache] rg 12: 131072 spectra, 4306455 peaks, total peaks 105486510, 106s\n"}
+,{"stream_name":"stdout","time":2830.540805961,"data":"[s03_spec_cache] rg 13: 131072 spectra, 4384884 peaks, total peaks 109871394, 111s\n"}
+,{"stream_name":"stdout","time":2836.889574486,"data":"[s03_spec_cache] rg 14: 131072 spectra, 4353287 peaks, total peaks 114224681, 117s\n"}
+,{"stream_name":"stdout","time":2840.973495224,"data":"[s03_spec_cache] rg 15: 131072 spectra, 4390836 peaks, total peaks 118615517, 121s\n"}
+,{"stream_name":"stdout","time":2844.6853607,"data":"[s03_spec_cache] rg 16: 131072 spectra, 3587033 peaks, total peaks 122202550, 125s\n"}
+,{"stream_name":"stdout","time":2848.43608529,"data":"[s03_spec_cache] rg 17: 131072 spectra, 3264195 peaks, total peaks 125466745, 128s\n"}
+,{"stream_name":"stdout","time":2852.069283334,"data":"[s03_spec_cache] rg 18: 131072 spectra, 3297555 peaks, total peaks 128764300, 132s\n"}
+,{"stream_name":"stdout","time":2854.34085616,"data":"[s03_spec_cache] rg 19: 48056 spectra, 4310906 peaks, total peaks 133075206, 134s\n"}
+,{"stream_name":"stdout","time":2854.71303117,"data":"[s03_spec_cache] rg 20: 1184 spectra, 152902 peaks, total peaks 133228108, 135s\n"}
+,{"stream_name":"stdout","time":2858.597765219,"data":"[s03_spec_cache] spectra 2539608 peaks 133228108 sid\u003c0: 0 nm nan: 339\n"}
+,{"stream_name":"stdout","time":2858.59780594,"data":"[s03_spec_cache] done 138s\n"}
+,{"stream_name":"stdout","time":2859.256886467,"data":"[c12r    2858s] STEP s03_spec_cache end: rc 0, 140.4s\n"}
+,{"stream_name":"stdout","time":2859.257882483,"data":"[c12r    2858s] STEP s04_split start: /usr/bin/python3 scripts/04_make_split.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2866.11112881,"data":"[s04_split] fold\n"}
+,{"stream_name":"stdout","time":2866.111193008,"data":"[s04_split] train    270304\n"}
+,{"stream_name":"stdout","time":2866.111199594,"data":"[s04_split] nplib      3000\n"}
+,{"stream_name":"stdout","time":2866.111204592,"data":"[s04_split] syn        1500\n"}
+,{"stream_name":"stdout","time":2866.111209713,"data":"[s04_split] plusk       600\n"}
+,{"stream_name":"stdout","time":2866.111214659,"data":"[s04_split] np          250\n"}
+,{"stream_name":"stdout","time":2866.111220033,"data":"[s04_split] twin        156\n"}
+,{"stream_name":"stdout","time":2866.111225223,"data":"[s04_split] Name: count, dtype: int64\n"}
+,{"stream_name":"stdout","time":2866.111230153,"data":"[s04_split] informative bits 10226\n"}
+,{"stream_name":"stdout","time":2866.30141669,"data":"[c12r    2865s] STEP s04_split end: rc 0, 7.0s\n"}
+,{"stream_name":"stdout","time":2866.301996643,"data":"[c12r    2865s] STEP s05_np_split start: /usr/bin/python3 work/analysis/fpnet_v2/np_split.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2869.315281271,"data":"[s05_np_split] np structures 250 scaffold failures 0 acyclic 9 groups 161\n"}
+,{"stream_name":"stdout","time":2869.3153204,"data":"[s05_np_split] largest generic-scaffold groups: {'scaf:CC1CC(C2CCCCC2)CC2CCCCC12': 14, 'scaf:C1CCCCC1': 14, 'scaf:CC1CCC2C(CCC3C4CCCC4CCC23)C1': 7, 'scaf:C1CCC2CCCC2C1': 6, 'scaf:C1CCC(CC2CCCCC2)CC1': 5, 'scaf:C1CCCC1': 5, 'scaf:CC1CCC2CCCCC2C1': 4, 'scaf:C1CCC2C(C1)CCC1C2CCC2C3CCCCC3CCC21': 4}\n"}
+,{"stream_name":"stdout","time":2869.315328461,"data":"[s05_np_split] split sizes {'lock': 125, 'dev': 125} groups per side {'dev': 68, 'lock': 93}\n"}
+,{"stream_name":"stdout","time":2869.315335583,"data":"[s05_np_split] wrote work/analysis/fpnet_v2/np_split.parquet\n"}
+,{"stream_name":"stdout","time":2869.529208616,"data":"[c12r    2868s] STEP s05_np_split end: rc 0, 3.2s\n"}
+,{"stream_name":"stdout","time":2869.529521345,"data":"[c12r    2868s] STEP s06_evalsets start: /usr/bin/python3 work/analysis/fpnet_v2/evalsets.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2878.613132509,"data":"[s06_evalsets]                  n  n_sid  mean_spec\n"}
+,{"stream_name":"stdout","time":2878.613164578,"data":"[s06_evalsets] qset  level                         \n"}
+,{"stream_name":"stdout","time":2878.613171206,"data":"[s06_evalsets] np    merged   380    250       3.12\n"}
+,{"stream_name":"stdout","time":2878.613177077,"data":"[s06_evalsets]       single  1184    250       1.00\n"}
+,{"stream_name":"stdout","time":2878.613182471,"data":"[s06_evalsets] nplib merged  3818   3000       3.68\n"}
+,{"stream_name":"stdout","time":2878.613200778,"data":"[s06_evalsets]       single  8673   3000       1.00\n"}
+,{"stream_name":"stdout","time":2878.613205239,"data":"[s06_evalsets] npo   merged   466    250       5.52\n"}
+,{"stream_name":"stdout","time":2878.613209936,"data":"[s06_evalsets]       single   996    250       1.00\n"}
+,{"stream_name":"stdout","time":2878.613214277,"data":"[s06_evalsets] wrote work/analysis/fpnet_v2/evalq.parquet 15517\n"}
+,{"stream_name":"stdout","time":2878.878452173,"data":"[c12r    2878s] STEP s06_evalsets end: rc 0, 9.3s\n"}
+,{"stream_name":"stdout","time":2895.605270968,"data":"[c12r    2894s] GATE GS_b_fp_bits: PASS {\"fallback\": false}\n"}
+,{"stream_name":"stdout","time":2895.605316954,"data":"[c12r    2894s] GATE GS_c_npy: PASS {\"spec_it.npy\": true, \"spec_mz.npy\": true, \"spec_off.npy\": true}\n"}
+,{"stream_name":"stdout","time":2895.605324116,"data":"[c12r    2894s] GATE GS_d_meta_split: PASS {\"spec_meta.parquet\": {\"diff_columns\": null, \"equal\": true, \"pandas_equal\": true, \"schema_diff\": {\"adduct\": [\"string\", \"large_string\"], \"collision_energy_orig_units\": [\"string\", \"large_string\"]}, \"schema_equal\": false, \"sha_equal\": false}, \"split.parquet\": {\"diff_columns\": null, \"equal\": true, \"pandas_equal\": true, \"schema_diff\": {\"fold\": [\"string\", \"large_string\"], \"inchikey14\": [\"string\", \"large_string\"], \"key\": [\"string\", \"large_string\"]}, \"schema_equal\": false, \"sha_equal\": false}}\n"}
+,{"stream_name":"stdout","time":2895.605347841,"data":"[c12r    2894s] GATE GS_e_np_split_evalq: PASS {\"evalq.parquet\": {\"diff_columns\": null, \"equal\": true, \"pandas_equal\": true, \"schema_diff\": {\"level\": [\"string\", \"large_string\"], \"npsplit\": [\"string\", \"large_string\"], \"qset\": [\"string\", \"large_string\"]}, \"schema_equal\": false, \"sha_equal\": false}, \"np_split.parquet\": {\"diff_columns\": null, \"equal\": true, \"pandas_equal\": true, \"schema_diff\": {\"group\": [\"string\", \"large_string\"], \"key\": [\"string\", \"large_string\"], \"scaffold\": [\"string\", \"large_string\"], \"split\": [\"string\", \"large_string\"]}, \"schema_equal\": false, \"sha_equal\": false}}\n"}
+,{"stream_name":"stdout","time":2895.675423455,"data":"[c12r    2894s] GATE GS_f_counters: PASS {\"expect\": {\"evalq\": {\"np_merged\": 380, \"np_single\": 1184, \"nplib_merged\": 3818, \"nplib_single\": 8673, \"npo_merged\": 466, \"npo_single\": 996}, \"evalq_total\": 15517, \"folds\": {\"np\": 250, \"nplib\": 3000, \"plusk\": 600, \"syn\": 1500}, \"nm_nan\": 339, \"np_split\": {\"dev\": 125, \"lock\": 125}, \"peaks\": 133228108, \"spectra\": 2539608, \"structures\": 275810}, \"got\": {\"evalq\": {\"np_merged\": 380, \"np_single\": 1184, \"nplib_merged\": 3818, \"nplib_single\": 8673, \"npo_merged\": 466, \"npo_single\": 996}, \"evalq_expect_report_only\": {\"np_merged\": 380, \"np_single\": 1184, \"nplib_merged\": 3818, \"nplib_single\": 8673, \"npo_me\n"}
+,{"stream_name":"stdout","time":2895.678596393,"data":"[c12r    2894s] GATE GS: PASS {\"path\": \"main\"}\n"}
+,{"stream_name":"stdout","time":2895.688122749,"data":"[c12r    2894s] C12R k2 casmi-c12r-speccache: status PASS; run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z; 23 output files; 2894s\n"}
+,{"stream_name":"stderr","time":2903.422460725,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2903.422506617,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2903.773009585,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2903.7730442,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":2904.634431732,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":2906.614060708,"data":"[NbConvertApp] Writing 593738 bytes to __results__.html\n"}
+]

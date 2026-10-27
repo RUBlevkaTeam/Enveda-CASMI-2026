@@ -1,0 +1,524 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [
+  12,
+  20
+ ],
+ "devices": {},
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3198,
+   "sha256": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115"
+  },
+  "out/data/evalq.parquet": {
+   "bytes": 318368,
+   "sha256": "d623bb9531e4e48ccfdd6edf4210130ee946a2c89c45f0adff2d707df6bb521b"
+  },
+  "out/data/fp_bits.npy": {
+   "bytes": 41032,
+   "sha256": "c3869e86449d6fed6e79e9655f8a7d35bd55c3138ecddfc1dae5072627e78677"
+  },
+  "out/data/np_split.parquet": {
+   "bytes": 16732,
+   "sha256": "d50da0fc7acd5343300730f2c5a10e66364ad9336c2c6cc7043168ca93d7c1d0"
+  },
+  "out/data/spec_it.npy": {
+   "bytes": 532912560,
+   "sha256": "9e127f00eb9d4217403991304e69166adc9a36a5e624ce7fd1ddbf6b1417cc23"
+  },
+  "out/data/spec_meta.parquet": {
+   "bytes": 54036259,
+   "sha256": "2c1046da0b9dd0adc77c664afc86b6d46566486f899d621013c7b18299def0e4"
+  },
+  "out/data/spec_mz.npy": {
+   "bytes": 532912560,
+   "sha256": "482332fec3fabcc46e06ce1b23d79e633af7009b8190a3dcd0a675121b42342b"
+  },
+  "out/data/spec_off.npy": {
+   "bytes": 20317000,
+   "sha256": "af2be108a532a278ec4563c023808b7fa19e40fdf4ea7dc888e980bb6f618e6c"
+  },
+  "out/data/split.parquet": {
+   "bytes": 9641961,
+   "sha256": "50674766423cc10442414946955ff267bd817b1aa979f40d9eee9657295253c5"
+  },
+  "out/data/train_fp_raw.npy": {
+   "bytes": 570651018,
+   "sha256": "639ad0e0e90d15bd088ad3ae5349fa63df116343bb55f9dc89e96747fbcf588b"
+  },
+  "out/data/train_structs.parquet": {
+   "bytes": 23306890,
+   "sha256": "a0403985006e0ac0efd8334dad0968fae393d51696bf5f1c1af4155c441d40ea"
+  },
+  "out/gates.json": {
+   "bytes": 4743,
+   "sha256": "173ec93f7105a82e6f7e2591ab3415b80d2d848d77fc74b67ebdff46e9f6b1d0"
+  },
+  "out/logs/s01_train_structs.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s01_train_structs.log": {
+   "bytes": 650,
+   "sha256": "c34c977ccaee77e4978e4c1b0fdbf30f8de0ea2332dc8228514367a9f2937e07"
+  },
+  "out/logs/s03_spec_cache.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s03_spec_cache.log": {
+   "bytes": 1414,
+   "sha256": "de7348f0f5298e24b8c16e93298146142af4005a9c88c71dc6f452f9c6c7e7a6"
+  },
+  "out/logs/s04_split.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s04_split.log": {
+   "bytes": 150,
+   "sha256": "a69334bde510f11dd0ee34b43b7a036128668f9358301170563bd41eb096ea0b"
+  },
+  "out/logs/s05_np_split.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s05_np_split.log": {
+   "bytes": 464,
+   "sha256": "90e5a6daed3337cac9d991c61f7a89a431df80be3472ec060bf6fad8dfb67738"
+  },
+  "out/logs/s06_evalsets.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s06_evalsets.log": {
+   "bytes": 345,
+   "sha256": "d888d0e47d20435b06f95870cd2326b1849f0846c93b6ffb64709a68e9a57bf2"
+  },
+  "out/speccache_report.json": {
+   "bytes": 6410,
+   "sha256": "9e7b19edd6b45ba0b696642b8bc620c497f59e77013a9674f5067d41701b3b51"
+  }
+ },
+ "finished_utc": "2026-10-27 22:20:31",
+ "inputs": {
+  "COMP": {
+   "kind": "competition",
+   "ref": "enveda-CASMI26-molecule-id-mass-spectra",
+   "root": "/kaggle/input/competitions/enveda-CASMI26-molecule-id-mass-spectra"
+  },
+  "K0": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-snap",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap"
+  },
+  "RDK": {
+   "kind": "dataset",
+   "ref": "metric/rdkit-2026-3-3-wheel",
+   "root": "/kaggle/input/datasets/metric/rdkit-2026-3-3-wheel"
+  },
+  "SC": {
+   "kind": "dataset",
+   "ref": "ahmedberatozer/casmi26-spec-cache",
+   "root": "/kaggle/input/datasets/ahmedberatozer/casmi26-spec-cache"
+  }
+ },
+ "kernel": "k2",
+ "layout": [
+  {
+   "dst": "src/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/casmi"
+   ]
+  },
+  {
+   "dst": "scripts",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/scripts"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft/review_fixes/train_dreams_fp.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fpnet_v2"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/ranker_v4b.json",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/ranker_v4b.json"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/fams",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/fams"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors_build.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors_build.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/engine_v6/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/engine_v6_casmi"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/v1fe_code_casmi"
+   ]
+  },
+  {
+   "dst": "data/train.parquet",
+   "op": "link",
+   "src": [
+    "COMP",
+    "train.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_meta.parquet",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_meta.parquet"
+   ]
+  }
+ ],
+ "notes": [],
+ "patches": [
+  {
+   "file": "casmi/traindata.py",
+   "lines": {
+    "P-FP16-W": 162
+   },
+   "patches": [
+    "P-FP16-W"
+   ],
+   "path": "/tmp/c12r/R/src/casmi/traindata.py",
+   "sha_after": "3f9d0009e3d709fa2230fbed1208d9e052f60eacffbdc79a6b14c0f2a4516c93",
+   "sha_before": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc",
+   "variant": "traindata"
+  },
+  {
+   "file": "dreams_ft/review_fixes/train_dreams_fp.py",
+   "lines": {
+    "P-FP16-T(a)": 152,
+    "P-FP16-T(b)": 157,
+    "P-FP16-T(c)": 221,
+    "P-FP16-T(d1)": 232,
+    "P-FP16-T(d2)": 235,
+    "P-FP16-T(d3)": 240,
+    "P-FP16-T(e)": 276,
+    "P-ROOT-T": 24
+   },
+   "patches": [
+    "P-ROOT-T",
+    "P-FP16-T(a)",
+    "P-FP16-T(b)",
+    "P-FP16-T(c)",
+    "P-FP16-T(d1)",
+    "P-FP16-T(d2)",
+    "P-FP16-T(d3)",
+    "P-FP16-T(e)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "sha_after": "14d9f081689fbc17243676450948fba4dd2994ecec0975031554d88ec49d7fbb",
+   "sha_before": "7b4c8573f45c1f3e785528de70bb7ac528b7a17a458af4ad735b6e949b67bcdf",
+   "variant": "trainer"
+  },
+  {
+   "file": "fpnet_v2/v2lib.py",
+   "lines": {
+    "P-FP16-E": 130,
+    "P-ROOT-V": 7
+   },
+   "patches": [
+    "P-ROOT-V",
+    "P-FP16-E"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/v2lib.py",
+   "sha_after": "9ab2e57e3c39fd3246d33644c5b7638e72a8bd2c45887cad2594da89763843f7",
+   "sha_before": "01fac520347fe6f9f141105c52628c7695e49d7f483f23120786e0a3b10ad3e5",
+   "variant": "v2lib"
+  },
+  {
+   "file": "fpnet_v2/np_split.py",
+   "lines": {
+    "P-ROOT-NS": 12
+   },
+   "patches": [
+    "P-ROOT-NS"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/np_split.py",
+   "sha_after": "47293f28999285051c3e3634527d9146815320c4fa61057be2d9b62b83059324",
+   "sha_before": "a32d130acb54f741beb38ea444f1e141732732ce55275d77d129f87a2cc51ea9",
+   "variant": "np_split"
+  },
+  {
+   "file": "fpnet_v2/evalsets.py",
+   "lines": {
+    "P-ROOT-ES": 15
+   },
+   "patches": [
+    "P-ROOT-ES"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/evalsets.py",
+   "sha_after": "f355f621a76fbacf2555728c818f94c44bcf00acbf872b7a6e24f76630ef2f58",
+   "sha_before": "77209e0b94c45f62330e364d2747cc71641a7760b6da913dd9016c0a5dd391ed",
+   "variant": "evalsets"
+  },
+  {
+   "file": "class3_v2/priors_build.py",
+   "lines": {
+    "P-ROOT-PB": 15
+   },
+   "patches": [
+    "P-ROOT-PB"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors_build.py",
+   "sha_after": "0cc994a04ac607f453646a06a0a42d9977bb40bcd25489c76fe63ac877cba796",
+   "sha_before": "1c9a4188a0cd988ae004108532d1e524830b95aaf3d9f8324a9e15539dbc7a9a",
+   "variant": "priors_build"
+  },
+  {
+   "file": "class3_v2/priors.py",
+   "lines": {
+    "P-ROOT-PR": 35
+   },
+   "patches": [
+    "P-ROOT-PR"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors.py",
+   "sha_after": "02695f9320dc5456bd41161be9ad514ed789f5c578bc26ea9059008852353689",
+   "sha_before": "32100de6406718491d58e8506b3d42a19775fe5c775edbd6f37f2b2d12641f36",
+   "variant": "priors"
+  },
+  {
+   "file": "v1fe_code_casmi/engine.py",
+   "lines": {
+    "P-E1DET": 356
+   },
+   "patches": [
+    "P-E1DET"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/v1fe/code/casmi/engine.py",
+   "sha_after": "e4943fb26a8141f47ea95e744910c2d0f4746e36e72ef43e3263e7f327cfc0b5",
+   "sha_before": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27",
+   "variant": "engine_e1det"
+  },
+  {
+   "file": "fe_v4/evalfe.py",
+   "lines": {
+    "P-EVALFE(1)": 157,
+    "P-EVALFE(2)": 158
+   },
+   "patches": [
+    "P-EVALFE(1)",
+    "P-EVALFE(2)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/evalfe.py",
+   "sha_after": "803b0e6a24477ad36d9253213e7ef65af0d7b7b2aa28efdc2950b8ad06d39db6",
+   "sha_before": "597e7cfc350d07535d6a5a27f45c3b8cdc389c407731a6dcb7c3a0012652b42b",
+   "variant": "evalfe"
+  }
+ ],
+ "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+ "seconds": 2894.4,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-speccache",
+ "started_utc": "2026-10-27 21:32:16",
+ "status": "PASS",
+ "steps": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "scripts/01_build_train_structs.py"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s01_train_structs.log",
+   "name": "s01_train_structs",
+   "rc": 0,
+   "secs": 2644.0,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "scripts/03_build_spec_cache.py"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s03_spec_cache.log",
+   "name": "s03_spec_cache",
+   "rc": 0,
+   "secs": 140.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "scripts/04_make_split.py"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s04_split.log",
+   "name": "s04_split",
+   "rc": 0,
+   "secs": 7.0,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fpnet_v2/np_split.py"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s05_np_split.log",
+   "name": "s05_np_split",
+   "rc": 0,
+   "secs": 3.2,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fpnet_v2/evalsets.py"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s06_evalsets.log",
+   "name": "s06_evalsets",
+   "rc": 0,
+   "secs": 9.3,
+   "timed_out": false
+  }
+ ],
+ "upstream": {
+  "K0": {
+   "n_files": 366,
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "status": "PASS",
+   "version": 1
+  }
+ },
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cuda": "12.8",
+  "cuda_available": false,
+  "gpus": [],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": "n/a (FileNotFoundError)",
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": []
+}

@@ -1,0 +1,12 @@
+{
+ "kernel": "k2",
+ "slug": "casmi-c12r-speccache",
+ "ref": "kratosyan/casmi-c12r-speccache",
+ "version": 1,
+ "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 21:32",
+ "finished_utc": "2026-10-27 22:20:31",
+ "device": "CPU",
+ "note": "GS PASS main path: train_structs = POOL (content), fp_bits = POOL (bytes), spec_{off,mz,it}.npy = SC (bytes), spec_meta/split = SC, np_split/evalq = TC (content; arrow string vs large_string only); counters exact. s01 2644 s, s03 140 s"
+}

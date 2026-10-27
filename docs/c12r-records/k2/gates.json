@@ -1,0 +1,258 @@
+{
+ "finished_utc": "2026-10-27 22:20:31",
+ "gates": {
+  "GS": {
+   "ok": true,
+   "path": "main"
+  },
+  "GS_a_train_structs": {
+   "cols_ours": [
+    "inchikey14",
+    "smiles",
+    "formula_given",
+    "n_spec",
+    "n_tims",
+    "libmask",
+    "formula",
+    "mass",
+    "n_heavy",
+    "key",
+    "rawkey",
+    "sid"
+   ],
+   "cols_ref": [
+    "inchikey14",
+    "smiles",
+    "formula_given",
+    "n_spec",
+    "n_tims",
+    "libmask",
+    "formula",
+    "mass",
+    "n_heavy",
+    "key",
+    "rawkey",
+    "sid"
+   ],
+   "fallback": false,
+   "kind": "parquet",
+   "ok": true,
+   "pandas_equal": true,
+   "rows_ours": 275810,
+   "rows_ref": 275810,
+   "schema_diff": {
+    "formula": [
+     "string",
+     "large_string"
+    ],
+    "formula_given": [
+     "string",
+     "large_string"
+    ],
+    "inchikey14": [
+     "string",
+     "large_string"
+    ],
+    "key": [
+     "string",
+     "large_string"
+    ],
+    "rawkey": [
+     "string",
+     "large_string"
+    ],
+    "smiles": [
+     "string",
+     "large_string"
+    ]
+   },
+   "schema_equal": false,
+   "sha_equal": false,
+   "sha_ours": "a0403985006e0ac0efd8334dad0968fae393d51696bf5f1c1af4155c441d40ea",
+   "sha_ref": "f20aa1cac23af42e430a6633707fda34e48dea97114bdc3e443897f692df3656"
+  },
+  "GS_b_fp_bits": {
+   "fallback": false,
+   "ok": true
+  },
+  "GS_c_npy": {
+   "ok": true,
+   "spec_it.npy": true,
+   "spec_mz.npy": true,
+   "spec_off.npy": true
+  },
+  "GS_d_meta_split": {
+   "ok": true,
+   "spec_meta.parquet": {
+    "diff_columns": null,
+    "equal": true,
+    "pandas_equal": true,
+    "schema_diff": {
+     "adduct": [
+      "string",
+      "large_string"
+     ],
+     "collision_energy_orig_units": [
+      "string",
+      "large_string"
+     ]
+    },
+    "schema_equal": false,
+    "sha_equal": false
+   },
+   "split.parquet": {
+    "diff_columns": null,
+    "equal": true,
+    "pandas_equal": true,
+    "schema_diff": {
+     "fold": [
+      "string",
+      "large_string"
+     ],
+     "inchikey14": [
+      "string",
+      "large_string"
+     ],
+     "key": [
+      "string",
+      "large_string"
+     ]
+    },
+    "schema_equal": false,
+    "sha_equal": false
+   }
+  },
+  "GS_e_np_split_evalq": {
+   "evalq.parquet": {
+    "diff_columns": null,
+    "equal": true,
+    "pandas_equal": true,
+    "schema_diff": {
+     "level": [
+      "string",
+      "large_string"
+     ],
+     "npsplit": [
+      "string",
+      "large_string"
+     ],
+     "qset": [
+      "string",
+      "large_string"
+     ]
+    },
+    "schema_equal": false,
+    "sha_equal": false
+   },
+   "np_split.parquet": {
+    "diff_columns": null,
+    "equal": true,
+    "pandas_equal": true,
+    "schema_diff": {
+     "group": [
+      "string",
+      "large_string"
+     ],
+     "key": [
+      "string",
+      "large_string"
+     ],
+     "scaffold": [
+      "string",
+      "large_string"
+     ],
+     "split": [
+      "string",
+      "large_string"
+     ]
+    },
+    "schema_equal": false,
+    "sha_equal": false
+   },
+   "ok": true
+  },
+  "GS_f_counters": {
+   "expect": {
+    "evalq": {
+     "np_merged": 380,
+     "np_single": 1184,
+     "nplib_merged": 3818,
+     "nplib_single": 8673,
+     "npo_merged": 466,
+     "npo_single": 996
+    },
+    "evalq_total": 15517,
+    "folds": {
+     "np": 250,
+     "nplib": 3000,
+     "plusk": 600,
+     "syn": 1500
+    },
+    "nm_nan": 339,
+    "np_split": {
+     "dev": 125,
+     "lock": 125
+    },
+    "peaks": 133228108,
+    "spectra": 2539608,
+    "structures": 275810
+   },
+   "got": {
+    "evalq": {
+     "np_merged": 380,
+     "np_single": 1184,
+     "nplib_merged": 3818,
+     "nplib_single": 8673,
+     "npo_merged": 466,
+     "npo_single": 996
+    },
+    "evalq_expect_report_only": {
+     "np_merged": 380,
+     "np_single": 1184,
+     "nplib_merged": 3818,
+     "nplib_single": 8673,
+     "npo_merged": 466,
+     "npo_single": 996
+    },
+    "evalq_total": 15517,
+    "folds": {
+     "np": 250,
+     "nplib": 3000,
+     "plusk": 600,
+     "syn": 1500,
+     "train": 270304,
+     "twin": 156
+    },
+    "nm_nan": 339,
+    "np_split": {
+     "dev": 125,
+     "lock": 125
+    },
+    "np_split_lines": [
+     "np structures 250 scaffold failures 0 acyclic 9 groups 161",
+     "split sizes {'lock': 125, 'dev': 125} groups per side {'dev': 68, 'lock': 93}"
+    ],
+    "peaks": 133228108,
+    "s01_lines": [
+     "spectra 2539608",
+     "unique structures 275810 9s",
+     "keys: raw 275810 score 274186 null keys 0",
+     "formula mismatch vs given: 0.0"
+    ],
+    "sid_neg": 0,
+    "spectra": 2539608,
+    "structures": 275810
+   },
+   "ok": true
+  },
+  "sc_pins": {
+   "bad": {},
+   "n": 6,
+   "ok": true
+  }
+ },
+ "kernel": "k2",
+ "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+ "slug": "casmi-c12r-speccache",
+ "status": "PASS"
+}

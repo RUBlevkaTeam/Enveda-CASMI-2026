@@ -1,0 +1,9 @@
+                 n  n_sid  mean_spec
+qset  level                         
+np    merged   380    250       3.12
+      single  1184    250       1.00
+nplib merged  3818   3000       3.68
+      single  8673   3000       1.00
+npo   merged   466    250       5.52
+      single   996    250       1.00
+wrote work/analysis/fpnet_v2/evalq.parquet 15517

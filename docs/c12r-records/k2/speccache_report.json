@@ -1,0 +1,337 @@
+{
+ "GS_a": {
+  "cols_ours": [
+   "inchikey14",
+   "smiles",
+   "formula_given",
+   "n_spec",
+   "n_tims",
+   "libmask",
+   "formula",
+   "mass",
+   "n_heavy",
+   "key",
+   "rawkey",
+   "sid"
+  ],
+  "cols_ref": [
+   "inchikey14",
+   "smiles",
+   "formula_given",
+   "n_spec",
+   "n_tims",
+   "libmask",
+   "formula",
+   "mass",
+   "n_heavy",
+   "key",
+   "rawkey",
+   "sid"
+  ],
+  "equal": true,
+  "kind": "parquet",
+  "pandas_equal": true,
+  "rows_ours": 275810,
+  "rows_ref": 275810,
+  "schema_diff": {
+   "formula": [
+    "string",
+    "large_string"
+   ],
+   "formula_given": [
+    "string",
+    "large_string"
+   ],
+   "inchikey14": [
+    "string",
+    "large_string"
+   ],
+   "key": [
+    "string",
+    "large_string"
+   ],
+   "rawkey": [
+    "string",
+    "large_string"
+   ],
+   "smiles": [
+    "string",
+    "large_string"
+   ]
+  },
+  "schema_equal": false,
+  "sha_equal": false,
+  "sha_ours": "a0403985006e0ac0efd8334dad0968fae393d51696bf5f1c1af4155c441d40ea",
+  "sha_ref": "f20aa1cac23af42e430a6633707fda34e48dea97114bdc3e443897f692df3656"
+ },
+ "GS_b": {
+  "bytes_ours": 41032,
+  "bytes_ref": 41032,
+  "equal": true,
+  "kind": "npy",
+  "sha_ours": "c3869e86449d6fed6e79e9655f8a7d35bd55c3138ecddfc1dae5072627e78677",
+  "sha_ref": "c3869e86449d6fed6e79e9655f8a7d35bd55c3138ecddfc1dae5072627e78677"
+ },
+ "counters": {
+  "evalq": {
+   "np_merged": 380,
+   "np_single": 1184,
+   "nplib_merged": 3818,
+   "nplib_single": 8673,
+   "npo_merged": 466,
+   "npo_single": 996
+  },
+  "evalq_expect_report_only": {
+   "np_merged": 380,
+   "np_single": 1184,
+   "nplib_merged": 3818,
+   "nplib_single": 8673,
+   "npo_merged": 466,
+   "npo_single": 996
+  },
+  "evalq_total": 15517,
+  "folds": {
+   "np": 250,
+   "nplib": 3000,
+   "plusk": 600,
+   "syn": 1500,
+   "train": 270304,
+   "twin": 156
+  },
+  "nm_nan": 339,
+  "np_split": {
+   "dev": 125,
+   "lock": 125
+  },
+  "np_split_lines": [
+   "np structures 250 scaffold failures 0 acyclic 9 groups 161",
+   "split sizes {'lock': 125, 'dev': 125} groups per side {'dev': 68, 'lock': 93}"
+  ],
+  "peaks": 133228108,
+  "s01_lines": [
+   "spectra 2539608",
+   "unique structures 275810 9s",
+   "keys: raw 275810 score 274186 null keys 0",
+   "formula mismatch vs given: 0.0"
+  ],
+  "sid_neg": 0,
+  "spectra": 2539608,
+  "structures": 275810
+ },
+ "evalq.parquet": {
+  "cols_ours": [
+   "qset",
+   "level",
+   "sid",
+   "pid",
+   "mode",
+   "lib",
+   "n_spec",
+   "specs",
+   "q",
+   "npsplit"
+  ],
+  "cols_ref": [
+   "qset",
+   "level",
+   "sid",
+   "pid",
+   "mode",
+   "lib",
+   "n_spec",
+   "specs",
+   "q",
+   "npsplit"
+  ],
+  "equal": true,
+  "kind": "parquet",
+  "pandas_equal": true,
+  "rows_ours": 15517,
+  "rows_ref": 15517,
+  "schema_diff": {
+   "level": [
+    "string",
+    "large_string"
+   ],
+   "npsplit": [
+    "string",
+    "large_string"
+   ],
+   "qset": [
+    "string",
+    "large_string"
+   ]
+  },
+  "schema_equal": false,
+  "sha_equal": false,
+  "sha_ours": "d623bb9531e4e48ccfdd6edf4210130ee946a2c89c45f0adff2d707df6bb521b",
+  "sha_ref": "0b3425f03b66ea7e0a6de385d828b703b33838cd72b327f3083cc261765faef6"
+ },
+ "fallback": false,
+ "np_split.parquet": {
+  "cols_ours": [
+   "sid",
+   "key",
+   "pid",
+   "scaffold",
+   "group",
+   "split"
+  ],
+  "cols_ref": [
+   "sid",
+   "key",
+   "pid",
+   "scaffold",
+   "group",
+   "split"
+  ],
+  "equal": true,
+  "kind": "parquet",
+  "pandas_equal": true,
+  "rows_ours": 250,
+  "rows_ref": 250,
+  "schema_diff": {
+   "group": [
+    "string",
+    "large_string"
+   ],
+   "key": [
+    "string",
+    "large_string"
+   ],
+   "scaffold": [
+    "string",
+    "large_string"
+   ],
+   "split": [
+    "string",
+    "large_string"
+   ]
+  },
+  "schema_equal": false,
+  "sha_equal": false,
+  "sha_ours": "d50da0fc7acd5343300730f2c5a10e66364ad9336c2c6cc7043168ca93d7c1d0",
+  "sha_ref": "a231fae064b982108799ab827b6a5e06195490b68d366ef004f7ff33dd23f490"
+ },
+ "sc_readme_sha": {},
+ "spec_it.npy": {
+  "bytes_ours": 532912560,
+  "bytes_ref": 532912560,
+  "equal": true,
+  "kind": "npy",
+  "sha_ours": "9e127f00eb9d4217403991304e69166adc9a36a5e624ce7fd1ddbf6b1417cc23",
+  "sha_ref": "9e127f00eb9d4217403991304e69166adc9a36a5e624ce7fd1ddbf6b1417cc23"
+ },
+ "spec_meta.parquet": {
+  "cols_ours": [
+   "adduct",
+   "precursor_mz",
+   "precursor_error_ppm",
+   "collision_energy_orig_units",
+   "base_peak_intensity",
+   "num_peaks",
+   "ce_mean",
+   "ce_min",
+   "ce_max",
+   "ce_n",
+   "sid",
+   "lib",
+   "instr",
+   "adduct_ix",
+   "mode",
+   "nm",
+   "n_clean"
+  ],
+  "cols_ref": [
+   "adduct",
+   "precursor_mz",
+   "precursor_error_ppm",
+   "collision_energy_orig_units",
+   "base_peak_intensity",
+   "num_peaks",
+   "ce_mean",
+   "ce_min",
+   "ce_max",
+   "ce_n",
+   "sid",
+   "lib",
+   "instr",
+   "adduct_ix",
+   "mode",
+   "nm",
+   "n_clean"
+  ],
+  "equal": true,
+  "kind": "parquet",
+  "pandas_equal": true,
+  "rows_ours": 2539608,
+  "rows_ref": 2539608,
+  "schema_diff": {
+   "adduct": [
+    "string",
+    "large_string"
+   ],
+   "collision_energy_orig_units": [
+    "string",
+    "large_string"
+   ]
+  },
+  "schema_equal": false,
+  "sha_equal": false,
+  "sha_ours": "2c1046da0b9dd0adc77c664afc86b6d46566486f899d621013c7b18299def0e4",
+  "sha_ref": "4f968592dc75b9bf2b6256dda394be42bad3cd07fd243ff0078101e066a44376"
+ },
+ "spec_mz.npy": {
+  "bytes_ours": 532912560,
+  "bytes_ref": 532912560,
+  "equal": true,
+  "kind": "npy",
+  "sha_ours": "482332fec3fabcc46e06ce1b23d79e633af7009b8190a3dcd0a675121b42342b",
+  "sha_ref": "482332fec3fabcc46e06ce1b23d79e633af7009b8190a3dcd0a675121b42342b"
+ },
+ "spec_off.npy": {
+  "bytes_ours": 20317000,
+  "bytes_ref": 20317000,
+  "equal": true,
+  "kind": "npy",
+  "sha_ours": "af2be108a532a278ec4563c023808b7fa19e40fdf4ea7dc888e980bb6f618e6c",
+  "sha_ref": "af2be108a532a278ec4563c023808b7fa19e40fdf4ea7dc888e980bb6f618e6c"
+ },
+ "split.parquet": {
+  "cols_ours": [
+   "sid",
+   "inchikey14",
+   "key",
+   "fold"
+  ],
+  "cols_ref": [
+   "sid",
+   "inchikey14",
+   "key",
+   "fold"
+  ],
+  "equal": true,
+  "kind": "parquet",
+  "pandas_equal": true,
+  "rows_ours": 275810,
+  "rows_ref": 275810,
+  "schema_diff": {
+   "fold": [
+    "string",
+    "large_string"
+   ],
+   "inchikey14": [
+    "string",
+    "large_string"
+   ],
+   "key": [
+    "string",
+    "large_string"
+   ]
+  },
+  "schema_equal": false,
+  "sha_equal": false,
+  "sha_ours": "50674766423cc10442414946955ff267bd817b1aa979f40d9eee9657295253c5",
+  "sha_ref": "d05a2f9f71cffd480b92581c458547f7aeb782436b07af4fbf8f696f96649656"
+ }
+}

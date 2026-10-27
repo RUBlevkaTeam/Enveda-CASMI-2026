@@ -1,0 +1,9 @@
+fold
+train    270304
+nplib      3000
+syn        1500
+plusk       600
+np          250
+twin        156
+Name: count, dtype: int64
+informative bits 10226

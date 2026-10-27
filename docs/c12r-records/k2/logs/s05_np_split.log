@@ -1,0 +1,4 @@
+np structures 250 scaffold failures 0 acyclic 9 groups 161
+largest generic-scaffold groups: {'scaf:CC1CC(C2CCCCC2)CC2CCCCC12': 14, 'scaf:C1CCCCC1': 14, 'scaf:CC1CCC2C(CCC3C4CCCC4CCC23)C1': 7, 'scaf:C1CCC2CCCC2C1': 6, 'scaf:C1CCC(CC2CCCCC2)CC1': 5, 'scaf:C1CCCC1': 5, 'scaf:CC1CCC2CCCCC2C1': 4, 'scaf:C1CCC2C(C1)CCC1C2CCC2C3CCCCC3CCC21': 4}
+split sizes {'lock': 125, 'dev': 125} groups per side {'dev': 68, 'lock': 93}
+wrote work/analysis/fpnet_v2/np_split.parquet
