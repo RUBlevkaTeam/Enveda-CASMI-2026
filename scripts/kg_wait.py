@@ -108,19 +108,21 @@ def fresh_dir(out: str) -> Path:
         while Path(f"{out}-{k}").exists():
             k += 1
         p = Path(f"{out}-{k}")
-    p.mkdir(parents=True)
+    p.mkdir(parents=True, exist_ok=True)              # an empty dir (an interrupted fetch) is reused
     return p
 
 
-def fetch_output(ref: str, status: str, out: str, state: Path = STATE) -> dict:
+def fetch_output(ref: str, status: str, out: str, state: Path = STATE, pattern: str | None = None,
+                 require=("manifest.json", "gates.json")) -> dict:
+    """pattern / require: for kernels without manifest / gates (c-line commits: logs, json, submission.csv)."""
     d = fresh_dir(out)
-    pat = SMALL if status == "COMPLETE" else r".*\.log$"
+    pat = (pattern or SMALL) if status == "COMPLETE" else r".*\.log$"
     for attempt in range(5):
         r = kaggle(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat], state)
         if r.returncode != 0:
             print(f"[kg_wait] output {ref} rc {r.returncode}: {(r.stderr or r.stdout)[-500:]}", flush=True)
         have = {p.name for p in d.rglob("*") if p.is_file()}
-        if status != "COMPLETE" or {"manifest.json", "gates.json"} <= have:
+        if status != "COMPLETE" or set(require) <= have:
             break
         time.sleep(60)
     gates = next(iter(d.rglob("gates.json")), None)
@@ -149,7 +151,8 @@ def run(state: Path = STATE, max_hours: float = 30.0) -> None:
                 r = kaggle(["kernels", "status", it["ref"]], state)
                 st = terminal_status(r.stdout + r.stderr)
                 if st:
-                    res = fetch_output(it["ref"], st, it["out"], state)
+                    res = fetch_output(it["ref"], st, it["out"], state, it.get("pattern"),
+                                       it.get("require", ("manifest.json", "gates.json")))
                     done = f"KG_WAIT {it['ref']} {st} -> {res['dir']} (gates {res['gates']}; {len(res['files'])} files)"
             else:
                 r = kaggle(["competitions", "submissions", it.get("competition", COMPETITION), "-v"], state)
@@ -178,6 +181,8 @@ def main(argv=None):
     ap.add_argument("--state", default=str(STATE))
     sub = ap.add_subparsers(dest="cmd", required=True)
     k = sub.add_parser("add-kernel"); k.add_argument("ref"); k.add_argument("--out", required=True)
+    k.add_argument("--pattern", default=None, help="kernels output --file-pattern (default: SMALL records)")
+    k.add_argument("--require", default="manifest.json,gates.json", help="files that end the output retries")
     s = sub.add_parser("add-submission"); s.add_argument("prefix"); s.add_argument("--out", required=True)
     s.add_argument("--competition", default=COMPETITION)
     c = sub.add_parser("call"); c.add_argument("args", nargs=argparse.REMAINDER)
@@ -185,7 +190,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     st = Path(a.state)
     if a.cmd == "add-kernel":
-        add(dict(kind="kernel", ref=a.ref, out=a.out), st)
+        item = dict(kind="kernel", ref=a.ref, out=a.out)
+        if a.pattern:
+            item["pattern"] = a.pattern
+        item["require"] = [x for x in a.require.split(",") if x]
+        add(item, st)
     elif a.cmd == "add-submission":
         add(dict(kind="submission", prefix=a.prefix, out=a.out, competition=a.competition), st)
     elif a.cmd == "call":

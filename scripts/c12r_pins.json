@@ -1,6 +1,20 @@
 {
  "format": 1,
  "kernels": {
+  "kratosyan/casmi-c12r-dreams-ckpt": {
+   "files": {
+    "out/NOTICE": "7b8300af203ca034a1960c43a94ace553ead9e14e2f23d204f31ec57206ffed7",
+    "out/PROVENANCE.txt": "9edcd8e3438e1c34fe55e24b4aacb43fe79b8b14a1095dd1d8158695c3e3d0f3",
+    "out/gates.json": "e5c70e160294c9fceaa7c72774db345efecf109f0c8dfbe3da525ae26d82dd80",
+    "out/k1_report.json": "8eb8053fa25fbf627bf2dd76abc5d6dc78e77fec9d004f83d22209a57b71ee62",
+    "out/ssl_model.ckpt": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef",
+    "out/ssl_model.ckpt.sha256": "1161951b931498fb797be085da104e0c0ba84eb42c2f58c3720c2d2c0bc865a9",
+    "out/zenodo_record.json": "b1d8b094617e9328e36ed62bcfed2bfccac006027c12ed4520331a9891807b25"
+   },
+   "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+   "status": "PASS",
+   "version": 1
+  },
   "kratosyan/casmi-c12r-snap": {
    "a4r": {
     "bytes": 2648,

@@ -1,0 +1,21 @@
+{
+ "finished_utc": "2026-10-27 21:34:20",
+ "gates": {
+  "GD": {
+   "bytes": 1392710212,
+   "md5": "4deee91dd4486c2b6cbcde1f200b8f50",
+   "md5_zenodo": "4deee91dd4486c2b6cbcde1f200b8f50",
+   "ok": true,
+   "sha256": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef",
+   "sha256_pin": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef",
+   "urls": [
+    "https://zenodo.org/api/records/10997887",
+    "https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content"
+   ]
+  }
+ },
+ "kernel": "k1",
+ "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+ "slug": "casmi-c12r-dreams-ckpt",
+ "status": "PASS"
+}

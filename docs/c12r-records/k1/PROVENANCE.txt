@@ -1,0 +1,13 @@
+ssl_model.ckpt - provenance (kratosyan, c12-R k1, docs/c12r-runbook.md §3.2)
+source: https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content (Zenodo record 10997887, file ssl_model.ckpt)
+record: https://zenodo.org/api/records/10997887 (saved verbatim as zenodo_record.json)
+license (record metadata): cc-by-4.0
+attribution: Weights of pre-trained DreaMS models (Bushuiev, Roman), Zenodo record 10997887, https://zenodo.org/records/10997887, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Unmodified copy (the fine-tuned derivative is produced by c12-R k5).
+bytes 1392710212; sha256 4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef; md5 4deee91dd4486c2b6cbcde1f200b8f50
+independent check: sha256 pin 4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef and size 1392710212 from the README of ahmedberatozer/casmi26-training-code (known before the download): MATCH
+md5 4deee91dd4486c2b6cbcde1f200b8f50 comes from the same Zenodo record fetched in this kernel; it only checks the transfer: MATCH
+requests (exactly these URLs, no redirects followed):
+  {"bytes": 3581, "secs": 0.6, "status": 200, "url": "https://zenodo.org/api/records/10997887"}
+  {"attempt": 1, "bytes": 1392710212, "secs": 395.5, "status": 200, "url": "https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content"}
+MIR copy (report only): {"bytes": 1392710212, "path": "weights/ssl_model.ckpt", "sha256": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"}
+status: PASS

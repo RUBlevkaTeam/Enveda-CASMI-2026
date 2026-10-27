@@ -1,0 +1,85 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [],
+ "devices": {},
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3412,
+   "sha256": "7b8300af203ca034a1960c43a94ace553ead9e14e2f23d204f31ec57206ffed7"
+  },
+  "out/PROVENANCE.txt": {
+   "bytes": 1529,
+   "sha256": "9edcd8e3438e1c34fe55e24b4aacb43fe79b8b14a1095dd1d8158695c3e3d0f3"
+  },
+  "out/gates.json": {
+   "bytes": 655,
+   "sha256": "e5c70e160294c9fceaa7c72774db345efecf109f0c8dfbe3da525ae26d82dd80"
+  },
+  "out/k1_report.json": {
+   "bytes": 893,
+   "sha256": "8eb8053fa25fbf627bf2dd76abc5d6dc78e77fec9d004f83d22209a57b71ee62"
+  },
+  "out/ssl_model.ckpt": {
+   "bytes": 1392710212,
+   "sha256": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"
+  },
+  "out/ssl_model.ckpt.sha256": {
+   "bytes": 81,
+   "sha256": "1161951b931498fb797be085da104e0c0ba84eb42c2f58c3720c2d2c0bc865a9"
+  },
+  "out/zenodo_record.json": {
+   "bytes": 3581,
+   "sha256": "b1d8b094617e9328e36ed62bcfed2bfccac006027c12ed4520331a9891807b25"
+  }
+ },
+ "finished_utc": "2026-10-27 21:34:25",
+ "inputs": {},
+ "kernel": "k1",
+ "layout": [],
+ "notes": [],
+ "patches": [],
+ "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+ "seconds": 445.2,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-dreams-ckpt",
+ "started_utc": "2026-10-27 21:26:59",
+ "status": "PASS",
+ "steps": [],
+ "upstream": {},
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cuda": "12.8",
+  "cuda_available": false,
+  "gpus": [],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": "n/a (FileNotFoundError)",
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": []
+}

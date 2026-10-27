@@ -1,0 +1,36 @@
+{
+ "bytes": 1392710212,
+ "creators": [
+  "Bushuiev, Roman"
+ ],
+ "file": {
+  "link": "https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content",
+  "md5": "4deee91dd4486c2b6cbcde1f200b8f50",
+  "size": 1392710212
+ },
+ "license": "cc-by-4.0",
+ "md5": "4deee91dd4486c2b6cbcde1f200b8f50",
+ "mir": {
+  "bytes": 1392710212,
+  "path": "weights/ssl_model.ckpt",
+  "sha256": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"
+ },
+ "requests": [
+  {
+   "bytes": 3581,
+   "secs": 0.6,
+   "status": 200,
+   "url": "https://zenodo.org/api/records/10997887"
+  },
+  {
+   "attempt": 1,
+   "bytes": 1392710212,
+   "secs": 395.5,
+   "status": 200,
+   "url": "https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content"
+  }
+ ],
+ "sha256": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef",
+ "status": "PASS",
+ "title": "Weights of pre-trained DreaMS models"
+}

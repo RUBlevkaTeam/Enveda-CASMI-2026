@@ -1671,3 +1671,12 @@ E006 на LB тоже хуже). Окно 80 и запасной ICE — без 
 - **Ожидание на коммите (A/A против c19 v2, `compare_aa.py`):** DIFF в `ours_lists*.json` (это и есть правка); gl_*, n1_*,
   eng_lists, pc_lists — SAME; маркеры c19 (E1-DET, AHMED-SHA OK 95 файлов, OWN-ICE / OWN-GL); в логе `ours input:` с
   `casmi-train-a4ptrain`. Цена ≈ 0.5 ч сессии 2×T4 (c19 — 1 768 с).
+- **Коммит c20 v1 (27.10 21:36 → ~22:01 UTC, 1 365 с; ноутбук a43b0ea6…):** против c19 v2 (`compare_aa.py`) DIFF только
+  `ours_lists.json` (у всех 12 молекул сменился порядок ниже топ-1), `ours_lists_conf.json` (p1 / margin) и
+  `submission_sha256` в factorial (d3a8b890… → ca3cd737…); gl_* / ice_* / n1_* / eng_lists / e004_candidate_inputs /
+  probe_applied — SAME, pc_lists — SAME-CONTENT. Маркеры: `ours input: [... 'casmi-train-a4ptrain' ...]`, `model: A4R`,
+  E1-DET (d914bf9d5eb5), AHMED-SHA OK 95 файлов, OWN-ICE / OWN-GL, ошибок нет. Ветки те же (m_06e13d — ours_gap).
+- **f по правилу карточки:** g = 1/12; p_diff = 0/12 (топ-1 списка OURS не сменился ни у одной); **f̂ = 0 → 0 молекул
+  скрытого теста**; f₁₂ = 0 (топ-1 финала тот же у всех 12; у m_06e13d сменился только хвост списка). **Путь (ii): c20 не
+  сабмитится** (правка не трогает топ-1 — c-line-plan §1); c21 = c19 + `--v4b-own`; A4R — c22 или записанный no-op (F1,
+  решение пользователя). Строка `E006_LINE["c20"]` и тесты остаются.

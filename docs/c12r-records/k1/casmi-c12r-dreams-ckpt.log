@@ -1,0 +1,15 @@
+[{"stream_name":"stdout","time":1.313450721,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.313554936,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.313709136,"data":"C12R LIB k1_ckpt 7478503f309e 7847\n"}
+,{"stream_name":"stdout","time":1.354974701,"data":"[c12r       0s] C12R kernel k1 (casmi-c12r-dreams-ckpt), run_id 922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z, draft False\n"}
+,{"stream_name":"stdout","time":22.958435678,"data":"[c12r      22s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":23.527824872,"data":"[c12r      22s] zenodo record: Weights of pre-trained DreaMS models ['Bushuiev, Roman'] license cc-by-4.0 file {'size': 1392710212, 'md5': '4deee91dd4486c2b6cbcde1f200b8f50', 'link': 'https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content'}\n"}
+,{"stream_name":"stdout","time":419.018599487,"data":"[c12r     418s] GATE GD: PASS {\"bytes\": 1392710212, \"md5\": \"4deee91dd4486c2b6cbcde1f200b8f50\", \"md5_zenodo\": \"4deee91dd4486c2b6cbcde1f200b8f50\", \"sha256\": \"4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef\", \"sha256_pin\": \"4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef\", \"urls\": [\"https://zenodo.org/api/records/10997887\", \"https://zenodo.org/api/records/10997887/files/ssl_model.ckpt/content\"]}\n"}
+,{"stream_name":"stdout","time":446.53189062,"data":"[c12r     445s] C12R k1 casmi-c12r-dreams-ckpt: status PASS; run_id 922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z; 7 output files; 445s\n"}
+,{"stream_name":"stderr","time":453.644648209,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":453.644691639,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":453.938826679,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":453.93885385,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":454.725829632,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":456.444714882,"data":"[NbConvertApp] Writing 453465 bytes to __results__.html\n"}
+]

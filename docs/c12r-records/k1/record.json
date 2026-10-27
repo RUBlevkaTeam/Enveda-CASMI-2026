@@ -1,0 +1,12 @@
+{
+ "kernel": "k1",
+ "slug": "casmi-c12r-dreams-ckpt",
+ "ref": "kratosyan/casmi-c12r-dreams-ckpt",
+ "version": 1,
+ "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 21:26",
+ "finished_utc": "2026-10-27 21:34:20",
+ "device": "CPU, internet",
+ "note": "GD PASS: 1392710212 B, sha256 4b73da58...6fef = pin, md5 4deee91d... = Zenodo; 2 URLs, no redirects; download 395.5 s; MIR copy sha equal"
+}
