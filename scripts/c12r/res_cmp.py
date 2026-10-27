@@ -17,7 +17,10 @@ REPORT_B = ("fragnet/sets.pkl", "fragnet/countsA.npz", "fragnet/featB.npz", "fra
 
 def npy_values_equal(a: str, b: str) -> dict:
     import numpy as np
-    x, y = np.load(a, allow_pickle=False, mmap_mode="r"), np.load(b, allow_pickle=False, mmap_mode="r")
+    try:
+        x, y = np.load(a, allow_pickle=False, mmap_mode="r"), np.load(b, allow_pickle=False, mmap_mode="r")
+    except ValueError as e:                                  # object array (needs pickle): not comparable here
+        return dict(values_equal=False, error=f"not comparable without pickle: {e}")
     same_shape = x.shape == y.shape
     eq = bool(same_shape and np.array_equal(np.asarray(x), np.asarray(y)))
     return dict(values_equal=eq, shape_ours=list(x.shape), shape_ref=list(y.shape), dtype_ours=str(x.dtype),

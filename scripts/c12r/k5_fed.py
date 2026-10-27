@@ -107,15 +107,23 @@ def main(cfg: dict, run: D.Run) -> str:
     parsed = trainlog.parse(p.lines)
     D.write_json(os.path.join(D.OUT, "watchdog.json"), dict(stop_at=wd.stop_at, decisions=wd.decisions,
                                                             timed_out=p.timed_out, rc=p.rc))
+    # whatever happens next (trainer rc != 0 in final_eval, extract / meta_cmp / G1 errors), the checkpoints of a
+    # 5–9 h run are already in out/ (ckpt/pilot_d1_last.pt holds model + EMA + opt + scaler of the last save)
+    for rel in ("ckpt/pilot_d1.pt", "ckpt/pilot_d1_last.pt", "evals/pilot_d1.parquet", "logs/pilot_d1_summary.json",
+                "runs.jsonl"):
+        copy_out(os.path.join(DFT, rel), rel.replace("logs/", "logs_train/"))
     if wd.stop_at is not None or p.timed_out:
-        for rel in ("ckpt/pilot_d1.pt", "ckpt/pilot_d1_last.pt", "logs/pilot_d1_summary.json", "runs.jsonl"):
-            copy_out(os.path.join(DFT, rel), rel.replace("logs/", "logs_train/"))
         run.gate("session", False, stopped_after_save=wd.stop_at, timed_out=p.timed_out, last_saved=wd.saved)
         run.note("first session stopped for a resume (k5-r with --resume, deviation 14)")
         return "PARTIAL"
     if p.rc != 0:
         raise D.C12RFail(f"STEP FAIL train: rc {p.rc}; {p.err_tail[-5:]}")
     summ = D.read_json(os.path.join(D.R, DFT, "logs", "pilot_d1_summary.json"))
+    if summ.get("stop_reason") != "steps":                   # kill rule (:269–273): there is no step-20 000 EMA
+        run.gate("G1_a_kill_rule", False, stop_reason=summ.get("stop_reason"),
+                 val=[v for v in parsed["val"] if v["step"] >= 10000][:1])
+        run.gate("G1", False)
+        return "FAIL"
     # EMA of step 20 000, metadata, G1
     D.run_step(run, "extract", [py, EXTRACT, "--run_dir", DFT, "--name", "pilot_d1", "--out",
                                 os.path.join(DFT, "s2", "pilot_d1_step20k_ema.pt")], timeout=cfg["timeouts"]["extract"])
@@ -131,11 +139,8 @@ def main(cfg: dict, run: D.Run) -> str:
                                 "--model", f"D=dreams:{fe_d}", "--model", f"Dp=dreams:{dp}",
                                 "--sets", "Dp,A+B+Dp,D,A+B+D,A,B,A+B"], env={"CUDA_VISIBLE_DEVICES": "0"},
                     timeout=cfg["timeouts"]["g1"], check=False)
-    # outputs
+    # outputs (ckpt/, evals/, logs_train/, runs.jsonl were copied right after the training)
     D.copy_hashed(dp, os.path.join(D.OUT, "fe_Dp.pt"))
-    for rel in ("ckpt/pilot_d1.pt", "ckpt/pilot_d1_last.pt", "evals/pilot_d1.parquet", "logs/pilot_d1_summary.json",
-                "runs.jsonl"):
-        copy_out(os.path.join(DFT, rel), rel.replace("logs/", "logs_train/"))
     D.write_notice(cfg, "DreaMS SSL checkpoint (base of fe_Dp.pt): " + ccby_line(roots["K1"]))
     # gates
     E = cfg["g1_gates"]
@@ -162,7 +167,8 @@ def main(cfg: dict, run: D.Run) -> str:
                evaluator_line=any(ln.startswith("[Evaluator] 15517 queries, 3247 windows") for ln in parsed["evaluator"]),
                load_missing=summ.get("load_missing"), load_unexpected=summ.get("load_unexpected"), neg_stats=ns,
                neg_ok=bool(ns) and ns[1] == 0 and 8064 * S <= sum(ns) <= 8064 * (S + 4), steps_done=S,
-               nonfinite=len(nf), nonfinite_ok=len(nf) < 0.001 * cfg["steps"], meta_cmp_rc=mc.rc, g1_rc=g1.rc)
+               nonfinite=len(nf), nonfinite_ok=len(nf) < 0.001 * cfg["steps"], meta_cmp_rc=mc.rc, g1_rc=g1.rc,
+               g1_skipped=g.get("skipped") or {})
     mcr = D.read_json(os.path.join(D.OUT, "meta_cmp.json")) if os.path.isfile(os.path.join(D.OUT, "meta_cmp.json")) else {}
     chk["meta_cmp_ok"] = bool(mcr.get("ok"))
     ok_chk = (chk["stop_reason"] == "steps" and chk["final_eval"] and chk["evaluator_line"] and not chk["load_missing"]

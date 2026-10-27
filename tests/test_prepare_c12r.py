@@ -598,3 +598,86 @@ def test_kg_wait_helpers(tmp_path):
     (tmp_path / "o").mkdir()
     (tmp_path / "o" / "f").write_text("x")
     assert KW.fresh_dir(str(tmp_path / "o")).name == "o-2"
+
+
+# ---------------------------------------------------------------------------------------------------- review 28.10
+def test_kg_wait_small_pattern():
+    """Ожидатель скачивает все малые записи, нужные release / решениям (tc_sha, sc_sha для release k0; probe_sim,
+    interference для k3 / k4c), и ничего из снимка k0 (out/snap/**: файлы ahmed, в т.ч. его *_summary.json и логи)."""
+    import re
+    p = re.compile(KW.SMALL)
+    need = ["out/manifest.json", "out/gates.json", "out/tc_sha.json", "out/sc_sha.json", "out/a4r_sha.json",
+            "out/probe_summary.json", "out/probe_sim.json", "out/probe_sim_cpu.json", "out/interference.json",
+            "out/g1_control.json", "out/gv_probe.json", "out/sim_plan.json", "out/speccache_report.json",
+            "out/res_report.json", "out/k5_report.json", "out/watchdog.json", "out/meta_cmp.json", "out/g1.json",
+            "out/shard_report.json", "out/zenodo_record.json", "out/k1_report.json", "out/PROVENANCE.txt",
+            "out/logs/train.log", "out/logs/s01_train_structs.err.log", "out/logs_train/pilot_d1_summary.json"]
+    never = ["out/snap/tc/dreams_ft/logs/pilot_d1_summary.json", "out/snap/tc/fe_v4/build_feats.log",
+             "out/snap/MANIFEST.json", "out/data/spec_meta.parquet", "out/fe_Dp.pt", "out/ssl_model.ckpt",
+             "out/sim1x/ctx/ctx_s0_c000.pkl", "out/ckpt/pilot_d1_last.pt"]
+    assert [n for n in need if not p.search(n)] == []
+    assert [n for n in never if p.search(n)] == []
+
+
+def test_k2r_steps_need_no_contexts():
+    """k2r не запускает res_derivation.py: его проверка паритета собирает тройки из контекстов симуляции
+    (ctxlib.load_meta_all / iter_views(ctx_files()[:12])), которых в k2r нет; таблицы копируются драйвером, фикстура и
+    self_test — в k8. Ни один шаг k2r не читает FE_SIM / FE_CTX."""
+    import k2r_res
+    scripts = [a[0] for _, a in k2r_res.STEPS]
+    assert not [s for s in scripts if "res_derivation" in s or "build_feats" in s or "evalfe" in s]
+    assert [n for n, _ in k2r_res.STEPS][-2:] == ["r11_priors_build", "r12_priors_tables"]
+    assert k2r_res.DEFERRED_K8 == ("derivation/parity_fixture.pkl",)
+    src = (B.LIB_DIR / "k2r_res.py").read_text()
+    assert "SELF_TEST" not in src and "prior_tables.pkl" in src
+    if A is not None:                                        # контексты нужны именно res_derivation.py (текст ahmed)
+        rd = (A / "fe_v4" / "res_derivation.py").read_text(encoding="utf-8")
+        assert "ctxlib.load_meta_all()" in rd and "ctxlib.ctx_files()" in rd
+        for _, a in k2r_res.STEPS:
+            txt = (A / a[0].replace("work/analysis/", "")).read_text(encoding="utf-8")
+            assert "load_meta_all" not in txt and "ctx_files" not in txt, a[0]
+
+
+def test_proc_timeout_capped_by_kernel_budget(tmp_path, monkeypatch):
+    """Таймаут шага не выходит за бюджет кернела (12 ч Kaggle): шаг, которому осталось 2 с бюджета, снимается."""
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "out"))
+    monkeypatch.setattr(D, "R", str(tmp_path))
+    monkeypatch.setattr(D, "BUDGET_S", D.time.time() - D.T0 + 2.0)
+    run = D.Run(dict(kernel="kx", slug="s"))
+    p = D.Proc(run, "sleepy", [sys.executable, "-c", "import time; time.sleep(60)"], timeout=600)
+    assert p.timeout <= 2.0
+    t = D.time.time()
+    p.wait()
+    assert p.timed_out and D.time.time() - t < 30
+
+
+def test_k6_resume_keeps_only_committed_parts(tmp_path):
+    """-r копирует только части, записанные целиком (npz + meta + ctx, sid в done_sids.txt); часть, оборванная
+    таймаутом посреди commit(), отбрасывается вместе с ctx; обрезанная последняя строка done_sids не считается."""
+    import pandas as pd
+    import k6_sim
+    src = tmp_path / "sim1x"
+    (src / "ctx").mkdir(parents=True)
+    for k, sids in ((0, [6, 12]), (1, [18, 24]), (2, [30])):
+        (src / f"rows_1_p{k:03d}.npz").write_bytes(b"z")
+        pd.DataFrame(dict(sid=sids)).to_parquet(src / f"rows_1_p{k:03d}_meta.parquet")
+    (src / "ctx" / "ctx_s1_c000.pkl").write_bytes(b"c")
+    (src / "ctx" / "ctx_s1_c001.pkl").write_bytes(b"c")                       # p002: ctx не записан
+    (src / "rows_1_done_sids.txt").write_text("6\n12\n18\n24\n3")              # «3» — обрезанное «30»
+    kept, dropped = k6_sim.committed_parts(str(src), 1)
+    assert [os.path.basename(t[0]) for t in kept] == ["rows_1_p000.npz", "rows_1_p001.npz"] and dropped == ["rows_1_p002"]
+    assert k6_sim.done_lines(str(src), 1) == "6\n12\n18\n24\n"
+    (src / "ctx" / "ctx_s1_c002.pkl").write_bytes(b"c")                       # ctx есть, но sid 30 не в done
+    assert k6_sim.committed_parts(str(src), 1)[1] == ["rows_1_p002"]
+    (src / "rows_1_done_sids.txt").write_text("6\n12\n18\n24\n30\n")
+    assert k6_sim.committed_parts(str(src), 1)[1] == []
+
+
+def test_resume_slugs_never_collide(tmp_path):
+    """Повторное возобновление получает новый slug (<прежний>-r), а не slug кернела, выход которого монтирует."""
+    for k, prev, want in (("k5", "casmi-c12r-fed", "casmi-c12r-fed-r"), ("k5", "casmi-c12r-fed-r", "casmi-c12r-fed-r-r"),
+                          ("k6", "casmi-c12r-sim-s01", "casmi-c12r-sim-s01-r"),
+                          ("k6", "casmi-c12r-sim-s01-r", "casmi-c12r-sim-s01-r-r")):
+        kw = dict(resume_from=prev) | (dict(shards=[0, 1]) if k == "k6" else {})
+        c = B.config(k, **kw)
+        assert c["slug"] == want and c["inputs"][("K5PREV" if k == "k5" else "K6PREV")]["ref"] == f"kratosyan/{prev}"

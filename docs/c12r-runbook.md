@@ -232,7 +232,7 @@
   3. при надобности — колесо RDK, assert `2026.03.3`;
   4. пины: K0 — по `MANIFEST.json` снимка и `scripts/c12r_pins.json`; upstream — `status == PASS`, `run_id`, sha потребляемых файлов (§1.2);
   5. раскладка `R` и патчи (§1.4, §2);
-  6. шаги — подпроцессами с `cwd=R` и **явным** env: `C12R_ROOT=R PYTHONHASHSEED=0 PYTHONIOENCODING=utf-8`, `FE_SIM` / `FE_CTX` / `FE_FEATS` / `FE_EVAL` для каждого вызова `build_feats` / `evalfe` / `train_v4_ranker` (`ctxlib.py:273–275` читает `FE_SIM` при импорте, без него берётся `sim10_s2`), `CUDA_VISIBLE_DEVICES`, потоки как у ahmed; у каждого шага `timeout` (свой бюджет стены);
+  6. шаги — подпроцессами с `cwd=R` и **явным** env: `C12R_ROOT=R PYTHONHASHSEED=0 PYTHONIOENCODING=utf-8`, `FE_SIM` / `FE_CTX` / `FE_FEATS` / `FE_EVAL` для каждого вызова `build_feats` / `evalfe` / `train_v4_ranker` (`ctxlib.py:273–275` читает `FE_SIM` при импорте, без него берётся `sim10_s2`), `CUDA_VISIBLE_DEVICES`, потоки как у ahmed; у каждого шага `timeout` (свой бюджет стены), но не дальше общего бюджета кернела 11.7 ч от старта (`C12R_BUDGET_S`, ревью 28.10: иначе Kaggle снимает сессию на 12 ч без `gates.json` / `manifest.json`);
   7. лог каждого шага — в `/kaggle/working/out/logs/<шаг>.log` и в stdout;
   8. в конце — `out/gates.json` (`status`, ворота) и `out/manifest.json` (`run_id`, входы и sha, патчи до и после, команды, env, версии, отображение устройств, тайминги, где загрузка `weights_only=False` — только в функциях ahmed).
   - Исключение ловится: печатается `C12R ERROR` и трассировка, `gates.json.status = "ERROR"`, кернел завершается с кодом 0, чтобы вывод сохранился. Нижние кернелы такой выход не примут (§1.2).
@@ -319,15 +319,15 @@
   2. `python work/analysis/fe_v4/res_analog_struct.py --step rec`; `… --step str`;
   3. `python work/analysis/fe_v4/res_fragnet.py --step rec --procs 4`; `--step sets --nspec 32000 --seed 0` (`--nspec` обязателен, по умолчанию 30 000, `res_fragnet.py:396`; README.md:216); `--step countA --procs 4`; `--step featB --procs 4`; `--step fitA`; `--step fitB --procs 4`;
   4. `python work/analysis/class3_v2/priors_build.py build 30000`; `… tables`;
-  5. `python work/analysis/fe_v4/res_derivation.py` (копия таблиц с md5 и `parity_fixture.pkl`);
-  6. `fams.derivation.self_test()` (`fams/derivation.py:546`) — ожидается 0.
+  5. копия `class3_v2/prior_tables.pkl` → `res/derivation/prior_tables.pkl` (побайтно, md5 и sha в отчёт) — детерминированная часть `res_derivation.py:66–67`; только эти таблицы читает семейство (`fams/derivation.py:107`);
+  6. **`res_derivation.py` и `self_test()` — в k8, не здесь** (ревью 28.10): его проверка паритета собирает тройки из контекстов симуляции (`res_derivation.py:43–58`: `ctxlib.load_meta_all()`, `iter_views(ctx_files()[:12])`), а в k2r контекстов нет — `load_meta_all` упал бы на `pd.concat([])` после всей сборки. `parity_fixture.pkl` строит k8 на контекстах sim1x (k6).
 - **Выход:** `res/**` (≈ 0.4 ГБ), логи, `res_report.json`.
 - **Время:** ≈ 1–1.5 CPU-ч (у ahmed: priors 457 с на 6 процессах, fragnet rec / countA / featB 198 / 60 / 112 с, analog_struct ≈ 590 с, frag2 ≈ 330 с).
 - **Ворота GR** (наш `res_cmp.py`, эталон — `res/` из K0):
   - (а) построенные таблицы (`frag2/*`, `analog_struct/*`, `fragnet/rec_*`) = V4B побайтно или по массивам (`rec_bond.npy` пересохранён в uint8 без записанной команды, README.md:298 — сравнивать значения);
   - (б) `fragnet/sets.pkl`, `countsA.npz`, `featB.npz` — по содержимому, отчёт; `stageA.npz` / `stageB.txt` — отчёт о разнице; MRR fragnet на V-наборе = 0.7712 ± 0.005 (`res_fragnet_fitB.log:4`);
   - (в) priors: parents 30 000, rows 3 378 874 → 3 378 502, found 36 145 (`priors_build.log`, `priors_tables.log`) — равенство; содержимое `prior_tables.pkl` — отчёт (в pickle есть время сборки, README.md:302);
-  - (г) `self_test == 0`.
+  - (г) `self_test == 0` — **в k8** (после `res_derivation.py` на контекстах sim1x), в GR k2r не входит.
 - **Решение:** GR прошли → признаки R1 в k8 и бандл k9 берут ресурсы k2r. (а) или (в) не сошлись → стоп и разбор. Если пользователь выберет оставить ресурсы ahmed (F3) — в карточке c21 и в compliance прямо писать, что c21 лишь частично свободен от «условных» артефактов.
 
 ### 3.5 k3 `casmi-c12r-probe` — пробник fe_D' и симуляции (шаг 2), k4c — пробник на CPU
@@ -448,7 +448,7 @@
   - `shard_report.json`: число запросов, `has_truth`, строк; первые строки лога; число частей и ctx-файлов.
   - Объём — ≈ 1.5–2 ГБ на шард, в основном ctx: виды A / B / D — 3 × (n_s + n_m) × 10 226 × 4 Б ≈ 0.7 МБ на запрос.
 - **Время.** Пример: 2 617 запросов × 2–4 с ≈ 1.5–3 ч на шард при одном процессе. Точно — по k3. Лимит 12 ч не превышается при H_N ≤ 10.
-- **Продолжение при обрыве.** Симуляция возобновляемая (`:151–156`), но ctx пишется только вместе с частью (`:166–168`) и для sid из `done` не пересоздаётся (`:174–175`), а финальное слияние собирает только строки (`:209–218`). Поэтому кернел `casmi-c12r-sim-s{K}-r` подключает выход прерванного (пины §1.2) и копирует в `out/sim1x/` **всё**: `rows_s_pNNN.npz`, `rows_s_pNNN_meta.parquet`, `rows_s_done_sids.txt` и `ctx/ctx_s{s}_c*.pkl`. Драйвер проверяет, что число ctx-pkl равно числу частей по каждому шарду — до возобновления и в конце. Без ctx завершённые части остались бы без контекстов: build_feats их пропустит, а evalfe и train_v4_ranker выбросят эти группы через пересечение покрытия (`evalfe.py:103–107`, `train_v4_ranker.py:27–31`). Выборки не зависят от того, где оборвалось (`default_rng([seed, sid])`, `:78`).
+- **Продолжение при обрыве.** Симуляция возобновляемая (`:151–156`), но ctx пишется только вместе с частью (`:166–168`) и для sid из `done` не пересоздаётся (`:174–175`), а финальное слияние собирает только строки (`:209–218`). Поэтому кернел `casmi-c12r-sim-s{K}-r` подключает выход прерванного (пины §1.2) и копирует в `out/sim1x/` **все записанные целиком части**: `rows_s_pNNN.npz`, `rows_s_pNNN_meta.parquet` и `ctx/ctx_s{s}_cNNN.pkl`, если есть все три и sid части уже в `rows_s_done_sids.txt` (`commit()`, `:161–170`, дописывает его последним; часть, оборванная таймаутом посреди записи, отбрасывается и считается заново), плюс `rows_s_done_sids.txt` до последней полной строки. Драйвер проверяет, что число ctx-pkl равно числу частей по каждому шарду — до возобновления и в конце. Без ctx завершённые части остались бы без контекстов: build_feats их пропустит, а evalfe и train_v4_ranker выбросят эти группы через пересечение покрытия (`evalfe.py:103–107`, `train_v4_ranker.py:27–31`). Выборки не зависят от того, где оборвалось (`default_rng([seed, sid])`, `:78`).
 - **Ворота G2** — по каждому шарду и по сумме в k8:
   - (а) строки инициализации как GP2(а), с полными размерами шардов: `[sim1x] shard s: 892 structures, 0 done, seed 21` для s = 0–3 и 891 для s = 4–5 (`log_*.txt:4`; у `-r` — своё число `done`);
   - (б) запросов **ровно 15 701** в сумме. Шарды 3 и 4 — 2 607 и 2 595 (`log_3.txt:94`, `log_4.txt:94`); у остальных шардов ahmed были перезапуски, точных чисел нет. При другом банке ahmed повторил все 15 701 выборку с теми же `n_cand` и `has_truth` (`fe_v4/after_sim1x_d2.log:1`). Допуск плана ±0.5%;
@@ -479,6 +479,7 @@
 - **Сборка.** `R/work/analysis/v1fe/sim1x/` — ссылки на `rows_s.npz` и `rows_s_meta.parquet` всех шардов (только объединённые файлы: `_shards` берёт `_(\d+)\.npz$`, `ctxlib.py:278–283`) и `ctx/` — ссылки на все `ctx_s*_c*.pkl`. Assert: `load_meta_all()` = 15 701 строк; число ctx-pkl = сумме из `shard_report.json` k6.
 - **Env** каждого подпроцесса build_feats / evalfe / train_v4_ranker: `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows`, `FE_CTX=<R>/work/analysis/v1fe/sim1x/ctx`, `FE_FEATS=<набор>`, `FE_EVAL=/kaggle/working/out/eval` (иначе evalfe пишет в `R/work/analysis/fe_v4/eval`, `evalfe.py:23`; у ahmed задан, `eval_sim1x.sh:5`).
 - **Сумма G2.**
+- **Ресурсы derivation (перенесено из k2r, ревью 28.10).** До `feats_O`: копия `res` k2r в `R`, затем `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows FE_CTX=<R>/work/analysis/v1fe/sim1x/ctx python work/analysis/fe_v4/res_derivation.py` (таблицы из `class3_v2/prior_tables.pkl` k2r → `parity_fixture.pkl`, паритет `mismatches 0`) и `fams.derivation.self_test() == 0` (GR(г)); `parity_fixture.pkl` идёт в бандл k9.
 - **Наборы признаков:**
   - `feats_A` — ресурсы ahmed (`res` из K0), вид D: `build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3` (`build_sim1x_loop.sh:5–6, :11`; перед ним ctx старше 60 с). Строка `N ctx files` = ожидаемому числу;
   - `feats_O` — свои ресурсы (k2r), вид D: заново только семейства, читающие пересобранные ресурсы (`derivation`, `fragnet`; `frag2` / `analog_struct` — только если GR(а) нашли отличия), остальные — ссылки на `feats_A`;
@@ -620,7 +621,7 @@
 - каждый вызов `kaggle` — под `flock` на `$S/c12r/kaggle.lock`, между вызовами ≥ 30 с; опрос каждого ref не чаще раза в 120 с;
 - при 429 / `Too Many Requests` в stderr — пауза 60–120 с (случайная) и повтор;
 - терминальный статус — только регулярка `KernelWorkerStatus\.(COMPLETE|ERROR|CANCEL)` (CLAUDE.md), а не слово `ERROR`;
-- после терминального статуса — `kernels output <ref> -p <новая папка> --file-pattern '(manifest|gates|.*_summary|zenodo_record|record)\.json$|.*\.(log|txt)$'` с повтором (до 5 раз, ошибки не глотаются), пока в папке нет `manifest.json` и `gates.json`; для ERROR / CANCEL — только лог;
+- после терминального статуса — `kernels output <ref> -p <новая папка> --file-pattern <SMALL>` (`scripts/kg_wait.py`: `manifest`, `gates`, `*_summary`, `*_report`, `*_sha` (`tc_sha`, `sc_sha`, `a4r_sha` — для `release k0`), `probe_sim*`, `interference`, `g1*`, `meta_cmp`, `gv_probe`, `sim_plan`, `watchdog`, `zenodo_record` `.json` и `.log` / `.txt`, кроме снимка `out/snap/**`) с повтором (до 5 раз, ошибки не глотаются), пока в папке нет `manifest.json` и `gates.json`; для ERROR / CANCEL — только лог;
 - печатает строку итога на каждый ref и завершается, когда очередь пуста (уведомление сессии).
 - Старый `$S/wait_kernel.sh` не используем: он глотает ошибки `kernels output` (`>/dev/null 2>&1`), после 429 выходит с кодом 0 и пустой папкой и ловит голое `*ERROR*`.
 - Сабмиты ждёт он же (`competitions submissions`, описание с префиксом). Пуши разносятся во времени: в сессии всегда не больше одного ожидателя. Сессия ARC блокировку не разделяет, поэтому интервалы держим не короче 120 с.
@@ -646,7 +647,7 @@
 | G0 | k0 | пины POOL / V4B; sha используемых файлов TC = копия `$A` | стоп, прочитать изменения |
 | GD | k1 | размер 1 392 710 212, sha256 4b73da58…6fef, md5 = Zenodo; 2 запроса, без редиректов | стоп |
 | GS | k2 | `train_structs` и `fp_bits` = POOL; `.npy` кэша = SC побайтно; `spec_meta`, `split` = SC, `np_split`, `evalq` = TC по содержимому; счётчики | (а) → запасной путь; иначе стоп, F5 |
-| GR | k2r | таблицы = V4B; priors-счётчики равны; fragnet V-MRR 0.7712 ± 0.005; `self_test` 0 | стоп, F3 |
+| GR | k2r (+ k8) | таблицы = V4B; priors-счётчики равны; fragnet V-MRR 0.7712 ± 0.005; `self_test` 0 — в k8 (нужны контексты) | стоп, F3 |
 | GP1 | k3/F | P0 = `probe_p60_bs128_ckpt.log` (строки 1–5, `neg_stats`, потери); P1 = `pilot_d1.txt:1–6`; потери конечны; пропуски ≤ 10, после 100 нет; контроль ±0.003 | §3.5 |
 | GP2 | k3/S | инициализация (35 / 25 / 20 структур; 892 / 891 в драйвере); `done shard`; B1 конечен, `N ctx files`; `self_test` 0; GV-пробник | §3.5 |
 | GQ | после k3 | потрачено + H5 × F4 ≤ 7.5 T4-ч | k5 после сброса |
@@ -729,6 +730,14 @@
   - в k3 провал P0 / P1 не останавливает лейн S (ворота `GP1_rc`); G1-контроль (г) в GP1 не входит, а переключает G1 на относительные пороги (`--g1-gates` у k5);
   - патчи применяются набором на файл (одна sha после): тренер (все P-FP16-T и P-ROOT-T) — в k3 и k5, P-CPU — только в CPU-вариантах (k4c, `k6 --device cpu`), P-SPLIT — только на запасном пути k2.
 - **c20.** Строка `c20 = c19 + --ours-model A4R --ours-kernel casmi-train-a4ptrain`; отличия от c19 — ячейка 0 (A4P → A4R и кредит выхода кернела), ячейка OURS (`MODEL = 'A4R'` и блок `OURS_KERNEL_LINK`) и строка «A4R gap vote» в ячейке отчёта; датасеты те же, `casmi-train-a4ptrain` — первым в `kernel_sources`. `--ours-sha` (sha256 `models/A4R.json` из k0) добавится после k0; c20 не собирается до карточки (§4 п.2).
+- **Ревью кода 28.10 (исправлено до первого push):**
+  - k2r упал бы на шаге `res_derivation.py` (нужны контексты симуляции, §3.4 п.6): в k2r — только копия `prior_tables.pkl` драйвером, `parity_fixture.pkl` и GR(г) `self_test` — в k8 (§3.9);
+  - `kg_wait.py` не скачивал `tc_sha.json` / `sc_sha.json` (без них `release k0` падает), `probe_sim*.json`, `interference.json`, зато тянул ~200 файлов ahmed из `out/snap/**`: шаблон переписан (§5.3);
+  - k5 копировал `ckpt/` в выход только после extract / meta_cmp / G1: ошибка после обучения (rc ≠ 0 в `final_eval`, assert extract, нет summary) теряла 5–9 ч GPU. Теперь `ckpt/`, `evals/`, `logs_train/`, `runs.jsonl` копируются сразу после тренера; k2 и k2r так же сначала пишут продукты, потом сравнивают;
+  - общий бюджет стены кернела 11.7 ч на каждый шаг (`C12R_BUDGET_S`): сумма таймаутов k2r доходила до 25 ч, при зависании Kaggle снял бы сессию без `gates.json`;
+  - `g1_eval.py`: ошибка загрузки одной модели (например, `weights_only=True` на чужом чекпойнте) больше не валит все наборы — наборы с ней пропускаются (`skipped`), G1 для D' считается;
+  - `-r` шардов k6 копирует только части, записанные целиком (npz + meta + ctx и sid в `done_sids.txt`), `done_sids.txt` — до последней полной строки (§3.7);
+  - slug повторного возобновления — `<прежний>-r` (`fed-r` → `fed-r-r`), а не slug монтируемого кернела.
 
 ## Ссылки
 

@@ -382,7 +382,7 @@ SEEDS = {"split_04": 2026, "select_bits_04": 0, "evalsets": 2027, "trainer_fe_D"
          "priors_parents": "build 30000 (sample random_state 2026)", "probe_sids": 20261027, "python_hash": 0}
 # loads with weights_only=False / pickle happen only inside ahmed's functions (recorded in the manifest, §3.0)
 WEIGHTS_ONLY_FALSE = {
-    "k2r": ["pickle in res_fragnet.py / res_derivation.py / fams.derivation (ahmed)"],
+    "k2r": ["pickle in res_fragnet.py (sets.pkl) and priors_build.py (prior_tables.pkl) (ahmed)"],
     "k3": ["casmi.fpnet.load_model (g1_eval: A, B)", "fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py and dview",
            "pickle of our own ctx files (dview, build_feats)"],
     "k4c": ["fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py"],
@@ -478,7 +478,8 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
         if resume_from:
             inputs["K5PREV"] = _kern(user, resume_from, ["out/ckpt/*", "out/logs_train/*", "out/runs.jsonl", "out/logs/*"],
                                      pins, accept=("PARTIAL",))
-        cfg.update(slug=slug or (SLUGS["k5"] + ("-r" if resume_from else "")), inputs=inputs, resume_from=resume_from,
+        # a resumed run gets <previous slug>-r (fed -> fed-r -> fed-r-r): never the slug of the kernel it mounts
+        cfg.update(slug=slug or (resume_from + "-r" if resume_from else SLUGS["k5"]), inputs=inputs, resume_from=resume_from,
                    layout=code_layout() + data_layout() + models_layout(with_d=False) + SSL, ssl_sha256=SSL_SHA256,
                    train_args=args, steps=20000, bs=128, log_every=200, stop_h=11.4, hard_timeout_h=11.6,
                    meta_allowed_args=allowed, g1_gates=dict(g1_gates or G1_GATES),
@@ -490,7 +491,7 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
         inputs = dict(RDK=rdk, K0=k0(K0_SIM), K2=k2())
         if resume_from:
             inputs["K6PREV"] = _kern(user, resume_from, ["out/sim1x/*"], pins, accept=("PARTIAL",))
-        cfg.update(slug=slug or (SLUGS["k6"] + "".join(map(str, shards)) + ("-r" if resume_from else "")),
+        cfg.update(slug=slug or (resume_from + "-r" if resume_from else SLUGS["k6"] + "".join(map(str, shards))),
                    inputs=inputs, device="cpu" if cpu else "gpu", shards=shards, resume_from=resume_from,
                    layout=code_layout(cpu_sim=cpu) + data_layout() + models_layout() + RES_AHMED,
                    folds=FOLDS_SIM, shard_sizes=SHARD_SIZES, sim_expect=SIM_EXPECT,

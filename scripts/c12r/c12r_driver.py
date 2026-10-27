@@ -31,6 +31,9 @@ R = os.environ.get("C12R_R", "/tmp/c12r/R")
 INPUT = os.environ.get("C12R_INPUT", "/kaggle/input")
 T0 = time.time()
 RDKIT_VERSION = "2026.03.3"
+# Kaggle stops a session at 12 h and then keeps no gates.json / manifest.json: every step timeout is capped so that the
+# last step ends by BUDGET_S after the start (the remaining ~18 min cover copies, hashing and the output upload).
+BUDGET_S = float(os.environ.get("C12R_BUDGET_S", 11.7 * 3600))
 
 
 def log(*a):
@@ -320,7 +323,10 @@ class Proc:
         self.run, self.name, self.cmd = run, name, [str(c) for c in cmd]
         self.env_explicit = dict(BASE_ENV, C12R_ROOT=R, **{k: str(v) for k, v in (env or {}).items()})
         self.cwd = cwd or R
-        self.timeout = timeout
+        left = BUDGET_S - (time.time() - T0)                 # kernel wall budget (12 h session limit)
+        self.timeout = left if timeout is None else min(float(timeout), left)
+        if timeout is None or self.timeout < float(timeout):
+            log(f"STEP {name}: timeout capped by the kernel budget to {self.timeout:.0f}s")
         self.lines: list = []
         self.err_tail: list = []
         self.on_line = on_line

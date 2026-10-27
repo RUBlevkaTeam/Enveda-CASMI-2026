@@ -65,11 +65,16 @@ def main(cfg: dict, run: D.Run) -> str:
     D.run_step(run, "s04_split", [py, "scripts/04_make_split.py"], timeout=cfg["timeouts"]["s04"])
     pns = D.run_step(run, "s05_np_split", [py, "work/analysis/fpnet_v2/np_split.py"], timeout=cfg["timeouts"]["s05"])
     D.run_step(run, "s06_evalsets", [py, "work/analysis/fpnet_v2/evalsets.py"], timeout=cfg["timeouts"]["s06"])
-    # 3. comparisons
+    # 3. products -> out/data first (a comparison error must not lose the built files; every downstream kernel takes
+    #    these under the pins, after GS)
     built = {n: os.path.join(W, n) for n in ("spec_off.npy", "spec_mz.npy", "spec_it.npy", "spec_meta.parquet",
                                              "split.parquet", "train_structs.parquet", "fp_bits.npy", "train_fp_raw.npy")}
     built["np_split.parquet"] = os.path.join(W, "analysis", "fpnet_v2", "np_split.parquet")
     built["evalq.parquet"] = os.path.join(W, "analysis", "fpnet_v2", "evalq.parquet")
+    for n, p in built.items():
+        if os.path.isfile(p):
+            D.copy_hashed(p, os.path.join(D.OUT, "data", n))
+    # 4. comparisons
     rep = {"fallback": fallback, "GS_a": ga}
     rep["GS_b"] = SC.compare(built["fp_bits.npy"], k0("pool", "fp_bits.npy"))
     for n in ("spec_off.npy", "spec_mz.npy", "spec_it.npy", "spec_meta.parquet", "split.parquet"):
@@ -85,7 +90,7 @@ def main(cfg: dict, run: D.Run) -> str:
     run.gate("GS_e_np_split_evalq", all(rep[n]["equal"] for n in ("np_split.parquet", "evalq.parquet")),
              **{n: {k: rep[n].get(k) for k in ("equal", "pandas_equal", "sha_equal", "schema_equal", "schema_diff", "diff_columns")}
                 for n in ("np_split.parquet", "evalq.parquet")})
-    # 4. counters
+    # 5. counters
     import pandas as pd
     m = None
     for ln in p03.lines:
@@ -115,11 +120,7 @@ def main(cfg: dict, run: D.Run) -> str:
         rep["sc_readme_sha"] = {n: dict(readme=ref.get(n), ours=D.sha256_file(p), equal=ref.get(n) == D.sha256_file(p))
                                 for n, p in built.items() if n in ref and os.path.isfile(p)}
     D.write_json(os.path.join(D.OUT, "speccache_report.json"), rep)
-    # 5. products -> out/data
-    for n, p in built.items():
-        if os.path.isfile(p):
-            D.copy_hashed(p, os.path.join(D.OUT, "data", n))
-    need = ["GS_b_fp_bits", "GS_c_npy", "GS_d_meta_split", "GS_e_np_split_evalq", "GS_f_counters", "sc_pins"]
+    need =["GS_b_fp_bits", "GS_c_npy", "GS_d_meta_split", "GS_e_np_split_evalq", "GS_f_counters", "sc_pins"]
     ok = all(run.gates[g]["ok"] for g in need)
     run.gate("GS", ok, path="fallback" if fallback else "main")
     return "PASS" if ok else "FAIL"

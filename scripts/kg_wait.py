@@ -33,8 +33,12 @@ STATE = Path(os.environ.get("KG_WAIT_DIR") or ROOT / "artifacts" / "kg_wait")   
 COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
 TERMINAL = re.compile(r"KernelWorkerStatus\.(COMPLETE|ERROR|CANCEL\w*)")
 RATE = re.compile(r"Too Many Requests|\b429 Client Error|HTTP Error 429|status[_ ]code[ :=]+429|\(429\)", re.I)
-SMALL = r"(manifest|gates|.*_summary|.*_report|zenodo_record|record|a4r_sha|g1|g1_control|meta_cmp|gv_probe|sim_plan|" \
-        r"watchdog)\.json$|.*\.(log|txt)$"
+# small records of our kernels (kernels output matches with re.search on the published path, e.g. out/manifest.json).
+# k0 release needs tc_sha / sc_sha / a4r_sha; k3 / k4c decisions need probe_sim / probe_sim_cpu / interference. The k0
+# snapshot (out/snap/**: ahmed's 363 files, including his own *_summary.json / *.log / *.txt) is never fetched.
+SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|gates|[^/]*_summary|[^/]*_report|[^/]*_sha|zenodo_record|record|g1|"
+         r"g1_control|meta_cmp|gv_probe|sim_plan|watchdog|probe_sim|probe_sim_cpu|interference)\.json$"
+         r"|^(?!(?:out/)?snap/)(?:.*/)?[^/]+\.(?:log|txt)$")
 MIN_GAP, POLL_GAP = 30.0, 120.0
 
 
