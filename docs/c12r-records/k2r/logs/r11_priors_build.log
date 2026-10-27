@@ -1,0 +1,17 @@
+pool 710,701  holdout pool entries removed 5,347  parents 30,000  prep 2s
+  2000/30000 parents, 223,094 rows, 115s
+  4000/30000 parents, 451,388 rows, 225s
+  6000/30000 parents, 680,032 rows, 336s
+  8000/30000 parents, 908,198 rows, 444s
+  10000/30000 parents, 1,138,470 rows, 558s
+  12000/30000 parents, 1,362,657 rows, 669s
+  14000/30000 parents, 1,587,933 rows, 777s
+  16000/30000 parents, 1,815,259 rows, 885s
+  18000/30000 parents, 2,036,345 rows, 991s
+  20000/30000 parents, 2,253,941 rows, 1098s
+  22000/30000 parents, 2,476,963 rows, 1205s
+  24000/30000 parents, 2,702,877 rows, 1311s
+  26000/30000 parents, 2,927,384 rows, 1415s
+  28000/30000 parents, 3,151,478 rows, 1522s
+  30000/30000 parents, 3,378,874 rows, 1626s
+rows 3,378,874 found 36,145 holdout hits dropped later 372  1634s

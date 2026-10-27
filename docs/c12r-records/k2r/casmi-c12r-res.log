@@ -1,0 +1,227 @@
+[{"stream_name":"stdout","time":1.054536845,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.055036147,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.055212854,"data":"C12R LIB k2r_res 4cf207f5d6cf 6512\n"}
+,{"stream_name":"stdout","time":1.055360913,"data":"C12R LIB res_cmp 8aca45aca3d7 3805\n"}
+,{"stream_name":"stdout","time":1.088464,"data":"[c12r       0s] C12R kernel k2r (casmi-c12r-res), run_id ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z, draft False\n"}
+,{"stream_name":"stdout","time":19.323095271,"data":"[c12r      18s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":19.327874676,"data":"[c12r      18s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":19.327920411,"data":"[c12r      18s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":19.328012782,"data":"[c12r      18s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":78.089808513,"data":"[c12r      77s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 400 files, 58s\n"}
+,{"stream_name":"stdout","time":93.844973683,"data":"[c12r      93s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 15s\n"}
+,{"stream_name":"stdout","time":98.978739374,"data":"[c12r      98s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":99.510414466,"data":"[c12r      98s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":99.517549493,"data":"[c12r      98s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517574516,"data":"[c12r      98s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517580696,"data":"[c12r      98s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517586222,"data":"[c12r      98s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.51759161,"data":"[c12r      98s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517639601,"data":"[c12r      98s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517664373,"data":"[c12r      98s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.517670926,"data":"[c12r      98s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":99.523129851,"data":"[c12r      98s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":99.523170128,"data":"[c12r      98s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":99.524382114,"data":"[c12r      98s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":99.525752336,"data":"[c12r      98s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":99.528808803,"data":"[c12r      98s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":99.531251602,"data":"[c12r      98s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":99.542227033,"data":"[c12r      98s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":99.547226371,"data":"[c12r      98s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":99.547249459,"data":"[c12r      98s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":99.553860317,"data":"[c12r      98s] layout: 41 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":99.554358713,"data":"[c12r      98s] STEP r01_frag2_caps start: /usr/bin/python3 work/analysis/fe_v4/res_frag2.py --step caps | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":219.559920243,"data":"[r01_frag2_caps] pool caps (710701, 22) 119s; share\u003e0: {'oh_aliph': 0.3121, 'cooh': 0.1295, 'phenol': 0.1529, 'nh2': 0.0777, 'carbonyl': 0.7514, 'ester': 0.2605, 'acetyl': 0.0722, 'ome': 0.2428, 'ome_ar': 0.1633, 'nme': 0.093, 'hex': 0.0517, 'dhex': 0.017, 'pent': 0.0157, 'glca': 0.0058, 'cglyc': 0.0019, 'malonyl': 0.0012, 'coum': 0.0024, 'caff': 0.0019, 'ferul': 0.0018, 'galloyl': 0.0022, 'sulf': 0.0065, 'phos': 0.0158}\n"}
+,{"stream_name":"stdout","time":219.820834766,"data":"[c12r     219s] STEP r01_frag2_caps end: rc 0, 120.3s\n"}
+,{"stream_name":"stdout","time":219.821515254,"data":"[c12r     219s] STEP r02_frag2_f1 start: /usr/bin/python3 work/analysis/fe_v4/res_frag2.py --step f1 --procs 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":230.677001701,"data":"[r02_frag2_f1]   f1: 1/178 chunks 10s\n"}
+,{"stream_name":"stdout","time":243.980679286,"data":"[r02_frag2_f1]   f1: 26/178 chunks 23s\n"}
+,{"stream_name":"stdout","time":261.401977218,"data":"[r02_frag2_f1]   f1: 51/178 chunks 41s\n"}
+,{"stream_name":"stdout","time":280.698011697,"data":"[r02_frag2_f1]   f1: 76/178 chunks 60s\n"}
+,{"stream_name":"stdout","time":303.725176016,"data":"[r02_frag2_f1]   f1: 101/178 chunks 83s\n"}
+,{"stream_name":"stdout","time":330.686552856,"data":"[r02_frag2_f1]   f1: 126/178 chunks 110s\n"}
+,{"stream_name":"stdout","time":366.553948741,"data":"[r02_frag2_f1]   f1: 151/178 chunks 146s\n"}
+,{"stream_name":"stdout","time":448.116015331,"data":"[r02_frag2_f1]   f1: 176/178 chunks 227s\n"}
+,{"stream_name":"stdout","time":452.33057595,"data":"[r02_frag2_f1] pool depth-1 fragments: 15,632,964 masses, mean 22.0/structure, empty 0.0000, 231s\n"}
+,{"stream_name":"stdout","time":452.586301761,"data":"[c12r     451s] STEP r02_frag2_f1 end: rc 0, 232.8s\n"}
+,{"stream_name":"stdout","time":452.586583602,"data":"[c12r     451s] STEP r03_analog_rec start: /usr/bin/python3 work/analysis/fe_v4/res_analog_struct.py --step rec | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":655.275851307,"data":"[r03_analog_rec] train: (275810, 8) 201s  empty-core 0.050  bad-formula 0.0003\n"}
+,{"stream_name":"stdout","time":1231.994662935,"data":"[r03_analog_rec] pool: (710701, 8) 577s  empty-core 0.089  bad-formula 0.0012\n"}
+,{"stream_name":"stdout","time":1232.266268691,"data":"[c12r    1231s] STEP r03_analog_rec end: rc 0, 779.7s\n"}
+,{"stream_name":"stdout","time":1232.266658093,"data":"[c12r    1231s] STEP r04_analog_str start: /usr/bin/python3 work/analysis/fe_v4/res_analog_struct.py --step str | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1425.937213641,"data":"[r04_analog_str] train strings: 275810 192s  empty graph 0.0000  empty core 0.050\n"}
+,{"stream_name":"stdout","time":1994.525409396,"data":"[r04_analog_str] pool strings: 710701 568s  empty graph 0.0000  empty core 0.089\n"}
+,{"stream_name":"stdout","time":1994.834525918,"data":"[c12r    1994s] STEP r04_analog_str end: rc 0, 762.6s\n"}
+,{"stream_name":"stdout","time":1994.835189605,"data":"[c12r    1994s] STEP r05_fragnet_rec start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step rec --procs 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1999.957222851,"data":"[r05_fragnet_rec]   rec: 1/178 chunks 4s\n"}
+,{"stream_name":"stdout","time":2018.964806441,"data":"[r05_fragnet_rec]   rec: 21/178 chunks 23s\n"}
+,{"stream_name":"stdout","time":2042.591042342,"data":"[r05_fragnet_rec]   rec: 41/178 chunks 46s\n"}
+,{"stream_name":"stdout","time":2067.831424228,"data":"[r05_fragnet_rec]   rec: 61/178 chunks 72s\n"}
+,{"stream_name":"stdout","time":2094.39558291,"data":"[r05_fragnet_rec]   rec: 81/178 chunks 98s\n"}
+,{"stream_name":"stdout","time":2123.243183334,"data":"[r05_fragnet_rec]   rec: 101/178 chunks 127s\n"}
+,{"stream_name":"stdout","time":2154.373499965,"data":"[r05_fragnet_rec]   rec: 121/178 chunks 158s\n"}
+,{"stream_name":"stdout","time":2189.582244858,"data":"[r05_fragnet_rec]   rec: 141/178 chunks 193s\n"}
+,{"stream_name":"stdout","time":2234.614163609,"data":"[r05_fragnet_rec]   rec: 161/178 chunks 238s\n"}
+,{"stream_name":"stdout","time":2283.11974885,"data":"[r05_fragnet_rec] pool records: 710,701 structures, ok 0.9987, on-demand 0.0013, failed 0.0000; atoms 22,234,636 bonds 23,867,499; 287s\n"}
+,{"stream_name":"stdout","time":2283.348606054,"data":"[c12r    2282s] STEP r05_fragnet_rec end: rc 0, 288.5s\n"}
+,{"stream_name":"stdout","time":2283.349087478,"data":"[c12r    2282s] STEP r06_fragnet_sets start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step sets --nspec 32000 --seed 0 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2292.417930475,"data":"[r06_fragnet_sets] sets 32000 (skipped 4032); parts {'A': 16144, 'B': 12751, 'V': 3105} decoys/set mean 23.3; decoy src train-derived 0.599 COCONUT 0.401 libs {0: 22537, 1: 4063, 3: 2955, 6: 967, 2: 625, 4: 359, 5: 297, 7: 169, 8: 24, 10: 4}\n"}
+,{"stream_name":"stdout","time":2292.750968191,"data":"[c12r    2292s] STEP r06_fragnet_sets end: rc 0, 9.4s\n"}
+,{"stream_name":"stdout","time":2292.751356436,"data":"[c12r    2292s] STEP r07_fragnet_countA start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step countA --procs 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2294.244926527,"data":"[r07_fragnet_countA] A sets 16144; same-formula decoys train-derived 185308 COCONUT 115959; weights {1: 0.8128817967923673, 3: 0.8128817967923673, 2: 1.2990237928923154}\n"}
+,{"stream_name":"stdout","time":2330.070665736,"data":"[r07_fragnet_countA]   countA 1/108 36s\n"}
+,{"stream_name":"stdout","time":2338.303520584,"data":"[r07_fragnet_countA]   countA 11/108 44s\n"}
+,{"stream_name":"stdout","time":2348.307295572,"data":"[r07_fragnet_countA]   countA 21/108 54s\n"}
+,{"stream_name":"stdout","time":2355.58516813,"data":"[r07_fragnet_countA]   countA 31/108 61s\n"}
+,{"stream_name":"stdout","time":2365.695725912,"data":"[r07_fragnet_countA]   countA 41/108 71s\n"}
+,{"stream_name":"stdout","time":2374.661825634,"data":"[r07_fragnet_countA]   countA 51/108 80s\n"}
+,{"stream_name":"stdout","time":2384.139108418,"data":"[r07_fragnet_countA]   countA 61/108 90s\n"}
+,{"stream_name":"stdout","time":2391.91751927,"data":"[r07_fragnet_countA]   countA 71/108 98s\n"}
+,{"stream_name":"stdout","time":2402.532072068,"data":"[r07_fragnet_countA]   countA 81/108 108s\n"}
+,{"stream_name":"stdout","time":2409.878702827,"data":"[r07_fragnet_countA]   countA 91/108 116s\n"}
+,{"stream_name":"stdout","time":2419.984443054,"data":"[r07_fragnet_countA]   countA 101/108 126s\n"}
+,{"stream_name":"stdout","time":2428.337528661,"data":"[r07_fragnet_countA] countsA saved: truth frag rows 1,987,521 decoy (weighted) 33,381,286; match-class shares T [0.8571 0.0635 0.0302 0.0174 0.0224 0.0094] D [0.9006 0.0358 0.0202 0.0134 0.02   0.01  ] 134s\n"}
+,{"stream_name":"stdout","time":2428.697788296,"data":"[c12r    2428s] STEP r07_fragnet_countA end: rc 0, 135.9s\n"}
+,{"stream_name":"stdout","time":2428.698100066,"data":"[c12r    2428s] STEP r08_fragnet_featB start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step featB --procs 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2450.361873546,"data":"[r08_fragnet_featB]   featB 1/159 21s\n"}
+,{"stream_name":"stdout","time":2454.896936912,"data":"[r08_fragnet_featB]   featB 11/159 25s\n"}
+,{"stream_name":"stdout","time":2461.818917054,"data":"[r08_fragnet_featB]   featB 21/159 32s\n"}
+,{"stream_name":"stdout","time":2466.74700599,"data":"[r08_fragnet_featB]   featB 31/159 37s\n"}
+,{"stream_name":"stdout","time":2473.694830802,"data":"[r08_fragnet_featB]   featB 41/159 44s\n"}
+,{"stream_name":"stdout","time":2478.589149523,"data":"[r08_fragnet_featB]   featB 51/159 49s\n"}
+,{"stream_name":"stdout","time":2485.474863142,"data":"[r08_fragnet_featB]   featB 61/159 56s\n"}
+,{"stream_name":"stdout","time":2490.751149704,"data":"[r08_fragnet_featB]   featB 71/159 61s\n"}
+,{"stream_name":"stdout","time":2497.548524118,"data":"[r08_fragnet_featB]   featB 81/159 68s\n"}
+,{"stream_name":"stdout","time":2502.868106401,"data":"[r08_fragnet_featB]   featB 91/159 73s\n"}
+,{"stream_name":"stdout","time":2508.821420385,"data":"[r08_fragnet_featB]   featB 101/159 79s\n"}
+,{"stream_name":"stdout","time":2515.053298874,"data":"[r08_fragnet_featB]   featB 111/159 86s\n"}
+,{"stream_name":"stdout","time":2520.589305485,"data":"[r08_fragnet_featB]   featB 121/159 91s\n"}
+,{"stream_name":"stdout","time":2526.895742341,"data":"[r08_fragnet_featB]   featB 131/159 97s\n"}
+,{"stream_name":"stdout","time":2532.596544368,"data":"[r08_fragnet_featB]   featB 141/159 103s\n"}
+,{"stream_name":"stdout","time":2538.381231132,"data":"[r08_fragnet_featB]   featB 151/159 109s\n"}
+,{"stream_name":"stdout","time":2559.985199316,"data":"[r08_fragnet_featB] featB rows 383,923 sets 15846 131s\n"}
+,{"stream_name":"stdout","time":2560.175664603,"data":"[c12r    2559s] STEP r08_fragnet_featB end: rc 0, 131.5s\n"}
+,{"stream_name":"stdout","time":2560.176061844,"data":"[c12r    2559s] STEP r09_fragnet_fitA start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step fitA | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2561.116430896,"data":"[r09_fragnet_fitA] stageA.npz saved (chains ['A', 'H'], alpha 80.0); reload max |diff| 0.00e+00; sizes {'k_0_0': 6, 'k_0_1': 535, 'k_0_2': 7294, 'k_1_0': 6, 'k_1_1': 47, 'k_1_2': 373}\n"}
+,{"stream_name":"stdout","time":2561.296195212,"data":"[c12r    2560s] STEP r09_fragnet_fitA end: rc 0, 1.1s\n"}
+,{"stream_name":"stdout","time":2561.296422544,"data":"[c12r    2560s] STEP r10_fragnet_fitB start: /usr/bin/python3 work/analysis/fe_v4/res_fragnet.py --step fitB --procs 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2583.977083937,"data":"[r10_fragnet_fitB]   V (3103 sets) within-formula MRR fr_int         0.6465  pos 0.6508 neg 0.6271 | win vs train-derived decoys 0.8545 vs COCONUT 0.8740\n"}
+,{"stream_name":"stdout","time":2584.221800445,"data":"[r10_fragnet_fitB]   V (3103 sets) within-formula MRR frag2_mix      0.7022  pos 0.7030 neg 0.6988 | win vs train-derived decoys 0.8750 vs COCONUT 0.8915\n"}
+,{"stream_name":"stdout","time":2584.468171742,"data":"[r10_fragnet_fitB]   V (3103 sets) within-formula MRR stageA_pk_fcu  0.7549  pos 0.7596 neg 0.7341 | win vs train-derived decoys 0.8913 vs COCONUT 0.8910\n"}
+,{"stream_name":"stdout","time":2584.714383544,"data":"[r10_fragnet_fitB]   V (3103 sets) within-formula MRR fragnet        0.7704  pos 0.7758 neg 0.7460 | win vs train-derived decoys 0.8954 vs COCONUT 0.9055\n"}
+,{"stream_name":"stdout","time":2584.714773722,"data":"[r10_fragnet_fitB]   gain: [('pk_fcu_gap', 0.441), ('pk_rk', 0.261), ('pk_gap', 0.094), ('fc_gap', 0.042), ('pk_fcu_rk', 0.027), ('fc_rk', 0.022), ('expl_rk', 0.018), ('fc_d1', 0.015), ('pkd_pos', 0.014), ('expl_gap', 0.013), ('pk_pos', 0.007), ('fc_n', 0.006)]\n"}
+,{"stream_name":"stdout","time":2586.668916979,"data":"[c12r    2586s] STEP r10_fragnet_fitB end: rc 0, 25.4s\n"}
+,{"stream_name":"stdout","time":2586.669182084,"data":"[c12r    2586s] STEP r11_priors_build start: /usr/bin/python3 work/analysis/class3_v2/priors_build.py build 30000 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2588.931951696,"data":"[r11_priors_build] pool 710,701  holdout pool entries removed 5,347  parents 30,000  prep 2s\n"}
+,{"stream_name":"stdout","time":2701.795957023,"data":"[r11_priors_build]   2000/30000 parents, 223,094 rows, 115s\n"}
+,{"stream_name":"stdout","time":2812.251967822,"data":"[r11_priors_build]   4000/30000 parents, 451,388 rows, 225s\n"}
+,{"stream_name":"stdout","time":2922.78551584,"data":"[r11_priors_build]   6000/30000 parents, 680,032 rows, 336s\n"}
+,{"stream_name":"stdout","time":3031.435472564,"data":"[r11_priors_build]   8000/30000 parents, 908,198 rows, 444s\n"}
+,{"stream_name":"stdout","time":3145.701146649,"data":"[r11_priors_build]   10000/30000 parents, 1,138,470 rows, 558s\n"}
+,{"stream_name":"stdout","time":3256.238014309,"data":"[r11_priors_build]   12000/30000 parents, 1,362,657 rows, 669s\n"}
+,{"stream_name":"stdout","time":3364.161251448,"data":"[r11_priors_build]   14000/30000 parents, 1,587,933 rows, 777s\n"}
+,{"stream_name":"stdout","time":3472.509789289,"data":"[r11_priors_build]   16000/30000 parents, 1,815,259 rows, 885s\n"}
+,{"stream_name":"stdout","time":3578.431460912,"data":"[r11_priors_build]   18000/30000 parents, 2,036,345 rows, 991s\n"}
+,{"stream_name":"stdout","time":3685.382995001,"data":"[r11_priors_build]   20000/30000 parents, 2,253,941 rows, 1098s\n"}
+,{"stream_name":"stdout","time":3792.612740193,"data":"[r11_priors_build]   22000/30000 parents, 2,476,963 rows, 1205s\n"}
+,{"stream_name":"stdout","time":3898.225955204,"data":"[r11_priors_build]   24000/30000 parents, 2,702,877 rows, 1311s\n"}
+,{"stream_name":"stdout","time":4002.647128998,"data":"[r11_priors_build]   26000/30000 parents, 2,927,384 rows, 1415s\n"}
+,{"stream_name":"stdout","time":4109.188269577,"data":"[r11_priors_build]   28000/30000 parents, 3,151,478 rows, 1522s\n"}
+,{"stream_name":"stdout","time":4213.668194132,"data":"[r11_priors_build]   30000/30000 parents, 3,378,874 rows, 1626s\n"}
+,{"stream_name":"stdout","time":4222.147317387,"data":"[r11_priors_build] rows 3,378,874 found 36,145 holdout hits dropped later 372  1634s\n"}
+,{"stream_name":"stdout","time":4222.288193549,"data":"[c12r    4221s] STEP r11_priors_build end: rc 0, 1635.6s\n"}
+,{"stream_name":"stdout","time":4222.288925781,"data":"[c12r    4221s] STEP r12_priors_tables start: /usr/bin/python3 work/analysis/class3_v2/priors_build.py tables | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":4402.103678119,"data":"[r12_priors_tables] rows 3,378,874 -\u003e 3,378,502 after dropping holdout hits; parents 29,994; found 36,145\n"}
+,{"stream_name":"stdout","time":4402.103859921,"data":"[r12_priors_tables]                   parents  products  found  found_rate_%  logfr\n"}
+,{"stream_name":"stdout","time":4402.103868612,"data":"[r12_priors_tables] tf                                                             \n"}
+,{"stream_name":"stdout","time":4402.103874877,"data":"[r12_priors_tables] dehydrogenate       25770    265921   4069         1.530 -4.180\n"}
+,{"stream_name":"stdout","time":4402.10388143,"data":"[r12_priors_tables] hydrogenate_CC      13793     29401   3989        13.568 -1.998\n"}
+,{"stream_name":"stdout","time":4402.103887373,"data":"[r12_priors_tables] dehydroxyl_aliph    12514     35804   2643         7.382 -2.606\n"}
+,{"stream_name":"stdout","time":4402.10389289,"data":"[r12_priors_tables] methoxy_arom        18753     91569   2278         2.488 -3.694\n"}
+,{"stream_name":"stdout","time":4402.103897854,"data":"[r12_priors_tables] hydroxyl_aliph      29300    307597   2258         0.734 -4.914\n"}
+,{"stream_name":"stdout","time":4402.103903785,"data":"[r12_priors_tables] demethoxy            6064      9687   2197        22.680 -1.484\n"}
+,{"stream_name":"stdout","time":4402.103909782,"data":"[r12_priors_tables] demethyl_O           8735     13606   1735        12.752 -2.060\n"}
+,{"stream_name":"stdout","time":4402.103915732,"data":"[r12_priors_tables] methyl_O            16354     49205   1459         2.965 -3.518\n"}
+,{"stream_name":"stdout","time":4402.103921683,"data":"[r12_priors_tables] hydroxyl_arom       18753     91562   1233         1.347 -4.308\n"}
+,{"stream_name":"stdout","time":4402.103927593,"data":"[r12_priors_tables] dehydroxyl_arom      6510     12361   1094         8.850 -2.425\n"}
+,{"stream_name":"stdout","time":4402.10393375,"data":"[r12_priors_tables] methyl_c            18753     91571    955         1.043 -4.563\n"}
+,{"stream_name":"stdout","time":4402.103939615,"data":"[r12_priors_tables] acetyl_O            16362     49219    940         1.910 -3.958\n"}
+,{"stream_name":"stdout","time":4402.10394574,"data":"[r12_priors_tables] deacetyl_O           2333      3715    917        24.684 -1.400\n"}
+,{"stream_name":"stdout","time":4402.103951612,"data":"[r12_priors_tables] hydrogenate_CO      22916     45753    680         1.486 -4.209\n"}
+,{"stream_name":"stdout","time":4402.103957301,"data":"[r12_priors_tables] hexose_O            16363     49217    672         1.365 -4.294\n"}
+,{"stream_name":"stdout","time":4402.103963058,"data":"[r12_priors_tables] dehexose             1291      1471    624        42.420 -0.859\n"}
+,{"stream_name":"stdout","time":4402.10396892,"data":"[r12_priors_tables] hydrate_CC          13801     58778    621         1.057 -4.550\n"}
+,{"stream_name":"stdout","time":4402.104064164,"data":"[r12_priors_tables] oxidize_CHOH         9248     23731    606         2.554 -3.668\n"}
+,{"stream_name":"stdout","time":4402.104071237,"data":"[r12_priors_tables] chloro_c            18753     91573    568         0.620 -5.083\n"}
+,{"stream_name":"stdout","time":4402.104076137,"data":"[r12_priors_tables] dehydrate_OH        12939     57307    544         0.949 -4.657\n"}
+,{"stream_name":"stdout","time":4402.104080744,"data":"[r12_priors_tables] hydroxyl_ch         25080    142171    513         0.361 -5.624\n"}
+,{"stream_name":"stdout","time":4402.104093387,"data":"[r12_priors_tables] keto_CH2            24011    193461    446         0.231 -6.072\n"}
+,{"stream_name":"stdout","time":4402.104099423,"data":"[r12_priors_tables] deketo               7191      9389    425         4.527 -3.095\n"}
+,{"stream_name":"stdout","time":4402.104104042,"data":"[r12_priors_tables] decarboxyl           3587      4094    400         9.770 -2.326\n"}
+,{"stream_name":"stdout","time":4402.104109039,"data":"[r12_priors_tables] methyl_ester         3590      4099    364         8.880 -2.422\n"}
+,{"stream_name":"stdout","time":4402.104113868,"data":"[r12_priors_tables] carboxyl_CH3        26380     76873    281         0.366 -5.612\n"}
+,{"stream_name":"stdout","time":4402.104118992,"data":"[r12_priors_tables] demethyl_N           2176      2469    274        11.098 -2.199\n"}
+,{"stream_name":"stdout","time":4402.10412401,"data":"[r12_priors_tables] methyl_N             8977     14960    267         1.785 -4.026\n"}
+,{"stream_name":"stdout","time":4402.104170915,"data":"[r12_priors_tables] bromo_c             18753     91574    211         0.230 -6.073\n"}
+,{"stream_name":"stdout","time":4402.104177281,"data":"[r12_priors_tables] dedeoxyhexose         457       517    203        39.265 -0.939\n"}
+,{"stream_name":"stdout","time":4402.104181656,"data":"[r12_priors_tables] deethyl_O            5672      8944    196         2.191 -3.821\n"}
+,{"stream_name":"stdout","time":4402.104186841,"data":"[r12_priors_tables] deoxyhexose_O       16364     49223    183         0.372 -5.595\n"}
+,{"stream_name":"stdout","time":4402.104191498,"data":"[r12_priors_tables] prenyl_c            18753     91574    156         0.170 -6.375\n"}
+,{"stream_name":"stdout","time":4402.10420751,"data":"[r12_priors_tables] deprenyl              307       368    151        41.033 -0.896\n"}
+,{"stream_name":"stdout","time":4402.104212388,"data":"[r12_priors_tables] depentose             318       333    140        42.042 -0.872\n"}
+,{"stream_name":"stdout","time":4402.10421719,"data":"[r12_priors_tables] pentose_O           16364     49223    133         0.270 -5.914\n"}
+,{"stream_name":"stdout","time":4402.104221837,"data":"[r12_priors_tables] carboxyl_c          18753     91571    108         0.118 -6.743\n"}
+,{"stream_name":"stdout","time":4402.104226627,"data":"[r12_priors_tables] benzoyl_O           16364     49223     94         0.191 -6.261\n"}
+,{"stream_name":"stdout","time":4402.104231612,"data":"[r12_priors_tables] debenzoyl             286       338     87        25.740 -1.363\n"}
+,{"stream_name":"stdout","time":4402.10423645,"data":"[r12_priors_tables] acetyl_N             4381      6211     86         1.385 -4.280\n"}
+,{"stream_name":"stdout","time":4402.104241564,"data":"[r12_priors_tables] desulfate             172       201     83        41.294 -0.894\n"}
+,{"stream_name":"stdout","time":4402.104246367,"data":"[r12_priors_tables] hydroxymethyl_c     18753     91574     80         0.087 -7.043\n"}
+,{"stream_name":"stdout","time":4402.104251432,"data":"[r12_priors_tables] ald_to_acid           801       841     78         9.275 -2.380\n"}
+,{"stream_name":"stdout","time":4402.104256151,"data":"[r12_priors_tables] ethyl_O             16364     49224     77         0.156 -6.460\n"}
+,{"stream_name":"stdout","time":4402.104268104,"data":"[r12_priors_tables] sulfate_O           16364     49223     77         0.156 -6.460\n"}
+,{"stream_name":"stdout","time":4402.104272959,"data":"[r12_priors_tables] phospho_O           16362     49222     68         0.138 -6.584\n"}
+,{"stream_name":"stdout","time":4402.104278269,"data":"[r12_priors_tables] tigloyl_O           16364     49222     67         0.136 -6.599\n"}
+,{"stream_name":"stdout","time":4402.104283102,"data":"[r12_priors_tables] decoumaroyl            91       103     65        63.107 -0.479\n"}
+,{"stream_name":"stdout","time":4402.104288172,"data":"[r12_priors_tables] caffeoyl_O          16364     49223     57         0.116 -6.761\n"}
+,{"stream_name":"stdout","time":4402.104292835,"data":"[r12_priors_tables] coumaroyl_O         16364     49224     56         0.114 -6.778\n"}
+,{"stream_name":"stdout","time":4402.104297741,"data":"[r12_priors_tables] amine_c             18753     91574     55         0.060 -7.417\n"}
+,{"stream_name":"stdout","time":4402.104302192,"data":"[r12_priors_tables] galloyl_O           16364     49224     53         0.108 -6.833\n"}
+,{"stream_name":"stdout","time":4402.104307335,"data":"[r12_priors_tables] glucuronyl_O        16361     49221     48         0.098 -6.932\n"}
+,{"stream_name":"stdout","time":4402.10431219,"data":"[r12_priors_tables] decaffeoyl             85        98     48        48.980 -0.734\n"}
+,{"stream_name":"stdout","time":4402.104316698,"data":"[r12_priors_tables] degalloyl              70       143     46        32.168 -1.148\n"}
+,{"stream_name":"stdout","time":4402.104321796,"data":"[r12_priors_tables] prenyl_O            16363     49223     44         0.089 -7.019\n"}
+,{"stream_name":"stdout","time":4402.104326292,"data":"[r12_priors_tables] deglucuronyl           91        93     40        43.011 -0.864\n"}
+,{"stream_name":"stdout","time":4402.104330398,"data":"[r12_priors_tables] feruloyl_O          16364     49224     39         0.079 -7.140\n"}
+,{"stream_name":"stdout","time":4402.104334662,"data":"[r12_priors_tables] deferuloyl             62        73     38        52.055 -0.679\n"}
+,{"stream_name":"stdout","time":4402.104338917,"data":"[r12_priors_tables] isovaleryl_O        16364     49223     34         0.069 -7.277\n"}
+,{"stream_name":"stdout","time":4402.104361346,"data":"[r12_priors_tables] deisovaleryl          155       177     32        18.079 -1.721\n"}
+,{"stream_name":"stdout","time":4402.104366524,"data":"[r12_priors_tables] propionyl_O         16364     49224     29         0.059 -7.436\n"}
+,{"stream_name":"stdout","time":4402.104371141,"data":"[r12_priors_tables] deprenyl_O            160       163     26        15.951 -1.847\n"}
+,{"stream_name":"stdout","time":4402.104375761,"data":"[r12_priors_tables] hexose_C            18753     91574     26         0.028 -8.166\n"}
+,{"stream_name":"stdout","time":4402.104380645,"data":"[r12_priors_tables] malonyl_O           16364     49224     21         0.043 -7.759\n"}
+,{"stream_name":"stdout","time":4402.104385622,"data":"[r12_priors_tables] demalonyl              65        66     18        27.273 -1.328\n"}
+,{"stream_name":"stdout","time":4402.10439029,"data":"[r12_priors_tables] geranyl_c           18753     91574     13         0.014 -8.858\n"}
+,{"stream_name":"stdout","time":4402.104395487,"data":"[r12_priors_tables] deglcnac               23        23     11        47.826 -0.819\n"}
+,{"stream_name":"stdout","time":4402.104400455,"data":"[r12_priors_tables] glcnac_O            16364     49224     10         0.020 -8.499\n"}
+,{"stream_name":"stdout","time":4402.104570729,"data":"[r12_priors_tables] propyl_O            16364     49224      5         0.010 -9.190\n"}
+,{"stream_name":"stdout","time":4402.104591488,"data":"[r12_priors_tables] hexose_N             4383      6213      1         0.016 -8.714\n"}
+,{"stream_name":"stdout","time":4402.104611378,"data":"[r12_priors_tables] env levels with n\u003e=20: {1: 2574, 2: 10867, 3: 12167}\n"}
+,{"stream_name":"stdout","time":4402.104616663,"data":"[r12_priors_tables]                         cases  MRR_prior  MRR_uniform\n"}
+,{"stream_name":"stdout","time":4402.104621904,"data":"[r12_priors_tables] prior task                                           \n"}
+,{"stream_name":"stdout","time":4402.104626487,"data":"[r12_priors_tables] site  same-delta        28619      0.599         0.41\n"}
+,{"stream_name":"stdout","time":4402.104630831,"data":"[r12_priors_tables]       within-transform  26161      0.610         0.47\n"}
+,{"stream_name":"stdout","time":4402.104635268,"data":"[r12_priors_tables] tf    same-delta        28619      0.473         0.41\n"}
+,{"stream_name":"stdout","time":4402.104639835,"data":"[r12_priors_tables]       within-transform  26161      0.470         0.47\n"}
+,{"stream_name":"stdout","time":4402.301793997,"data":"[c12r    4401s] STEP r12_priors_tables end: rc 0, 180.0s\n"}
+,{"stream_name":"stdout","time":4402.444349385,"data":"[c12r    4401s] r13 tables /tmp/c12r/R/work/analysis/fe_v4/res/derivation/prior_tables.pkl md5 3bff6e55cba41dce9e31b9903ae729ea sha256 93f8ccb141dc (18851685 bytes); parity_fixture.pkl + self_test -\u003e k8\n"}
+,{"stream_name":"stdout","time":4402.447902607,"data":"[c12r    4401s] GATE GR_c_priors: PASS {\"expect\": {\"found\": 36145, \"found_tables\": 36145, \"parents\": 30000, \"parents_with_products\": 29994, \"rows\": 3378874, \"rows_after\": 3378502}, \"got\": {\"found\": 36145, \"found_tables\": 36145, \"parents\": 30000, \"parents_with_products\": 29994, \"rows\": 3378874, \"rows_after\": 3378502}}\n"}
+,{"stream_name":"stdout","time":4402.448412837,"data":"[c12r    4401s] GATE GR_b_fragnet_mrr: PASS {\"expect\": 0.7712, \"got\": 0.7704, \"tol\": 0.005}\n"}
+,{"stream_name":"stdout","time":4413.419757601,"data":"[c12r    4412s] GATE GR_a_tables: PASS {\"deferred_to_k8\": [\"derivation/parity_fixture.pkl\"], \"extra\": [], \"missing\": [], \"n\": 23, \"not_equal\": []}\n"}
+,{"stream_name":"stdout","time":4413.419797485,"data":"[c12r    4412s] GATE GR: PASS {\"GR_d_self_test\": \"deferred to k8 (parity_fixture.pkl needs the sim1x contexts)\"}\n"}
+,{"stream_name":"stdout","time":4413.430874503,"data":"[c12r    4412s] C12R k2r casmi-c12r-res: status PASS; run_id ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z; 58 output files; 4412s\n"}
+,{"stream_name":"stderr","time":4419.387644272,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":4419.387682465,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":4419.682970481,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":4419.683003856,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":4420.460212059,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":4422.287048087,"data":"[NbConvertApp] Writing 597661 bytes to __results__.html\n"}
+]

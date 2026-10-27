@@ -1,0 +1,926 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [
+  16,
+  20
+ ],
+ "devices": {},
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3198,
+   "sha256": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115"
+  },
+  "out/class3_v2/prior_scaffold_check.csv": {
+   "bytes": 290,
+   "sha256": "db7654999b208866d75efffeeadaa9bb8e62c9a4f89db2de95e4a43128bef897"
+  },
+  "out/class3_v2/transform_found_rates.csv": {
+   "bytes": 4563,
+   "sha256": "2e7b0c265aedbd39652ba8434f5abd8fb5ef071a9c9fd585c08c6954569816b2"
+  },
+  "out/gates.json": {
+   "bytes": 952,
+   "sha256": "5cdac0f99d127e94cd1a94672cd1e03d3aa2c51e3c1e5b2290a6cc0e11552c8c"
+  },
+  "out/logs/r01_frag2_caps.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r01_frag2_caps.log": {
+   "bytes": 408,
+   "sha256": "8d9bd56455546aafb664f9582a75d4f0aed764c0041a26bdbd016267e1abcd96"
+  },
+  "out/logs/r02_frag2_f1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r02_frag2_f1.log": {
+   "bytes": 281,
+   "sha256": "c496167cf9b9ed08ba64143802e53dedf5f57ba6e91b50865fb0a47baaaff487"
+  },
+  "out/logs/r03_analog_rec.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r03_analog_rec.log": {
+   "bytes": 123,
+   "sha256": "9cff995f30292ddf41c6dd18cf60cf31684e90103e97d13aee6d60f00bd0d0a1"
+  },
+  "out/logs/r04_analog_str.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r04_analog_str.log": {
+   "bytes": 129,
+   "sha256": "99ab87bb76d7ec46a89b0019b2a36fcb1087fb68457a00dc71b18449a065b4a3"
+  },
+  "out/logs/r05_fragnet_rec.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r05_fragnet_rec.log": {
+   "bytes": 349,
+   "sha256": "0bf769f2aa11983cbb320030f526b183a3c0891bea872164d29d2d0deca90ee0"
+  },
+  "out/logs/r06_fragnet_sets.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r06_fragnet_sets.log": {
+   "bytes": 223,
+   "sha256": "57a45fa9efb94e32c376c09d0fdac7176aa7b5141353fbeda58c621d25256cfa"
+  },
+  "out/logs/r07_fragnet_countA.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r07_fragnet_countA.log": {
+   "bytes": 558,
+   "sha256": "5fdb8e0c07ce8e3ef9ce6cc17c56390a3b21a1609e76e1fcd5ff990755e8c41c"
+  },
+  "out/logs/r08_fragnet_featB.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r08_fragnet_featB.log": {
+   "bytes": 346,
+   "sha256": "0f48c8bf25e56d501a71310f17814a3eb14723aeddaeaae79eeb95693d2a7ba5"
+  },
+  "out/logs/r09_fragnet_fitA.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r09_fragnet_fitA.log": {
+   "bytes": 165,
+   "sha256": "aaa1d9fe5380cc9d91b1c41134b2fcb3014bcf4349df3c040fccb11afec41e93"
+  },
+  "out/logs/r10_fragnet_fitB.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r10_fragnet_fitB.log": {
+   "bytes": 783,
+   "sha256": "4a74cd30356404a1925832523eedca2da29681cb2c016c4bb7940be4cb4d79fd"
+  },
+  "out/logs/r11_priors_build.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r11_priors_build.log": {
+   "bytes": 794,
+   "sha256": "9b910a5c05351eafa713fa5b83a523767effeedff76b846c80e1b151a7307a0a"
+  },
+  "out/logs/r12_priors_tables.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/r12_priors_tables.log": {
+   "bytes": 5135,
+   "sha256": "c6d1383b072d38261541de71b3230e9d031739d469c826fdf7f2630464ec6451"
+  },
+  "out/res/analog_struct/pool_coresmi_buf.npy": {
+   "bytes": 19703633,
+   "sha256": "c0b2ce3ff292cae239fbb1f1670f345462dbab31e920b17d2e52bef9f9e5fc53"
+  },
+  "out/res/analog_struct/pool_coresmi_off.npy": {
+   "bytes": 5685744,
+   "sha256": "570664567fb313291f46e30aecfd9e82e8526eadde651cb2dbb98ead8d2220d5"
+  },
+  "out/res/analog_struct/pool_elsmi_buf.npy": {
+   "bytes": 35033614,
+   "sha256": "f54697041c9f384a617bbfaca0d5ad0ff68f48df7b472c38d62b44a44c15c6e9"
+  },
+  "out/res/analog_struct/pool_elsmi_off.npy": {
+   "bytes": 5685744,
+   "sha256": "4624def96688547f5edf7fa347cf9498ff0ac80a9fb669dd53d4bfc20212602e"
+  },
+  "out/res/analog_struct/pool_fvec.npy": {
+   "bytes": 14214148,
+   "sha256": "8eebe4be5c87aa87a498fb998ce013cdc0d0f9aa251d6184ec22f7aad755e07b"
+  },
+  "out/res/analog_struct/pool_hash.npy": {
+   "bytes": 45484992,
+   "sha256": "9835d50a54a5ac4b568d2fd5e1221455af86b12cd048df8eef27b6ae4848fa68"
+  },
+  "out/res/analog_struct/pool_num.npy": {
+   "bytes": 11371344,
+   "sha256": "08f8831f7abada09392570fc27af1fd625a23dd2391ddca65bcb88b3cb2c7430"
+  },
+  "out/res/analog_struct/train_coresmi_buf.npy": {
+   "bytes": 6940196,
+   "sha256": "5352fdcbea2bc09be258cb4047644491919dd289d28422eb51d8f3fdea3a864e"
+  },
+  "out/res/analog_struct/train_coresmi_off.npy": {
+   "bytes": 2206616,
+   "sha256": "7f72b42397cb1198521cf09caa72ac4c2788544ba2673e8447cc12fbd6d8aece"
+  },
+  "out/res/analog_struct/train_elsmi_buf.npy": {
+   "bytes": 10880676,
+   "sha256": "9f2b3d602cb5ada97d86a10790f30bb7c070b6c990dfe7c099551cd60ee79d87"
+  },
+  "out/res/analog_struct/train_elsmi_off.npy": {
+   "bytes": 2206616,
+   "sha256": "4d84e388a066c85d3496b16f670ed2b39e3a297c8490d2625dd80e0a0f547854"
+  },
+  "out/res/analog_struct/train_fvec.npy": {
+   "bytes": 5516328,
+   "sha256": "f30560e0d23e04a3d9e23828a49ef0b9f08977789e41fb00005835d3d970cca2"
+  },
+  "out/res/analog_struct/train_hash.npy": {
+   "bytes": 17651968,
+   "sha256": "cf5c28edcf09e0a7a76df1b44db6a4638a42ca826ddacd9b2f2f8429a6293dc7"
+  },
+  "out/res/analog_struct/train_num.npy": {
+   "bytes": 4413088,
+   "sha256": "7267bb0bdc9e4d698328c4430f1cac2afd6e37a549ef597ee2eafb922f16997b"
+  },
+  "out/res/derivation/prior_tables.pkl": {
+   "bytes": 18851685,
+   "sha256": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b"
+  },
+  "out/res/frag2/caps.txt": {
+   "bytes": 128,
+   "sha256": "4a7b1462ccec3e8c2ab1e0b26c8b8df197d08abe8ce082f9d5e553dd0be024e2"
+  },
+  "out/res/frag2/pool_cap.npy": {
+   "bytes": 15635550,
+   "sha256": "6be43a73f773e50decde505a10e23a3114f09bdc2005fe9c51cc87bf0d851dbe"
+  },
+  "out/res/frag2/pool_f1_mass.npy": {
+   "bytes": 62531984,
+   "sha256": "0fab0a2076b997dd7ff579f2d7e2e54baededb9025b7a1b9fb0bbc3cda4d3272"
+  },
+  "out/res/frag2/pool_f1_off.npy": {
+   "bytes": 5685744,
+   "sha256": "de25d731fd3fb09319538949e07c34135a3671ac7bd48dd2dbf9eece08a3121d"
+  },
+  "out/res/fragnet/countsA.npz": {
+   "bytes": 1591042,
+   "sha256": "7c65c6380bf69a8fb6ae53a9edcc9acbfece5d4d8ed84cbba82965e072364f3c"
+  },
+  "out/res/fragnet/featB.npz": {
+   "bytes": 131077055,
+   "sha256": "f7aba13d4cf0084848093c59626475c4508033d94de959d945d7a597313f737b"
+  },
+  "out/res/fragnet/rec_aoff.npy": {
+   "bytes": 5685744,
+   "sha256": "9aadeb10c9629498e20679aa24fc403b1e1e2b3b76dd9799ffc9c4c7d0c1187b"
+  },
+  "out/res/fragnet/rec_atom.npy": {
+   "bytes": 66704036,
+   "sha256": "4b33b9c3457cdacd0af9913e4bfbc82e30d5f6cddf7041012a81dd448b2b5ce1"
+  },
+  "out/res/fragnet/rec_boff.npy": {
+   "bytes": 5685744,
+   "sha256": "0d15c8c4072a3bdd23637edeb24843f6adbf9d9dd270adc8fdf82c00436d91da"
+  },
+  "out/res/fragnet/rec_bond.npy": {
+   "bytes": 71602625,
+   "sha256": "ca1caa5d1c8a2dc3dfcca0031cba402b99e9546c5fb85aaee21a6f7ea1eb901b"
+  },
+  "out/res/fragnet/rec_ok.npy": {
+   "bytes": 710829,
+   "sha256": "efa48d27dbc1ee7b512b8b376076bd6a6c544c5b86013166e6a52c352b451c68"
+  },
+  "out/res/fragnet/sets.pkl": {
+   "bytes": 9688023,
+   "sha256": "80ebe9ec4b3fc66f2a277644c20995d6a8c630dd144865e874f1ff2de112a49a"
+  },
+  "out/res/fragnet/stageA.npz": {
+   "bytes": 268385,
+   "sha256": "12bdb9961813b9029df4c53eab2ae9c81f261a7950db1690a0fbcc5dd9799207"
+  },
+  "out/res/fragnet/stageB.txt": {
+   "bytes": 544762,
+   "sha256": "333ca46a3e507169341e06ff2e5d45b4c1e0d36a095445d75b6f5e66dec3e0db"
+  },
+  "out/res_report.json": {
+   "bytes": 6534,
+   "sha256": "e845e37b5df03f3af9d5bf3975c2f11ac120b6901ad2121dd2e20aded7c67613"
+  }
+ },
+ "finished_utc": "2026-10-27 23:39:39",
+ "inputs": {
+  "K0": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-snap",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap"
+  },
+  "K2": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-speccache"
+  },
+  "RDK": {
+   "kind": "dataset",
+   "ref": "metric/rdkit-2026-3-3-wheel",
+   "root": "/kaggle/input/datasets/metric/rdkit-2026-3-3-wheel"
+  }
+ },
+ "kernel": "k2r",
+ "layout": [
+  {
+   "dst": "src/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/casmi"
+   ]
+  },
+  {
+   "dst": "scripts",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/scripts"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft/review_fixes/train_dreams_fp.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fpnet_v2"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/ranker_v4b.json",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/ranker_v4b.json"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/fams",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/fams"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors_build.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors_build.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/engine_v6/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/engine_v6_casmi"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/v1fe_code_casmi"
+   ]
+  },
+  {
+   "dst": "work/spec_off.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_off.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_mz.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_mz.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_it.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_it.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_meta.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/split.parquet"
+   ]
+  },
+  {
+   "dst": "work/train_structs.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/train_structs.parquet"
+   ]
+  },
+  {
+   "dst": "work/fp_bits.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/fp_bits.npy"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/np_split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/np_split.parquet"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/evalq.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/evalq.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_meta.parquet",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_fp.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_fp.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_off.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_off.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_mass.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_mass.npy"
+   ]
+  },
+  {
+   "dst": "work/train_fp_sel.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/train_fp_sel.npy"
+   ]
+  }
+ ],
+ "notes": [],
+ "patches": [
+  {
+   "file": "casmi/traindata.py",
+   "lines": {
+    "P-FP16-W": 162
+   },
+   "patches": [
+    "P-FP16-W"
+   ],
+   "path": "/tmp/c12r/R/src/casmi/traindata.py",
+   "sha_after": "3f9d0009e3d709fa2230fbed1208d9e052f60eacffbdc79a6b14c0f2a4516c93",
+   "sha_before": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc",
+   "variant": "traindata"
+  },
+  {
+   "file": "dreams_ft/review_fixes/train_dreams_fp.py",
+   "lines": {
+    "P-FP16-T(a)": 152,
+    "P-FP16-T(b)": 157,
+    "P-FP16-T(c)": 221,
+    "P-FP16-T(d1)": 232,
+    "P-FP16-T(d2)": 235,
+    "P-FP16-T(d3)": 240,
+    "P-FP16-T(e)": 276,
+    "P-ROOT-T": 24
+   },
+   "patches": [
+    "P-ROOT-T",
+    "P-FP16-T(a)",
+    "P-FP16-T(b)",
+    "P-FP16-T(c)",
+    "P-FP16-T(d1)",
+    "P-FP16-T(d2)",
+    "P-FP16-T(d3)",
+    "P-FP16-T(e)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "sha_after": "14d9f081689fbc17243676450948fba4dd2994ecec0975031554d88ec49d7fbb",
+   "sha_before": "7b4c8573f45c1f3e785528de70bb7ac528b7a17a458af4ad735b6e949b67bcdf",
+   "variant": "trainer"
+  },
+  {
+   "file": "fpnet_v2/v2lib.py",
+   "lines": {
+    "P-FP16-E": 130,
+    "P-ROOT-V": 7
+   },
+   "patches": [
+    "P-ROOT-V",
+    "P-FP16-E"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/v2lib.py",
+   "sha_after": "9ab2e57e3c39fd3246d33644c5b7638e72a8bd2c45887cad2594da89763843f7",
+   "sha_before": "01fac520347fe6f9f141105c52628c7695e49d7f483f23120786e0a3b10ad3e5",
+   "variant": "v2lib"
+  },
+  {
+   "file": "fpnet_v2/np_split.py",
+   "lines": {
+    "P-ROOT-NS": 12
+   },
+   "patches": [
+    "P-ROOT-NS"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/np_split.py",
+   "sha_after": "47293f28999285051c3e3634527d9146815320c4fa61057be2d9b62b83059324",
+   "sha_before": "a32d130acb54f741beb38ea444f1e141732732ce55275d77d129f87a2cc51ea9",
+   "variant": "np_split"
+  },
+  {
+   "file": "fpnet_v2/evalsets.py",
+   "lines": {
+    "P-ROOT-ES": 15
+   },
+   "patches": [
+    "P-ROOT-ES"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/evalsets.py",
+   "sha_after": "f355f621a76fbacf2555728c818f94c44bcf00acbf872b7a6e24f76630ef2f58",
+   "sha_before": "77209e0b94c45f62330e364d2747cc71641a7760b6da913dd9016c0a5dd391ed",
+   "variant": "evalsets"
+  },
+  {
+   "file": "class3_v2/priors_build.py",
+   "lines": {
+    "P-ROOT-PB": 15
+   },
+   "patches": [
+    "P-ROOT-PB"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors_build.py",
+   "sha_after": "0cc994a04ac607f453646a06a0a42d9977bb40bcd25489c76fe63ac877cba796",
+   "sha_before": "1c9a4188a0cd988ae004108532d1e524830b95aaf3d9f8324a9e15539dbc7a9a",
+   "variant": "priors_build"
+  },
+  {
+   "file": "class3_v2/priors.py",
+   "lines": {
+    "P-ROOT-PR": 35
+   },
+   "patches": [
+    "P-ROOT-PR"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors.py",
+   "sha_after": "02695f9320dc5456bd41161be9ad514ed789f5c578bc26ea9059008852353689",
+   "sha_before": "32100de6406718491d58e8506b3d42a19775fe5c775edbd6f37f2b2d12641f36",
+   "variant": "priors"
+  },
+  {
+   "file": "v1fe_code_casmi/engine.py",
+   "lines": {
+    "P-E1DET": 356
+   },
+   "patches": [
+    "P-E1DET"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/v1fe/code/casmi/engine.py",
+   "sha_after": "e4943fb26a8141f47ea95e744910c2d0f4746e36e72ef43e3263e7f327cfc0b5",
+   "sha_before": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27",
+   "variant": "engine_e1det"
+  },
+  {
+   "file": "fe_v4/evalfe.py",
+   "lines": {
+    "P-EVALFE(1)": 157,
+    "P-EVALFE(2)": 158
+   },
+   "patches": [
+    "P-EVALFE(1)",
+    "P-EVALFE(2)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/evalfe.py",
+   "sha_after": "803b0e6a24477ad36d9253213e7ef65af0d7b7b2aa28efdc2950b8ad06d39db6",
+   "sha_before": "597e7cfc350d07535d6a5a27f45c3b8cdc389c407731a6dcb7c3a0012652b42b",
+   "variant": "evalfe"
+  }
+ ],
+ "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+ "seconds": 4412.3,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-res",
+ "started_utc": "2026-10-27 22:26:07",
+ "status": "PASS",
+ "steps": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_frag2.py",
+    "--step",
+    "caps"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r01_frag2_caps.log",
+   "name": "r01_frag2_caps",
+   "rc": 0,
+   "secs": 120.3,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_frag2.py",
+    "--step",
+    "f1",
+    "--procs",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r02_frag2_f1.log",
+   "name": "r02_frag2_f1",
+   "rc": 0,
+   "secs": 232.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_analog_struct.py",
+    "--step",
+    "rec"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r03_analog_rec.log",
+   "name": "r03_analog_rec",
+   "rc": 0,
+   "secs": 779.7,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_analog_struct.py",
+    "--step",
+    "str"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r04_analog_str.log",
+   "name": "r04_analog_str",
+   "rc": 0,
+   "secs": 762.6,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "rec",
+    "--procs",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r05_fragnet_rec.log",
+   "name": "r05_fragnet_rec",
+   "rc": 0,
+   "secs": 288.5,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "sets",
+    "--nspec",
+    "32000",
+    "--seed",
+    "0"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r06_fragnet_sets.log",
+   "name": "r06_fragnet_sets",
+   "rc": 0,
+   "secs": 9.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "countA",
+    "--procs",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r07_fragnet_countA.log",
+   "name": "r07_fragnet_countA",
+   "rc": 0,
+   "secs": 135.9,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "featB",
+    "--procs",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r08_fragnet_featB.log",
+   "name": "r08_fragnet_featB",
+   "rc": 0,
+   "secs": 131.5,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "fitA"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r09_fragnet_fitA.log",
+   "name": "r09_fragnet_fitA",
+   "rc": 0,
+   "secs": 1.1,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/res_fragnet.py",
+    "--step",
+    "fitB",
+    "--procs",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r10_fragnet_fitB.log",
+   "name": "r10_fragnet_fitB",
+   "rc": 0,
+   "secs": 25.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/class3_v2/priors_build.py",
+    "build",
+    "30000"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r11_priors_build.log",
+   "name": "r11_priors_build",
+   "rc": 0,
+   "secs": 1635.6,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/class3_v2/priors_build.py",
+    "tables"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/r12_priors_tables.log",
+   "name": "r12_priors_tables",
+   "rc": 0,
+   "secs": 180.0,
+   "timed_out": false
+  },
+  {
+   "md5": "3bff6e55cba41dce9e31b9903ae729ea",
+   "name": "r13_derivation_tables",
+   "op": "copy class3_v2/prior_tables.pkl -> res/derivation/prior_tables.pkl (res_derivation.py:66-67)",
+   "sha256": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b"
+  }
+ ],
+ "upstream": {
+  "K0": {
+   "n_files": 400,
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K2": {
+   "n_files": 10,
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+   "status": "PASS",
+   "version": 1
+  }
+ },
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cuda": "12.8",
+  "cuda_available": false,
+  "gpus": [],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": "n/a (FileNotFoundError)",
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": [
+  "pickle in res_fragnet.py (sets.pkl) and priors_build.py (prior_tables.pkl) (ahmed)"
+ ]
+}

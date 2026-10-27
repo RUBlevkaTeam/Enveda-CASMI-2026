@@ -1,0 +1,81 @@
+rows 3,378,874 -> 3,378,502 after dropping holdout hits; parents 29,994; found 36,145
+                  parents  products  found  found_rate_%  logfr
+tf                                                             
+dehydrogenate       25770    265921   4069         1.530 -4.180
+hydrogenate_CC      13793     29401   3989        13.568 -1.998
+dehydroxyl_aliph    12514     35804   2643         7.382 -2.606
+methoxy_arom        18753     91569   2278         2.488 -3.694
+hydroxyl_aliph      29300    307597   2258         0.734 -4.914
+demethoxy            6064      9687   2197        22.680 -1.484
+demethyl_O           8735     13606   1735        12.752 -2.060
+methyl_O            16354     49205   1459         2.965 -3.518
+hydroxyl_arom       18753     91562   1233         1.347 -4.308
+dehydroxyl_arom      6510     12361   1094         8.850 -2.425
+methyl_c            18753     91571    955         1.043 -4.563
+acetyl_O            16362     49219    940         1.910 -3.958
+deacetyl_O           2333      3715    917        24.684 -1.400
+hydrogenate_CO      22916     45753    680         1.486 -4.209
+hexose_O            16363     49217    672         1.365 -4.294
+dehexose             1291      1471    624        42.420 -0.859
+hydrate_CC          13801     58778    621         1.057 -4.550
+oxidize_CHOH         9248     23731    606         2.554 -3.668
+chloro_c            18753     91573    568         0.620 -5.083
+dehydrate_OH        12939     57307    544         0.949 -4.657
+hydroxyl_ch         25080    142171    513         0.361 -5.624
+keto_CH2            24011    193461    446         0.231 -6.072
+deketo               7191      9389    425         4.527 -3.095
+decarboxyl           3587      4094    400         9.770 -2.326
+methyl_ester         3590      4099    364         8.880 -2.422
+carboxyl_CH3        26380     76873    281         0.366 -5.612
+demethyl_N           2176      2469    274        11.098 -2.199
+methyl_N             8977     14960    267         1.785 -4.026
+bromo_c             18753     91574    211         0.230 -6.073
+dedeoxyhexose         457       517    203        39.265 -0.939
+deethyl_O            5672      8944    196         2.191 -3.821
+deoxyhexose_O       16364     49223    183         0.372 -5.595
+prenyl_c            18753     91574    156         0.170 -6.375
+deprenyl              307       368    151        41.033 -0.896
+depentose             318       333    140        42.042 -0.872
+pentose_O           16364     49223    133         0.270 -5.914
+carboxyl_c          18753     91571    108         0.118 -6.743
+benzoyl_O           16364     49223     94         0.191 -6.261
+debenzoyl             286       338     87        25.740 -1.363
+acetyl_N             4381      6211     86         1.385 -4.280
+desulfate             172       201     83        41.294 -0.894
+hydroxymethyl_c     18753     91574     80         0.087 -7.043
+ald_to_acid           801       841     78         9.275 -2.380
+ethyl_O             16364     49224     77         0.156 -6.460
+sulfate_O           16364     49223     77         0.156 -6.460
+phospho_O           16362     49222     68         0.138 -6.584
+tigloyl_O           16364     49222     67         0.136 -6.599
+decoumaroyl            91       103     65        63.107 -0.479
+caffeoyl_O          16364     49223     57         0.116 -6.761
+coumaroyl_O         16364     49224     56         0.114 -6.778
+amine_c             18753     91574     55         0.060 -7.417
+galloyl_O           16364     49224     53         0.108 -6.833
+glucuronyl_O        16361     49221     48         0.098 -6.932
+decaffeoyl             85        98     48        48.980 -0.734
+degalloyl              70       143     46        32.168 -1.148
+prenyl_O            16363     49223     44         0.089 -7.019
+deglucuronyl           91        93     40        43.011 -0.864
+feruloyl_O          16364     49224     39         0.079 -7.140
+deferuloyl             62        73     38        52.055 -0.679
+isovaleryl_O        16364     49223     34         0.069 -7.277
+deisovaleryl          155       177     32        18.079 -1.721
+propionyl_O         16364     49224     29         0.059 -7.436
+deprenyl_O            160       163     26        15.951 -1.847
+hexose_C            18753     91574     26         0.028 -8.166
+malonyl_O           16364     49224     21         0.043 -7.759
+demalonyl              65        66     18        27.273 -1.328
+geranyl_c           18753     91574     13         0.014 -8.858
+deglcnac               23        23     11        47.826 -0.819
+glcnac_O            16364     49224     10         0.020 -8.499
+propyl_O            16364     49224      5         0.010 -9.190
+hexose_N             4383      6213      1         0.016 -8.714
+env levels with n>=20: {1: 2574, 2: 10867, 3: 12167}
+                        cases  MRR_prior  MRR_uniform
+prior task                                           
+site  same-delta        28619      0.599         0.41
+      within-transform  26161      0.610         0.47
+tf    same-delta        28619      0.473         0.41
+      within-transform  26161      0.470         0.47

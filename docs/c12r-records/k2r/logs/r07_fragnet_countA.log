@@ -1,0 +1,13 @@
+A sets 16144; same-formula decoys train-derived 185308 COCONUT 115959; weights {1: 0.8128817967923673, 3: 0.8128817967923673, 2: 1.2990237928923154}
+  countA 1/108 36s
+  countA 11/108 44s
+  countA 21/108 54s
+  countA 31/108 61s
+  countA 41/108 71s
+  countA 51/108 80s
+  countA 61/108 90s
+  countA 71/108 98s
+  countA 81/108 108s
+  countA 91/108 116s
+  countA 101/108 126s
+countsA saved: truth frag rows 1,987,521 decoy (weighted) 33,381,286; match-class shares T [0.8571 0.0635 0.0302 0.0174 0.0224 0.0094] D [0.9006 0.0358 0.0202 0.0134 0.02   0.01  ] 134s

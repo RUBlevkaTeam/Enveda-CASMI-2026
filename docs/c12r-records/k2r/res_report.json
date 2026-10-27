@@ -1,0 +1,305 @@
+{
+ "a": {
+  "analog_struct/pool_coresmi_buf.npy": {
+   "bytes_ours": 19703633,
+   "bytes_ref": 19703633,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_coresmi_off.npy": {
+   "bytes_ours": 5685744,
+   "bytes_ref": 5685744,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_elsmi_buf.npy": {
+   "bytes_ours": 35033614,
+   "bytes_ref": 35033614,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_elsmi_off.npy": {
+   "bytes_ours": 5685744,
+   "bytes_ref": 5685744,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_fvec.npy": {
+   "bytes_ours": 14214148,
+   "bytes_ref": 14214148,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_hash.npy": {
+   "bytes_ours": 45484992,
+   "bytes_ref": 45484992,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/pool_num.npy": {
+   "bytes_ours": 11371344,
+   "bytes_ref": 11371344,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_coresmi_buf.npy": {
+   "bytes_ours": 6940196,
+   "bytes_ref": 6940196,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_coresmi_off.npy": {
+   "bytes_ours": 2206616,
+   "bytes_ref": 2206616,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_elsmi_buf.npy": {
+   "bytes_ours": 10880676,
+   "bytes_ref": 10880676,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_elsmi_off.npy": {
+   "bytes_ours": 2206616,
+   "bytes_ref": 2206616,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_fvec.npy": {
+   "bytes_ours": 5516328,
+   "bytes_ref": 5516328,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_hash.npy": {
+   "bytes_ours": 17651968,
+   "bytes_ref": 17651968,
+   "equal": true,
+   "sha_equal": true
+  },
+  "analog_struct/train_num.npy": {
+   "bytes_ours": 4413088,
+   "bytes_ref": 4413088,
+   "equal": true,
+   "sha_equal": true
+  },
+  "frag2/caps.txt": {
+   "bytes_ours": 128,
+   "bytes_ref": 149,
+   "equal": true,
+   "lines_differing": 0,
+   "lines_ours": 22,
+   "lines_ref": 22,
+   "sha_equal": false
+  },
+  "frag2/pool_cap.npy": {
+   "bytes_ours": 15635550,
+   "bytes_ref": 15635550,
+   "equal": true,
+   "sha_equal": true
+  },
+  "frag2/pool_f1_mass.npy": {
+   "bytes_ours": 62531984,
+   "bytes_ref": 62531984,
+   "equal": true,
+   "sha_equal": true
+  },
+  "frag2/pool_f1_off.npy": {
+   "bytes_ours": 5685744,
+   "bytes_ref": 5685744,
+   "equal": true,
+   "sha_equal": true
+  },
+  "fragnet/rec_aoff.npy": {
+   "bytes_ours": 5685744,
+   "bytes_ref": 5685744,
+   "equal": true,
+   "sha_equal": true
+  },
+  "fragnet/rec_atom.npy": {
+   "bytes_ours": 66704036,
+   "bytes_ref": 66704036,
+   "equal": true,
+   "sha_equal": true
+  },
+  "fragnet/rec_boff.npy": {
+   "bytes_ours": 5685744,
+   "bytes_ref": 5685744,
+   "equal": true,
+   "sha_equal": true
+  },
+  "fragnet/rec_bond.npy": {
+   "bytes_ours": 71602625,
+   "bytes_ref": 71602625,
+   "equal": true,
+   "sha_equal": true
+  },
+  "fragnet/rec_ok.npy": {
+   "bytes_ours": 710829,
+   "bytes_ref": 710829,
+   "equal": true,
+   "sha_equal": true
+  }
+ },
+ "a_ok": true,
+ "b": {
+  "fragnet/countsA.npz": {
+   "all_equal": false,
+   "arrays_equal": {
+    "A1_0_D_c": false,
+    "A1_0_D_k": true,
+    "A1_0_T_c": true,
+    "A1_0_T_k": true,
+    "A1_1_D_c": false,
+    "A1_1_D_k": true,
+    "A1_1_T_c": true,
+    "A1_1_T_k": true,
+    "A_0_D_c": false,
+    "A_0_D_k": true,
+    "A_0_T_c": true,
+    "A_0_T_k": true,
+    "A_1_D_c": false,
+    "A_1_D_k": true,
+    "A_1_T_c": true,
+    "A_1_T_k": true,
+    "A_2_D_c": false,
+    "A_2_D_k": true,
+    "A_2_T_c": true,
+    "A_2_T_k": true,
+    "B_0_D_c": false,
+    "B_0_D_k": true,
+    "B_0_T_c": true,
+    "B_0_T_k": true,
+    "B_1_D_c": false,
+    "B_1_D_k": true,
+    "B_1_T_c": true,
+    "B_1_T_k": true,
+    "B_2_D_c": false,
+    "B_2_D_k": true,
+    "B_2_T_c": true,
+    "B_2_T_k": true,
+    "B_3_D_c": false,
+    "B_3_D_k": true,
+    "B_3_T_c": true,
+    "B_3_T_k": true,
+    "E_0_D_c": false,
+    "E_0_D_k": true,
+    "E_0_T_c": true,
+    "E_0_T_k": true,
+    "E_1_D_c": false,
+    "E_1_D_k": true,
+    "E_1_T_c": true,
+    "E_1_T_k": true,
+    "E_2_D_c": false,
+    "E_2_D_k": true,
+    "E_2_T_c": true,
+    "E_2_T_k": true,
+    "G_0_D_c": false,
+    "G_0_D_k": true,
+    "G_0_T_c": true,
+    "G_0_T_k": true,
+    "G_1_D_c": false,
+    "G_1_D_k": true,
+    "G_1_T_c": true,
+    "G_1_T_k": true,
+    "G_2_D_c": false,
+    "G_2_D_k": true,
+    "G_2_T_c": true,
+    "G_2_T_k": true,
+    "H_0_D_c": false,
+    "H_0_D_k": true,
+    "H_0_T_c": true,
+    "H_0_T_k": true,
+    "H_1_D_c": false,
+    "H_1_D_k": true,
+    "H_1_T_c": true,
+    "H_1_T_k": true,
+    "H_2_D_c": false,
+    "H_2_D_k": true,
+    "H_2_T_c": true,
+    "H_2_T_k": true
+   },
+   "bytes_ours": 1591042,
+   "bytes_ref": 1568346,
+   "keys_equal": true,
+   "sha_equal": false
+  },
+  "fragnet/featB.npz": {
+   "all_equal": false,
+   "arrays_equal": {
+    "agg_A1_80": false,
+    "agg_A300": false,
+    "agg_A80": false,
+    "agg_AG80": false,
+    "agg_AH80": false,
+    "agg_B80": false,
+    "agg_E80": false,
+    "dsrc": true,
+    "fr_int": true,
+    "lib": true,
+    "mix": true,
+    "mode": true,
+    "part": true,
+    "same": true,
+    "set": true,
+    "y": true
+   },
+   "bytes_ours": 131077055,
+   "bytes_ref": 131473600,
+   "keys_equal": true,
+   "sha_equal": false
+  },
+  "fragnet/sets.pkl": {
+   "bytes_ours": 9688023,
+   "bytes_ref": 9343635,
+   "sha_equal": false
+  },
+  "fragnet/stageA.npz": {
+   "bytes_ours": 268385,
+   "bytes_ref": 268385,
+   "error": "not comparable without pickle: Object arrays cannot be loaded when allow_pickle=False",
+   "sha_equal": false
+  },
+  "fragnet/stageB.txt": {
+   "bytes_ours": 544762,
+   "bytes_ref": 544829,
+   "equal": false,
+   "lines_differing": 3338,
+   "lines_ours": 5871,
+   "lines_ref": 5872,
+   "sha_equal": false
+  }
+ },
+ "deferred_to_k8": {
+  "files": [
+   "derivation/parity_fixture.pkl"
+  ],
+  "why": "res_derivation.py needs simulation contexts; GR(d) self_test runs in k8 on the sim1x contexts"
+ },
+ "derivation_tables": {
+  "bytes": 18851685,
+  "md5": "3bff6e55cba41dce9e31b9903ae729ea",
+  "sha256": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b"
+ },
+ "extra": [],
+ "fragnet_mrr": 0.7704,
+ "missing": [
+  "derivation/parity_fixture.pkl"
+ ],
+ "other": {
+  "derivation/prior_tables.pkl": {
+   "bytes_ours": 18851685,
+   "bytes_ref": 20738118,
+   "sha_equal": false
+  }
+ },
+ "priors": {
+  "found": 36145,
+  "found_tables": 36145,
+  "parents": 30000,
+  "parents_with_products": 29994,
+  "rows": 3378874,
+  "rows_after": 3378502
+ }
+}

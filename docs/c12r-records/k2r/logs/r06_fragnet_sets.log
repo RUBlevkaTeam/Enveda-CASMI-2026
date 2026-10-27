@@ -1,0 +1,1 @@
+sets 32000 (skipped 4032); parts {'A': 16144, 'B': 12751, 'V': 3105} decoys/set mean 23.3; decoy src train-derived 0.599 COCONUT 0.401 libs {0: 22537, 1: 4063, 3: 2955, 6: 967, 2: 625, 4: 359, 5: 297, 7: 169, 8: 24, 10: 4}

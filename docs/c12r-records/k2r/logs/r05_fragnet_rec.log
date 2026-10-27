@@ -1,0 +1,10 @@
+  rec: 1/178 chunks 4s
+  rec: 21/178 chunks 23s
+  rec: 41/178 chunks 46s
+  rec: 61/178 chunks 72s
+  rec: 81/178 chunks 98s
+  rec: 101/178 chunks 127s
+  rec: 121/178 chunks 158s
+  rec: 141/178 chunks 193s
+  rec: 161/178 chunks 238s
+pool records: 710,701 structures, ok 0.9987, on-demand 0.0013, failed 0.0000; atoms 22,234,636 bonds 23,867,499; 287s

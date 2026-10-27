@@ -1,0 +1,5 @@
+  V (3103 sets) within-formula MRR fr_int         0.6465  pos 0.6508 neg 0.6271 | win vs train-derived decoys 0.8545 vs COCONUT 0.8740
+  V (3103 sets) within-formula MRR frag2_mix      0.7022  pos 0.7030 neg 0.6988 | win vs train-derived decoys 0.8750 vs COCONUT 0.8915
+  V (3103 sets) within-formula MRR stageA_pk_fcu  0.7549  pos 0.7596 neg 0.7341 | win vs train-derived decoys 0.8913 vs COCONUT 0.8910
+  V (3103 sets) within-formula MRR fragnet        0.7704  pos 0.7758 neg 0.7460 | win vs train-derived decoys 0.8954 vs COCONUT 0.9055
+  gain: [('pk_fcu_gap', 0.441), ('pk_rk', 0.261), ('pk_gap', 0.094), ('fc_gap', 0.042), ('pk_fcu_rk', 0.027), ('fc_rk', 0.022), ('expl_rk', 0.018), ('fc_d1', 0.015), ('pkd_pos', 0.014), ('expl_gap', 0.013), ('pk_pos', 0.007), ('fc_n', 0.006)]

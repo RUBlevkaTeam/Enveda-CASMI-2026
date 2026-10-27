@@ -1,0 +1,2 @@
+train: (275810, 8) 201s  empty-core 0.050  bad-formula 0.0003
+pool: (710701, 8) 577s  empty-core 0.089  bad-formula 0.0012

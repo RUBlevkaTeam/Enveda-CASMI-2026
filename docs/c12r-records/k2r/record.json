@@ -1,0 +1,12 @@
+{
+ "kernel": "k2r",
+ "slug": "casmi-c12r-res",
+ "ref": "kratosyan/casmi-c12r-res",
+ "version": 1,
+ "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 22:26:03",
+ "finished_utc": "2026-10-27 23:39:39",
+ "device": "CPU",
+ "note": "GR PASS: 23 tables (frag2, analog_struct, fragnet rec_*) = V4B res byte/array-wise; fragnet V-MRR 0.7704 (ref 0.7712 +-0.005); priors counters exact (30000 / 3378874 -> 3378502 / 36145). Report only: fragnet sets.pkl, countsA (18/72 arrays), featB (7/16), stageA/B and prior_tables.pkl differ from ahmed's. GR(d) self_test -> k8."
+}

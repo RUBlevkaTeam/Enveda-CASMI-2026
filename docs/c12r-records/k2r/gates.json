@@ -1,0 +1,48 @@
+{
+ "finished_utc": "2026-10-27 23:39:39",
+ "gates": {
+  "GR": {
+   "GR_d_self_test": "deferred to k8 (parity_fixture.pkl needs the sim1x contexts)",
+   "ok": true
+  },
+  "GR_a_tables": {
+   "deferred_to_k8": [
+    "derivation/parity_fixture.pkl"
+   ],
+   "extra": [],
+   "missing": [],
+   "n": 23,
+   "not_equal": [],
+   "ok": true
+  },
+  "GR_b_fragnet_mrr": {
+   "expect": 0.7712,
+   "got": 0.7704,
+   "ok": true,
+   "tol": 0.005
+  },
+  "GR_c_priors": {
+   "expect": {
+    "found": 36145,
+    "found_tables": 36145,
+    "parents": 30000,
+    "parents_with_products": 29994,
+    "rows": 3378874,
+    "rows_after": 3378502
+   },
+   "got": {
+    "found": 36145,
+    "found_tables": 36145,
+    "parents": 30000,
+    "parents_with_products": 29994,
+    "rows": 3378874,
+    "rows_after": 3378502
+   },
+   "ok": true
+  }
+ },
+ "kernel": "k2r",
+ "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+ "slug": "casmi-c12r-res",
+ "status": "PASS"
+}

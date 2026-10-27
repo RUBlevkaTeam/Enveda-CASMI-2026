@@ -1733,3 +1733,13 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
   (остаток недели — под ARC и #5). Папка собрана: `artifacts/kaggle/casmi_c12r_fed` (run.py 425233dc…).
 - **Квота GPU c12-R на неделе 25–31.10:** c20 ≈ 0.42 ч + k3 ≈ 0.63 ч = **≈ 1.05 ч сессии 2×T4 (≈ 2.1 T4-ч при ×2)**;
   счётчик квоты на kaggle.com до / после не смотрели (F4 открыт).
+- **k2r casmi-c12r-res v1 (CPU, 22:26–23:40 UTC, 73 мин): GR PASS.** (а) 23 таблицы (frag2 caps / pool_*, analog_struct
+  pool / train *, fragnet rec_*) = res V4B побайтно / по массивам; (б) fragnet V-MRR **0.7704** (ahmed 0.7712 ± 0.005);
+  (в) priors точно: parents 30 000, rows 3 378 874 → 3 378 502, found 36 145. Только отчёт: `sets.pkl` (9.69 против 9.34 МБ),
+  countsA (18 из 72 массивов, все `*_D_c`), featB (7 из 16), stageA / stageB (3 338 из 5 872 строк) и `prior_tables.pkl`
+  (18.9 против 20.7 МБ) от ahmed отличаются — ожидаемо для «условных» артефактов (код правился после фитов); сравнение по
+  признакам — G3 `v4b_O − v4b_A` в k8. GR(г) `self_test` — в k8. Самые долгие шаги: priors build 1 636 с, analog rec / str
+  780 / 763 с.
+- **Дальше (после сброса 31.10 00:00 UTC):** приём шардов k6 (`release k6 --slug casmi-c12r-sim-sNN`, при PARTIAL —
+  `build k6 --shards … --device cpu --resume-from …`); k5 — после решения по GP1(б): слот-протокол §5.2, затем
+  `kaggle kernels push -p artifacts/kaggle/casmi_c12r_fed`; затем k7 (CPU), k8, k9, `--v4b-own`, карточка c21 (база c19).
