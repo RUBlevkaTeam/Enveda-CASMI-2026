@@ -1,0 +1,7 @@
+[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.9s)
+[Pool] 710,701 structures, nbits 10226, frag yes (1.4s)
+[Engine] reps 445,686 (0.5s)
+[sim1x] shard 0: 25 structures, 0 done, seed 21, init 8s
+  shard 0: 10/25 structs, 29 queries, 121s (4.16s/q, ETA 0.05h)
+  shard 0: 20/25 structs, 61 queries, 273s (4.47s/q, ETA 0.02h)
+[sim1x] done shard 0: 77 new queries 321s

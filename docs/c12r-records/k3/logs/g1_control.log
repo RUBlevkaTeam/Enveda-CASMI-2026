@@ -1,0 +1,16 @@
+[g1] model A: {'kind': 'fpnet', 'path': 'work/fpnet_a.pt', 'sha256': 'edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a'}
+[g1] model B: {'kind': 'fpnet', 'path': 'work/fpnet_b.pt', 'sha256': '6f60a22b3c3b21aa48d47328bb9523bdf07cc004bfb72966e0f9713507c24f2e'}
+[g1] model D: {'kind': 'dreams', 'path': 'work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt', 'sha256': '8ae5bee2c978f4f01ea7cfe29b514cd3e9112006ab51aa8b13f20e26e9365362', 'step': 20000, 'attn_fp32_trained': False}
+[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226
+[Evaluator] 15517 queries, 3247 windows, items 3s
+[Evaluator] A done 18s  np_merged=0.6145 np_molecule=0.6481 np_single=0.5786 nplib_merged=0.7151 nplib_molecule=0.7382 nplib_single=0.6907 npo_merged=0.5399 npo_molecule=0.5859 npo_single=0.5253
+[g1] A: np_merged=0.6145 np_molecule=0.6481 np_single=0.5786 nplib_merged=0.7151 nplib_molecule=0.7382 nplib_single=0.6907 npo_merged=0.5399 npo_molecule=0.5859 npo_single=0.5253
+[Evaluator] B done 15s  np_merged=0.6246 np_molecule=0.6596 np_single=0.5749 nplib_merged=0.7109 nplib_molecule=0.7361 nplib_single=0.6918 npo_merged=0.5347 npo_molecule=0.5865 npo_single=0.5161
+[g1] B: np_merged=0.6246 np_molecule=0.6596 np_single=0.5749 nplib_merged=0.7109 nplib_molecule=0.7361 nplib_single=0.6918 npo_merged=0.5347 npo_molecule=0.5865 npo_single=0.5161
+[Evaluator] D done 22s  np_merged=0.6369 np_molecule=0.6558 np_single=0.5970 nplib_merged=0.7112 nplib_molecule=0.7346 nplib_single=0.6799 npo_merged=0.5650 npo_molecule=0.6092 npo_single=0.5495
+[g1] D: np_merged=0.6369 np_molecule=0.6558 np_single=0.5970 nplib_merged=0.7112 nplib_molecule=0.7346 nplib_single=0.6799 npo_merged=0.5650 npo_molecule=0.6092 npo_single=0.5495
+[Evaluator] A+B done 28s  np_merged=0.6299 np_molecule=0.6716 np_single=0.5842 nplib_merged=0.7202 nplib_molecule=0.7427 nplib_single=0.6977 npo_merged=0.5312 npo_molecule=0.5900 npo_single=0.5276
+[g1] A+B: np_merged=0.6299 np_molecule=0.6716 np_single=0.5842 nplib_merged=0.7202 nplib_molecule=0.7427 nplib_single=0.6977 npo_merged=0.5312 npo_molecule=0.5900 npo_single=0.5276
+[Evaluator] A+B+D done 46s  np_merged=0.6439 np_molecule=0.6724 np_single=0.6042 nplib_merged=0.7284 nplib_molecule=0.7508 nplib_single=0.7060 npo_merged=0.5608 npo_molecule=0.6012 npo_single=0.5501
+[g1] A+B+D: np_merged=0.6439 np_molecule=0.6724 np_single=0.6042 nplib_merged=0.7284 nplib_molecule=0.7508 nplib_single=0.7060 npo_merged=0.5608 npo_molecule=0.6012 npo_single=0.5501
+[g1] done 152.7 s

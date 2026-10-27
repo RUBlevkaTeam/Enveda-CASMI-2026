@@ -1,0 +1,25 @@
+{
+ "files": 4,
+ "max_abs_del": 0.0,
+ "max_abs_dz": 0.0,
+ "max_abs_z": 201.125,
+ "n_items_m": 130,
+ "n_items_s": 252,
+ "n_meta": 103,
+ "n_over_2ulp": 0,
+ "ok": true,
+ "queries": 103,
+ "recipe": [
+  {
+   "arch": "dreams_fp",
+   "attn_fp32": true,
+   "attn_fp32_trained": false,
+   "autocast": "torch.float16",
+   "fourier_fp32": true,
+   "n_peaks": 60,
+   "nbits": 10226,
+   "path": "work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt"
+  }
+ ],
+ "secs": 8.5
+}

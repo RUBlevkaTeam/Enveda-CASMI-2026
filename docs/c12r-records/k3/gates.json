@@ -1,0 +1,313 @@
+{
+ "finished_utc": "2026-10-27 23:02:00",
+ "gates": {
+  "GP1": {
+   "control": true,
+   "ok": false
+  },
+  "GP1_a1_P1": {
+   "delta": {
+    "bce": -0.00017500000000003624,
+    "ctr": -0.0026250000000000995,
+    "el": 0.00024999999999997247,
+    "top1": 0.0010000000000000009
+   },
+   "head_ok": true,
+   "head_ours": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "head_ref": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 False; fourier fp32 True"
+   ],
+   "mean_to_200": {
+    "bce": 0.5484249999999999,
+    "ctr": 3.925675,
+    "el": 0.54025,
+    "top1": 0.082
+   },
+   "ok": true,
+   "ref_200": {
+    "bce": 0.5486,
+    "ctr": 3.9283,
+    "el": 0.54,
+    "gn": 2.41,
+    "maxmem": 4.54,
+    "reserved": 5.34,
+    "secs": 78,
+    "spec_s": 329,
+    "step": 200,
+    "top1": 0.081
+   },
+   "window_steps": [
+    50,
+    100,
+    150,
+    200
+   ],
+   "within_p0_tolerances": true
+  },
+  "GP1_a_P0": {
+   "deltas": {
+    "10": {
+     "bce": -0.00029999999999996696,
+     "ctr": -0.001100000000000101,
+     "el": -0.010000000000000009
+    },
+    "20": {
+     "bce": -9.999999999998899e-05,
+     "ctr": 0.000600000000000378,
+     "el": 0.0010000000000000009
+    },
+    "30": {
+     "bce": 0.0007000000000000339,
+     "ctr": 0.0026000000000001577,
+     "el": -0.019000000000000017
+    },
+    "40": {
+     "bce": 0.0006000000000000449,
+     "ctr": 0.0019999999999997797,
+     "el": -0.0010000000000000009
+    }
+   },
+   "head_ok": true,
+   "head_ours": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "head_ref": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "loss_checked": true,
+   "loss_ok": true,
+   "neg_ok": true,
+   "neg_stats": [
+    211769,
+    0,
+    143047
+   ],
+   "ok": true,
+   "skipped": 0
+  },
+  "GP1_b_finite": {
+   "nonfinite_P0": [],
+   "nonfinite_P1": [
+    213
+   ],
+   "ok": false
+  },
+  "GP1_c_maxmem": {
+   "maxmem_gb": 4.5,
+   "ok": true
+  },
+  "GP1_d_control": {
+   "header_ok": true,
+   "ok": true,
+   "rc": 0,
+   "sets": {
+    "A": {
+     "np_merged": {
+      "got": 0.614487,
+      "ok": true,
+      "ref": 0.6144
+     },
+     "nplib_single": {
+      "got": 0.690677,
+      "ok": true,
+      "ref": 0.6904
+     }
+    },
+    "A+B": {
+     "np_merged": {
+      "got": 0.629867,
+      "ok": true,
+      "ref": 0.6309
+     },
+     "nplib_single": {
+      "got": 0.697658,
+      "ok": true,
+      "ref": 0.698
+     }
+    },
+    "A+B+D": {
+     "np_merged": {
+      "got": 0.643939,
+      "ok": true,
+      "ref": 0.6436
+     },
+     "nplib_single": {
+      "got": 0.706043,
+      "ok": true,
+      "ref": 0.7059
+     }
+    },
+    "B": {
+     "np_merged": {
+      "got": 0.624623,
+      "ok": true,
+      "ref": 0.6245
+     },
+     "nplib_single": {
+      "got": 0.691773,
+      "ok": true,
+      "ref": 0.6919
+     }
+    },
+    "D": {
+     "np_merged": {
+      "got": 0.63691,
+      "ok": true,
+      "ref": 0.6369
+     },
+     "nplib_single": {
+      "got": 0.679882,
+      "ok": true,
+      "ref": 0.6798
+     }
+    }
+   },
+   "tol": 0.003
+  },
+  "GP1_rc": {
+   "P0": 0,
+   "P1": 0,
+   "P1c": 0,
+   "P2": 0,
+   "P2_oom": false,
+   "ok": true
+  },
+  "GP2": {
+   "ok": true
+  },
+  "GP2_a_b_sim": {
+   "S1": [
+    {
+     "ctx": 4,
+     "done": true,
+     "init_ok": true,
+     "name": "s1_p0",
+     "parts": 4,
+     "rc": 0
+    }
+   ],
+   "S1c": [
+    {
+     "ctx": 2,
+     "done": true,
+     "init_ok": true,
+     "name": "s1c_p0",
+     "parts": 2,
+     "rc": 0
+    }
+   ],
+   "S2": [
+    {
+     "ctx": 3,
+     "done": true,
+     "init_ok": true,
+     "name": "s2_p0",
+     "parts": 3,
+     "rc": 0
+    },
+    {
+     "ctx": 3,
+     "done": true,
+     "init_ok": true,
+     "name": "s2_p1",
+     "parts": 3,
+     "rc": 0
+    }
+   ],
+   "S3": [
+    {
+     "ctx": 2,
+     "done": true,
+     "init_ok": true,
+     "name": "s3_p0",
+     "parts": 2,
+     "rc": 0
+    },
+    {
+     "ctx": 2,
+     "done": true,
+     "init_ok": true,
+     "name": "s3_p1",
+     "parts": 2,
+     "rc": 0
+    },
+    {
+     "ctx": 2,
+     "done": true,
+     "init_ok": true,
+     "name": "s3_p2",
+     "parts": 2,
+     "rc": 0
+    }
+   ],
+   "ok": true
+  },
+  "GP2_c_b1": {
+   "expect": 4,
+   "ms_per_q": [
+    1058.0,
+    1136.0,
+    987.0,
+    917.0
+   ],
+   "n_ctx_files": 4,
+   "ok": true,
+   "rc": 0,
+   "self_test": 0
+  },
+  "GP2_d_gv": {
+   "max_abs_del": 0.0,
+   "max_abs_dz": 0.0,
+   "max_abs_z": 201.125,
+   "n_over_2ulp": 0,
+   "ok": true,
+   "queries": 103,
+   "rc": 0
+  },
+  "shard_sizes": {
+   "expect": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "got": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "ok": true
+  },
+  "ssl_ckpt_pin": {
+   "ok": true,
+   "pin": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"
+  }
+ },
+ "kernel": "k3",
+ "run_id": "f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z",
+ "slug": "casmi-c12r-probe",
+ "status": "FAIL"
+}

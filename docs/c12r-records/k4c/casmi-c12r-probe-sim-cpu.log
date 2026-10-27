@@ -1,0 +1,70 @@
+[{"stream_name":"stdout","time":1.147241055,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.14828193,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.148309243,"data":"C12R LIB k3_probe f2f68589d706 14540\n"}
+,{"stream_name":"stdout","time":1.148313184,"data":"C12R LIB simlane b502f0e682a3 5526\n"}
+,{"stream_name":"stdout","time":1.148315839,"data":"C12R LIB trainlog 4c88d1f7b071 5297\n"}
+,{"stream_name":"stdout","time":1.186605305,"data":"[c12r       0s] C12R kernel k4c (casmi-c12r-probe-sim-cpu), run_id b49e5fb4-68e3-431f-bf25-37fc8875d034_20261027T222534Z, draft False\n"}
+,{"stream_name":"stdout","time":23.332270034,"data":"[c12r      22s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":23.346954854,"data":"[c12r      22s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":23.346985229,"data":"[c12r      22s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":23.346990314,"data":"[c12r      22s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":84.161975635,"data":"[c12r      83s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 403 files, 61s\n"}
+,{"stream_name":"stdout","time":98.488159863,"data":"[c12r      97s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 14s\n"}
+,{"stream_name":"stdout","time":103.822879292,"data":"[c12r     103s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":104.338903744,"data":"[c12r     103s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":104.346253713,"data":"[c12r     103s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.346282812,"data":"[c12r     103s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.346288528,"data":"[c12r     103s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.34629372,"data":"[c12r     103s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.346297285,"data":"[c12r     103s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.34630089,"data":"[c12r     103s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.34630639,"data":"[c12r     103s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.346311563,"data":"[c12r     103s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":104.353795591,"data":"[c12r     103s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":104.353841255,"data":"[c12r     103s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":104.355241892,"data":"[c12r     103s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":104.35679941,"data":"[c12r     103s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":104.360573225,"data":"[c12r     103s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":104.363206372,"data":"[c12r     103s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":104.375221651,"data":"[c12r     103s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":104.380673176,"data":"[c12r     103s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":104.380703778,"data":"[c12r     103s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":104.38583446,"data":"[c12r     103s] PATCH P-CPU(1) fe_v4/simulate_v1ctx.py:132 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":104.385860051,"data":"[c12r     103s] PATCH P-CPU(2) fe_v4/simulate_v1ctx.py:139 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":104.385864689,"data":"[c12r     103s] PATCH P-CPU(3) fe_v4/simulate_v1ctx.py:140 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":104.385869225,"data":"[c12r     103s] PATCH P-CPU(4) fe_v4/simulate_v1ctx.py:142 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":104.39366224,"data":"[c12r     103s] layout: 45 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":104.542788335,"data":"[c12r     103s] GATE shard_sizes: PASS {\"expect\": [892, 892, 892, 892, 891, 891], \"got\": [892, 892, 892, 892, 891, 891]}\n"}
+,{"stream_name":"stdout","time":104.546683387,"data":"[c12r     103s] STEP s1_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s1_p0/rows --ctx /tmp/c12r/probe/s1_p0/ctx --sids 437,1688,57225,104801,112269,189063,192827,195608,211507,215727,224295,226052,266693,270094,272705 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'C12R_DEVICE': 'cpu', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":111.498594628,"data":"[s1_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.8s)\n"}
+,{"stream_name":"stdout","time":113.241192158,"data":"[s1_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.7s)\n"}
+,{"stream_name":"stdout","time":114.868433139,"data":"[s1_p0] [Engine] reps 445,686 (0.7s)\n"}
+,{"stream_name":"stdout","time":118.531336622,"data":"[s1_p0] [sim1x] shard 0: 15 structures, 0 done, seed 21, init 9s\n"}
+,{"stream_name":"stdout","time":456.74224213,"data":"[s1_p0]   shard 0: 10/15 structs, 32 queries, 338s (10.57s/q, ETA 0.05h)\n"}
+,{"stream_name":"stdout","time":485.944874298,"data":"[s1_p0] [sim1x] done shard 0: 42 new queries 367s\n"}
+,{"stream_name":"stdout","time":490.370008804,"data":"[c12r     489s] STEP s1_p0 end: rc 0, 385.8s\n"}
+,{"stream_name":"stdout","time":490.380567976,"data":"[c12r     489s] STEP s2_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s2_p0/rows --ctx /tmp/c12r/probe/s2_p0/ctx --sids 1210,38652,48931,128206,172583,187557,188103,199176,209563,210172,225070,225262,226650,233411,246802 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'C12R_DEVICE': 'cpu', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":494.887288888,"data":"[s2_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.6s)\n"}
+,{"stream_name":"stdout","time":496.603152876,"data":"[s2_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.7s)\n"}
+,{"stream_name":"stdout","time":498.04764859,"data":"[s2_p0] [Engine] reps 445,686 (0.7s)\n"}
+,{"stream_name":"stdout","time":501.750159435,"data":"[s2_p0] [sim1x] shard 0: 15 structures, 0 done, seed 21, init 8s\n"}
+,{"stream_name":"stdout","time":505.383411212,"data":"[c12r     504s] STEP s2_p1 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s2_p1/rows --ctx /tmp/c12r/probe/s2_p1/ctx --sids 1130,11384,146753,165626,188807,193229,201507,201693,212222,219639,225082,234520,243337,255024,265258 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'C12R_DEVICE': 'cpu', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":510.439440992,"data":"[s2_p1] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (2.0s)\n"}
+,{"stream_name":"stdout","time":512.420765647,"data":"[s2_p1] [Pool] 710,701 structures, nbits 10226, frag yes (2.0s)\n"}
+,{"stream_name":"stdout","time":513.969371825,"data":"[s2_p1] [Engine] reps 445,686 (0.7s)\n"}
+,{"stream_name":"stdout","time":518.168211344,"data":"[s2_p1] [sim1x] shard 0: 15 structures, 0 done, seed 21, init 10s\n"}
+,{"stream_name":"stdout","time":654.428055889,"data":"[s2_p0]   shard 0: 10/15 structs, 30 queries, 153s (5.09s/q, ETA 0.02h)\n"}
+,{"stream_name":"stdout","time":709.365278637,"data":"[s2_p1]   shard 0: 10/15 structs, 35 queries, 191s (5.46s/q, ETA 0.03h)\n"}
+,{"stream_name":"stdout","time":728.991356639,"data":"[s2_p0] [sim1x] done shard 0: 43 new queries 227s\n"}
+,{"stream_name":"stdout","time":730.35383177,"data":"[c12r     729s] STEP s2_p0 end: rc 0, 240.0s\n"}
+,{"stream_name":"stdout","time":769.222587819,"data":"[s2_p1] [sim1x] done shard 0: 51 new queries 251s\n"}
+,{"stream_name":"stdout","time":770.665962302,"data":"[c12r     769s] STEP s2_p1 end: rc 0, 265.3s\n"}
+,{"stream_name":"stdout","time":770.678021815,"data":"[c12r     769s] GATE GP2_cpu: PASS {\"S1\": {\"ok\": true, \"q_per_h\": 391.9}, \"S2\": {\"ok\": true, \"q_per_h\": 1207.3}}\n"}
+,{"stream_name":"stdout","time":770.680555278,"data":"[c12r     769s] C12R k4c casmi-c12r-probe-sim-cpu: status PASS; run_id b49e5fb4-68e3-431f-bf25-37fc8875d034_20261027T222534Z; 10 output files; 769s\n"}
+,{"stream_name":"stderr","time":775.903903433,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":775.903945128,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":776.198989838,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":776.199021341,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":776.957144872,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":778.906219287,"data":"[NbConvertApp] Writing 652047 bytes to __results__.html\n"}
+]

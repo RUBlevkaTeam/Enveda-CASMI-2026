@@ -1,0 +1,6 @@
+4 ctx files, families ['ids', 'derivation', 'frag2', 'analog_struct', 'model_views', 'fragnet'], procs 3
+  [p1] ctx_s0_c001 29 queries 31s (1058 ms/q)
+  [p0] ctx_s0_c000 29 queries 33s (1136 ms/q)
+  [p2] ctx_s0_c002 35 queries 35s (987 ms/q)
+  [p0] ctx_s0_c003 39 queries 36s (917 ms/q)
+done 103

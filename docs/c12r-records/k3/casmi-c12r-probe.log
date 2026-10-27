@@ -1,0 +1,214 @@
+[{"stream_name":"stdout","time":1.058047358,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.058197681,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.058380803,"data":"C12R LIB dview 0e9f1ac83038 6627\n"}
+,{"stream_name":"stdout","time":1.058524949,"data":"C12R LIB g1_eval 9e4eff6e9aa0 4343\n"}
+,{"stream_name":"stdout","time":1.058766406,"data":"C12R LIB k3_probe f2f68589d706 14540\n"}
+,{"stream_name":"stdout","time":1.058900072,"data":"C12R LIB simlane b502f0e682a3 5526\n"}
+,{"stream_name":"stdout","time":1.059012016,"data":"C12R LIB trainlog 4c88d1f7b071 5297\n"}
+,{"stream_name":"stdout","time":1.092549275,"data":"[c12r       0s] C12R kernel k3 (casmi-c12r-probe), run_id f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z, draft False\n"}
+,{"stream_name":"stdout","time":18.84507989,"data":"[c12r      18s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": true, \"gpus\": [\"Tesla T4\", \"Tesla T4\"], \"nvidia_smi\": [\"GPU 0: Tesla T4 (UUID: GPU-b670b8eb-a6a5-4785-63b1-36c22b6420e9)\", \"GPU 1: Tesla T4 (UUID: GPU-5614db69-9c8d-7fc1-c361-61520de6e46e)\"], \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":18.857813845,"data":"[c12r      18s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":18.857834073,"data":"[c12r      18s] input K1 kernel kratosyan/casmi-c12r-dreams-ckpt -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-dreams-ckpt\n"}
+,{"stream_name":"stdout","time":18.85787564,"data":"[c12r      18s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":18.857944857,"data":"[c12r      18s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":86.372953698,"data":"[c12r      85s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 403 files, 67s\n"}
+,{"stream_name":"stdout","time":95.689210748,"data":"[c12r      95s] UPSTREAM OK K1 kratosyan/casmi-c12r-dreams-ckpt v1 run_id 922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z: 2 files, 9s\n"}
+,{"stream_name":"stdout","time":109.60013239,"data":"[c12r     109s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 14s\n"}
+,{"stream_name":"stdout","time":114.365846024,"data":"[c12r     113s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":114.82303917,"data":"[c12r     114s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":114.831110182,"data":"[c12r     114s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831128613,"data":"[c12r     114s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831135917,"data":"[c12r     114s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831141445,"data":"[c12r     114s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831147558,"data":"[c12r     114s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831164419,"data":"[c12r     114s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.83116982600001,"data":"[c12r     114s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.831177043,"data":"[c12r     114s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":114.836003302,"data":"[c12r     114s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":114.836018014,"data":"[c12r     114s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":114.837322149,"data":"[c12r     114s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":114.838720795,"data":"[c12r     114s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":114.841829197,"data":"[c12r     114s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":114.844007117,"data":"[c12r     114s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":114.85394537,"data":"[c12r     114s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":114.859158177,"data":"[c12r     114s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":114.859172788,"data":"[c12r     114s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":114.867768384,"data":"[c12r     114s] layout: 45 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":114.991032456,"data":"[c12r     114s] GATE shard_sizes: PASS {\"expect\": [892, 892, 892, 892, 891, 891], \"got\": [892, 892, 892, 892, 891, 891]}\n"}
+,{"stream_name":"stdout","time":114.997003047,"data":"[c12r     114s] GATE ssl_ckpt_pin: PASS {\"pin\": \"4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef\"}\n"}
+,{"stream_name":"stdout","time":114.997358231,"data":"[c12r     114s] STEP p0 start: /usr/bin/python3 work/analysis/dreams_ft/review_fixes/train_dreams_fp.py --name probe_p60_bs128_ckpt --steps 40 --bs 128 --n_peaks 60 --warm 20 --log_every 10 --val_every 0 --no_save --grad_ckpt --mem_cap_gb 6 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":126.441148594,"data":"[p0] [Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\n"}
+,{"stream_name":"stdout","time":127.04005672,"data":"[p0] [dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra\n"}
+,{"stream_name":"stdout","time":127.160099081,"data":"[p0] [dfp] val: np-dev 636 spectra, nplib 2000\n"}
+,{"stream_name":"stdout","time":128.673484168,"data":"[p0] [dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500\n"}
+,{"stream_name":"stdout","time":128.847334806,"data":"[p0] [dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True\n"}
+,{"stream_name":"stdout","time":140.850590925,"data":"[p0] step 10 bce 0.6887 ctr 4.1327 top1 0.045 el 1.353 gn 1.73 lr 1.5e-05/1.5e-04 7s 190 spec/s maxmem 4.49/5.02 GB\n"}
+,{"stream_name":"stdout","time":146.110368933,"data":"[p0] step 20 bce 0.5736 ctr 4.0414 top1 0.057 el 0.253 gn 1.73 lr 3.0e-05/3.0e-04 12s 243 spec/s maxmem 4.49/5.02 GB\n"}
+,{"stream_name":"stdout","time":151.420838745,"data":"[p0] step 30 bce 0.4570 ctr 3.9312 top1 0.070 el 0.152 gn 2.44 lr 1.8e-05/1.8e-04 17s 241 spec/s maxmem 4.49/5.02 GB\n"}
+,{"stream_name":"stdout","time":156.809655661,"data":"[p0] step 40 bce 0.4081 ctr 3.7809 top1 0.099 el 0.139 gn 3.06 lr 1.7e-06/1.7e-05 23s 238 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":156.810750076,"data":"[p0] [dfp] done {\"steps_done\": 40, \"train_secs\": 22.7, \"spec_per_s\": 225.8, \"maxmem_gb\": 4.5, \"reserved_gb\": 5.36, \"stop_reason\": \"steps\", \"neg_stats\": [211769, 0, 143047]}\n"}
+,{"stream_name":"stdout","time":157.033464581,"data":"[c12r     156s] STEP p0 end: rc 0, 42.0s\n"}
+,{"stream_name":"stdout","time":157.034075595,"data":"[c12r     156s] STEP p1 start: /usr/bin/python3 work/analysis/dreams_ft/review_fixes/train_dreams_fp.py --name probe_p60 --steps 300 --bs 128 --n_peaks 60 --grad_ckpt --no_save --log_every 50 --val_every 300 --mem_cap_gb 9 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":166.08943287,"data":"[p1] [Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\n"}
+,{"stream_name":"stdout","time":166.683667605,"data":"[p1] [dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra\n"}
+,{"stream_name":"stdout","time":166.809890832,"data":"[p1] [dfp] val: np-dev 636 spectra, nplib 2000\n"}
+,{"stream_name":"stdout","time":168.185459706,"data":"[p1] [dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500\n"}
+,{"stream_name":"stdout","time":168.342117027,"data":"[p1] [dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True\n"}
+,{"stream_name":"stdout","time":197.942375511,"data":"[p1] step 50 bce 0.6970 ctr 4.1416 top1 0.042 el 1.704 gn 1.84 lr 1.5e-06/1.5e-05 28s 225 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":227.862428113,"data":"[p1] step 100 bce 0.6313 ctr 4.0375 top1 0.057 el 0.241 gn 1.59 lr 3.0e-06/3.0e-05 58s 214 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":259.731214291,"data":"[p1] step 150 bce 0.4804 ctr 3.8728 top1 0.090 el 0.118 gn 2.38 lr 4.5e-06/4.5e-05 90s 201 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":290.029931685,"data":"[p1] step 200 bce 0.3850 ctr 3.6508 top1 0.139 el 0.098 gn 3.92 lr 6.0e-06/6.0e-05 121s 211 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":298.451382986,"data":"[p1] non-finite grad at step 213, skipped (scale 6.55e+04)\n"}
+,{"stream_name":"stdout","time":320.490974095,"data":"[p1] step 250 bce 0.3515 ctr 3.5071 top1 0.154 el 0.090 gn inf lr 7.5e-06/7.5e-05 151s 210 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":351.435969758,"data":"[p1] step 300 bce 0.3426 ctr 3.3823 top1 0.180 el 0.088 gn 6.12 lr 9.0e-06/9.0e-05 182s 207 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":355.390302525,"data":"[p1]   VAL step 300: np-dev 0.2314 np-dev-merged 0.2509 nplib 0.3410 (4s) \u003c- best\n"}
+,{"stream_name":"stdout","time":355.39157629,"data":"[p1] [dfp] done {\"steps_done\": 300, \"train_secs\": 185.9, \"spec_per_s\": 206.6, \"maxmem_gb\": 4.5, \"reserved_gb\": 5.36, \"stop_reason\": \"steps\", \"neg_stats\": [1466596, 0, 984860]}\n"}
+,{"stream_name":"stdout","time":355.640811828,"data":"[c12r     355s] STEP p1 end: rc 0, 198.6s\n"}
+,{"stream_name":"stdout","time":355.641510327,"data":"[c12r     355s] STEP p2 start: /usr/bin/python3 work/analysis/dreams_ft/review_fixes/train_dreams_fp.py --name probe_p60_nockpt --steps 300 --bs 128 --n_peaks 60 --no_save --log_every 50 --val_every 0 --mem_cap_gb 14 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":364.496514974,"data":"[p2] [Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\n"}
+,{"stream_name":"stdout","time":365.089813636,"data":"[p2] [dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra\n"}
+,{"stream_name":"stdout","time":365.210078929,"data":"[p2] [dfp] val: np-dev 636 spectra, nplib 2000\n"}
+,{"stream_name":"stdout","time":366.569427885,"data":"[p2] [dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500\n"}
+,{"stream_name":"stdout","time":366.714532587,"data":"[p2] [dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt False; attn fp32 True; fourier fp32 True\n"}
+,{"stream_name":"stdout","time":393.866845756,"data":"[p2] step 50 bce 0.6970 ctr 4.1416 top1 0.042 el 1.704 gn 1.84 lr 1.5e-06/1.5e-05 26s 246 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":420.097711842,"data":"[p2] step 100 bce 0.6313 ctr 4.0375 top1 0.057 el 0.241 gn 1.59 lr 3.0e-06/3.0e-05 52s 244 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":445.008464197,"data":"[p2] step 150 bce 0.4804 ctr 3.8728 top1 0.090 el 0.118 gn 2.38 lr 4.5e-06/4.5e-05 77s 257 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":470.139041953,"data":"[p2] step 200 bce 0.3850 ctr 3.6508 top1 0.139 el 0.098 gn 3.92 lr 6.0e-06/6.0e-05 102s 255 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":477.215509038,"data":"[p2] non-finite grad at step 213, skipped (scale 6.55e+04)\n"}
+,{"stream_name":"stdout","time":495.527555656,"data":"[p2] step 250 bce 0.3515 ctr 3.5071 top1 0.154 el 0.090 gn inf lr 7.5e-06/7.5e-05 128s 252 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":520.812318666,"data":"[p2] step 300 bce 0.3426 ctr 3.3823 top1 0.180 el 0.088 gn 6.12 lr 9.0e-06/9.0e-05 153s 253 spec/s maxmem 7.40/7.96 GB\n"}
+,{"stream_name":"stdout","time":520.81349965,"data":"[p2] [dfp] done {\"steps_done\": 300, \"train_secs\": 153.0, \"spec_per_s\": 251.0, \"maxmem_gb\": 7.4, \"reserved_gb\": 7.96, \"stop_reason\": \"steps\", \"neg_stats\": [1466596, 0, 984860]}\n"}
+,{"stream_name":"stdout","time":521.047158088,"data":"[c12r     520s] STEP p2 end: rc 0, 165.4s\n"}
+,{"stream_name":"stdout","time":521.04801507,"data":"[c12r     520s] STEP s1_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s1_p0/rows --ctx /tmp/c12r/probe/s1_p0/ctx --sids 437,1688,1959,48072,49413,54698,64531,92232,100853,109469,122453,139887,185802,188185,188502,192086,194267,199651,200548,210298,210705,212376,214220,214382,220729,222348,222720,224295,227589,234165,236347,250388,262756,267904,270094 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":524.746072578,"data":"[s1_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.3s)\n"}
+,{"stream_name":"stdout","time":526.02969987,"data":"[s1_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.3s)\n"}
+,{"stream_name":"stdout","time":527.595334272,"data":"[s1_p0] [Engine] reps 445,686 (0.5s)\n"}
+,{"stream_name":"stdout","time":531.000925102,"data":"[s1_p0] [sim1x] shard 0: 35 structures, 0 done, seed 21, init 8s\n"}
+,{"stream_name":"stdout","time":798.505573442,"data":"[s1_p0]   shard 0: 10/35 structs, 29 queries, 268s (9.22s/q, ETA 0.19h)\n"}
+,{"stream_name":"stdout","time":879.93877461,"data":"[s1_p0]   shard 0: 20/35 structs, 58 queries, 349s (6.02s/q, ETA 0.07h)\n"}
+,{"stream_name":"stdout","time":947.709000954,"data":"[s1_p0]   shard 0: 30/35 structs, 93 queries, 417s (4.48s/q, ETA 0.02h)\n"}
+,{"stream_name":"stdout","time":967.908287141,"data":"[s1_p0] [sim1x] done shard 0: 103 new queries 437s\n"}
+,{"stream_name":"stdout","time":971.666739375,"data":"[c12r     971s] STEP s1_p0 end: rc 0, 450.6s\n"}
+,{"stream_name":"stdout","time":971.677794214,"data":"[c12r     971s] STEP s2_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s2_p0/rows --ctx /tmp/c12r/probe/s2_p0/ctx --sids 381,443,545,797,31306,84105,94018,98647,128206,161308,180861,185946,192260,198132,202425,202709,207707,220163,224040,232957,235660,245996,253439,265772,271994 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":975.234179396,"data":"[s2_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.3s)\n"}
+,{"stream_name":"stdout","time":976.456836465,"data":"[s2_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.2s)\n"}
+,{"stream_name":"stdout","time":977.923843448,"data":"[s2_p0] [Engine] reps 445,686 (0.5s)\n"}
+,{"stream_name":"stdout","time":981.293183938,"data":"[s2_p0] [sim1x] shard 0: 25 structures, 0 done, seed 21, init 7s\n"}
+,{"stream_name":"stdout","time":986.679677753,"data":"[c12r     986s] STEP s2_p1 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s2_p1/rows --ctx /tmp/c12r/probe/s2_p1/ctx --sids 502,10593,12124,43513,52226,56091,128321,161329,187563,187933,191746,199512,200182,203466,205605,208119,212581,221254,224942,228421,234386,235819,237291,268593,269899 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":991.294434327,"data":"[s2_p1] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.9s)\n"}
+,{"stream_name":"stdout","time":992.742987413,"data":"[s2_p1] [Pool] 710,701 structures, nbits 10226, frag yes (1.4s)\n"}
+,{"stream_name":"stdout","time":994.243494156,"data":"[s2_p1] [Engine] reps 445,686 (0.5s)\n"}
+,{"stream_name":"stdout","time":997.584666418,"data":"[s2_p1] [sim1x] shard 0: 25 structures, 0 done, seed 21, init 8s\n"}
+,{"stream_name":"stdout","time":1118.284379811,"data":"[s2_p1]   shard 0: 10/25 structs, 29 queries, 121s (4.16s/q, ETA 0.05h)\n"}
+,{"stream_name":"stdout","time":1144.046468056,"data":"[s2_p0]   shard 0: 10/25 structs, 31 queries, 163s (5.25s/q, ETA 0.07h)\n"}
+,{"stream_name":"stdout","time":1270.09384813,"data":"[s2_p1]   shard 0: 20/25 structs, 61 queries, 273s (4.47s/q, ETA 0.02h)\n"}
+,{"stream_name":"stdout","time":1302.93250409,"data":"[s2_p0]   shard 0: 20/25 structs, 66 queries, 322s (4.87s/q, ETA 0.02h)\n"}
+,{"stream_name":"stdout","time":1318.690273914,"data":"[s2_p1] [sim1x] done shard 0: 77 new queries 321s\n"}
+,{"stream_name":"stdout","time":1330.698356237,"data":"[s2_p0] [sim1x] done shard 0: 79 new queries 349s\n"}
+,{"stream_name":"stdout","time":1331.731192955,"data":"[c12r    1331s] STEP s2_p0 end: rc 0, 360.1s\n"}
+,{"stream_name":"stdout","time":1331.7312334,"data":"[c12r    1331s] STEP s2_p1 end: rc 0, 345.1s\n"}
+,{"stream_name":"stdout","time":1331.741731505,"data":"[c12r    1331s] STEP s3_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s3_p0/rows --ctx /tmp/c12r/probe/s3_p0/ctx --sids 11134,33709,55812,66166,74577,90373,113632,165889,181107,188518,189932,193079,195295,207285,211128,235178,243904,258625,270111,271137 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1335.345546577,"data":"[s3_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.3s)\n"}
+,{"stream_name":"stdout","time":1336.60367514,"data":"[s3_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.3s)\n"}
+,{"stream_name":"stdout","time":1338.087183487,"data":"[s3_p0] [Engine] reps 445,686 (0.5s)\n"}
+,{"stream_name":"stdout","time":1341.373098345,"data":"[s3_p0] [sim1x] shard 0: 20 structures, 0 done, seed 21, init 7s\n"}
+,{"stream_name":"stdout","time":1346.74367152,"data":"[c12r    1346s] STEP s3_p1 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s3_p1/rows --ctx /tmp/c12r/probe/s3_p1/ctx --sids 2027,6434,79565,109773,116132,148082,188082,188133,213599,220041,221590,233772,235510,240817,248455,253725,265806,266784,267677,275209 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1351.624965611,"data":"[s3_p1] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.9s)\n"}
+,{"stream_name":"stdout","time":1353.296587111,"data":"[s3_p1] [Pool] 710,701 structures, nbits 10226, frag yes (1.7s)\n"}
+,{"stream_name":"stdout","time":1355.069945576,"data":"[s3_p1] [Engine] reps 445,686 (0.6s)\n"}
+,{"stream_name":"stdout","time":1359.225930855,"data":"[s3_p1] [sim1x] shard 0: 20 structures, 0 done, seed 21, init 10s\n"}
+,{"stream_name":"stdout","time":1361.745766894,"data":"[c12r    1361s] STEP s3_p2 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s3_p2/rows --ctx /tmp/c12r/probe/s3_p2/ctx --sids 24538,32930,55908,125133,168288,178982,186330,194381,195678,196415,197560,202105,206765,215782,222289,231410,231938,233377,241860,272334 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1367.721776772,"data":"[s3_p2] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (2.2s)\n"}
+,{"stream_name":"stdout","time":1369.437554962,"data":"[s3_p2] [Pool] 710,701 structures, nbits 10226, frag yes (1.7s)\n"}
+,{"stream_name":"stdout","time":1371.650683249,"data":"[s3_p2] [Engine] reps 445,686 (0.7s)\n"}
+,{"stream_name":"stdout","time":1376.477950391,"data":"[s3_p2] [sim1x] shard 0: 20 structures, 0 done, seed 21, init 11s\n"}
+,{"stream_name":"stdout","time":1433.18148564,"data":"[s3_p0]   shard 0: 10/20 structs, 23 queries, 92s (3.99s/q, ETA 0.03h)\n"}
+,{"stream_name":"stdout","time":1483.069050752,"data":"[s3_p2]   shard 0: 10/20 structs, 26 queries, 107s (4.10s/q, ETA 0.03h)\n"}
+,{"stream_name":"stdout","time":1650.264473448,"data":"[s3_p0]   shard 0: 20/20 structs, 52 queries, 309s (5.94s/q, ETA 0.00h)\n"}
+,{"stream_name":"stdout","time":1650.402345763,"data":"[s3_p0] [sim1x] done shard 0: 52 new queries 309s\n"}
+,{"stream_name":"stdout","time":1651.896774685,"data":"[c12r    1651s] STEP s3_p0 end: rc 0, 320.2s\n"}
+,{"stream_name":"stdout","time":1658.221589606,"data":"[s3_p1]   shard 0: 10/20 structs, 32 queries, 299s (9.34s/q, ETA 0.08h)\n"}
+,{"stream_name":"stdout","time":1688.461465407,"data":"[s3_p2]   shard 0: 20/20 structs, 67 queries, 312s (4.66s/q, ETA 0.00h)\n"}
+,{"stream_name":"stdout","time":1688.701870697,"data":"[s3_p2] [sim1x] done shard 0: 67 new queries 312s\n"}
+,{"stream_name":"stdout","time":1823.484516241,"data":"[s3_p1]   shard 0: 20/20 structs, 58 queries, 464s (8.00s/q, ETA 0.00h)\n"}
+,{"stream_name":"stdout","time":1823.63282161,"data":"[s3_p1] [sim1x] done shard 0: 58 new queries 464s\n"}
+,{"stream_name":"stdout","time":1824.522340066,"data":"[c12r    1823s] STEP s3_p1 end: rc 0, 477.8s\n"}
+,{"stream_name":"stdout","time":1824.522375591,"data":"[c12r    1823s] STEP s3_p2 end: rc 0, 462.8s\n"}
+,{"stream_name":"stdout","time":1824.539054516,"data":"[c12r    1823s] STEP p1c start: /usr/bin/python3 work/analysis/dreams_ft/review_fixes/train_dreams_fp.py --name probe_p60_c --steps 200 --bs 128 --n_peaks 60 --grad_ckpt --no_save --log_every 50 --val_every 0 --mem_cap_gb 9 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1824.540542543,"data":"[c12r    1823s] STEP s1c_p0 start: /usr/bin/python3 work/analysis/fe_v4/simulate_v1ctx.py --out /tmp/c12r/probe/s1c_p0/rows --ctx /tmp/c12r/probe/s1c_p0/ctx --sids 1193,15531,78051,84461,104307,140341,157568,165341,168354,182383,186280,188874,196347,198043,206770,224906,230601,234068,246736,254158 --shard 0 --nshard 1 --part_every 10 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1828.658034364,"data":"[s1c_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.8s)\n"}
+,{"stream_name":"stdout","time":1830.076208547,"data":"[s1c_p0] [Pool] 710,701 structures, nbits 10226, frag yes (1.4s)\n"}
+,{"stream_name":"stdout","time":1831.611334701,"data":"[s1c_p0] [Engine] reps 445,686 (0.5s)\n"}
+,{"stream_name":"stdout","time":1834.360016805,"data":"[p1c] [Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\n"}
+,{"stream_name":"stdout","time":1834.929884155,"data":"[s1c_p0] [sim1x] shard 0: 20 structures, 0 done, seed 21, init 8s\n"}
+,{"stream_name":"stdout","time":1835.010001641,"data":"[p1c] [dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra\n"}
+,{"stream_name":"stdout","time":1835.135135567,"data":"[p1c] [dfp] val: np-dev 636 spectra, nplib 2000\n"}
+,{"stream_name":"stdout","time":1837.50246553,"data":"[p1c] [dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500\n"}
+,{"stream_name":"stdout","time":1837.66199479,"data":"[p1c] [dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True\n"}
+,{"stream_name":"stdout","time":1871.791648128,"data":"[p1c] step 50 bce 0.6970 ctr 4.1416 top1 0.042 el 1.704 gn 1.84 lr 1.5e-06/1.5e-05 33s 194 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":1902.520258631,"data":"[p1c] step 100 bce 0.6313 ctr 4.0375 top1 0.057 el 0.241 gn 1.59 lr 3.0e-06/3.0e-05 64s 208 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":1922.879060491,"data":"[s1c_p0]   shard 0: 10/20 structs, 26 queries, 88s (3.38s/q, ETA 0.02h)\n"}
+,{"stream_name":"stdout","time":1932.689186093,"data":"[p1c] step 150 bce 0.4804 ctr 3.8728 top1 0.090 el 0.118 gn 2.38 lr 4.5e-06/4.5e-05 94s 212 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":1964.057480053,"data":"[p1c] step 200 bce 0.3850 ctr 3.6508 top1 0.139 el 0.098 gn 3.92 lr 6.0e-06/6.0e-05 125s 204 spec/s maxmem 4.50/5.36 GB\n"}
+,{"stream_name":"stdout","time":1964.058956108,"data":"[p1c] [dfp] done {\"steps_done\": 200, \"train_secs\": 125.3, \"spec_per_s\": 204.4, \"maxmem_gb\": 4.5, \"reserved_gb\": 5.36, \"stop_reason\": \"steps\", \"neg_stats\": [981109, 0, 663947]}\n"}
+,{"stream_name":"stdout","time":2062.790875417,"data":"[s1c_p0]   shard 0: 20/20 structs, 58 queries, 228s (3.93s/q, ETA 0.00h)\n"}
+,{"stream_name":"stdout","time":2062.939399635,"data":"[s1c_p0] [sim1x] done shard 0: 58 new queries 228s\n"}
+,{"stream_name":"stdout","time":2063.878497829,"data":"[c12r    2063s] STEP s1c_p0 end: rc 0, 239.3s\n"}
+,{"stream_name":"stdout","time":2063.884427565,"data":"[c12r    2063s] STEP p1c end: rc 0, 239.3s\n"}
+,{"stream_name":"stdout","time":2063.885025481,"data":"[c12r    2063s] STEP g1_control start: /usr/bin/python3 /tmp/c12r/lib/g1_eval.py --out /kaggle/working/out/g1_control.json --model A=fpnet:work/fpnet_a.pt --model B=fpnet:work/fpnet_b.pt --model D=dreams:work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt --sets A,B,D,A+B,A+B+D | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'CUDA_VISIBLE_DEVICES': '0'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2063.886591223,"data":"[c12r    2063s] STEP b1_build_feats start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/probe/s1_p0/rows', 'FE_CTX': '/tmp/c12r/probe/s1_p0/ctx', 'FE_FEATS': '/tmp/c12r/probe/s1_p0/feats'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2064.053385584,"data":"[b1_build_feats] 4 ctx files, families ['ids', 'derivation', 'frag2', 'analog_struct', 'model_views', 'fragnet'], procs 3\n"}
+,{"stream_name":"stdout","time":2070.511295448,"data":"[g1_control] [g1] model A: {'kind': 'fpnet', 'path': 'work/fpnet_a.pt', 'sha256': 'edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a'}\n"}
+,{"stream_name":"stdout","time":2072.339806658,"data":"[g1_control] [g1] model B: {'kind': 'fpnet', 'path': 'work/fpnet_b.pt', 'sha256': '6f60a22b3c3b21aa48d47328bb9523bdf07cc004bfb72966e0f9713507c24f2e'}\n"}
+,{"stream_name":"stdout","time":2077.341266011,"data":"[g1_control] [g1] model D: {'kind': 'dreams', 'path': 'work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt', 'sha256': '8ae5bee2c978f4f01ea7cfe29b514cd3e9112006ab51aa8b13f20e26e9365362', 'step': 20000, 'attn_fp32_trained': False}\n"}
+,{"stream_name":"stdout","time":2088.276413116,"data":"[g1_control] [Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\n"}
+,{"stream_name":"stdout","time":2091.806700407,"data":"[g1_control] [Evaluator] 15517 queries, 3247 windows, items 3s\n"}
+,{"stream_name":"stdout","time":2109.366325565,"data":"[g1_control] [Evaluator] A done 18s  np_merged=0.6145 np_molecule=0.6481 np_single=0.5786 nplib_merged=0.7151 nplib_molecule=0.7382 nplib_single=0.6907 npo_merged=0.5399 npo_molecule=0.5859 npo_single=0.5253\n"}
+,{"stream_name":"stdout","time":2109.380250082,"data":"[g1_control] [g1] A: np_merged=0.6145 np_molecule=0.6481 np_single=0.5786 nplib_merged=0.7151 nplib_molecule=0.7382 nplib_single=0.6907 npo_merged=0.5399 npo_molecule=0.5859 npo_single=0.5253\n"}
+,{"stream_name":"stdout","time":2111.421062928,"data":"[b1_build_feats]   [p1] ctx_s0_c001 29 queries 31s (1058 ms/q)\n"}
+,{"stream_name":"stdout","time":2113.733089942,"data":"[b1_build_feats]   [p0] ctx_s0_c000 29 queries 33s (1136 ms/q)\n"}
+,{"stream_name":"stdout","time":2115.253010591,"data":"[b1_build_feats]   [p2] ctx_s0_c002 35 queries 35s (987 ms/q)\n"}
+,{"stream_name":"stdout","time":2116.566261683,"data":"[b1_build_feats]   [p0] ctx_s0_c003 39 queries 36s (917 ms/q)\n"}
+,{"stream_name":"stdout","time":2116.843365636,"data":"[b1_build_feats] done 103\n"}
+,{"stream_name":"stdout","time":2116.952965846,"data":"[c12r    2116s] STEP b1_build_feats end: rc 0, 53.1s\n"}
+,{"stream_name":"stdout","time":2116.953311773,"data":"[c12r    2116s] STEP b1_self_test start: /usr/bin/python3 -c import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; from fams import derivation; print('C12R SELF_TEST', derivation.self_test(), flush=True) | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2118.550591139,"data":"[b1_self_test] C12R SELF_TEST 0\n"}
+,{"stream_name":"stdout","time":2118.675528639,"data":"[c12r    2118s] STEP b1_self_test end: rc 0, 1.7s\n"}
+,{"stream_name":"stdout","time":2118.675837317,"data":"[c12r    2118s] STEP gv_probe start: /usr/bin/python3 /tmp/c12r/lib/dview.py --mode check --rows /tmp/c12r/probe/s1_p0/rows --ctx /tmp/c12r/probe/s1_p0/ctx --model work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt --out /kaggle/working/out/gv_probe.json | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': '1'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2122.807385116,"data":"[gv_probe] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.6s)\n"}
+,{"stream_name":"stdout","time":2124.225906461,"data":"[gv_probe] [Pool] 710,701 structures, nbits 10226, frag yes (1.4s)\n"}
+,{"stream_name":"stdout","time":2124.804260947,"data":"[g1_control] [Evaluator] B done 15s  np_merged=0.6246 np_molecule=0.6596 np_single=0.5749 nplib_merged=0.7109 nplib_molecule=0.7361 nplib_single=0.6918 npo_merged=0.5347 npo_molecule=0.5865 npo_single=0.5161\n"}
+,{"stream_name":"stdout","time":2124.808721663,"data":"[g1_control] [g1] B: np_merged=0.6246 np_molecule=0.6596 np_single=0.5749 nplib_merged=0.7109 nplib_molecule=0.7361 nplib_single=0.6918 npo_merged=0.5347 npo_molecule=0.5865 npo_single=0.5161\n"}
+,{"stream_name":"stdout","time":2128.119987413,"data":"[gv_probe] [dview] ctx_s0_c000.pkl: 29 queries, max|dz| 0, over 2ulp 0 (7s)\n"}
+,{"stream_name":"stdout","time":2128.729930341,"data":"[gv_probe] [dview] ctx_s0_c001.pkl: 29 queries, max|dz| 0, over 2ulp 0 (8s)\n"}
+,{"stream_name":"stdout","time":2129.440833856,"data":"[gv_probe] [dview] ctx_s0_c002.pkl: 35 queries, max|dz| 0, over 2ulp 0 (8s)\n"}
+,{"stream_name":"stdout","time":2129.650733051,"data":"[gv_probe] [dview] ctx_s0_c003.pkl: 10 queries, max|dz| 0, over 2ulp 0 (8s)\n"}
+,{"stream_name":"stdout","time":2129.651065801,"data":"[gv_probe] [dview] done {\"files\": 4, \"queries\": 103, \"max_abs_dz\": 0.0, \"max_abs_z\": 201.125, \"n_over_2ulp\": 0, \"max_abs_del\": 0.0, \"n_items_s\": 252, \"n_items_m\": 130, \"n_meta\": 103, \"secs\": 8.5, \"ok\": true}\n"}
+,{"stream_name":"stdout","time":2130.522095816,"data":"[c12r    2129s] STEP gv_probe end: rc 0, 11.8s\n"}
+,{"stream_name":"stdout","time":2146.558631419,"data":"[g1_control] [Evaluator] D done 22s  np_merged=0.6369 np_molecule=0.6558 np_single=0.5970 nplib_merged=0.7112 nplib_molecule=0.7346 nplib_single=0.6799 npo_merged=0.5650 npo_molecule=0.6092 npo_single=0.5495\n"}
+,{"stream_name":"stdout","time":2146.562958084,"data":"[g1_control] [g1] D: np_merged=0.6369 np_molecule=0.6558 np_single=0.5970 nplib_merged=0.7112 nplib_molecule=0.7346 nplib_single=0.6799 npo_merged=0.5650 npo_molecule=0.6092 npo_single=0.5495\n"}
+,{"stream_name":"stdout","time":2175.059689003,"data":"[g1_control] [Evaluator] A+B done 28s  np_merged=0.6299 np_molecule=0.6716 np_single=0.5842 nplib_merged=0.7202 nplib_molecule=0.7427 nplib_single=0.6977 npo_merged=0.5312 npo_molecule=0.5900 npo_single=0.5276\n"}
+,{"stream_name":"stdout","time":2175.063781722,"data":"[g1_control] [g1] A+B: np_merged=0.6299 np_molecule=0.6716 np_single=0.5842 nplib_merged=0.7202 nplib_molecule=0.7427 nplib_single=0.6977 npo_merged=0.5312 npo_molecule=0.5900 npo_single=0.5276\n"}
+,{"stream_name":"stdout","time":2220.778643913,"data":"[g1_control] [Evaluator] A+B+D done 46s  np_merged=0.6439 np_molecule=0.6724 np_single=0.6042 nplib_merged=0.7284 nplib_molecule=0.7508 nplib_single=0.7060 npo_merged=0.5608 npo_molecule=0.6012 npo_single=0.5501\n"}
+,{"stream_name":"stdout","time":2220.782576615,"data":"[g1_control] [g1] A+B+D: np_merged=0.6439 np_molecule=0.6724 np_single=0.6042 nplib_merged=0.7284 nplib_molecule=0.7508 nplib_single=0.7060 npo_merged=0.5608 npo_molecule=0.6012 npo_single=0.5501\n"}
+,{"stream_name":"stdout","time":2220.78298702,"data":"[g1_control] [g1] done 152.7 s\n"}
+,{"stream_name":"stdout","time":2221.555390716,"data":"[c12r    2220s] STEP g1_control end: rc 0, 157.7s\n"}
+,{"stream_name":"stdout","time":2221.558590596,"data":"[c12r    2220s] GATE GP1_rc: PASS {\"P0\": 0, \"P1\": 0, \"P1c\": 0, \"P2\": 0, \"P2_oom\": false}\n"}
+,{"stream_name":"stdout","time":2221.558710242,"data":"[c12r    2220s] GATE GP1_a_P0: PASS {\"deltas\": {\"10\": {\"bce\": -0.00029999999999996696, \"ctr\": -0.001100000000000101, \"el\": -0.010000000000000009}, \"20\": {\"bce\": -9.999999999998899e-05, \"ctr\": 0.000600000000000378, \"el\": 0.0010000000000000009}, \"30\": {\"bce\": 0.0007000000000000339, \"ctr\": 0.0026000000000001577, \"el\": -0.019000000000000017}, \"40\": {\"bce\": 0.0006000000000000449, \"ctr\": 0.0019999999999997797, \"el\": -0.0010000000000000009}}, \"head_ok\": true, \"head_ours\": [\"[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\", \"[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409\n"}
+,{"stream_name":"stdout","time":2221.558836849,"data":"[c12r    2220s] GATE GP1_a1_P1: PASS {\"delta\": {\"bce\": -0.00017500000000003624, \"ctr\": -0.0026250000000000995, \"el\": 0.00024999999999997247, \"top1\": 0.0010000000000000009}, \"head_ok\": true, \"head_ours\": [\"[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226\", \"[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra\", \"[dfp] val: np-dev 636 spectra, nplib 2000\", \"[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500\", \"[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_\n"}
+,{"stream_name":"stdout","time":2221.558901552,"data":"[c12r    2220s] GATE GP1_b_finite: FAIL {\"nonfinite_P0\": [], \"nonfinite_P1\": [213]}\n"}
+,{"stream_name":"stdout","time":2221.558935364,"data":"[c12r    2220s] GATE GP1_c_maxmem: PASS {\"maxmem_gb\": 4.5}\n"}
+,{"stream_name":"stdout","time":2221.559324752,"data":"[c12r    2220s] GATE GP1_d_control: PASS {\"header_ok\": true, \"rc\": 0, \"sets\": {\"A\": {\"np_merged\": {\"got\": 0.614487, \"ok\": true, \"ref\": 0.6144}, \"nplib_single\": {\"got\": 0.690677, \"ok\": true, \"ref\": 0.6904}}, \"A+B\": {\"np_merged\": {\"got\": 0.629867, \"ok\": true, \"ref\": 0.6309}, \"nplib_single\": {\"got\": 0.697658, \"ok\": true, \"ref\": 0.698}}, \"A+B+D\": {\"np_merged\": {\"got\": 0.643939, \"ok\": true, \"ref\": 0.6436}, \"nplib_single\": {\"got\": 0.706043, \"ok\": true, \"ref\": 0.7059}}, \"B\": {\"np_merged\": {\"got\": 0.624623, \"ok\": true, \"ref\": 0.6245}, \"nplib_single\": {\"got\": 0.691773, \"ok\": true, \"ref\": 0.6919}}, \"D\": {\"np_merged\": {\"got\": 0.63691, \"ok\": tru\n"}
+,{"stream_name":"stdout","time":2221.559472842,"data":"[c12r    2220s] GATE GP2_a_b_sim: PASS {\"S1\": [{\"ctx\": 4, \"done\": true, \"init_ok\": true, \"name\": \"s1_p0\", \"parts\": 4, \"rc\": 0}], \"S1c\": [{\"ctx\": 2, \"done\": true, \"init_ok\": true, \"name\": \"s1c_p0\", \"parts\": 2, \"rc\": 0}], \"S2\": [{\"ctx\": 3, \"done\": true, \"init_ok\": true, \"name\": \"s2_p0\", \"parts\": 3, \"rc\": 0}, {\"ctx\": 3, \"done\": true, \"init_ok\": true, \"name\": \"s2_p1\", \"parts\": 3, \"rc\": 0}], \"S3\": [{\"ctx\": 2, \"done\": true, \"init_ok\": true, \"name\": \"s3_p0\", \"parts\": 2, \"rc\": 0}, {\"ctx\": 2, \"done\": true, \"init_ok\": true, \"name\": \"s3_p1\", \"parts\": 2, \"rc\": 0}, {\"ctx\": 2, \"done\": true, \"init_ok\": true, \"name\": \"s3_p2\", \"parts\": 2, \"rc\": 0}]\n"}
+,{"stream_name":"stdout","time":2221.560063742,"data":"[c12r    2220s] GATE GP2_c_b1: PASS {\"expect\": 4, \"ms_per_q\": [1058.0, 1136.0, 987.0, 917.0], \"n_ctx_files\": 4, \"rc\": 0, \"self_test\": 0}\n"}
+,{"stream_name":"stdout","time":2221.560255065,"data":"[c12r    2220s] GATE GP2_d_gv: PASS {\"max_abs_del\": 0.0, \"max_abs_dz\": 0.0, \"max_abs_z\": 201.125, \"n_over_2ulp\": 0, \"queries\": 103, \"rc\": 0}\n"}
+,{"stream_name":"stdout","time":2221.563879498,"data":"[c12r    2220s] GATE GP1: FAIL {\"control\": true}\n"}
+,{"stream_name":"stdout","time":2221.563891033,"data":"[c12r    2220s] GATE GP2: PASS {}\n"}
+,{"stream_name":"stdout","time":2221.569463398,"data":"[c12r    2220s] C12R k3 casmi-c12r-probe: status FAIL; run_id f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z; 43 output files; 2220s\n"}
+,{"stream_name":"stderr","time":2226.127090562,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":2226.127118135,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":2226.384646641,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":2226.38467943,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":2227.041308525,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":2228.628435231,"data":"[NbConvertApp] Writing 701432 bytes to __results__.html\n"}
+]

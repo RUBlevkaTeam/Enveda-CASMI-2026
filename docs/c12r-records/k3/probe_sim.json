@@ -1,0 +1,392 @@
+{
+ "b1": {
+  "ms_per_q": [
+   1058.0,
+   1136.0,
+   987.0,
+   917.0
+  ],
+  "n_ctx": 4,
+  "rc": 0
+ },
+ "sim": {
+  "S1": {
+   "ok": true,
+   "procs": [
+    {
+     "done": {
+      "queries": 103,
+      "secs": 437,
+      "shard": 0
+     },
+     "gpu": 1,
+     "init": {
+      "head": "[sim1x] shard 0: 35 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 35 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 35,
+     "name": "s1_p0",
+     "outputs": {
+      "ctx": 4,
+      "has_truth": 77,
+      "merged": true,
+      "parts": 4,
+      "queries": 103,
+      "rows": 11955,
+      "rows_truth_groups": 9474,
+      "structures": 35,
+      "t_query_mean": 4.237,
+      "t_query_sum": 436.4
+     },
+     "queries": 103,
+     "rc": 0,
+     "s_per_q": 4.243,
+     "secs": 437,
+     "timed_out": false
+    }
+   ],
+   "q_per_h": 822.9,
+   "queries": 103,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 3,
+      "util_mean": 0.0
+     },
+     "1": {
+      "mem_max_mib": 1397,
+      "util_mean": 0.0
+     }
+    },
+    "ram_max_gb": 7.14
+   },
+   "wall_s": 450.6
+  },
+  "S1c": {
+   "ok": true,
+   "procs": [
+    {
+     "done": {
+      "queries": 58,
+      "secs": 228,
+      "shard": 0
+     },
+     "gpu": 1,
+     "init": {
+      "head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 20,
+     "name": "s1c_p0",
+     "outputs": {
+      "ctx": 2,
+      "has_truth": 41,
+      "merged": true,
+      "parts": 2,
+      "queries": 58,
+      "rows": 8054,
+      "rows_truth_groups": 6395,
+      "structures": 20,
+      "t_query_mean": 3.926,
+      "t_query_sum": 227.7
+     },
+     "queries": 58,
+     "rc": 0,
+     "s_per_q": 3.931,
+     "secs": 228,
+     "timed_out": false
+    }
+   ],
+   "q_per_h": 872.4,
+   "queries": 58,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 5253,
+      "util_mean": 49.8
+     },
+     "1": {
+      "mem_max_mib": 1397,
+      "util_mean": 0.1
+     }
+    },
+    "ram_max_gb": 10.04
+   },
+   "wall_s": 239.3
+  },
+  "S2": {
+   "ok": true,
+   "procs": [
+    {
+     "done": {
+      "queries": 79,
+      "secs": 349,
+      "shard": 0
+     },
+     "gpu": 0,
+     "init": {
+      "head": "[sim1x] shard 0: 25 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 25 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 25,
+     "name": "s2_p0",
+     "outputs": {
+      "ctx": 3,
+      "has_truth": 57,
+      "merged": true,
+      "parts": 3,
+      "queries": 79,
+      "rows": 11722,
+      "rows_truth_groups": 8519,
+      "structures": 25,
+      "t_query_mean": 4.416,
+      "t_query_sum": 348.8
+     },
+     "queries": 79,
+     "rc": 0,
+     "s_per_q": 4.418,
+     "secs": 349,
+     "timed_out": false
+    },
+    {
+     "done": {
+      "queries": 77,
+      "secs": 321,
+      "shard": 0
+     },
+     "gpu": 1,
+     "init": {
+      "head": "[sim1x] shard 0: 25 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 25 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 25,
+     "name": "s2_p1",
+     "outputs": {
+      "ctx": 3,
+      "has_truth": 54,
+      "merged": true,
+      "parts": 3,
+      "queries": 77,
+      "rows": 8120,
+      "rows_truth_groups": 6161,
+      "structures": 25,
+      "t_query_mean": 4.165,
+      "t_query_sum": 320.7
+     },
+     "queries": 77,
+     "rc": 0,
+     "s_per_q": 4.169,
+     "secs": 321,
+     "timed_out": false
+    }
+   ],
+   "q_per_h": 1559.8,
+   "queries": 156,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 1397,
+      "util_mean": 0.6
+     },
+     "1": {
+      "mem_max_mib": 1397,
+      "util_mean": 1.2
+     }
+    },
+    "ram_max_gb": 12.3
+   },
+   "wall_s": 360.1
+  },
+  "S3": {
+   "ok": true,
+   "procs": [
+    {
+     "done": {
+      "queries": 52,
+      "secs": 309,
+      "shard": 0
+     },
+     "gpu": 1,
+     "init": {
+      "head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 20,
+     "name": "s3_p0",
+     "outputs": {
+      "ctx": 2,
+      "has_truth": 34,
+      "merged": true,
+      "parts": 2,
+      "queries": 52,
+      "rows": 4933,
+      "rows_truth_groups": 3524,
+      "structures": 20,
+      "t_query_mean": 5.937,
+      "t_query_sum": 308.7
+     },
+     "queries": 52,
+     "rc": 0,
+     "s_per_q": 5.942,
+     "secs": 309,
+     "timed_out": false
+    },
+    {
+     "done": {
+      "queries": 58,
+      "secs": 464,
+      "shard": 0
+     },
+     "gpu": 0,
+     "init": {
+      "head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 20,
+     "name": "s3_p1",
+     "outputs": {
+      "ctx": 2,
+      "has_truth": 41,
+      "merged": true,
+      "parts": 2,
+      "queries": 58,
+      "rows": 7935,
+      "rows_truth_groups": 5961,
+      "structures": 20,
+      "t_query_mean": 8.002,
+      "t_query_sum": 464.1
+     },
+     "queries": 58,
+     "rc": 0,
+     "s_per_q": 8.0,
+     "secs": 464,
+     "timed_out": false
+    },
+    {
+     "done": {
+      "queries": 67,
+      "secs": 312,
+      "shard": 0
+     },
+     "gpu": 1,
+     "init": {
+      "head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ],
+      "ok": true,
+      "want_head": "[sim1x] shard 0: 20 structures, 0 done, seed 21",
+      "want_init": [
+       "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+       "[Pool] 710,701 structures, nbits 10226, frag yes",
+       "[Engine] reps 445,686"
+      ]
+     },
+     "n_sids": 20,
+     "name": "s3_p2",
+     "outputs": {
+      "ctx": 2,
+      "has_truth": 49,
+      "merged": true,
+      "parts": 2,
+      "queries": 67,
+      "rows": 11733,
+      "rows_truth_groups": 8875,
+      "structures": 20,
+      "t_query_mean": 4.652,
+      "t_query_sum": 311.7
+     },
+     "queries": 67,
+     "rc": 0,
+     "s_per_q": 4.657,
+     "secs": 312,
+     "timed_out": false
+    }
+   ],
+   "q_per_h": 1293.1,
+   "queries": 177,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 1437,
+      "util_mean": 0.8
+     },
+     "1": {
+      "mem_max_mib": 2831,
+      "util_mean": 1.4
+     }
+    },
+    "ram_max_gb": 17.2
+   },
+   "wall_s": 492.8
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "kernel": "k4c",
+ "slug": "casmi-c12r-probe-sim-cpu",
+ "ref": "kratosyan/casmi-c12r-probe-sim-cpu",
+ "version": 1,
+ "run_id": "b49e5fb4-68e3-431f-bf25-37fc8875d034_20261027T222534Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 22:25",
+ "finished_utc": "2026-10-27 22:38:23",
+ "device": "CPU (P-CPU, fp32)",
+ "note": "S1 1 proc 15 sids: 42 q, 8.74 s/q (incl. warm-up), 392 q/h, RAM 7.2 GB; S2 2 procs x 15 sids: 94 q, 5.28 / 4.92 s/q, r_2 1207 q/h, RAM 12.7 GB; init lines OK, parts = ctx"
+}

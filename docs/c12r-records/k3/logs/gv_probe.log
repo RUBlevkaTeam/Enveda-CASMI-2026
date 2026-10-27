@@ -1,0 +1,7 @@
+[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (1.6s)
+[Pool] 710,701 structures, nbits 10226, frag yes (1.4s)
+[dview] ctx_s0_c000.pkl: 29 queries, max|dz| 0, over 2ulp 0 (7s)
+[dview] ctx_s0_c001.pkl: 29 queries, max|dz| 0, over 2ulp 0 (8s)
+[dview] ctx_s0_c002.pkl: 35 queries, max|dz| 0, over 2ulp 0 (8s)
+[dview] ctx_s0_c003.pkl: 10 queries, max|dz| 0, over 2ulp 0 (8s)
+[dview] done {"files": 4, "queries": 103, "max_abs_dz": 0.0, "max_abs_z": 201.125, "n_over_2ulp": 0, "max_abs_del": 0.0, "n_items_s": 252, "n_items_m": 130, "n_meta": 103, "secs": 8.5, "ok": true}

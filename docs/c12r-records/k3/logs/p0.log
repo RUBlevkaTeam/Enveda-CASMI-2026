@@ -1,0 +1,10 @@
+[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226
+[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra
+[dfp] val: np-dev 636 spectra, nplib 2000
+[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500
+[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True
+step 10 bce 0.6887 ctr 4.1327 top1 0.045 el 1.353 gn 1.73 lr 1.5e-05/1.5e-04 7s 190 spec/s maxmem 4.49/5.02 GB
+step 20 bce 0.5736 ctr 4.0414 top1 0.057 el 0.253 gn 1.73 lr 3.0e-05/3.0e-04 12s 243 spec/s maxmem 4.49/5.02 GB
+step 30 bce 0.4570 ctr 3.9312 top1 0.070 el 0.152 gn 2.44 lr 1.8e-05/1.8e-04 17s 241 spec/s maxmem 4.49/5.02 GB
+step 40 bce 0.4081 ctr 3.7809 top1 0.099 el 0.139 gn 3.06 lr 1.7e-06/1.7e-05 23s 238 spec/s maxmem 4.50/5.36 GB
+[dfp] done {"steps_done": 40, "train_secs": 22.7, "spec_per_s": 225.8, "maxmem_gb": 4.5, "reserved_gb": 5.36, "stop_reason": "steps", "neg_stats": [211769, 0, 143047]}

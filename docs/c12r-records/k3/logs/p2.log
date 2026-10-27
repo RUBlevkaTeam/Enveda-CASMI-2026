@@ -1,0 +1,13 @@
+[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226
+[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra
+[dfp] val: np-dev 636 spectra, nplib 2000
+[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500
+[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt False; attn fp32 True; fourier fp32 True
+step 50 bce 0.6970 ctr 4.1416 top1 0.042 el 1.704 gn 1.84 lr 1.5e-06/1.5e-05 26s 246 spec/s maxmem 7.40/7.96 GB
+step 100 bce 0.6313 ctr 4.0375 top1 0.057 el 0.241 gn 1.59 lr 3.0e-06/3.0e-05 52s 244 spec/s maxmem 7.40/7.96 GB
+step 150 bce 0.4804 ctr 3.8728 top1 0.090 el 0.118 gn 2.38 lr 4.5e-06/4.5e-05 77s 257 spec/s maxmem 7.40/7.96 GB
+step 200 bce 0.3850 ctr 3.6508 top1 0.139 el 0.098 gn 3.92 lr 6.0e-06/6.0e-05 102s 255 spec/s maxmem 7.40/7.96 GB
+non-finite grad at step 213, skipped (scale 6.55e+04)
+step 250 bce 0.3515 ctr 3.5071 top1 0.154 el 0.090 gn inf lr 7.5e-06/7.5e-05 128s 252 spec/s maxmem 7.40/7.96 GB
+step 300 bce 0.3426 ctr 3.3823 top1 0.180 el 0.088 gn 6.12 lr 9.0e-06/9.0e-05 153s 253 spec/s maxmem 7.40/7.96 GB
+[dfp] done {"steps_done": 300, "train_secs": 153.0, "spec_per_s": 251.0, "maxmem_gb": 7.4, "reserved_gb": 7.96, "stop_reason": "steps", "neg_stats": [1466596, 0, 984860]}

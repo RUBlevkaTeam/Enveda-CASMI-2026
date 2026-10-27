@@ -1,0 +1,1167 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  17,
+  19,
+  20
+ ],
+ "devices": {},
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3198,
+   "sha256": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115"
+  },
+  "out/g1_control.json": {
+   "bytes": 1995,
+   "sha256": "07aa539cd00589f8459217fb8e9a35e9ba6b53e61fab331d9c4f9ab8a5d45fce"
+  },
+  "out/gates.json": {
+   "bytes": 6633,
+   "sha256": "b4cbdf84112ad124ba3024ee186764452c1002c2fe2650f737f29aea48b26d7c"
+  },
+  "out/gv_probe.json": {
+   "bytes": 456,
+   "sha256": "f04f9b4d3f9a221638b7d745348ee3db2f417deae450c505055faf722e377432"
+  },
+  "out/interference.json": {
+   "bytes": 180,
+   "sha256": "2a8e750ab0c0b8fa20a37ca074199c4689dfeabc773ea040b8774f01a6ced95e"
+  },
+  "out/logs/b1_build_feats.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/b1_build_feats.log": {
+   "bytes": 296,
+   "sha256": "9eb2df3d99a0abb1e30d2548d983c1caa05ecf4dcddcc63eaa25b9c141156330"
+  },
+  "out/logs/b1_self_test.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/b1_self_test.log": {
+   "bytes": 17,
+   "sha256": "7119297054df28498e8e352810b2c33cd82d027c09e10eaba9ef6896f2da1e46"
+  },
+  "out/logs/g1_control.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/g1_control.log": {
+   "bytes": 2511,
+   "sha256": "35013f3ed4e9f6083d65c5a81642baeab59d83f0adf13814804b33d3f69e836f"
+  },
+  "out/logs/gv_probe.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv_probe.log": {
+   "bytes": 587,
+   "sha256": "fdae49bed5a3a0b6fcf78cbbdc67f6341f06d026d7ccfe5e67a186d4a4b1dbd0"
+  },
+  "out/logs/p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/p0.log": {
+   "bytes": 1080,
+   "sha256": "f44cee3c6948da7ca64ba80165c107c662c2ce4c78617aa166f36f9ebb2d2fa0"
+  },
+  "out/logs/p1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/p1.log": {
+   "bytes": 1446,
+   "sha256": "c5344ec308c431825e8638e5fab2bfac267a52f5ca04664334438e114fadc446"
+  },
+  "out/logs/p1c.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/p1c.log": {
+   "bytes": 1087,
+   "sha256": "edbb762fd06e5dcf5e86a06b401777e07fa314bf9221aa86ddabe2f38853aaa9"
+  },
+  "out/logs/p2.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/p2.log": {
+   "bytes": 1370,
+   "sha256": "b48efcce5c8d1211045b81128d42afafce4a02dd180f2e7e20b87c417ce23107"
+  },
+  "out/logs/s1_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s1_p0.log": {
+   "bytes": 451,
+   "sha256": "fcbc2e70db27f4a012db63d34562f4f76a483ebfbbe32fe39e4328f1e952d00b"
+  },
+  "out/logs/s1c_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s1c_p0.log": {
+   "bytes": 385,
+   "sha256": "eb25d7a908f18d656470338bb63d0906d77f79ae2db8e5b0e3e4ac1a351ac85b"
+  },
+  "out/logs/s2_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s2_p0.log": {
+   "bytes": 386,
+   "sha256": "a704dc42841e5d0ba22bb5364b8c21228711168e37119a73933ad06e695fdc7f"
+  },
+  "out/logs/s2_p1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s2_p1.log": {
+   "bytes": 386,
+   "sha256": "a6f6a18d90270e6227fc76dcfa3725aaff031e365aa5cd6072c087478d989103"
+  },
+  "out/logs/s3_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s3_p0.log": {
+   "bytes": 385,
+   "sha256": "fa631cc7c51b82901a8208fa1a730dbf000b6366ab5d6ace155d6914c00a1119"
+  },
+  "out/logs/s3_p1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s3_p1.log": {
+   "bytes": 387,
+   "sha256": "ce06f6478353fe556e36737eb6f4cf8ce53d17f3f34b87f34f06341689e5245c"
+  },
+  "out/logs/s3_p2.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/s3_p2.log": {
+   "bytes": 387,
+   "sha256": "575309c2afa82387408a5ee73e615dbd113a48f99ea783bf47ca7b1526af10d7"
+  },
+  "out/probe_sim.json": {
+   "bytes": 8865,
+   "sha256": "5114df24dcb2262bdd3a9a58ec3874716589018a4309104b65f004cf86de3a23"
+  },
+  "out/probe_summary.json": {
+   "bytes": 17602,
+   "sha256": "7ede035530e3521ed42cc307972057d5cc2e70b6ee8f51b2e016cf035ca97ff7"
+  },
+  "out/sim_plan.json": {
+   "bytes": 2129,
+   "sha256": "a1fce7d2100ab8237c1dc1fb2d323c7884c118a7e27cf1caaba8e140916a5194"
+  },
+  "out/train_logs/probe_p60_bs128_ckpt_summary.json": {
+   "bytes": 2548,
+   "sha256": "704eb29864c043779a3d9c330b65f7302fa300b1b565a9d4be9e7f7ad581fdf3"
+  },
+  "out/train_logs/probe_p60_c_summary.json": {
+   "bytes": 2537,
+   "sha256": "4fbbc87d6984e3d301c9fd342dd1db7acf6d81fddf03e8b1f7b6f6baa0a6903c"
+  },
+  "out/train_logs/probe_p60_nockpt_summary.json": {
+   "bytes": 3246,
+   "sha256": "955092aa50f888872a9ecf26686cffa9649aa21a5cf0f2976929163029df2a50"
+  },
+  "out/train_logs/probe_p60_summary.json": {
+   "bytes": 3547,
+   "sha256": "fea9096fb5e9b1fc4366dd45754c77d28be93c49112c83855967469994f56c2b"
+  },
+  "out/train_logs/runs.jsonl": {
+   "bytes": 4144,
+   "sha256": "aa701681f4875c869bfd78ff568425d58b5cd7e045e0e3f04cb9f62dd937c2af"
+  }
+ },
+ "finished_utc": "2026-10-27 23:02:00",
+ "inputs": {
+  "K0": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-snap",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap"
+  },
+  "K1": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-dreams-ckpt",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-dreams-ckpt"
+  },
+  "K2": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-speccache"
+  },
+  "RDK": {
+   "kind": "dataset",
+   "ref": "metric/rdkit-2026-3-3-wheel",
+   "root": "/kaggle/input/datasets/metric/rdkit-2026-3-3-wheel"
+  }
+ },
+ "kernel": "k3",
+ "layout": [
+  {
+   "dst": "src/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/casmi"
+   ]
+  },
+  {
+   "dst": "scripts",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/scripts"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft/review_fixes/train_dreams_fp.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fpnet_v2"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/ranker_v4b.json",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/ranker_v4b.json"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/fams",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/fams"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors_build.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors_build.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/engine_v6/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/engine_v6_casmi"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/v1fe_code_casmi"
+   ]
+  },
+  {
+   "dst": "work/spec_off.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_off.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_mz.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_mz.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_it.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_it.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_meta.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/split.parquet"
+   ]
+  },
+  {
+   "dst": "work/train_structs.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/train_structs.parquet"
+   ]
+  },
+  {
+   "dst": "work/fp_bits.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/fp_bits.npy"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/np_split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/np_split.parquet"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/evalq.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/evalq.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_meta.parquet",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_fp.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_fp.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_off.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_off.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_mass.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_mass.npy"
+   ]
+  },
+  {
+   "dst": "work/train_fp_sel.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/train_fp_sel.npy"
+   ]
+  },
+  {
+   "dst": "work/fpnet_a.pt",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/v4b/fe_A.pt"
+   ]
+  },
+  {
+   "dst": "work/fpnet_b.pt",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/v4b/fe_B.pt"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/v4b/fe_D.pt"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/res",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/v4b/code/fe_v4/res"
+   ]
+  },
+  {
+   "dst": "data/external/dreams/ssl_model.ckpt",
+   "op": "link",
+   "src": [
+    "K1",
+    "out/ssl_model.ckpt"
+   ]
+  }
+ ],
+ "notes": [],
+ "patches": [
+  {
+   "file": "casmi/traindata.py",
+   "lines": {
+    "P-FP16-W": 162
+   },
+   "patches": [
+    "P-FP16-W"
+   ],
+   "path": "/tmp/c12r/R/src/casmi/traindata.py",
+   "sha_after": "3f9d0009e3d709fa2230fbed1208d9e052f60eacffbdc79a6b14c0f2a4516c93",
+   "sha_before": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc",
+   "variant": "traindata"
+  },
+  {
+   "file": "dreams_ft/review_fixes/train_dreams_fp.py",
+   "lines": {
+    "P-FP16-T(a)": 152,
+    "P-FP16-T(b)": 157,
+    "P-FP16-T(c)": 221,
+    "P-FP16-T(d1)": 232,
+    "P-FP16-T(d2)": 235,
+    "P-FP16-T(d3)": 240,
+    "P-FP16-T(e)": 276,
+    "P-ROOT-T": 24
+   },
+   "patches": [
+    "P-ROOT-T",
+    "P-FP16-T(a)",
+    "P-FP16-T(b)",
+    "P-FP16-T(c)",
+    "P-FP16-T(d1)",
+    "P-FP16-T(d2)",
+    "P-FP16-T(d3)",
+    "P-FP16-T(e)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "sha_after": "14d9f081689fbc17243676450948fba4dd2994ecec0975031554d88ec49d7fbb",
+   "sha_before": "7b4c8573f45c1f3e785528de70bb7ac528b7a17a458af4ad735b6e949b67bcdf",
+   "variant": "trainer"
+  },
+  {
+   "file": "fpnet_v2/v2lib.py",
+   "lines": {
+    "P-FP16-E": 130,
+    "P-ROOT-V": 7
+   },
+   "patches": [
+    "P-ROOT-V",
+    "P-FP16-E"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/v2lib.py",
+   "sha_after": "9ab2e57e3c39fd3246d33644c5b7638e72a8bd2c45887cad2594da89763843f7",
+   "sha_before": "01fac520347fe6f9f141105c52628c7695e49d7f483f23120786e0a3b10ad3e5",
+   "variant": "v2lib"
+  },
+  {
+   "file": "fpnet_v2/np_split.py",
+   "lines": {
+    "P-ROOT-NS": 12
+   },
+   "patches": [
+    "P-ROOT-NS"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/np_split.py",
+   "sha_after": "47293f28999285051c3e3634527d9146815320c4fa61057be2d9b62b83059324",
+   "sha_before": "a32d130acb54f741beb38ea444f1e141732732ce55275d77d129f87a2cc51ea9",
+   "variant": "np_split"
+  },
+  {
+   "file": "fpnet_v2/evalsets.py",
+   "lines": {
+    "P-ROOT-ES": 15
+   },
+   "patches": [
+    "P-ROOT-ES"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/evalsets.py",
+   "sha_after": "f355f621a76fbacf2555728c818f94c44bcf00acbf872b7a6e24f76630ef2f58",
+   "sha_before": "77209e0b94c45f62330e364d2747cc71641a7760b6da913dd9016c0a5dd391ed",
+   "variant": "evalsets"
+  },
+  {
+   "file": "class3_v2/priors_build.py",
+   "lines": {
+    "P-ROOT-PB": 15
+   },
+   "patches": [
+    "P-ROOT-PB"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors_build.py",
+   "sha_after": "0cc994a04ac607f453646a06a0a42d9977bb40bcd25489c76fe63ac877cba796",
+   "sha_before": "1c9a4188a0cd988ae004108532d1e524830b95aaf3d9f8324a9e15539dbc7a9a",
+   "variant": "priors_build"
+  },
+  {
+   "file": "class3_v2/priors.py",
+   "lines": {
+    "P-ROOT-PR": 35
+   },
+   "patches": [
+    "P-ROOT-PR"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors.py",
+   "sha_after": "02695f9320dc5456bd41161be9ad514ed789f5c578bc26ea9059008852353689",
+   "sha_before": "32100de6406718491d58e8506b3d42a19775fe5c775edbd6f37f2b2d12641f36",
+   "variant": "priors"
+  },
+  {
+   "file": "v1fe_code_casmi/engine.py",
+   "lines": {
+    "P-E1DET": 356
+   },
+   "patches": [
+    "P-E1DET"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/v1fe/code/casmi/engine.py",
+   "sha_after": "e4943fb26a8141f47ea95e744910c2d0f4746e36e72ef43e3263e7f327cfc0b5",
+   "sha_before": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27",
+   "variant": "engine_e1det"
+  },
+  {
+   "file": "fe_v4/evalfe.py",
+   "lines": {
+    "P-EVALFE(1)": 157,
+    "P-EVALFE(2)": 158
+   },
+   "patches": [
+    "P-EVALFE(1)",
+    "P-EVALFE(2)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/evalfe.py",
+   "sha_after": "803b0e6a24477ad36d9253213e7ef65af0d7b7b2aa28efdc2950b8ad06d39db6",
+   "sha_before": "597e7cfc350d07535d6a5a27f45c3b8cdc389c407731a6dcb7c3a0012652b42b",
+   "variant": "evalfe"
+  }
+ ],
+ "run_id": "f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z",
+ "seconds": 2220.5,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-probe",
+ "started_utc": "2026-10-27 22:25:00",
+ "status": "FAIL",
+ "steps": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+    "--name",
+    "probe_p60_bs128_ckpt",
+    "--steps",
+    "40",
+    "--bs",
+    "128",
+    "--n_peaks",
+    "60",
+    "--warm",
+    "20",
+    "--log_every",
+    "10",
+    "--val_every",
+    "0",
+    "--no_save",
+    "--grad_ckpt",
+    "--mem_cap_gb",
+    "6"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/p0.log",
+   "name": "p0",
+   "rc": 0,
+   "secs": 42.0,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+    "--name",
+    "probe_p60",
+    "--steps",
+    "300",
+    "--bs",
+    "128",
+    "--n_peaks",
+    "60",
+    "--grad_ckpt",
+    "--no_save",
+    "--log_every",
+    "50",
+    "--val_every",
+    "300",
+    "--mem_cap_gb",
+    "9"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/p1.log",
+   "name": "p1",
+   "rc": 0,
+   "secs": 198.6,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+    "--name",
+    "probe_p60_nockpt",
+    "--steps",
+    "300",
+    "--bs",
+    "128",
+    "--n_peaks",
+    "60",
+    "--no_save",
+    "--log_every",
+    "50",
+    "--val_every",
+    "0",
+    "--mem_cap_gb",
+    "14"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/p2.log",
+   "name": "p2",
+   "rc": 0,
+   "secs": 165.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s1_p0/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s1_p0/ctx",
+    "--sids",
+    "437,1688,1959,48072,49413,54698,64531,92232,100853,109469,122453,139887,185802,188185,188502,192086,194267,199651,200548,210298,210705,212376,214220,214382,220729,222348,222720,224295,227589,234165,236347,250388,262756,267904,270094",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s1_p0.log",
+   "name": "s1_p0",
+   "rc": 0,
+   "secs": 450.6,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s2_p0/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s2_p0/ctx",
+    "--sids",
+    "381,443,545,797,31306,84105,94018,98647,128206,161308,180861,185946,192260,198132,202425,202709,207707,220163,224040,232957,235660,245996,253439,265772,271994",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s2_p0.log",
+   "name": "s2_p0",
+   "rc": 0,
+   "secs": 360.1,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s2_p1/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s2_p1/ctx",
+    "--sids",
+    "502,10593,12124,43513,52226,56091,128321,161329,187563,187933,191746,199512,200182,203466,205605,208119,212581,221254,224942,228421,234386,235819,237291,268593,269899",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s2_p1.log",
+   "name": "s2_p1",
+   "rc": 0,
+   "secs": 345.1,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s3_p0/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s3_p0/ctx",
+    "--sids",
+    "11134,33709,55812,66166,74577,90373,113632,165889,181107,188518,189932,193079,195295,207285,211128,235178,243904,258625,270111,271137",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s3_p0.log",
+   "name": "s3_p0",
+   "rc": 0,
+   "secs": 320.2,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s3_p1/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s3_p1/ctx",
+    "--sids",
+    "2027,6434,79565,109773,116132,148082,188082,188133,213599,220041,221590,233772,235510,240817,248455,253725,265806,266784,267677,275209",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s3_p1.log",
+   "name": "s3_p1",
+   "rc": 0,
+   "secs": 477.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s3_p2/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s3_p2/ctx",
+    "--sids",
+    "24538,32930,55908,125133,168288,178982,186330,194381,195678,196415,197560,202105,206765,215782,222289,231410,231938,233377,241860,272334",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s3_p2.log",
+   "name": "s3_p2",
+   "rc": 0,
+   "secs": 462.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/simulate_v1ctx.py",
+    "--out",
+    "/tmp/c12r/probe/s1c_p0/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s1c_p0/ctx",
+    "--sids",
+    "1193,15531,78051,84461,104307,140341,157568,165341,168354,182383,186280,188874,196347,198043,206770,224906,230601,234068,246736,254158",
+    "--shard",
+    "0",
+    "--nshard",
+    "1",
+    "--part_every",
+    "10"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/s1c_p0.log",
+   "name": "s1c_p0",
+   "rc": 0,
+   "secs": 239.3,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+    "--name",
+    "probe_p60_c",
+    "--steps",
+    "200",
+    "--bs",
+    "128",
+    "--n_peaks",
+    "60",
+    "--grad_ckpt",
+    "--no_save",
+    "--log_every",
+    "50",
+    "--val_every",
+    "0",
+    "--mem_cap_gb",
+    "9"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/p1c.log",
+   "name": "p1c",
+   "rc": 0,
+   "secs": 239.3,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/build_feats.py",
+    "--fams",
+    "ids,derivation,frag2,analog_struct,model_views,fragnet",
+    "--procs",
+    "3"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/probe/s1_p0/ctx",
+    "FE_FEATS": "/tmp/c12r/probe/s1_p0/feats",
+    "FE_SIM": "/tmp/c12r/probe/s1_p0/rows",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/b1_build_feats.log",
+   "name": "b1_build_feats",
+   "rc": 0,
+   "secs": 53.1,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "-c",
+    "import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; from fams import derivation; print('C12R SELF_TEST', derivation.self_test(), flush=True)"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/b1_self_test.log",
+   "name": "b1_self_test",
+   "rc": 0,
+   "secs": 1.7,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/dview.py",
+    "--mode",
+    "check",
+    "--rows",
+    "/tmp/c12r/probe/s1_p0/rows",
+    "--ctx",
+    "/tmp/c12r/probe/s1_p0/ctx",
+    "--model",
+    "work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt",
+    "--out",
+    "/kaggle/working/out/gv_probe.json"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "1",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv_probe.log",
+   "name": "gv_probe",
+   "rc": 0,
+   "secs": 11.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/g1_eval.py",
+    "--out",
+    "/kaggle/working/out/g1_control.json",
+    "--model",
+    "A=fpnet:work/fpnet_a.pt",
+    "--model",
+    "B=fpnet:work/fpnet_b.pt",
+    "--model",
+    "D=dreams:work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt",
+    "--sets",
+    "A,B,D,A+B,A+B+D"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "0",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/g1_control.log",
+   "name": "g1_control",
+   "rc": 0,
+   "secs": 157.7,
+   "timed_out": false
+  }
+ ],
+ "upstream": {
+  "K0": {
+   "n_files": 403,
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K1": {
+   "n_files": 2,
+   "ref": "kratosyan/casmi-c12r-dreams-ckpt",
+   "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K2": {
+   "n_files": 10,
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+   "status": "PASS",
+   "version": 1
+  }
+ },
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cuda": "12.8",
+  "cuda_available": true,
+  "gpus": [
+   "Tesla T4",
+   "Tesla T4"
+  ],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": [
+   "GPU 0: Tesla T4 (UUID: GPU-b670b8eb-a6a5-4785-63b1-36c22b6420e9)",
+   "GPU 1: Tesla T4 (UUID: GPU-5614db69-9c8d-7fc1-c361-61520de6e46e)"
+  ],
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": [
+  "casmi.fpnet.load_model (g1_eval: A, B)",
+  "fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py and dview",
+  "pickle of our own ctx files (dview, build_feats)"
+ ]
+}

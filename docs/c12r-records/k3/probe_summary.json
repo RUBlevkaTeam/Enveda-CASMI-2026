@@ -1,0 +1,789 @@
+{
+ "F": {
+  "P0": {
+   "done": {
+    "maxmem_gb": 4.5,
+    "neg_stats": [
+     211769,
+     0,
+     143047
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 225.8,
+    "steps_done": 40,
+    "stop_reason": "steps",
+    "train_secs": 22.7
+   },
+   "head": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "nonfinite": [],
+   "rc": 0,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 5253,
+      "util_mean": 49.0
+     },
+     "1": {
+      "mem_max_mib": 3,
+      "util_mean": 0.0
+     }
+    },
+    "ram_max_gb": 4.81
+   },
+   "steps": [
+    {
+     "bce": 0.6887,
+     "ctr": 4.1327,
+     "el": 1.353,
+     "gn": 1.73,
+     "maxmem": 4.49,
+     "reserved": 5.02,
+     "secs": 7,
+     "spec_s": 190,
+     "step": 10,
+     "top1": 0.045
+    },
+    {
+     "bce": 0.5736,
+     "ctr": 4.0414,
+     "el": 0.253,
+     "gn": 1.73,
+     "maxmem": 4.49,
+     "reserved": 5.02,
+     "secs": 12,
+     "spec_s": 243,
+     "step": 20,
+     "top1": 0.057
+    },
+    {
+     "bce": 0.457,
+     "ctr": 3.9312,
+     "el": 0.152,
+     "gn": 2.44,
+     "maxmem": 4.49,
+     "reserved": 5.02,
+     "secs": 17,
+     "spec_s": 241,
+     "step": 30,
+     "top1": 0.07
+    },
+    {
+     "bce": 0.4081,
+     "ctr": 3.7809,
+     "el": 0.139,
+     "gn": 3.06,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 23,
+     "spec_s": 238,
+     "step": 40,
+     "top1": 0.099
+    }
+   ],
+   "summary": {
+    "args": {
+     "K": 63,
+     "attn_bf16": false,
+     "bs": 128,
+     "cond_target": "prec",
+     "dropout": 0.1,
+     "ema": 0.999,
+     "final_eval": false,
+     "fourier_bf16": false,
+     "fourier_chunk": 4096,
+     "freeze_steps": 0,
+     "grad_ckpt": true,
+     "kill_np_dev": 0.53,
+     "kill_step": 10000,
+     "lam": 1.0,
+     "llrd": 1.0,
+     "log_every": 10,
+     "lr_backbone": 3e-05,
+     "lr_end": 0.05,
+     "lr_head": 0.0003,
+     "max_minutes": 0.0,
+     "mem_cap_gb": 6.0,
+     "merge_p": 0.5,
+     "mu": 0.1,
+     "n_peaks": 60,
+     "n_val_nplib": 2000,
+     "name": "probe_p60_bs128_ckpt",
+     "neg_arm": "control",
+     "neg_shift": 1,
+     "no_save": true,
+     "out": "",
+     "prefetch": 1,
+     "resume": false,
+     "save_every": 0,
+     "seed": 11,
+     "ssl_ckpt": "data/external/dreams/ssl_model.ckpt",
+     "steps": 40,
+     "val_every": 0,
+     "warm": 20,
+     "wd_backbone": 0.01,
+     "wd_head": 0.05
+    },
+    "best_val": null,
+    "load_missing": [],
+    "load_unexpected": [],
+    "maxmem_gb": 4.5,
+    "name": "probe_p60_bs128_ckpt",
+    "neg_stats": [
+     211769,
+     0,
+     143047
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 225.8,
+    "spectra_seen": 5120,
+    "steps_done": 40,
+    "stop_reason": "steps",
+    "train_secs": 22.7
+   },
+   "val": []
+  },
+  "P1": {
+   "done": {
+    "maxmem_gb": 4.5,
+    "neg_stats": [
+     1466596,
+     0,
+     984860
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 206.6,
+    "steps_done": 300,
+    "stop_reason": "steps",
+    "train_secs": 185.9
+   },
+   "head": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "nonfinite": [
+    213
+   ],
+   "rc": 0,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 5253,
+      "util_mean": 98.0
+     },
+     "1": {
+      "mem_max_mib": 3,
+      "util_mean": 0.0
+     }
+    },
+    "ram_max_gb": 4.94
+   },
+   "steps": [
+    {
+     "bce": 0.697,
+     "ctr": 4.1416,
+     "el": 1.704,
+     "gn": 1.84,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 28,
+     "spec_s": 225,
+     "step": 50,
+     "top1": 0.042
+    },
+    {
+     "bce": 0.6313,
+     "ctr": 4.0375,
+     "el": 0.241,
+     "gn": 1.59,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 58,
+     "spec_s": 214,
+     "step": 100,
+     "top1": 0.057
+    },
+    {
+     "bce": 0.4804,
+     "ctr": 3.8728,
+     "el": 0.118,
+     "gn": 2.38,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 90,
+     "spec_s": 201,
+     "step": 150,
+     "top1": 0.09
+    },
+    {
+     "bce": 0.385,
+     "ctr": 3.6508,
+     "el": 0.098,
+     "gn": 3.92,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 121,
+     "spec_s": 211,
+     "step": 200,
+     "top1": 0.139
+    },
+    {
+     "bce": 0.3515,
+     "ctr": 3.5071,
+     "el": 0.09,
+     "gn": Infinity,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 151,
+     "spec_s": 210,
+     "step": 250,
+     "top1": 0.154
+    },
+    {
+     "bce": 0.3426,
+     "ctr": 3.3823,
+     "el": 0.088,
+     "gn": 6.12,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 182,
+     "spec_s": 207,
+     "step": 300,
+     "top1": 0.18
+    }
+   ],
+   "summary": {
+    "args": {
+     "K": 63,
+     "attn_bf16": false,
+     "bs": 128,
+     "cond_target": "prec",
+     "dropout": 0.1,
+     "ema": 0.999,
+     "final_eval": false,
+     "fourier_bf16": false,
+     "fourier_chunk": 4096,
+     "freeze_steps": 0,
+     "grad_ckpt": true,
+     "kill_np_dev": 0.53,
+     "kill_step": 10000,
+     "lam": 1.0,
+     "llrd": 1.0,
+     "log_every": 50,
+     "lr_backbone": 3e-05,
+     "lr_end": 0.05,
+     "lr_head": 0.0003,
+     "max_minutes": 0.0,
+     "mem_cap_gb": 9.0,
+     "merge_p": 0.5,
+     "mu": 0.1,
+     "n_peaks": 60,
+     "n_val_nplib": 2000,
+     "name": "probe_p60",
+     "neg_arm": "control",
+     "neg_shift": 1,
+     "no_save": true,
+     "out": "",
+     "prefetch": 1,
+     "resume": false,
+     "save_every": 0,
+     "seed": 11,
+     "ssl_ckpt": "data/external/dreams/ssl_model.ckpt",
+     "steps": 300,
+     "val_every": 300,
+     "warm": 1000,
+     "wd_backbone": 0.01,
+     "wd_head": 0.05
+    },
+    "best_val": {
+     "np-dev": 0.23143430675833176,
+     "np-dev_merged": 0.25086059854687237,
+     "nplib": 0.3409820502469629,
+     "score": 0.28620817850264735
+    },
+    "load_missing": [],
+    "load_unexpected": [],
+    "maxmem_gb": 4.5,
+    "name": "probe_p60",
+    "neg_stats": [
+     1466596,
+     0,
+     984860
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 206.6,
+    "spectra_seen": 38400,
+    "steps_done": 300,
+    "stop_reason": "steps",
+    "train_secs": 185.9
+   },
+   "val": [
+    {
+     "np": 0.2314,
+     "np_merged": 0.2509,
+     "nplib": 0.341,
+     "step": 300,
+     "tag": "np-dev"
+    }
+   ]
+  },
+  "P1c": {
+   "done": {
+    "maxmem_gb": 4.5,
+    "neg_stats": [
+     981109,
+     0,
+     663947
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 204.4,
+    "steps_done": 200,
+    "stop_reason": "steps",
+    "train_secs": 125.3
+   },
+   "head": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+   ],
+   "nonfinite": [],
+   "rc": 0,
+   "sampler": null,
+   "steps": [
+    {
+     "bce": 0.697,
+     "ctr": 4.1416,
+     "el": 1.704,
+     "gn": 1.84,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 33,
+     "spec_s": 194,
+     "step": 50,
+     "top1": 0.042
+    },
+    {
+     "bce": 0.6313,
+     "ctr": 4.0375,
+     "el": 0.241,
+     "gn": 1.59,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 64,
+     "spec_s": 208,
+     "step": 100,
+     "top1": 0.057
+    },
+    {
+     "bce": 0.4804,
+     "ctr": 3.8728,
+     "el": 0.118,
+     "gn": 2.38,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 94,
+     "spec_s": 212,
+     "step": 150,
+     "top1": 0.09
+    },
+    {
+     "bce": 0.385,
+     "ctr": 3.6508,
+     "el": 0.098,
+     "gn": 3.92,
+     "maxmem": 4.5,
+     "reserved": 5.36,
+     "secs": 125,
+     "spec_s": 204,
+     "step": 200,
+     "top1": 0.139
+    }
+   ],
+   "summary": {
+    "args": {
+     "K": 63,
+     "attn_bf16": false,
+     "bs": 128,
+     "cond_target": "prec",
+     "dropout": 0.1,
+     "ema": 0.999,
+     "final_eval": false,
+     "fourier_bf16": false,
+     "fourier_chunk": 4096,
+     "freeze_steps": 0,
+     "grad_ckpt": true,
+     "kill_np_dev": 0.53,
+     "kill_step": 10000,
+     "lam": 1.0,
+     "llrd": 1.0,
+     "log_every": 50,
+     "lr_backbone": 3e-05,
+     "lr_end": 0.05,
+     "lr_head": 0.0003,
+     "max_minutes": 0.0,
+     "mem_cap_gb": 9.0,
+     "merge_p": 0.5,
+     "mu": 0.1,
+     "n_peaks": 60,
+     "n_val_nplib": 2000,
+     "name": "probe_p60_c",
+     "neg_arm": "control",
+     "neg_shift": 1,
+     "no_save": true,
+     "out": "",
+     "prefetch": 1,
+     "resume": false,
+     "save_every": 0,
+     "seed": 11,
+     "ssl_ckpt": "data/external/dreams/ssl_model.ckpt",
+     "steps": 200,
+     "val_every": 0,
+     "warm": 1000,
+     "wd_backbone": 0.01,
+     "wd_head": 0.05
+    },
+    "best_val": null,
+    "load_missing": [],
+    "load_unexpected": [],
+    "maxmem_gb": 4.5,
+    "name": "probe_p60_c",
+    "neg_stats": [
+     981109,
+     0,
+     663947
+    ],
+    "reserved_gb": 5.36,
+    "spec_per_s": 204.4,
+    "spectra_seen": 25600,
+    "steps_done": 200,
+    "stop_reason": "steps",
+    "train_secs": 125.3
+   },
+   "val": []
+  },
+  "P2": {
+   "done": {
+    "maxmem_gb": 7.4,
+    "neg_stats": [
+     1466596,
+     0,
+     984860
+    ],
+    "reserved_gb": 7.96,
+    "spec_per_s": 251.0,
+    "steps_done": 300,
+    "stop_reason": "steps",
+    "train_secs": 153.0
+   },
+   "head": [
+    "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+    "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+    "[dfp] val: np-dev 636 spectra, nplib 2000",
+    "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+    "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt False; attn fp32 True; fourier fp32 True"
+   ],
+   "nonfinite": [
+    213
+   ],
+   "rc": 0,
+   "sampler": {
+    "gpu": {
+     "0": {
+      "mem_max_mib": 7739,
+      "util_mean": 97.9
+     },
+     "1": {
+      "mem_max_mib": 3,
+      "util_mean": 0.0
+     }
+    },
+    "ram_max_gb": 5.11
+   },
+   "steps": [
+    {
+     "bce": 0.697,
+     "ctr": 4.1416,
+     "el": 1.704,
+     "gn": 1.84,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 26,
+     "spec_s": 246,
+     "step": 50,
+     "top1": 0.042
+    },
+    {
+     "bce": 0.6313,
+     "ctr": 4.0375,
+     "el": 0.241,
+     "gn": 1.59,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 52,
+     "spec_s": 244,
+     "step": 100,
+     "top1": 0.057
+    },
+    {
+     "bce": 0.4804,
+     "ctr": 3.8728,
+     "el": 0.118,
+     "gn": 2.38,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 77,
+     "spec_s": 257,
+     "step": 150,
+     "top1": 0.09
+    },
+    {
+     "bce": 0.385,
+     "ctr": 3.6508,
+     "el": 0.098,
+     "gn": 3.92,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 102,
+     "spec_s": 255,
+     "step": 200,
+     "top1": 0.139
+    },
+    {
+     "bce": 0.3515,
+     "ctr": 3.5071,
+     "el": 0.09,
+     "gn": Infinity,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 128,
+     "spec_s": 252,
+     "step": 250,
+     "top1": 0.154
+    },
+    {
+     "bce": 0.3426,
+     "ctr": 3.3823,
+     "el": 0.088,
+     "gn": 6.12,
+     "maxmem": 7.4,
+     "reserved": 7.96,
+     "secs": 153,
+     "spec_s": 253,
+     "step": 300,
+     "top1": 0.18
+    }
+   ],
+   "summary": {
+    "args": {
+     "K": 63,
+     "attn_bf16": false,
+     "bs": 128,
+     "cond_target": "prec",
+     "dropout": 0.1,
+     "ema": 0.999,
+     "final_eval": false,
+     "fourier_bf16": false,
+     "fourier_chunk": 4096,
+     "freeze_steps": 0,
+     "grad_ckpt": false,
+     "kill_np_dev": 0.53,
+     "kill_step": 10000,
+     "lam": 1.0,
+     "llrd": 1.0,
+     "log_every": 50,
+     "lr_backbone": 3e-05,
+     "lr_end": 0.05,
+     "lr_head": 0.0003,
+     "max_minutes": 0.0,
+     "mem_cap_gb": 14.0,
+     "merge_p": 0.5,
+     "mu": 0.1,
+     "n_peaks": 60,
+     "n_val_nplib": 2000,
+     "name": "probe_p60_nockpt",
+     "neg_arm": "control",
+     "neg_shift": 1,
+     "no_save": true,
+     "out": "",
+     "prefetch": 1,
+     "resume": false,
+     "save_every": 0,
+     "seed": 11,
+     "ssl_ckpt": "data/external/dreams/ssl_model.ckpt",
+     "steps": 300,
+     "val_every": 0,
+     "warm": 1000,
+     "wd_backbone": 0.01,
+     "wd_head": 0.05
+    },
+    "best_val": null,
+    "load_missing": [],
+    "load_unexpected": [],
+    "maxmem_gb": 7.4,
+    "name": "probe_p60_nockpt",
+    "neg_stats": [
+     1466596,
+     0,
+     984860
+    ],
+    "reserved_gb": 7.96,
+    "spec_per_s": 251.0,
+    "spectra_seen": 38400,
+    "steps_done": 300,
+    "stop_reason": "steps",
+    "train_secs": 153.0
+   },
+   "val": []
+  }
+ },
+ "decisions": {
+  "H5_h": 3.99,
+  "P2_oom": false,
+  "P2_rc": 0,
+  "g1_relative": false,
+  "grad_ckpt": true,
+  "interference": {
+   "joint_ok": true,
+   "slowdown_F": 0.00952380952380949,
+   "slowdown_S": -0.07353287768088623
+  },
+  "k5_sessions": 1,
+  "maxmem_P2": 7.4,
+  "mem_cap_gb": 9,
+  "r_F": 210.0,
+  "sim_best_N": 2,
+  "sim_packing": {
+   "1": {
+    "H_N": 3.48,
+    "feasible": true,
+    "gpu_total_h": 20.88,
+    "kernels": 6,
+    "r_N": 822.9
+   },
+   "2": {
+    "H_N": 3.66,
+    "feasible": true,
+    "gpu_total_h": 10.97,
+    "kernels": 3,
+    "r_N": 1559.8
+   },
+   "3": {
+    "H_N": 6.37,
+    "feasible": true,
+    "gpu_total_h": 12.74,
+    "kernels": 2,
+    "r_N": 1293.1
+   }
+  },
+  "speed_P1": 210.0,
+  "speed_P2": 253.0
+ },
+ "p0_parity": {
+  "deltas": {
+   "10": {
+    "bce": -0.00029999999999996696,
+    "ctr": -0.001100000000000101,
+    "el": -0.010000000000000009
+   },
+   "20": {
+    "bce": -9.999999999998899e-05,
+    "ctr": 0.000600000000000378,
+    "el": 0.0010000000000000009
+   },
+   "30": {
+    "bce": 0.0007000000000000339,
+    "ctr": 0.0026000000000001577,
+    "el": -0.019000000000000017
+   },
+   "40": {
+    "bce": 0.0006000000000000449,
+    "ctr": 0.0019999999999997797,
+    "el": -0.0010000000000000009
+   }
+  },
+  "head_ok": true,
+  "head_ours": [
+   "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+   "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+   "[dfp] val: np-dev 636 spectra, nplib 2000",
+   "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+   "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+  ],
+  "head_ref": [
+   "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+   "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+   "[dfp] val: np-dev 636 spectra, nplib 2000",
+   "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+   "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+  ],
+  "loss_checked": true,
+  "loss_ok": true,
+  "neg_ok": true,
+  "neg_stats": [
+   211769,
+   0,
+   143047
+  ],
+  "ok": true,
+  "skipped": 0
+ },
+ "p1_parity": {
+  "delta": {
+   "bce": -0.00017500000000003624,
+   "ctr": -0.0026250000000000995,
+   "el": 0.00024999999999997247,
+   "top1": 0.0010000000000000009
+  },
+  "head_ok": true,
+  "head_ours": [
+   "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+   "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+   "[dfp] val: np-dev 636 spectra, nplib 2000",
+   "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+   "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True"
+  ],
+  "head_ref": [
+   "[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226",
+   "[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra",
+   "[dfp] val: np-dev 636 spectra, nplib 2000",
+   "[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500",
+   "[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 False; fourier fp32 True"
+  ],
+  "mean_to_200": {
+   "bce": 0.5484249999999999,
+   "ctr": 3.925675,
+   "el": 0.54025,
+   "top1": 0.082
+  },
+  "ok": true,
+  "ref_200": {
+   "bce": 0.5486,
+   "ctr": 3.9283,
+   "el": 0.54,
+   "gn": 2.41,
+   "maxmem": 4.54,
+   "reserved": 5.34,
+   "secs": 78,
+   "spec_s": 329,
+   "step": 200,
+   "top1": 0.081
+  },
+  "window_steps": [
+   50,
+   100,
+   150,
+   200
+  ],
+  "within_p0_tolerances": true
+ }
+}

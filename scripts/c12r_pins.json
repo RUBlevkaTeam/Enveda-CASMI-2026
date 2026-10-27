@@ -15,6 +15,23 @@
    "status": "PASS",
    "version": 1
   },
+  "kratosyan/casmi-c12r-probe-sim-cpu": {
+   "files": {
+    "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",
+    "out/gates.json": "f15f155f26852ac21635b147a319ee12ebaed5db01785abe1132246b41f3a23d",
+    "out/logs/s1_p0.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s1_p0.log": "27b411d6c0e924d0a48bcf37b7daddee0b729d8f0561fbf370a50b06ed2a66d6",
+    "out/logs/s2_p0.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s2_p0.log": "d725af74413f6404f81569ea98965167272d34df8f30356d3a3bcc807c3261c0",
+    "out/logs/s2_p1.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/s2_p1.log": "f2cc62b5feac86d87d4e4e427808e995f82550b7c56b6de30a754ccd24c24f65",
+    "out/probe_sim_cpu.json": "8a3e170d932b27be0690a41b244e95d1eed459ec22d289822bd5f6772bb60d8c",
+    "out/sim_plan.json": "e76a0ac0ae12c98c41db9c69239ed976300dd121b65eeace3c18acf55eecf786"
+   },
+   "run_id": "b49e5fb4-68e3-431f-bf25-37fc8875d034_20261027T222534Z",
+   "status": "PASS",
+   "version": 1
+  },
   "kratosyan/casmi-c12r-snap": {
    "a4r": {
     "bytes": 2648,

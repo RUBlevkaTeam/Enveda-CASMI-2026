@@ -1,0 +1,39 @@
+{
+ "finished_utc": "2026-10-27 22:38:23",
+ "gates": {
+  "GP2_cpu": {
+   "S1": {
+    "ok": true,
+    "q_per_h": 391.9
+   },
+   "S2": {
+    "ok": true,
+    "q_per_h": 1207.3
+   },
+   "ok": true
+  },
+  "shard_sizes": {
+   "expect": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "got": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "ok": true
+  }
+ },
+ "kernel": "k4c",
+ "run_id": "b49e5fb4-68e3-431f-bf25-37fc8875d034_20261027T222534Z",
+ "slug": "casmi-c12r-probe-sim-cpu",
+ "status": "PASS"
+}

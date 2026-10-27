@@ -1,0 +1,13 @@
+{
+ "kernel": "k3",
+ "slug": "casmi-c12r-probe",
+ "ref": "kratosyan/casmi-c12r-probe",
+ "version": 1,
+ "run_id": "f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z",
+ "status": "FAIL",
+ "pushed_utc": "2026-10-27 22:24:56",
+ "finished_utc": "2026-10-27 23:02:00",
+ "device": "GPU 2xT4",
+ "session_h_approx": 0.62,
+ "note": "FAIL only on GP1(b): one GradScaler overflow skip at step 213 (scale 65536 = initial, first overflow as gn grows under warmup; same step in P2). P0/P1 parity, maxmem 4.5 GB, G1 control (A/B/D/A+B/A+B+D within 0.003), GP2, GV exact: PASS. Not released (not consumed downstream)."
+}

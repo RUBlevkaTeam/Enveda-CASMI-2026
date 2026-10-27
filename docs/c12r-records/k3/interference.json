@@ -1,0 +1,9 @@
+{
+ "P1_speed": 210.0,
+ "P1c_speed": 208.0,
+ "S1_s_per_q": 4.243,
+ "S1c_s_per_q": 3.931,
+ "joint_ok": true,
+ "slowdown_F": 0.00952380952380949,
+ "slowdown_S": -0.07353287768088623
+}
