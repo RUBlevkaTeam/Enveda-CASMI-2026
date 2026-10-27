@@ -1,0 +1,25 @@
+[{"stream_name":"stdout","time":1.049625608,"data":"C12R LIB c12r_driver 1d3dcb13c598 23447\n"}
+,{"stream_name":"stdout","time":1.049752372,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.0498292280000001,"data":"C12R LIB k0_snap 73347fbde2dc 4281\n"}
+,{"stream_name":"stdout","time":1.08967335,"data":"[c12r       0s] C12R kernel k0 (casmi-c12r-snap), run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z, draft False\n"}
+,{"stream_name":"stdout","time":22.925404733,"data":"[c12r      22s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9}\n"}
+,{"stream_name":"stdout","time":22.927898579,"data":"[c12r      22s] input A4PT kernel kratosyan/casmi-train-a4ptrain -\u003e /kaggle/input/notebooks/kratosyan/casmi-train-a4ptrain\n"}
+,{"stream_name":"stdout","time":22.927924291,"data":"[c12r      22s] input POOL dataset ahmedberatozer/casmi26-v2-pool -\u003e /kaggle/input/datasets/ahmedberatozer/casmi26-v2-pool\n"}
+,{"stream_name":"stdout","time":22.927942583,"data":"[c12r      22s] input SC dataset ahmedberatozer/casmi26-spec-cache -\u003e /kaggle/input/datasets/ahmedberatozer/casmi26-spec-cache\n"}
+,{"stream_name":"stdout","time":22.927946465,"data":"[c12r      22s] input TC dataset ahmedberatozer/casmi26-training-code -\u003e /kaggle/input/datasets/ahmedberatozer/casmi26-training-code\n"}
+,{"stream_name":"stdout","time":22.928013879,"data":"[c12r      22s] input V4B dataset ahmedberatozer/casmi26-v4b-models -\u003e /kaggle/input/datasets/ahmedberatozer/casmi26-v4b-models\n"}
+,{"stream_name":"stdout","time":25.308027363,"data":"[c12r      24s] TC: 363 files, 2422728 bytes\n"}
+,{"stream_name":"stdout","time":44.420242966,"data":"[c12r      43s] SC: 6 files, 1149821943 bytes\n"}
+,{"stream_name":"stdout","time":44.420837667,"data":"[c12r      43s] GATE tc_listing: PASS {\"expected_listing\": 363, \"n_files\": 363}\n"}
+,{"stream_name":"stdout","time":44.420857131,"data":"[c12r      43s] GATE tc_patch_originals: PASS {\"bad\": {}, \"n\": 11}\n"}
+,{"stream_name":"stdout","time":44.449112366,"data":"[c12r      43s] GATE a4r: PASS {\"bytes\": 2648, \"n_hits\": 1, \"path\": \"art/models/A4R.json\", \"ref\": \"kratosyan/casmi-train-a4ptrain\", \"sha256\": \"6451481757f8ab873198420c54206f441e502d72b9e331417b2596f25302926f\"}\n"}
+,{"stream_name":"stdout","time":77.652666388,"data":"[c12r      77s] GATE pins_pool_v4b: PASS {\"bad\": {}, \"n\": 43}\n"}
+,{"stream_name":"stdout","time":77.65688052,"data":"[c12r      77s] snapshot: 406 files, 3170456589 bytes\n"}
+,{"stream_name":"stdout","time":77.682819297,"data":"[c12r      77s] C12R k0 casmi-c12r-snap: status PASS; run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z; 412 output files; 77s\n"}
+,{"stream_name":"stderr","time":86.332172627,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":86.332211283,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":86.619351703,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":86.61938931,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":87.365280304,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":89.480933122,"data":"[NbConvertApp] Writing 457125 bytes to __results__.html\n"}
+]

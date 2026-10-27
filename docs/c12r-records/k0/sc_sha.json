@@ -1,0 +1,32 @@
+{
+ "bytes": 1149821943,
+ "files": {
+  "cache/spec_it.npy": {
+   "bytes": 532912560,
+   "sha256": "9e127f00eb9d4217403991304e69166adc9a36a5e624ce7fd1ddbf6b1417cc23"
+  },
+  "cache/spec_meta.parquet": {
+   "bytes": 54036239,
+   "sha256": "4f968592dc75b9bf2b6256dda394be42bad3cd07fd243ff0078101e066a44376"
+  },
+  "cache/spec_mz.npy": {
+   "bytes": 532912560,
+   "sha256": "482332fec3fabcc46e06ce1b23d79e633af7009b8190a3dcd0a675121b42342b"
+  },
+  "cache/spec_off.npy": {
+   "bytes": 20317000,
+   "sha256": "af2be108a532a278ec4563c023808b7fa19e40fdf4ea7dc888e980bb6f618e6c"
+  },
+  "cache/split.parquet": {
+   "bytes": 9641941,
+   "sha256": "d05a2f9f71cffd480b92581c458547f7aeb782436b07af4fbf8f696f96649656"
+  },
+  "docs/README.md": {
+   "bytes": 1643,
+   "sha256": "2c9c357bce17ec2e73a20985f8c1f925ad1a1f593664deb304880e5ada53546c"
+  }
+ },
+ "n_files": 6,
+ "ref": "ahmedberatozer/casmi26-spec-cache",
+ "root": "/kaggle/input/datasets/ahmedberatozer/casmi26-spec-cache"
+}

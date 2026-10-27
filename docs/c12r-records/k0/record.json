@@ -1,0 +1,13 @@
+{
+ "kernel": "k0",
+ "slug": "casmi-c12r-snap",
+ "ref": "kratosyan/casmi-c12r-snap",
+ "version": 1,
+ "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 21:26",
+ "finished_utc": "2026-10-27 21:27:49",
+ "session_s": 77,
+ "device": "CPU",
+ "note": "G0 (363 TC files = local copy of 23.10) checked by `prepare_kaggle_c12r.py release k0 --ahmed-code`: PASS"
+}

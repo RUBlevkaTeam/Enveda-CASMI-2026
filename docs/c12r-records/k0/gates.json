@@ -1,0 +1,32 @@
+{
+ "finished_utc": "2026-10-27 21:27:49",
+ "gates": {
+  "a4r": {
+   "bytes": 2648,
+   "n_hits": 1,
+   "ok": true,
+   "path": "art/models/A4R.json",
+   "ref": "kratosyan/casmi-train-a4ptrain",
+   "sha256": "6451481757f8ab873198420c54206f441e502d72b9e331417b2596f25302926f"
+  },
+  "pins_pool_v4b": {
+   "bad": {},
+   "n": 43,
+   "ok": true
+  },
+  "tc_listing": {
+   "expected_listing": 363,
+   "n_files": 363,
+   "ok": true
+  },
+  "tc_patch_originals": {
+   "bad": {},
+   "n": 11,
+   "ok": true
+  }
+ },
+ "kernel": "k0",
+ "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+ "slug": "casmi-c12r-snap",
+ "status": "PASS"
+}
