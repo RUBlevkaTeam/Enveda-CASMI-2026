@@ -1,0 +1,197 @@
+"""The single Kaggle waiter of a session (docs/c12r-runbook.md §5.3). Every `kaggle` call goes through one lock with
+>= 30 s between calls; 429 / Too Many Requests -> random pause 60–120 s and retry; a kernel is polled at most every
+120 s; the terminal state is only the regex KernelWorkerStatus.(COMPLETE|ERROR|CANCEL…) (never a bare "ERROR").
+
+  python scripts/kg_wait.py add-kernel kratosyan/casmi-c12r-snap --out <new dir>    # queue a kernel
+  python scripts/kg_wait.py add-submission "c20 " --out <new dir>                   # queue a submission score
+  python scripts/kg_wait.py call -- kernels push -p <folder>                        # one serialized kaggle call
+  python scripts/kg_wait.py run          # (run_in_background) poll until the queue is empty, one summary line per ref
+State (queue.json, kaggle.lock) in --state / $KG_WAIT_DIR (the session uses $S/c12r), default artifacts/kg_wait.
+
+After COMPLETE: `kernels output <ref> -p <out> --file-pattern SMALL` with up to 5 attempts until manifest.json and
+gates.json are there (errors are printed, never swallowed); after ERROR / CANCEL only the log. The access token is never
+read or printed here (the kaggle CLI reads it itself).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import fcntl
+import io
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+KAGGLE = str(ROOT / ".venv" / "bin" / "kaggle")
+STATE = Path(os.environ.get("KG_WAIT_DIR") or ROOT / "artifacts" / "kg_wait")   # queue / lock (runbook: $S/c12r)
+COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
+TERMINAL = re.compile(r"KernelWorkerStatus\.(COMPLETE|ERROR|CANCEL\w*)")
+RATE = re.compile(r"Too Many Requests|\b429 Client Error|HTTP Error 429|status[_ ]code[ :=]+429|\(429\)", re.I)
+SMALL = r"(manifest|gates|.*_summary|.*_report|zenodo_record|record|a4r_sha|g1|g1_control|meta_cmp|gv_probe|sim_plan|" \
+        r"watchdog)\.json$|.*\.(log|txt)$"
+MIN_GAP, POLL_GAP = 30.0, 120.0
+
+
+def paths(state: Path = STATE):
+    state.mkdir(parents=True, exist_ok=True)
+    return state / "queue.json", state / "kaggle.lock", state / "kaggle.last"
+
+
+def kaggle(args: list, state: Path = STATE, retries: int = 5, kaggle_bin: str = KAGGLE) -> subprocess.CompletedProcess:
+    """One kaggle CLI call under the session lock, >= MIN_GAP s after the previous one; 429 -> pause and retry."""
+    _, lock, last = paths(state)
+    for attempt in range(retries):
+        with open(lock, "w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)
+            try:
+                prev = float(last.read_text()) if last.is_file() else 0.0
+            except ValueError:
+                prev = 0.0
+            gap = time.time() - prev
+            if gap < MIN_GAP:
+                time.sleep(MIN_GAP - gap)
+            r = subprocess.run([kaggle_bin] + list(args), capture_output=True, text=True)
+            last.write_text(str(time.time()))
+            fcntl.flock(lf, fcntl.LOCK_UN)
+        if RATE.search(r.stdout + r.stderr):
+            pause = random.uniform(60, 120)
+            print(f"[kg_wait] 429 on {' '.join(args[:2])}: pause {pause:.0f}s (attempt {attempt + 1})", flush=True)
+            time.sleep(pause)
+            continue
+        return r
+    return r
+
+
+def load_queue(state: Path = STATE) -> list:
+    q, _, _ = paths(state)
+    return json.loads(q.read_text()) if q.is_file() else []
+
+
+def save_queue(items: list, state: Path = STATE) -> None:
+    q, lock, _ = paths(state)
+    tmp = q.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, indent=1))
+    tmp.replace(q)
+
+
+def add(item: dict, state: Path = STATE) -> list:
+    _, lock, _ = paths(state)
+    with open(str(lock) + ".q", "w") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        items = load_queue(state)
+        if any(i.get("ref") == item.get("ref") and i.get("prefix") == item.get("prefix") for i in items):
+            raise SystemExit(f"already queued: {item}")
+        items.append(dict(item, added=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()), last_poll=0.0))
+        save_queue(items, state)
+    return items
+
+
+def terminal_status(text: str):
+    m = TERMINAL.search(text)
+    return m.group(1) if m else None
+
+
+def fresh_dir(out: str) -> Path:
+    p = Path(out)
+    if p.exists() and any(p.iterdir()):
+        k = 2
+        while Path(f"{out}-{k}").exists():
+            k += 1
+        p = Path(f"{out}-{k}")
+    p.mkdir(parents=True)
+    return p
+
+
+def fetch_output(ref: str, status: str, out: str, state: Path = STATE) -> dict:
+    d = fresh_dir(out)
+    pat = SMALL if status == "COMPLETE" else r".*\.log$"
+    for attempt in range(5):
+        r = kaggle(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat], state)
+        if r.returncode != 0:
+            print(f"[kg_wait] output {ref} rc {r.returncode}: {(r.stderr or r.stdout)[-500:]}", flush=True)
+        have = {p.name for p in d.rglob("*") if p.is_file()}
+        if status != "COMPLETE" or {"manifest.json", "gates.json"} <= have:
+            break
+        time.sleep(60)
+    gates = next(iter(d.rglob("gates.json")), None)
+    g = json.loads(gates.read_text()).get("status") if gates else None
+    return dict(dir=str(d), files=sorted(str(p.relative_to(d)) for p in d.rglob("*") if p.is_file())[:50], gates=g)
+
+
+def submission_row(text: str, prefix: str):
+    rows = list(csv.DictReader(io.StringIO(text)))
+    hits = [r for r in rows if (r.get("description") or "").startswith(prefix)]
+    return hits[0] if hits else None
+
+
+def run(state: Path = STATE, max_hours: float = 30.0) -> None:
+    t_end = time.time() + max_hours * 3600
+    while time.time() < t_end:
+        items = load_queue(state)
+        if not items:
+            print("[kg_wait] queue empty", flush=True)
+            return
+        for it in items:
+            if time.time() - it.get("last_poll", 0.0) < POLL_GAP:
+                continue
+            done = None
+            if it["kind"] == "kernel":
+                r = kaggle(["kernels", "status", it["ref"]], state)
+                st = terminal_status(r.stdout + r.stderr)
+                if st:
+                    res = fetch_output(it["ref"], st, it["out"], state)
+                    done = f"KG_WAIT {it['ref']} {st} -> {res['dir']} (gates {res['gates']}; {len(res['files'])} files)"
+            else:
+                r = kaggle(["competitions", "submissions", it.get("competition", COMPETITION), "-v"], state)
+                row = submission_row(r.stdout, it["prefix"])
+                if row and (row.get("status") or "").lower().split(".")[-1] in ("complete", "error"):
+                    Path(it["out"]).mkdir(parents=True, exist_ok=True)
+                    (Path(it["out"]) / "submission_row.json").write_text(json.dumps(row, indent=1))
+                    done = f"KG_WAIT submission {it['prefix']!r}: {row.get('status')} public {row.get('publicScore')}"
+            _, lock, _ = paths(state)
+            with open(str(lock) + ".q", "w") as lf:
+                fcntl.flock(lf, fcntl.LOCK_EX)
+                cur = load_queue(state)
+                for c in cur:
+                    if c.get("ref") == it.get("ref") and c.get("prefix") == it.get("prefix"):
+                        c["last_poll"] = time.time()
+                if done:
+                    cur = [c for c in cur if not (c.get("ref") == it.get("ref") and c.get("prefix") == it.get("prefix"))]
+                    print(done, flush=True)
+                save_queue(cur, state)
+        time.sleep(15)
+    print("[kg_wait] max_hours reached; queue:", json.dumps(load_queue(state)), flush=True)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--state", default=str(STATE))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    k = sub.add_parser("add-kernel"); k.add_argument("ref"); k.add_argument("--out", required=True)
+    s = sub.add_parser("add-submission"); s.add_argument("prefix"); s.add_argument("--out", required=True)
+    s.add_argument("--competition", default=COMPETITION)
+    c = sub.add_parser("call"); c.add_argument("args", nargs=argparse.REMAINDER)
+    r = sub.add_parser("run"); r.add_argument("--max-hours", type=float, default=30.0)
+    a = ap.parse_args(argv)
+    st = Path(a.state)
+    if a.cmd == "add-kernel":
+        add(dict(kind="kernel", ref=a.ref, out=a.out), st)
+    elif a.cmd == "add-submission":
+        add(dict(kind="submission", prefix=a.prefix, out=a.out, competition=a.competition), st)
+    elif a.cmd == "call":
+        args = a.args[1:] if a.args[:1] == ["--"] else a.args
+        res = kaggle(args, st)
+        sys.stdout.write(res.stdout); sys.stderr.write(res.stderr)
+        raise SystemExit(res.returncode)
+    else:
+        run(st, a.max_hours)
+
+
+if __name__ == "__main__":
+    main()

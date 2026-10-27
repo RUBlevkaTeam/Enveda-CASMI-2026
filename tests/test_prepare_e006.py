@@ -5690,6 +5690,11 @@ E006_LINE = {"c11": (C11A, "e006_c11_kernel", "casmi26-e006-c11"), "c12": (C12A,
 # c19 = c18 + --e1-det: аддукт объединённого спектра E1 — первый максимум (casmi.engine пересобран в памяти в ячейке E1);
 # отличия от c18 — test_c19_diff_vs_c18
 E006_LINE["c19"] = (E006_LINE["c18"][0] + ["--e1-det"], "e006_c19_kernel", "casmi26-e006-c19")
+# c20 = c19 + A4R (c12-R шаг 0, docs/c12r-runbook.md §4): голос OURS — модель A4R из выхода нашего кернела
+# casmi-train-a4ptrain (15.10, лог есть) вместо локальной A4P; флаг --ours-sha (sha256 models/A4R.json из k0) — после k0.
+# Отличия от c19 — test_c20_diff_vs_c19
+E006_LINE["c20"] = (E006_LINE["c19"][0] + ["--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain"],
+                    "e006_c20_kernel", "casmi26-e006-c20")
 
 
 @needs_src
@@ -6853,6 +6858,46 @@ def test_c19_diff_vs_c18():
         bad["cells"][i_pre]["source"] = (f"_SRC = {lit!r}\n" + sb[i_pre]).splitlines(keepends=True)
         with pytest.raises(ValueError, match="строковые литералы"):
             pk.check_e1_det(bad)
+
+
+def test_c20_diff_vs_c19():
+    """c20 против c19 (c12-R шаг 0): ячеек столько же; отличаются только ячейка 0 (заметки: A4P -> A4R и «the output of
+    our training notebook casmi-train-a4ptrain» в кредитах), ячейка OURS (MODEL = 'A4R' в OURS_SRC и блок
+    OURS_KERNEL_LINK перед OURS_KERNEL_AT) и ячейка отчёта финала (строка «A4R gap vote»); датасеты те же, кернелы —
+    casmi-train-a4ptrain первым плюс кернелы c19; проверки сборки (E1-DET, AHMED-SHA, own ICE / GL) проходят."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    c19, c20 = E006_LINE["c19"][0], E006_LINE["c20"][0]
+    assert c20 == c19 + ["--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain"]
+    (a, ma), (b, mb) = _build(c19), _build(c20)
+    sa, sb = _srcs(a), _srcs(b)
+    assert len(sa) == len(sb) and [c["cell_type"] for c in a["cells"]] == [c["cell_type"] for c in b["cells"]]
+    diff = [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y]
+    i_ours = next(i for i, s in enumerate(sa) if pk.OURS_KERNEL_AT in s)
+    i_rep = next(i for i, s in enumerate(sa) if i not in (0, i_ours) and "A4P gap vote" in s)
+    assert diff == sorted([0, i_ours, i_rep])
+    # ячейка OURS: модель и подключение выхода кернела обучения (только папка models/ с A4R.json)
+    link = pk.OURS_KERNEL_LINK.format(kernel="casmi-train-a4ptrain", model="A4R", model_json="A4R.json")
+    m_old, m_new = "MODEL = \\'A4P\\'", "MODEL = \\'A4R\\'"
+    assert sa[i_ours].count(m_old) == 1 and sb[i_ours].count(m_new) == 1 and sb[i_ours].count(link) == 1
+    assert sb[i_ours] == sa[i_ours].replace(m_old, m_new).replace(pk.OURS_KERNEL_AT, link + pk.OURS_KERNEL_AT, 1)
+    # заметки и кредиты: только имя модели и вход casmi-train-a4ptrain
+    extra = ", and the output of our training notebook casmi-train-a4ptrain"
+    assert "A4R" not in sa[0] and sb[0].count(extra) == 1
+    assert sb[0].replace(extra, "").replace("A4R", "A4P") == sa[0]
+    assert sb[i_rep] == sa[i_rep].replace("A4P gap vote", "A4R gap vote") and sa[i_rep].count("A4P gap vote") == 1
+    # метаданные: датасеты те же; кернел обучения — первым (сборщик ставит --ours-kernel первым)
+    assert mb["dataset_sources"] == ma["dataset_sources"]
+    assert mb["kernel_sources"] == ["kratosyan/casmi-train-a4ptrain"] + ma["kernel_sources"]
+    assert {k: v for k, v in mb.items() if k != "kernel_sources"} == {k: v for k, v in ma.items() if k != "kernel_sources"}
+    assert b["cells"][i_ours]["outputs"] == []
+    pk.check_e1_det(b)
+    pk.check_pin_ahmed_sha(b, mb)
+    pk.check_own_ice(b, mb)
+    pk.check_own_gl(b)
+    args = _args(c20)
+    assert (args.ours_model, args.ours_kernel, args.e1_det, args.pin_ahmed_sha) == ("A4R", "casmi-train-a4ptrain", True,
+                                                                                    True)
 
 
 def test_e1_det_args():
