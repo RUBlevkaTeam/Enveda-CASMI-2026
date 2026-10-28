@@ -1,0 +1,14 @@
+{
+ "date": "2026-10-28",
+ "decision": "user 28.10: GP1(\u0431) amended to <=3 GradScaler skips per 1000 steps, none adjacent",
+ "k3_run_id": "f07a9c62-b94f-40fd-ba6f-371f3561ae1a_20261027T222500Z",
+ "nonfinite_P1": [
+  213
+ ],
+ "nonfinite_P0": [],
+ "GP1_b_old_ok": false,
+ "GP1_b_amended_ok": true,
+ "other_GP1_failed": [],
+ "GP1_amended": true,
+ "GP2": true
+}

@@ -154,8 +154,9 @@ def main(cfg: dict, run: D.Run) -> str:
     run.gate("GP1_a1_P1", a1["ok"], **{k: v for k, v in a1.items() if k != "ok"})
     nf = F["P1"]["parsed"]["nonfinite"]
     fin = all(trainlog.finite_losses(F[k]["parsed"]) for k in ("P0", "P1"))
-    run.gate("GP1_b_finite", fin and len(nf) <= 10 and not [s for s in nf if s >= 100], nonfinite_P1=nf,
-             nonfinite_P0=F["P0"]["parsed"]["nonfinite"])
+    # amended 28.10 (user): <= 3 skips per 1000 steps, none adjacent (was: <= 10 and none after step 100)
+    run.gate("GP1_b_finite", fin and trainlog.skips_ok(nf), nonfinite_P1=nf,
+             nonfinite_P0=F["P0"]["parsed"]["nonfinite"], rule="<=3 per 1000 steps, none adjacent")
     mm = (F["P1"]["summary"] or {}).get("maxmem_gb")
     run.gate("GP1_c_maxmem", mm is not None and mm <= 9.0, maxmem_gb=mm)
     g1r = D.read_json(os.path.join(D.OUT, "g1_control.json")) if os.path.isfile(os.path.join(D.OUT, "g1_control.json")) else None

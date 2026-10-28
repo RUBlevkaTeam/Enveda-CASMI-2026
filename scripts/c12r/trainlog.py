@@ -64,6 +64,15 @@ def finite_losses(p: dict) -> bool:
     return all(math.isfinite(s[k]) for s in p["steps"] for k in ("bce", "ctr", "el"))
 
 
+def skips_ok(steps, window: int = 1000, max_per_window: int = 3) -> bool:
+    """GP1(б), amended 28.10 by the user: GradScaler skips are allowed (the first overflow comes as gn grows on warmup,
+    k3 v1: one at step 213), but at most `max_per_window` in any `window` consecutive steps and never on adjacent steps."""
+    s = sorted(steps)
+    if any(b - a <= 1 for a, b in zip(s, s[1:])):
+        return False
+    return all(sum(1 for y in s[i:] if y < x + window) <= max_per_window for i, x in enumerate(s))
+
+
 def p0_parity(ours: dict, ref: dict, neg_stats, tol=(0.01, 0.03, 0.03)) -> dict:
     """GP1(a): header lines 1–5 verbatim; neg_stats exact for 43 drawn batches (else sum in 8064·[40, 44], [1] == 0);
     steps 10–40 within |Δbce| ≤ 0.01, |Δctr| ≤ 0.03, |Δel| ≤ 0.03 when there were no skipped steps (else report)."""
