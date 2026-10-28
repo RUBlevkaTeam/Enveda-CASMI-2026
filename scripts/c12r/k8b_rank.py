@@ -3,8 +3,9 @@
   1. sim1x rows / meta of the 6 shards (pinned k6 outputs; no contexts: evalfe and train_v4_ranker read only rows and
      features), G2 sum;
   2. feats_OD = model_views from k7 (out/feats_Dp, D' view) + the other families of feats_O (k8a: rebuilt families from
-     out/feats_O, the rest from out/feats_A per feats_O_links.json); same npz files and ug vectors as feats_A, model_views
-     feature names = feats_A's (view /tmp/c12r/fv_OD);
+     out/feats_O, the rest from out/feats_A per feats_O_links.json; k8a saves each feature set as one pack per family,
+     unpacked here into /tmp/c12r/k8a/feats_{A,O}, featlib.unpack_feats); same npz files and ug vectors as feats_A,
+     model_views feature names = feats_A's (view /tmp/c12r/fv_OD);
   3. v4b_OD = evalfe --bag 3 --threads 4 with the v4b list on feats_OD (base OOF cache copied from k8a: same groups ->
      same base); paired v4b_OD − v4b_O (k8a's _rr.parquet) >= −0.003;
   4. R1 = train_v4_ranker on feats_OD (README §2.3 step 4, --threads 4) -> out/ranker_R1.pkl (+ .json); expected
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import glob
 import os
+import shutil
 import sys
 
 import c12r_driver as D
@@ -35,9 +37,12 @@ def main(cfg: dict, run: D.Run) -> str:
     run.gate("G2_sum", g2["ok"], **{k: v["got"] for k, v in g2["checks"].items()})
     rep.update(assembly=asm, g2=g2)
     a8 = os.path.join(roots["K8A"], "out")
-    feats_A, feats_O = os.path.join(a8, "feats_A"), os.path.join(a8, "feats_O")
     links = D.read_json(os.path.join(a8, "feats_O_links.json"))
     built = list(links["built"])
+    feats_A, feats_O = F.tmp(os.path.join("k8a", "feats_A")), F.tmp(os.path.join("k8a", "feats_O"))
+    shutil.rmtree(os.path.dirname(feats_A), ignore_errors=True)
+    rep["unpacked"] = dict(feats_A=F.unpack_feats(os.path.join(a8, "feats_A"), feats_A, F.FAMS_BUILD),
+                           feats_O=F.unpack_feats(os.path.join(a8, "feats_O"), feats_O, built))
     dp = os.path.join(roots["K7"], "out", "feats_Dp", "model_views")
     n_ctx = sum(int(v["report_ctx"] or 0) for v in asm["shards"].values())
     src_O = {f: os.path.join(feats_O if f in built else feats_A, f) for f in F.FAMS_BUILD}

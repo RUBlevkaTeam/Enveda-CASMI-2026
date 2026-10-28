@@ -8,12 +8,17 @@ here (build_feats.py, evalfe.py, train_v4_ranker.py, res_derivation.py, ctxlib s
   views            symlink directories (res of one side, feature sets assembled from several kernels)
   steps            build_feats (FE_SIM / FE_CTX / FE_FEATS, threads of build_sim1x_loop.sh:4), evalfe (--bag 3 --threads 4,
                    FE_EVAL), train_v4_ranker (README §2.3 step 4 with --threads 4 and an absolute --out)
+  packs            a feature set is built in /tmp/c12r and saved as ONE file per family, out/<set>/<family>.c12rpack (an
+                   uncompressed zip of its npz files, one per ctx file): 138 ctx files x 8 families would be > 1 100
+                   output files, above the number of output files Kaggle is known to keep per notebook version (500);
+                   k8b (and a resumed k8a) unpack them into /tmp/c12r (review 28.10)
 """
 from __future__ import annotations
 
 import glob
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -35,6 +40,10 @@ META_SNIPPET = ("import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import c
 SELF_TEST = ("import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; from fams import derivation; "
              "print('C12R SELF_TEST', derivation.self_test(), flush=True)")
 CTX_RX = re.compile(r"^out/sim1x/ctx/ctx_s(\d+)_c(\d{3})\.pkl$")
+PACK_EXT = ".c12rpack"                      # not an archive extension: a mounted kernel output is never unpacked by Kaggle
+RX_FEAT_NPZ = re.compile(r"^ctx_s\d+_c\d{3}\.npz$")      # build_feats.py:33, :55 — {OUT}/{family}/{ctx basename}.npz
+RX_FAMILY = re.compile(r"^[a-z][a-z0-9_]*$")
+PACK_TIME = (1980, 1, 1, 0, 0, 0)           # fixed member timestamps: the same npz files give the same pack bytes
 
 
 def tmp(name: str) -> str:
@@ -297,6 +306,92 @@ def res_equal(ours: str, ref: str) -> dict:
                         continue
             diff.append(f"{rel}: differs")
     return dict(n=len(a), diff=diff, equal=not diff and bool(a))
+
+
+def resume_upstream(run: D.Run, prev_root: str) -> dict:
+    """A resumed kernel (k7 / k8a --resume-from) reuses products of the kernel it mounts only if that one ran on the same
+    upstream outputs: run_id of every kernel input of ours (except the previous kernel itself) = the run_id in the
+    previous manifest. -> {input: run_id}; a difference -> C12RFail ("RESUME FAIL")."""
+    prev = (D.read_json(os.path.join(prev_root, "out", "manifest.json")).get("upstream") or {})
+    ours = {n: v.get("run_id") for n, v in run.manifest["upstream"].items() if not n.endswith("PREV")}
+    diff = {n: dict(prev=(prev.get(n) or {}).get("run_id"), ours=r) for n, r in sorted(ours.items())
+            if (prev.get(n) or {}).get("run_id") != r}
+    if diff or not ours:
+        raise D.C12RFail(f"RESUME FAIL: the previous kernel ran on other upstream outputs: {diff}")
+    return ours
+
+
+def npz_ok(path: str) -> bool:
+    """A build_feats npz written to the end (a kill mid-np.savez leaves a cut zip): ug / n / F / names readable without
+    pickle, len(ug) = len(n), sum(n) = rows of F (2-d)."""
+    import numpy as np
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            ug, n, Fm = z["ug"], z["n"], z["F"]
+            z["names"]
+            return bool(len(ug) == len(n) and Fm.ndim == 2 and int(n.sum()) == Fm.shape[0])
+    except Exception:                                         # noqa: BLE001 (any unreadable file is just left out)
+        return False
+
+
+def pack_feats(feats: str, dst_dir: str, fams) -> dict:
+    """Feature set feats/<family>/ctx_s<k>_c<NNN>.npz -> dst_dir/<family>.c12rpack, one file per family: a zip of the npz
+    files, stored (no compression), fixed member timestamps; only complete npz files (npz_ok: a file cut by a timeout is
+    left out and rebuilt by a resumed run, build_feats.py:34 skips the others). Written as .part, then renamed.
+    -> {family: {file, members, skipped, bytes, sha256}}"""
+    import zipfile
+    os.makedirs(dst_dir, exist_ok=True)
+    rep = {}
+    for fam in fams:
+        files = fam_files(feats, fam)
+        good = [f for f in files if RX_FEAT_NPZ.match(os.path.basename(f)) and npz_ok(f)]
+        dst = os.path.join(dst_dir, fam + PACK_EXT)
+        part = dst + ".part"
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+            for f in good:
+                info = zipfile.ZipInfo(os.path.basename(f), date_time=PACK_TIME)
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o644 << 16
+                info.file_size = os.path.getsize(f)
+                with open(f, "rb") as fi, z.open(info, "w") as fo:
+                    shutil.copyfileobj(fi, fo, 1 << 22)
+        os.replace(part, dst)
+        skipped = sorted(os.path.basename(f) for f in files if f not in good)
+        rep[fam] = dict(file=os.path.relpath(dst, D.OUT) if dst.startswith(D.OUT) else dst, members=len(good),
+                        skipped=skipped[:20], n_skipped=len(skipped), bytes=os.path.getsize(dst),
+                        sha256=D.sha256_file(dst))
+    return rep
+
+
+def unpack_feats(pack_dir: str, dst: str, fams=None) -> dict:
+    """<pack_dir>/<family>.c12rpack -> dst/<family>/<member> (fams: only these families). Members must be plain
+    ctx_s<k>_c<NNN>.npz names, stored, without duplicates; the zip CRC of each member is checked while it is read.
+    -> {family: number of npz files}. A bad pack -> C12RFail ("PACK FAIL")."""
+    import zipfile
+    rep = {}
+    for p in sorted(glob.glob(os.path.join(pack_dir, "*" + PACK_EXT))):
+        fam = os.path.basename(p)[:-len(PACK_EXT)]
+        if fams is not None and fam not in fams:
+            continue
+        if not RX_FAMILY.match(fam):
+            raise D.C12RFail(f"PACK FAIL {p}: family name {fam!r}")
+        out = os.path.join(dst, fam)
+        os.makedirs(out, exist_ok=True)
+        try:
+            with zipfile.ZipFile(p) as z:
+                infos = z.infolist()
+                names = [i.filename for i in infos]
+                bad = [n for i, n in zip(infos, names) if i.is_dir() or not RX_FEAT_NPZ.match(n)
+                       or i.compress_type != zipfile.ZIP_STORED]
+                if bad or len(set(names)) != len(names):
+                    raise D.C12RFail(f"PACK FAIL {p}: members {bad[:5]} (duplicates {len(names) - len(set(names))})")
+                for i in infos:
+                    with z.open(i) as fi, open(os.path.join(out, i.filename), "wb") as fo:
+                        shutil.copyfileobj(fi, fo, 1 << 22)
+        except zipfile.BadZipFile as e:
+            raise D.C12RFail(f"PACK FAIL {p}: {e}") from e
+        rep[fam] = len(infos)
+    return rep
 
 
 def write(name: str, obj) -> str:

@@ -9,7 +9,10 @@
 State (queue.json, kaggle.lock) in --state / $KG_WAIT_DIR (the session uses $S/c12r), default artifacts/kg_wait.
 
 After COMPLETE: `kernels output <ref> -p <out> --file-pattern SMALL` with up to 5 attempts until manifest.json and
-gates.json are there (errors are printed, never swallowed); after ERROR / CANCEL only the log. The access token is never
+gates.json are there (errors are printed, never swallowed); after ERROR / CANCEL only the log. The listing is paged
+(page size 20): CLI 2.2.4 follows next_page_token itself when no --page-token is given (kaggle_api_extended.py
+kernels_output: `while token and page_token is None`); should a CLI print "Next page token: …" instead, the token is
+followed here (output_pages), so manifest / gates are found however long the listing is. The access token is never
 read or printed here (the kaggle CLI reads it itself).
 """
 from __future__ import annotations
@@ -45,6 +48,8 @@ SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|MANIFEST|gates|[^/]*_summary|[
          r"|^(?:out/)?eval/[^/]+\.json$"
          r"|^(?!(?:out/)?(?:snap|res|v4b_own/res)/)(?:.*/)?[^/]+\.(?:log|txt)$")
 MIN_GAP, POLL_GAP = 30.0, 120.0
+NEXT_PAGE = re.compile(r"Next page token: (\S+)")
+MAX_PAGES = 100
 
 
 def paths(state: Path = STATE):
@@ -123,9 +128,7 @@ def fetch_output(ref: str, status: str, out: str, state: Path = STATE, pattern: 
     d = fresh_dir(out)
     pat = (pattern or SMALL) if status == "COMPLETE" else r".*\.log$"
     for attempt in range(5):
-        r = kaggle(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat], state)
-        if r.returncode != 0:
-            print(f"[kg_wait] output {ref} rc {r.returncode}: {(r.stderr or r.stdout)[-500:]}", flush=True)
+        output_pages(ref, d, pat, state)
         have = {p.name for p in d.rglob("*") if p.is_file()}
         if status != "COMPLETE" or set(require) <= have:
             break
@@ -133,6 +136,25 @@ def fetch_output(ref: str, status: str, out: str, state: Path = STATE, pattern: 
     gates = next(iter(d.rglob("gates.json")), None)
     g = json.loads(gates.read_text()).get("status") if gates else None
     return dict(dir=str(d), files=sorted(str(p.relative_to(d)) for p in d.rglob("*") if p.is_file())[:50], gates=g)
+
+
+def output_pages(ref: str, d: Path, pat: str, state: Path = STATE, call=None) -> int:
+    """`kernels output` of every page: one call (CLI 2.2.4 pages by itself), then — only if the CLI printed a next page
+    token — one call per further page with --page-token (bounded). -> number of calls."""
+    call = call or kaggle
+    tok, n = None, 0
+    while n < MAX_PAGES:
+        r = call(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat]
+                 + (["--page-token", tok] if tok else []), state)
+        n += 1
+        if r.returncode != 0:
+            print(f"[kg_wait] output {ref} rc {r.returncode}: {(r.stderr or r.stdout)[-500:]}", flush=True)
+            break
+        m = NEXT_PAGE.search(r.stdout or "")
+        if not m or m.group(1) == tok:
+            break
+        tok = m.group(1)
+    return n
 
 
 def submission_row(text: str, prefix: str):

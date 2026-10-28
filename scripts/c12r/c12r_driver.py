@@ -34,6 +34,11 @@ RDKIT_VERSION = "2026.03.3"
 # Kaggle stops a session at 12 h and then keeps no gates.json / manifest.json: every step timeout is capped so that the
 # last step ends by BUDGET_S after the start (the remaining ~18 min cover copies, hashing and the output upload).
 BUDGET_S = float(os.environ.get("C12R_BUDGET_S", 11.7 * 3600))
+# Kaggle has kept at most ~500 output files per notebook version (never tested above 412 here, k0): a kernel that writes
+# many small files packs them (featlib.pack_feats); finish() notes any output above this count (review 28.10)
+OUT_FILES_WARN = 450
+CPU_FLAGS = ("avx", "avx2", "fma", "avx512f", "avx512dq", "avx512bw", "avx512vl", "avx512_vnni", "avx512_bf16",
+             "amx_tile", "amx_bf16")
 
 
 def log(*a):
@@ -167,7 +172,23 @@ def versions() -> dict:
         v["mem_total_gb"] = round(int(mi["MemTotal"].split()[0]) / 1e6, 1)
     except Exception:                                        # noqa: BLE001
         pass
+    v.update(cpu_info())
     return v
+
+
+def cpu_info() -> dict:
+    """CPU model and its vector-ISA flags (/proc/cpuinfo): float results of CPU kernels (oneDNN / MKL GEMM, ATen
+    reductions) depend on the ISA picked at run time (AVX2 / AVX-512), so a CPU product is recorded with its host type
+    (k6 / k7, GV2_D of k7; review 28.10)."""
+    try:
+        with open("/proc/cpuinfo") as f:
+            first = f.read().split("\n\n")[0]
+        kv = dict((k.strip(), v.strip()) for k, _, v in (ln.partition(":") for ln in first.splitlines()) if k.strip())
+        flags = set(kv.get("flags", "").split())
+        return dict(cpu_model=kv.get("model name"), cpu_vendor=kv.get("vendor_id"),
+                    cpu_flags=[f for f in CPU_FLAGS if f in flags])
+    except Exception as e:                                   # noqa: BLE001
+        return dict(cpu_model=f"n/a ({type(e).__name__})")
 
 
 def find_root(kind: str, ref: str) -> str:
@@ -465,6 +486,8 @@ def finish(run: Run, status: str) -> None:
     for rel, v in hash_tree(OUT, follow_links=False).items():
         if rel != "manifest.json":
             files[os.path.join("out", rel)] = v
+    if len(files) + 1 > OUT_FILES_WARN:
+        run.note(f"OUTPUT FILES {len(files) + 1} > {OUT_FILES_WARN}: Kaggle may not keep them all (pack them)")
     run.manifest.update(status=status, files=files, seconds=round(time.time() - T0, 1),
                         finished_utc=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()))
     write_json(os.path.join(OUT, "manifest.json"), run.manifest)

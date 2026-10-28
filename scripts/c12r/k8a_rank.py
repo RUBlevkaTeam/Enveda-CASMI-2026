@@ -6,17 +6,23 @@
      class3_v2/prior_tables.pkl -> the k2r tables; res_derivation.py (parity of the prior port on the sim1x contexts,
      'mismatches 0', writes parity_fixture.pkl) and derivation.self_test() == 0; the fixture goes to out/res_O (k9);
   3. feats_A: res -> ahmed's (K0), build_feats --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3
-     (build_sim1x_loop.sh:5–6, :11) -> out/feats_A; 'N ctx files' = all;
+     (build_sim1x_loop.sh:5–6, :11) -> /tmp/c12r/feats_A, packs out/feats_A/*.c12rpack; 'N ctx files' = all;
   4. feats_O: res -> ours; only the families whose resources were rebuilt differently (derivation, fragnet; frag2 /
-     analog_struct only if their k2r files differ from ahmed's) -> out/feats_O; the rest is taken from feats_A
-     (out/feats_O_links.json; view /tmp/c12r/fv_O);
+     analog_struct only if their k2r files differ from ahmed's) -> /tmp/c12r/feats_O, packs out/feats_O; the rest is
+     taken from feats_A (out/feats_O_links.json; view /tmp/c12r/fv_O);
   5. R0 = train_v4_ranker on feats_A (README §2.3 step 4, --threads 4, absolute --out) -> out/ranker_R0.pkl; expected
      'groups 11086 of 15701 … features 160';
   6. G4: ranker_v4b.pkl (K0) vs R0 on the same feats_A rows (g4.py): |dMRR| <= 0.003, top-1 agreement >= 95%;
   7. G3: evalfe --bag 3 --threads 4: v1_all4_b3, v1_all5_b3 (eval_sim1x.sh:9–12) vs ahmed's v1fe_sim1x/eval (base 0.9051,
      new 0.9157 / 0.9171, ±0.003), v4b_A (feats_A) and v4b_O (feats_O view) with the v4b list (after_sim1x_d2.sh:15);
      paired v4b_O − v4b_A >= −0.003 (evalfe _rr.parquet by group).
-Outputs kept for k8b / k9: feats_A, feats_O (+ links json), eval/ (base OOF cache, *_rr.parquet), ranker_R0, res_O fixture.
+Outputs kept for k8b / k9: feats_A, feats_O as packs out/feats_{A,O}/<family>.c12rpack (one file per family,
+featlib.pack_feats; the sets are built in /tmp/c12r/feats_{A,O}: 138 ctx files x 8 families as single npz files would be
+> 1 100 output files), feats_O_links.json, eval/ (base OOF cache, *_rr.parquet), ranker_R0, res_O fixture. The packs are
+written right after each build, also when a later step fails.
+Resume (review 28.10): `build k8a --resume-from <k8a slug>` mounts a FAIL / ERROR / PARTIAL k8a (K8APREV, pinned by
+`release k8a --resume-input`); if it ran on the same upstream outputs (featlib.resume_upstream), its packs are unpacked
+into /tmp/c12r/feats_{A,O} before the builds, and build_feats skips the npz files that exist (build_feats.py:34).
 """
 from __future__ import annotations
 
@@ -73,8 +79,12 @@ def main(cfg: dict, run: D.Run) -> str:
     if not (run.gates["assembly"]["ok"] and run.gates["G2_sum"]["ok"]):
         F.write("k8a_report.json", rep)
         return "FAIL"
+    if "K8APREV" in roots:                                     # resume: same upstream outputs, else RESUME FAIL
+        rep["resume"] = dict(source=cfg["inputs"]["K8APREV"]["ref"], upstream=F.resume_upstream(run, roots["K8APREV"]))
     P = F.sim_paths()
-    feats_A, feats_O = os.path.join(D.OUT, "feats_A"), os.path.join(D.OUT, "feats_O")
+    feats_A, feats_O = F.tmp("feats_A"), F.tmp("feats_O")      # built in /tmp; out/ gets one pack per family
+    for d in (feats_A, feats_O):
+        shutil.rmtree(d, ignore_errors=True)
     ctx_files = sorted(os.path.join(P["ctx"], f) for f in os.listdir(P["ctx"]))
     rep["mtime"] = F.wait_old(ctx_files)
     mc = D.run_step(run, "meta_all", [py, "-c", F.META_SNIPPET], env=F.fe_env(feats_A),
@@ -112,11 +122,19 @@ def main(cfg: dict, run: D.Run) -> str:
     F.write("gr_d.json", grd)
     rep["GR_d"] = grd
     # 3. feats_A (ahmed's res)
+    if "K8APREV" in roots:                                     # npz of the previous run: build_feats skips them
+        prev = os.path.join(roots["K8APREV"], "out")
+        rep["resume"]["unpacked"] = dict(feats_A=F.unpack_feats(os.path.join(prev, "feats_A"), feats_A, F.FAMS_BUILD),
+                                         feats_O=F.unpack_feats(os.path.join(prev, "feats_O"), feats_O, F.FAMS_BUILD))
+        run.note(f"resume from {rep['resume']['source']}: unpacked {rep['resume']['unpacked']}")
     set_res(run, k0res, "ahmed (K0 V4B res)")
     sampler.reset()
     ba = F.build_feats(run, "feats_A", F.FAMS_BUILD, feats_A, n_ctx, T["feats_A"])
     ba["sampler"] = sampler.snapshot()
-    run.gate("feats_A", ba["ok"], **{k: ba.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")})
+    ba["packs"] = F.pack_feats(feats_A, os.path.join(D.OUT, "feats_A"), F.FAMS_BUILD)
+    run.gate("feats_A", ba["ok"] and all(v["members"] == n_ctx for v in ba["packs"].values()),
+             **{k: ba.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")},
+             packed={f: v["members"] for f, v in ba["packs"].items()})
     rep["feats_A"] = ba
     # 4. feats_O: rebuilt families on our res, the rest from feats_A
     eq = {fam: F.res_equal(os.path.join(roots["K2R"], "out", "res", fam), os.path.join(k0res, fam))
@@ -126,10 +144,13 @@ def main(cfg: dict, run: D.Run) -> str:
     sampler.reset()
     bo = F.build_feats(run, "feats_O", fams_O, feats_O, n_ctx, T["feats_O"])
     bo["sampler"] = sampler.snapshot()
+    bo["packs"] = F.pack_feats(feats_O, os.path.join(D.OUT, "feats_O"), fams_O)
     links = dict(built=fams_O, from_feats_A=[f for f in F.FAMS_BUILD if f not in fams_O],
                  res_equal={k: dict(equal=v["equal"], diff=v["diff"][:10]) for k, v in eq.items()})
     F.write("feats_O_links.json", links)
-    run.gate("feats_O", bo["ok"], built=fams_O, **{k: bo.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")})
+    run.gate("feats_O", bo["ok"] and all(v["members"] == n_ctx for v in bo["packs"].values()), built=fams_O,
+             **{k: bo.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")},
+             packed={f: v["members"] for f, v in bo["packs"].items()})
     rep["feats_O"] = dict(bo, links=links)
     fv_O = F.view(run, FV_O, {f: os.path.join(feats_O if f in fams_O else feats_A, f) for f in F.FAMS_BUILD})
     if not (run.gates["feats_A"]["ok"] and run.gates["feats_O"]["ok"]):

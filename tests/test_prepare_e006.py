@@ -6950,6 +6950,7 @@ def test_c21_diff_vs_c19(tmp_path, monkeypatch):
     assert sb[0] == sa[0].replace(pk.E1DET_NOTE, pk.E1DET_NOTE + "; " + note, 1).replace(*pk.v4b_own_attr("kratosyan"))
     assert '"Weights of pre-trained DreaMS models" (Bushuiev, Roman), Zenodo record 10997887' in sb[0]
     assert "fine-tuned (modified) by kratosyan, 2026" in sb[0] and "kratosyan/casmi-c12r-v4b" in sb[0]
+    assert "CPU fp32 logits in the simulation and\n  the D' view on CPU" in sb[0]          # P-CPU of k6 / k7 (as NOTICE)
     # литерал пинов = c19 без двух файлов V4B; сторож — до вызова AHMED-SHA
     pa, pb = _assign_literal(sa[i_set], "AHMED_SHA_PINS"), _assign_literal(sb[i_set], "AHMED_SHA_PINS")
     assert pb == {k: {r: v for r, v in f.items() if not (k == pk.V4B_OWN_DS and r in pk.V4B_OWN_UNREAD)}
@@ -7077,36 +7078,99 @@ def test_v4b_own_guard_fake_open(tmp_path, capsys):
     assert len(ns["V4B_OWN_VIOLATIONS"]) == 4
 
 
+V4B_OWN_LOADERS = ("open", "io.open", "os.open", "read_bytes", "numpy.load", "torch.load", "pickle.load", "joblib.load")
+
+
 def test_v4b_own_guard_real_audit_hook(tmp_path):
-    """Сторож в отдельном процессе (аудит-хук не снимается): open / io.open / os.open / Path.read_bytes / numpy.load на
-    fe_D.pt и ranker_v4b.pkl падают, соседние файлы читаются; os.walk и os.path.getsize (AHMED-SHA) их не открывают."""
+    """Сторож в отдельном процессе (аудит-хук не снимается): open / io.open / os.open / Path.read_bytes, numpy.load,
+    torch.load(weights_only=True), pickle.load и joblib.load на fe_D.pt и ranker_v4b.pkl падают с PermissionError
+    сторожа, соседний файл открывается (его разбор падает по-своему: это не чекпойнт); os.walk и os.path.getsize
+    (AHMED-SHA) их не открывают. Импорты numpy / torch / joblib после взведения сторожа не задеты."""
     ds = tmp_path / "casmi26-v4b-models"
     ds.mkdir()
     for n in ("fe_D.pt", "ranker_v4b.pkl", "fe_A.pt"):
         (ds / n).write_bytes(b"x" * 8)
     run = ("import io, os, sys, pathlib\n" + pk.v4b_own_guard("kratosyan") + r"""
+import pickle
+import joblib, numpy, torch
 d = sys.argv[1]
 res = {}
 for name, fn in (('open', lambda p: open(p, 'rb').read()), ('io.open', lambda p: io.open(p, 'rb').read()),
                  ('os.open', lambda p: os.close(os.open(p, os.O_RDONLY))),
-                 ('read_bytes', lambda p: pathlib.Path(p).read_bytes())):
+                 ('read_bytes', lambda p: pathlib.Path(p).read_bytes()),
+                 ('numpy.load', lambda p: numpy.load(p, allow_pickle=False)),
+                 ('torch.load', lambda p: torch.load(p, weights_only=True)),
+                 ('pickle.load', lambda p: pickle.load(open(p, 'rb'))), ('joblib.load', lambda p: joblib.load(p))):
     for f in ('fe_D.pt', 'ranker_v4b.pkl', 'fe_A.pt'):
         try:
             fn(os.path.join(d, f)); res[f'{name}:{f}'] = 'ok'
-        except PermissionError:
-            res[f'{name}:{f}'] = 'blocked'
+        except PermissionError as e:
+            res[f'{name}:{f}'] = 'blocked' if 'V4B-OWN GUARD' in str(e) else 'perm'
+        except Exception:
+            res[f'{name}:{f}'] = 'opened'
 walked = sorted(f for _, _, fs in os.walk(d) for f in fs)
 sizes = {f: os.path.getsize(os.path.join(d, f)) for f in walked}
 print('RESULT', res, walked, sizes, len(V4B_OWN_VIOLATIONS))
 """)
-    r = subprocess.run([sys.executable, "-c", run, str(ds)], capture_output=True, text=True, timeout=120)
+    r = subprocess.run([sys.executable, "-c", run, str(ds)], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "V4B-OWN GUARD armed" in r.stdout
     out = next(ln for ln in r.stdout.splitlines() if ln.startswith("RESULT "))
     res = ast.literal_eval(out[7:out.index("} [") + 1])
-    for name in ("open", "io.open", "os.open", "read_bytes"):
-        assert res[f"{name}:fe_D.pt"] == res[f"{name}:ranker_v4b.pkl"] == "blocked" and res[f"{name}:fe_A.pt"] == "ok"
-    assert "['fe_A.pt', 'fe_D.pt', 'ranker_v4b.pkl']" in out and out.rstrip().endswith(" 8")
+    for name in V4B_OWN_LOADERS:
+        assert res[f"{name}:fe_D.pt"] == res[f"{name}:ranker_v4b.pkl"] == "blocked", (name, res)
+        assert res[f"{name}:fe_A.pt"] in ("ok", "opened"), (name, res)
+    assert {res[f"{n}:fe_A.pt"] for n in ("open", "io.open", "os.open", "read_bytes")} == {"ok"}
+    assert "['fe_A.pt', 'fe_D.pt', 'ranker_v4b.pkl']" in out
+    assert out.rstrip().endswith(f" {2 * len(V4B_OWN_LOADERS)}")              # every blocked open is recorded
+
+
+def _guarded_pin_block(rel, inp, v4b_own: bool) -> subprocess.CompletedProcess:
+    """Сторож V4B-OWN + блок AHMED-SHA (как в ячейке настройки c21) в отдельном процессе на фальшивом дереве входов."""
+    src = pk.ahmed_sha_block(rel, v4b_own=v4b_own)
+    assert src.count("AHMED_SHA_INPUT = '/kaggle/input'\n") == 1
+    src = src.replace("AHMED_SHA_INPUT = '/kaggle/input'\n", f"AHMED_SHA_INPUT = {str(inp)!r}\n")
+    run = ("import glob, hashlib, os, sys, time\n"
+           "def sha256(path, n=1 << 10):\n    h = hashlib.sha256()\n    with open(path, 'rb') as f:\n"
+           "        for b in iter(lambda: f.read(n), b''):\n            h.update(b)\n    return h.hexdigest()\n"
+           + pk.v4b_own_guard("kratosyan") + src + "print('VIOL', V4B_OWN_VIOLATIONS, flush=True)\n")
+    return subprocess.run([sys.executable, "-c", run], capture_output=True, text=True, timeout=120)
+
+
+@pytest.mark.parametrize("layout", ["datasets", "flat", "owner", "nested"])
+def test_v4b_own_pin_block_with_guard(tmp_path, layout):
+    """--v4b-own на дереве, где в casmi26-v4b-models ЕСТЬ fe_D.pt и ranker_v4b.pkl (как на Kaggle): сторож взведён, блок
+    AHMED-SHA с пинами без двух файлов печатает «AHMED-SHA OK» (все остальные файлы сверены), их не хеширует, не считает
+    «not pinned», нарушений нет. Контроль: полный блок (без --v4b-own) под тем же сторожем полез бы их хешировать —
+    PermissionError сторожа."""
+    inp = tmp_path / "input"
+    rel = _fake_ahmed(inp, layout)
+    root = next(p for p in inp.rglob("casmi26-v4b-models") if p.is_dir())
+    for n in pk.V4B_OWN_UNREAD:
+        b = f"ahmed {n}".encode() * 10
+        (root / n).write_bytes(b)
+        rel["datasets"][pk.V4B_OWN_DS]["files"][n] = {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)}
+    n = sum(len(d["files"]) for d in rel["datasets"].values()) - len(pk.V4B_OWN_UNREAD)
+    nb = sum(v["bytes"] for s, d in rel["datasets"].items() for r, v in d["files"].items()
+             if not (s == pk.V4B_OWN_DS and r in pk.V4B_OWN_UNREAD))
+    r = _guarded_pin_block(rel, inp, v4b_own=True)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "V4B-OWN GUARD armed" in r.stdout and "VIOL []" in r.stdout
+    assert re.search(rf"^AHMED-SHA OK: {n} files, {nb} bytes, ", r.stdout, re.M), r.stdout
+    assert "not pinned" not in r.stdout + r.stderr
+    r = _guarded_pin_block(rel, inp, v4b_own=False)
+    assert r.returncode != 0 and "V4B-OWN GUARD" in r.stderr and "PermissionError" in r.stderr
+
+
+def test_v4b_own_attr_patch_list_matches_bundle_notice():
+    """Перечень правок кода ahmed в атрибуции c21 (ячейка 0) = перечню в NOTICE бандла k9 и в NOTICE кернелов c12-R:
+    пути, fp16 на T4, логиты fp32 на CPU (P-CPU: симуляция k6 и вид D' k7), детерминированный выбор аддукта."""
+    import prepare_kaggle_c12r as C
+    flat = lambda t: " ".join(t.split())                     # noqa: E731
+    attr, bundle, notice = flat(pk.V4B_OWN_ATTR_TEXT), flat(C.BUNDLE_NOTICE), flat(C.NOTICE)
+    for w in ("paths", "fp16", "T4", "CPU fp32 logits in the simulation and the D' view on CPU",
+              "deterministic adduct tie-break"):
+        assert w in attr and w in bundle and w in notice, w
 
 
 def test_v4b_own_args():

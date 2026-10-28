@@ -4718,7 +4718,8 @@ V4B_OWN_ATTR_TEXT = """is MIT since 2026-10-13. His weights used here (FPNet A, 
   FPNet B and full1 (the full1 command was reconstructed). His fe_D, ranker_v4b and family resources (fragnet stage
   A/B, prior tables) are not used here: engine 1 runs on D' (DreamsFP) and R1 (ranker) with family resources that we
   rebuilt by re-running that code on Kaggle (c12-R; output of our notebook `__USER__/casmi-c12r-v4b`; his code is
-  Copyright (c) 2026 Ahmed Berat Özer, MIT, patched only for paths, fp16 on T4 and a deterministic adduct tie-break).
+  Copyright (c) 2026 Ahmed Berat Özer, MIT, patched only for paths, fp16 on T4, CPU fp32 logits in the simulation and
+  the D' view on CPU, and a deterministic adduct tie-break; the list is in NOTICE of that output).
   D' is fine-tuned from the DreaMS checkpoint "__TITLE__" (__CREATORS__), Zenodo record 10997887,
   https://zenodo.org/records/10997887, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/);
   fine-tuned (modified) by kratosyan, 2026 (the DreaMS architecture port is MIT, Copyright (c) 2024 Roman Bushuiev;
