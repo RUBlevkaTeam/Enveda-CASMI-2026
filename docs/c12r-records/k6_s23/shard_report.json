@@ -1,0 +1,103 @@
+{
+ "device": "cpu",
+ "sampler": {
+  "gpu": {},
+  "ram_max_gb": 21.71
+ },
+ "shards": {
+  "2": {
+   "done": {
+    "queries": 2586,
+    "secs": 18773,
+    "shard": 2
+   },
+   "init": {
+    "head": "[sim1x] shard 2: 892 structures, 0 done, seed 21",
+    "init": [
+     "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+     "[Pool] 710,701 structures, nbits 10226, frag yes",
+     "[Engine] reps 445,686"
+    ],
+    "ok": true,
+    "want_head": "[sim1x] shard 2: 892 structures, 0 done, seed 21",
+    "want_init": [
+     "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+     "[Pool] 710,701 structures, nbits 10226, frag yes",
+     "[Engine] reps 445,686"
+    ]
+   },
+   "ok": true,
+   "outputs": {
+    "ctx": 23,
+    "has_truth": 1802,
+    "merged": true,
+    "parts": 23,
+    "queries": 2586,
+    "rows": 267767,
+    "rows_truth_groups": 188319,
+    "structures": 892,
+    "t_query_mean": 7.247,
+    "t_query_sum": 18741.7
+   },
+   "progress_last": {
+    "done": 890,
+    "queries": 2582,
+    "s_per_q": 7.24,
+    "secs": 18704,
+    "total": 892
+   },
+   "queries_ok": true,
+   "queries_ref": null,
+   "rc": 0,
+   "resumed_from": null,
+   "timed_out": false
+  },
+  "3": {
+   "done": {
+    "queries": 2607,
+    "secs": 17137,
+    "shard": 3
+   },
+   "init": {
+    "head": "[sim1x] shard 3: 892 structures, 0 done, seed 21",
+    "init": [
+     "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+     "[Pool] 710,701 structures, nbits 10226, frag yes",
+     "[Engine] reps 445,686"
+    ],
+    "ok": true,
+    "want_head": "[sim1x] shard 3: 892 structures, 0 done, seed 21",
+    "want_init": [
+     "[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks",
+     "[Pool] 710,701 structures, nbits 10226, frag yes",
+     "[Engine] reps 445,686"
+    ]
+   },
+   "ok": true,
+   "outputs": {
+    "ctx": 23,
+    "has_truth": 1843,
+    "merged": true,
+    "parts": 23,
+    "queries": 2607,
+    "rows": 293719,
+    "rows_truth_groups": 209793,
+    "structures": 892,
+    "t_query_mean": 6.563,
+    "t_query_sum": 17109.0
+   },
+   "progress_last": {
+    "done": 890,
+    "queries": 2603,
+    "s_per_q": 6.57,
+    "secs": 17111,
+    "total": 892
+   },
+   "queries_ok": true,
+   "queries_ref": 2607,
+   "rc": 0,
+   "resumed_from": null,
+   "timed_out": false
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "kernel": "k6",
+ "slug": "casmi-c12r-sim-s45",
+ "ref": "kratosyan/casmi-c12r-sim-s45",
+ "version": 1,
+ "run_id": "44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-27 23:07",
+ "finished_utc": "2026-10-28 02:22:19",
+ "device": "CPU (P-CPU, fp32, deviation 7)",
+ "note": "shard 4: 2595 q, 10494 s (4.04 s/q per proc); shard 5: 2637 q, 11543 s (4.38 s/q per proc); RAM max 12.97 GB; parts = ctx = 23 per shard"
+}

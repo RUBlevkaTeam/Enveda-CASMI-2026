@@ -1,0 +1,52 @@
+{
+ "finished_utc": "2026-10-28 04:21:33",
+ "gates": {
+  "G2_shard2": {
+   "ctx": 23,
+   "has_truth": 1802,
+   "init_ok": true,
+   "ok": true,
+   "parts": 23,
+   "queries": 2586,
+   "queries_ref": null,
+   "rc": 0,
+   "rows_truth_groups": 188319,
+   "timed_out": false
+  },
+  "G2_shard3": {
+   "ctx": 23,
+   "has_truth": 1843,
+   "init_ok": true,
+   "ok": true,
+   "parts": 23,
+   "queries": 2607,
+   "queries_ref": 2607,
+   "rc": 0,
+   "rows_truth_groups": 209793,
+   "timed_out": false
+  },
+  "shard_sizes": {
+   "expect": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "got": [
+    892,
+    892,
+    892,
+    892,
+    891,
+    891
+   ],
+   "ok": true
+  }
+ },
+ "kernel": "k6",
+ "run_id": "4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z",
+ "slug": "casmi-c12r-sim-s23",
+ "status": "PASS"
+}
