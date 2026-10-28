@@ -865,6 +865,7 @@ def test_k7_device_follows_k6(tmp_path, monkeypatch, built):
     assert c["device"] == "cpu" and 7 in c["deviations"] and set(c["k6_devices"].values()) == {"cpu"}
     assert "simulate_cpu" in {op.get("variant") for op in c["layout"]} and c["dview_procs"] == 2
     real = B.kernel_pins()
+    assert c["build_procs"] == B.BUILD_PROCS == 2 == B.config("k8a")["build_procs"]   # k8a v1 OOM at --procs 3
     gpu = {r: (dict(v, device="gpu") if "sim-s" in r else v) for r, v in real.items()}
     monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, gpu))
     c = B.config("k7")
@@ -876,6 +877,12 @@ def test_k7_device_follows_k6(tmp_path, monkeypatch, built):
     monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, mixed))
     with pytest.raises(ValueError, match="different devices"):
         B.config("k7")
+
+
+def test_k7_build_feats_uses_build_procs():
+    """29.10: every build_feats call of k7 takes --procs from cfg['build_procs'] (2), as k8a after its v1 OOM."""
+    src = (pathlib.Path(B.__file__).parent / "c12r" / "k7_dview.py").read_text()
+    assert src.count("F.build_feats(") == src.count("procs=NP)") == 4 and 'NP = cfg.get("build_procs", 3)' in src
 
 
 def test_k6_pins_carry_device():

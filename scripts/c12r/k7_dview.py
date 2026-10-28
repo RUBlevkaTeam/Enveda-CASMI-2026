@@ -15,7 +15,8 @@ fp16 autocast on T4).
             1/(n-1) on a swapped near-tie, so an exact comparison would fail without a fault (review 28.10);
   4. dview recompute with D' (k5 fe_Dp.pt) over all ctx files (2 processes, same basenames, mtime - 120 s) into
      out/ctx_Dp (written as .part and renamed: every file there is complete);
-  5. build_feats --fams model_views --procs 3 on them -> out/feats_Dp/model_views/*.npz ('N ctx files' = all of them);
+  5. build_feats --fams model_views --procs cfg['build_procs'] (2, as k8a since its v1 OOM) on them
+     -> out/feats_Dp/model_views/*.npz ('N ctx files' = all of them);
   6. PASS: out/ctx_Dp removed (7.6 GB; k8b needs only feats_Dp). GV / GV2 / GV2_D failed -> stop before step 4 (FAIL).
      Step 4 or 5 failed (budget, error) -> status PARTIAL with the finished out/ctx_Dp files: `build k7 --resume-from
      casmi-c12r-dview` (K7PREV, accept PARTIAL, same upstream run_ids) copies them back and recomputes only the rest
@@ -137,6 +138,7 @@ def main(cfg: dict, run: D.Run) -> str:
     D.install_rdkit(roots["RDK"])
     D.layout(run, roots, cfg["layout"])
     T = cfg["timeouts"]
+    NP = cfg.get("build_procs", 3)                    # build_feats --procs (2: k8a v1 OOM at 3)
     run.manifest["devices"] = dict(device=cfg["device"], dview_procs=cfg["dview_procs"],
                                    k6_devices=cfg.get("k6_devices"),
                                    cpu_model=run.manifest.get("versions", {}).get("cpu_model"))
@@ -186,11 +188,11 @@ def main(cfg: dict, run: D.Run) -> str:
     ls = lambda d: [os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else [])]   # noqa: E731
     F.wait_old(ls(orig) + ls(gv_ctx) + ls(pass_ctx))
     fa, fp, fb = (os.path.join(TMP, n) for n in ("gv_feats_orig", "gv_feats_pass", "gv_feats_D"))
-    ba = F.build_feats(run, "gv2_feats_orig", ["model_views"], fa, n_gv, T["gv2"], ctx=orig)
-    bp = F.build_feats(run, "gv2_feats_pass", ["model_views"], fp, n_gv, T["gv2"], ctx=pass_ctx) \
+    ba = F.build_feats(run, "gv2_feats_orig", ["model_views"], fa, n_gv, T["gv2"], ctx=orig, procs=NP)
+    bp = F.build_feats(run, "gv2_feats_pass", ["model_views"], fp, n_gv, T["gv2"], ctx=pass_ctx, procs=NP) \
         if gp["ok"] and gp.get("files") == n_gv else dict(ok=False, why="passthrough failed")
-    bb = F.build_feats(run, "gv2_feats_D", ["model_views"], fb, n_gv, T["gv2"], ctx=gv_ctx) if os.path.isdir(gv_ctx) \
-        else dict(ok=False, why="no recomputed ctx")
+    bb = F.build_feats(run, "gv2_feats_D", ["model_views"], fb, n_gv, T["gv2"], ctx=gv_ctx, procs=NP) \
+        if os.path.isdir(gv_ctx) else dict(ok=False, why="no recomputed ctx")
     cmp_p = compare_feats(fa, fp) if ba["ok"] and bp["ok"] else dict(same_files=False)
     cmp_d = compare_feats(fa, fb) if ba["ok"] and bb["ok"] else dict(same_files=False)
     rep["gv2"] = dict(passthrough=gp, build_orig=ba, build_pass=bp, build_D=bb, compare_pass=cmp_p, compare_D=cmp_d)
@@ -238,7 +240,8 @@ def main(cfg: dict, run: D.Run) -> str:
         return "PARTIAL" if files else "FAIL"
     F.wait_old(files)
     sampler.reset()
-    bf = F.build_feats(run, "feats_Dp", ["model_views"], os.path.join(D.OUT, "feats_Dp"), n_all, T["feats"], ctx=dp_ctx)
+    bf = F.build_feats(run, "feats_Dp", ["model_views"], os.path.join(D.OUT, "feats_Dp"), n_all, T["feats"], ctx=dp_ctx,
+                       procs=NP)
     bf["sampler"] = sampler.snapshot()
     rep["feats_Dp"] = bf
     names = F.npz_names(F.fam_files(os.path.join(D.OUT, "feats_Dp"), "model_views")[0]) if bf["ok"] else None
