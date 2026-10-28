@@ -1,0 +1,5 @@
+tables /tmp/c12r/R/work/analysis/fe_v4/res/derivation/prior_tables.pkl 3bff6e55cba41dce9e31b9903ae729ea
+1500 triples (87 of pool candidates) 37s
+original priors.py ran on /tmp/c12r/R/src/casmi/__init__.py
+fixture /tmp/c12r/R/work/analysis/fe_v4/res/derivation/parity_fixture.pkl 200 cases, rdkit 2026.03.3
+parity: 1500 products, 1421 with prior features, 79 not reproduced by the prior enumeration (both implementations agree), 39033 sibling entries compared; mismatches 0; port 5.1s

@@ -33,6 +33,8 @@ THREADS = {"NUMBA_NUM_THREADS": "2", "OMP_NUM_THREADS": "2"}                    
 RX_NCTX = re.compile(r"^(\d+) ctx files, families")
 RX_DONE = re.compile(r"^done (\d+)")
 RX_MSQ = re.compile(r"\((\d+) ms/q\)")
+RX_PROGRESS = re.compile(r"^\s*\[p\d+\] ctx_s\d+_c\d{3} \d+ queries")    # build_feats.py:57, one line per built ctx file
+STALL_S = 2400.0     # longest gap between progress lines in k8a v1 (3 procs): 661 s (p1, ctx_s1_c008)
 RX_GROUPS = re.compile(r"^groups (\d+) of (\d+) \(coverage (\d+)\), rows (\d+), features (\d+)")
 RX_EVGROUPS = re.compile(r"^groups (\d+) rows (\d+) new feats (\d+)")
 META_SNIPPET = ("import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; m = ctxlib.load_meta_all(); "
@@ -162,22 +164,90 @@ def fam_files(feats: str, fam: str) -> list:
     return sorted(glob.glob(os.path.join(feats, fam, "*.npz")))
 
 
-def build_feats(run: D.Run, name: str, fams, feats: str, n_expect: int, timeout: float, ctx: str | None = None,
-                procs: int = 3) -> dict:
-    """build_feats.py --fams <fams> --procs 3 (build_sim1x_loop.sh:11). OK: rc 0, 'N ctx files' = n_expect and one npz
-    per ctx file and family."""
-    fams = list(fams)
-    p = D.run_step(run, name, [sys.executable, f"{FE}/build_feats.py", "--fams", ",".join(fams), "--procs", str(procs)],
-                   env=dict(THREADS, **fe_env(feats, ctx)), timeout=timeout, check=False)
-    m = next((RX_NCTX.match(ln) for ln in p.lines if RX_NCTX.match(ln)), None)
-    d = next((RX_DONE.match(ln) for ln in p.lines if RX_DONE.match(ln)), None)
-    ms = sorted(int(x.group(1)) for ln in p.lines for x in [RX_MSQ.search(ln)] if x)
-    npz = {f: len(fam_files(feats, f)) for f in fams}
-    for sl in glob.glob(os.path.join(feats, ".slot[0-9]")):          # stale slot locks of a killed run
+def _clear_slots(feats: str) -> None:
+    for sl in glob.glob(os.path.join(feats, ".slot[0-9]")):          # stale slot locks of a killed run (build_feats.py:79)
         os.remove(sl)
+
+
+def drop_incomplete(feats: str, fams) -> list:
+    """npz files of these families cut by a kill (not npz_ok) are removed, so that a restart rebuilds them
+    (build_feats.py:34 skips every file that exists). -> removed paths relative to feats."""
+    gone = []
+    for f in fams:
+        for p in fam_files(feats, f):
+            if not npz_ok(p):
+                os.remove(p)
+                gone.append(os.path.relpath(p, feats))
+    return gone
+
+
+def build_feats(run: D.Run, name: str, fams, feats: str, n_expect: int, timeout: float, ctx: str | None = None,
+                procs: int = 3, stall_s: float | None = None, max_restarts: int = 2) -> dict:
+    """build_feats.py --fams <fams> --procs N (build_sim1x_loop.sh:11). OK: rc 0, 'N ctx files' = n_expect and one npz
+    per ctx file and family.
+
+    Stall watchdog (k8a v1 28.10): build_feats.py runs its workers in multiprocessing.Pool.map (build_feats.py:94–95);
+    a worker killed by the kernel (OOM: RAM 32.2 of 32.9 GB at --procs 3) loses its task and map() waits forever, so
+    the step ran into its timeout with one chunk unbuilt. No progress line ('[pK] ctx_… queries') for stall_s seconds,
+    or a death by a signal that is not our timeout -> the process group is killed, cut npz are removed and build_feats
+    restarts with --procs 1 (no pool; the finished npz are skipped, build_feats.py:34), at most max_restarts times,
+    within the same step timeout. The features do not depend on --procs (each ctx file is built independently)."""
+    import threading
+    fams = list(fams)
+    stall_s = float(stall_s if stall_s is not None else STALL_S)
+    t_start = time.time()
+    attempts, lines, n_procs, p = [], [], int(procs), None
+    for k in range(max_restarts + 1):
+        _clear_slots(feats)
+        dropped = drop_incomplete(feats, fams)
+        left = timeout - (time.time() - t_start)
+        if k and left < 60:
+            break
+        last = [time.time()]
+
+        def on_line(ln, last=last):
+            if RX_PROGRESS.match(ln):
+                last[0] = time.time()
+
+        p = D.Proc(run, name if k == 0 else f"{name}_r{k}",
+                   [sys.executable, f"{FE}/build_feats.py", "--fams", ",".join(fams), "--procs", str(n_procs)],
+                   env=dict(THREADS, **fe_env(feats, ctx)), timeout=left, on_line=on_line)
+        stalled, ended = threading.Event(), threading.Event()
+
+        def watch(p=p, last=last, stalled=stalled, ended=ended, n=n_procs):
+            while p.poll() is None and not ended.is_set():
+                if time.time() - last[0] > stall_s:
+                    stalled.set()
+                    run.note(f"STALL {p.name}: no progress line for {stall_s:.0f}s (--procs {n}) -> kill, "
+                             f"restart with --procs 1")
+                    p.terminate(grace=30.0)
+                    return
+                ended.wait(min(30.0, max(0.2, stall_s / 20)))
+
+        th = threading.Thread(target=watch, daemon=True)
+        th.start()
+        p.wait()
+        ended.set()
+        th.join(60)
+        lines += p.lines
+        killed = p.rc is not None and p.rc < 0 and not p.timed_out           # e.g. -9: OOM killer, not our timeout
+        attempts.append(dict(step=p.name, procs=n_procs, rc=p.rc, timed_out=p.timed_out, stalled=stalled.is_set(),
+                             secs=round(time.time() - p.t0, 1), dropped_before=dropped[:20], n_dropped=len(dropped)))
+        if not (stalled.is_set() or killed) or k == max_restarts:
+            break
+        n_procs = 1
+    _clear_slots(feats)
+    dropped = drop_incomplete(feats, fams)
+    m = next((RX_NCTX.match(ln) for ln in lines if RX_NCTX.match(ln)), None)
+    d = None
+    for ln in lines:
+        d = RX_DONE.match(ln) or d
+    ms = sorted(int(x.group(1)) for ln in lines for x in [RX_MSQ.search(ln)] if x)
+    npz = {f: len(fam_files(feats, f)) for f in fams}
     n_ctx = int(m.group(1)) if m else None
     rep = dict(rc=p.rc, timed_out=p.timed_out, n_ctx=n_ctx, n_expect=n_expect, done=int(d.group(1)) if d else None,
-               npz=npz, secs=round(time.time() - p.t0, 1),
+               npz=npz, secs=round(time.time() - t_start, 1), procs=int(procs), stall_s=stall_s, attempts=attempts,
+               restarts=len(attempts) - 1, dropped_after=dropped[:20],
                ms_per_q_last=dict(min=ms[0], median=ms[len(ms) // 2], max=ms[-1]) if ms else None)
     rep["ok"] = bool(p.rc == 0 and n_ctx == n_expect and all(v == n_expect for v in npz.values()))
     return rep

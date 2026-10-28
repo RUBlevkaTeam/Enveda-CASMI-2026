@@ -1,0 +1,295 @@
+{
+ "GR_d": {
+  "fixture_bytes": 204411,
+  "fixture_cases": 200,
+  "fixture_rdkit": "2026.03.3",
+  "fixture_sha256": "e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681",
+  "mismatches": 0,
+  "parity_line": "parity: 1500 products, 1421 with prior features, 79 not reproduced by the prior enumeration (both implementations agree), 39033 sibling entries compared; mismatches 0; port 5.1s",
+  "rc": 0,
+  "self_test": 0,
+  "self_test_rc": 0,
+  "tables_sha256": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b"
+ },
+ "assembly": {
+  "ctx_ok": true,
+  "n_ctx": 138,
+  "n_ctx_pinned": 138,
+  "n_ctx_report": 138,
+  "parts_ok": true,
+  "shards": {
+   "0": {
+    "ctx": 23,
+    "has_truth": 1877,
+    "kernel": "kratosyan/casmi-c12r-sim-s01",
+    "ok": true,
+    "queries": 2652,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 211110
+   },
+   "1": {
+    "ctx": 23,
+    "has_truth": 1857,
+    "kernel": "kratosyan/casmi-c12r-sim-s01",
+    "ok": true,
+    "queries": 2624,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 204435
+   },
+   "2": {
+    "ctx": 23,
+    "has_truth": 1802,
+    "kernel": "kratosyan/casmi-c12r-sim-s23",
+    "ok": true,
+    "queries": 2586,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 188319
+   },
+   "3": {
+    "ctx": 23,
+    "has_truth": 1843,
+    "kernel": "kratosyan/casmi-c12r-sim-s23",
+    "ok": true,
+    "queries": 2607,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 209793
+   },
+   "4": {
+    "ctx": 23,
+    "has_truth": 1830,
+    "kernel": "kratosyan/casmi-c12r-sim-s45",
+    "ok": true,
+    "queries": 2595,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 189366
+   },
+   "5": {
+    "ctx": 23,
+    "has_truth": 1877,
+    "kernel": "kratosyan/casmi-c12r-sim-s45",
+    "ok": true,
+    "queries": 2637,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 201664
+   }
+  },
+  "with_ctx": true
+ },
+ "feats_A": {
+  "done": null,
+  "ms_per_q_last": {
+   "max": 1498,
+   "median": 598,
+   "min": 447
+  },
+  "n_ctx": 138,
+  "n_expect": 138,
+  "npz": {
+   "analog_struct": 118,
+   "derivation": 118,
+   "frag2": 118,
+   "fragnet": 118,
+   "ids": 118,
+   "model_views": 118
+  },
+  "ok": false,
+  "packs": {
+   "analog_struct": {
+    "bytes": 207488466,
+    "file": "feats_A/analog_struct.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "4a856fe092e99ca2e3995e4388d83bf8057808ce0e8ba878181aa8860f9abd0d",
+    "skipped": []
+   },
+   "derivation": {
+    "bytes": 236336414,
+    "file": "feats_A/derivation.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "a688878adef8f90a89c4a72682ba29f754981d9933cf90f3e083aff67e647b24",
+    "skipped": []
+   },
+   "frag2": {
+    "bytes": 178732558,
+    "file": "feats_A/frag2.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "6563da66f44fff34a8896d84dad9c3402953eca4aee7b746a828e8ba1e853c88",
+    "skipped": []
+   },
+   "fragnet": {
+    "bytes": 80911306,
+    "file": "feats_A/fragnet.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "97cacfe0e182a041f404b2ae235e1c7b1c39f01435e28dee82934e9fae9e5c77",
+    "skipped": []
+   },
+   "ids": {
+    "bytes": 6090438,
+    "file": "feats_A/ids.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "dd07d992e21183df9575b2d178b401156216cf6c0ee19f54a8b50af669dd0cac",
+    "skipped": []
+   },
+   "model_views": {
+    "bytes": 207522450,
+    "file": "feats_A/model_views.c12rpack",
+    "members": 118,
+    "n_skipped": 0,
+    "sha256": "85d77310ddd01ab91a50986518b9479b82993dbde194310b7711aefa2ec45484",
+    "skipped": []
+   }
+  },
+  "rc": -15,
+  "sampler": {
+   "gpu": {},
+   "ram_max_gb": 32.18
+  },
+  "secs": 19801.1,
+  "timed_out": true
+ },
+ "feats_O": {
+  "done": null,
+  "links": {
+   "built": [
+    "derivation",
+    "fragnet"
+   ],
+   "from_feats_A": [
+    "ids",
+    "frag2",
+    "analog_struct",
+    "model_views"
+   ],
+   "res_equal": {
+    "analog_struct": {
+     "diff": [],
+     "equal": true
+    },
+    "frag2": {
+     "diff": [],
+     "equal": true
+    }
+   }
+  },
+  "ms_per_q_last": {
+   "max": 674,
+   "median": 307,
+   "min": 187
+  },
+  "n_ctx": 138,
+  "n_expect": 138,
+  "npz": {
+   "derivation": 128,
+   "fragnet": 128
+  },
+  "ok": false,
+  "packs": {
+   "derivation": {
+    "bytes": 257705190,
+    "file": "feats_O/derivation.c12rpack",
+    "members": 128,
+    "n_skipped": 0,
+    "sha256": "a6d22e787deba3ee2a5ba661fb2d591ca443c2f9f4f62ed283549d7150ab87f0",
+    "skipped": []
+   },
+   "fragnet": {
+    "bytes": 88227190,
+    "file": "feats_O/fragnet.c12rpack",
+    "members": 128,
+    "n_skipped": 0,
+    "sha256": "c3c0e79d0e6ef9662ee3995828a7619456a8f8a49f18a613a97b90cec5b3d740",
+    "skipped": []
+   }
+  },
+  "rc": -15,
+  "sampler": {
+   "gpu": {},
+   "ram_max_gb": 32.38
+  },
+  "secs": 16200.9,
+  "timed_out": true
+ },
+ "g2": {
+  "checks": {
+   "has_truth": {
+    "exact": true,
+    "expect": 11086,
+    "got": 11086,
+    "ok": true
+   },
+   "queries": {
+    "exact": true,
+    "expect": 15701,
+    "got": 15701,
+    "ok": true
+   },
+   "rows_truth_groups": {
+    "exact": false,
+    "expect": 1204705,
+    "got": 1204687,
+    "ok": true
+   }
+  },
+  "ok": true,
+  "shards": {
+   "0": {
+    "has_truth": 1877,
+    "queries": 2652,
+    "rows": 292724,
+    "rows_truth_groups": 211110
+   },
+   "1": {
+    "has_truth": 1857,
+    "queries": 2624,
+    "rows": 286421,
+    "rows_truth_groups": 204435
+   },
+   "2": {
+    "has_truth": 1802,
+    "queries": 2586,
+    "rows": 267767,
+    "rows_truth_groups": 188319
+   },
+   "3": {
+    "has_truth": 1843,
+    "queries": 2607,
+    "rows": 293719,
+    "rows_truth_groups": 209793
+   },
+   "4": {
+    "has_truth": 1830,
+    "queries": 2595,
+    "rows": 266421,
+    "rows_truth_groups": 189366
+   },
+   "5": {
+    "has_truth": 1877,
+    "queries": 2637,
+    "rows": 278516,
+    "rows_truth_groups": 201664
+   }
+  },
+  "tol": 0.005,
+  "total": {
+   "has_truth": 11086,
+   "queries": 15701,
+   "rows": 1685568,
+   "rows_truth_groups": 1204687
+  }
+ },
+ "mtime": {
+  "n": 138,
+  "newest_age_s": 11021.3,
+  "waited": 0.0
+ }
+}

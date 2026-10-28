@@ -1,0 +1,328 @@
+[{"stream_name":"stdout","time":1.447213109,"data":"C12R LIB c12r_driver f06a7cf0ed32 24879\n"}
+,{"stream_name":"stdout","time":1.447435851,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.447445098,"data":"C12R LIB featlib 3c1344bfbb62 23219\n"}
+,{"stream_name":"stdout","time":1.447577053,"data":"C12R LIB g4 5ab8d2e4a81f 6891\n"}
+,{"stream_name":"stdout","time":1.447820515,"data":"C12R LIB k8a_rank 0acdf5a4852a 14916\n"}
+,{"stream_name":"stdout","time":1.4892157529999999,"data":"[c12r       0s] C12R kernel k8a (casmi-c12r-rank-a), run_id f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z, draft False\n"}
+,{"stream_name":"stdout","time":24.191809144,"data":"[c12r      23s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9, \"cpu_model\": \"Intel(R) Xeon(R) CPU @ 2.20GHz\", \"cpu_vendor\": \"GenuineIntel\", \"cpu_flags\": [\"avx\", \"avx2\", \"fma\"]}\n"}
+,{"stream_name":"stdout","time":24.205991911,"data":"[c12r      23s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":24.206023932,"data":"[c12r      23s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":24.206030201,"data":"[c12r      23s] input K2R kernel kratosyan/casmi-c12r-res -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-res\n"}
+,{"stream_name":"stdout","time":24.206034584,"data":"[c12r      23s] input K6S01 kernel kratosyan/casmi-c12r-sim-s01 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01\n"}
+,{"stream_name":"stdout","time":24.206190688,"data":"[c12r      23s] input K6S23 kernel kratosyan/casmi-c12r-sim-s23 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23\n"}
+,{"stream_name":"stdout","time":24.206200068,"data":"[c12r      23s] input K6S45 kernel kratosyan/casmi-c12r-sim-s45 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45\n"}
+,{"stream_name":"stdout","time":24.206203935,"data":"[c12r      23s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":72.64111196100001,"data":"[c12r      71s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 401 files, 48s\n"}
+,{"stream_name":"stdout","time":86.55045273100001,"data":"[c12r      85s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 14s\n"}
+,{"stream_name":"stdout","time":95.919721436,"data":"[c12r      94s] UPSTREAM OK K2R kratosyan/casmi-c12r-res v1 run_id ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z: 29 files, 9s\n"}
+,{"stream_name":"stdout","time":123.19908045,"data":"[c12r     122s] UPSTREAM OK K6S01 kratosyan/casmi-c12r-sim-s01 v1 run_id cfcea9b0-109d-4507-86d4-3abca4a25fcb_20261027T230616Z: 51 files, 27s\n"}
+,{"stream_name":"stdout","time":152.07029493,"data":"[c12r     151s] UPSTREAM OK K6S23 kratosyan/casmi-c12r-sim-s23 v1 run_id 4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z: 51 files, 28s\n"}
+,{"stream_name":"stdout","time":187.730928339,"data":"[c12r     186s] UPSTREAM OK K6S45 kratosyan/casmi-c12r-sim-s45 v1 run_id 44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z: 51 files, 35s\n"}
+,{"stream_name":"stdout","time":193.589026648,"data":"[c12r     192s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":203.290710942,"data":"[c12r     202s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":203.299035947,"data":"[c12r     202s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299062502,"data":"[c12r     202s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299067856,"data":"[c12r     202s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299072474,"data":"[c12r     202s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299075748,"data":"[c12r     202s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299078468,"data":"[c12r     202s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299081061,"data":"[c12r     202s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.299083671,"data":"[c12r     202s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":203.304745726,"data":"[c12r     202s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":203.304769213,"data":"[c12r     202s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":203.306102407,"data":"[c12r     202s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":203.307479328,"data":"[c12r     202s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":203.310893849,"data":"[c12r     202s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":203.318386472,"data":"[c12r     202s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":203.33006675,"data":"[c12r     202s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":203.335005284,"data":"[c12r     202s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":203.335023192,"data":"[c12r     202s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":203.345094663,"data":"[c12r     202s] layout: 41 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":203.664979568,"data":"[c12r     202s] GATE assembly: PASS {\"n_ctx\": 138, \"n_ctx_pinned\": 138, \"n_ctx_report\": 138}\n"}
+,{"stream_name":"stdout","time":203.866079395,"data":"[c12r     202s] GATE G2_sum: PASS {\"exact\": {\"has_truth\": true, \"queries\": true, \"rows_truth_groups\": false}, \"has_truth\": 11086, \"queries\": 15701, \"rows_truth_groups\": 1204687}\n"}
+,{"stream_name":"stdout","time":203.901102044,"data":"[c12r     202s] STEP meta_all start: /usr/bin/python3 -c import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; m = ctxlib.load_meta_all(); print('C12R META', len(m), int(m.has_truth.sum()), flush=True) | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":205.2070684,"data":"[meta_all] C12R META 15701 11086\n"}
+,{"stream_name":"stdout","time":205.420639472,"data":"[c12r     204s] STEP meta_all end: rc 0, 1.5s\n"}
+,{"stream_name":"stdout","time":205.420915562,"data":"[c12r     204s] GATE meta_all: PASS {\"expect\": 15701, \"got\": 15701, \"has_truth\": 11086}\n"}
+,{"stream_name":"stdout","time":205.508245964,"data":"[c12r     204s] res -\u003e ours (k2r) (/tmp/c12r/res_O)\n"}
+,{"stream_name":"stdout","time":205.50852195,"data":"[c12r     204s] STEP res_derivation start: /usr/bin/python3 work/analysis/fe_v4/res_derivation.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":205.743840514,"data":"[res_derivation] tables /tmp/c12r/R/work/analysis/fe_v4/res/derivation/prior_tables.pkl 3bff6e55cba41dce9e31b9903ae729ea\n"}
+,{"stream_name":"stdout","time":242.442189577,"data":"[res_derivation] 1500 triples (87 of pool candidates) 37s\n"}
+,{"stream_name":"stdout","time":253.566688102,"data":"[res_derivation] original priors.py ran on /tmp/c12r/R/src/casmi/__init__.py\n"}
+,{"stream_name":"stdout","time":253.566716523,"data":"[res_derivation] fixture /tmp/c12r/R/work/analysis/fe_v4/res/derivation/parity_fixture.pkl 200 cases, rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":253.566722764,"data":"[res_derivation] parity: 1500 products, 1421 with prior features, 79 not reproduced by the prior enumeration (both implementations agree), 39033 sibling entries compared; mismatches 0; port 5.1s\n"}
+,{"stream_name":"stdout","time":258.590669481,"data":"[c12r     257s] STEP res_derivation end: rc 0, 53.1s\n"}
+,{"stream_name":"stdout","time":258.591005775,"data":"[c12r     257s] STEP self_test start: /usr/bin/python3 -c import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; from fams import derivation; print('C12R SELF_TEST', derivation.self_test(), flush=True) | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":260.412945873,"data":"[self_test] C12R SELF_TEST 0\n"}
+,{"stream_name":"stdout","time":260.563154717,"data":"[c12r     259s] STEP self_test end: rc 0, 2.0s\n"}
+,{"stream_name":"stdout","time":260.565059355,"data":"[c12r     259s] GATE GR_d: PASS {\"fixture_bytes\": 204411, \"fixture_cases\": 200, \"fixture_rdkit\": \"2026.03.3\", \"fixture_sha256\": \"e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681\", \"mismatches\": 0, \"rc\": 0, \"self_test\": 0, \"self_test_rc\": 0, \"tables_sha256\": \"93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b\"}\n"}
+,{"stream_name":"stdout","time":260.566153859,"data":"[c12r     259s] res -\u003e ahmed (K0 V4B res) (/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/code/fe_v4/res)\n"}
+,{"stream_name":"stdout","time":260.566563627,"data":"[c12r     259s] STEP feats_A start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":260.764109199,"data":"[feats_A] 138 ctx files, families ['ids', 'derivation', 'frag2', 'analog_struct', 'model_views', 'fragnet'], procs 3\n"}
+,{"stream_name":"stdout","time":405.601288825,"data":"[feats_A]   [p2] ctx_s0_c002 83 queries 124s (1498 ms/q)\n"}
+,{"stream_name":"stdout","time":414.158363907,"data":"[feats_A]   [p1] ctx_s0_c001 103 queries 133s (1290 ms/q)\n"}
+,{"stream_name":"stdout","time":443.251960705,"data":"[feats_A]   [p0] ctx_s0_c000 200 queries 162s (810 ms/q)\n"}
+,{"stream_name":"stdout","time":448.616657403,"data":"[feats_A]   [p2] ctx_s0_c005 169 queries 167s (990 ms/q)\n"}
+,{"stream_name":"stdout","time":459.051160427,"data":"[feats_A]   [p1] ctx_s0_c004 189 queries 178s (941 ms/q)\n"}
+,{"stream_name":"stdout","time":477.901533232,"data":"[feats_A]   [p0] ctx_s0_c003 289 queries 197s (680 ms/q)\n"}
+,{"stream_name":"stdout","time":502.881267828,"data":"[feats_A]   [p1] ctx_s0_c007 287 queries 222s (772 ms/q)\n"}
+,{"stream_name":"stdout","time":509.093241024,"data":"[feats_A]   [p0] ctx_s0_c006 381 queries 228s (598 ms/q)\n"}
+,{"stream_name":"stdout","time":522.006481215,"data":"[feats_A]   [p2] ctx_s0_c008 327 queries 241s (736 ms/q)\n"}
+,{"stream_name":"stdout","time":555.954773812,"data":"[feats_A]   [p0] ctx_s0_c009 512 queries 275s (536 ms/q)\n"}
+,{"stream_name":"stdout","time":559.622217027,"data":"[feats_A]   [p1] ctx_s0_c010 432 queries 278s (644 ms/q)\n"}
+,{"stream_name":"stdout","time":565.528491375,"data":"[feats_A]   [p2] ctx_s0_c011 463 queries 284s (614 ms/q)\n"}
+,{"stream_name":"stdout","time":589.369190935,"data":"[feats_A]   [p0] ctx_s0_c012 630 queries 308s (489 ms/q)\n"}
+,{"stream_name":"stdout","time":622.421573717,"data":"[feats_A]   [p2] ctx_s0_c014 609 queries 341s (560 ms/q)\n"}
+,{"stream_name":"stdout","time":623.215010477,"data":"[feats_A]   [p1] ctx_s0_c013 578 queries 342s (592 ms/q)\n"}
+,{"stream_name":"stdout","time":631.962817004,"data":"[feats_A]   [p0] ctx_s0_c015 758 queries 351s (463 ms/q)\n"}
+,{"stream_name":"stdout","time":662.690493759,"data":"[feats_A]   [p1] ctx_s0_c016 708 queries 381s (539 ms/q)\n"}
+,{"stream_name":"stdout","time":692.608313734,"data":"[feats_A]   [p1] ctx_s0_c019 800 queries 411s (514 ms/q)\n"}
+,{"stream_name":"stdout","time":700.065509952,"data":"[feats_A]   [p1] ctx_s0_c022 824 queries 419s (508 ms/q)\n"}
+,{"stream_name":"stdout","time":711.072662065,"data":"[feats_A]   [p2] ctx_s0_c017 775 queries 430s (555 ms/q)\n"}
+,{"stream_name":"stdout","time":727.268622735,"data":"[feats_A]   [p1] ctx_s1_c002 916 queries 446s (487 ms/q)\n"}
+,{"stream_name":"stdout","time":744.549326975,"data":"[feats_A]   [p2] ctx_s0_c020 857 queries 463s (541 ms/q)\n"}
+,{"stream_name":"stdout","time":749.679973271,"data":"[feats_A]   [p1] ctx_s1_c005 1002 queries 468s (467 ms/q)\n"}
+,{"stream_name":"stdout","time":854.362332727,"data":"[feats_A]   [p2] ctx_s1_c000 1056 queries 573s (543 ms/q)\n"}
+,{"stream_name":"stdout","time":884.495254683,"data":"[feats_A]   [p2] ctx_s1_c003 1142 queries 603s (528 ms/q)\n"}
+,{"stream_name":"stdout","time":911.783110634,"data":"[feats_A]   [p2] ctx_s1_c006 1225 queries 631s (515 ms/q)\n"}
+,{"stream_name":"stdout","time":944.695315633,"data":"[feats_A]   [p0] ctx_s0_c018 891 queries 663s (745 ms/q)\n"}
+,{"stream_name":"stdout","time":949.28850225,"data":"[feats_A]   [p2] ctx_s1_c009 1365 queries 668s (489 ms/q)\n"}
+,{"stream_name":"stdout","time":991.417209594,"data":"[feats_A]   [p2] ctx_s1_c012 1491 queries 710s (476 ms/q)\n"}
+,{"stream_name":"stdout","time":1000.778319965,"data":"[feats_A]   [p0] ctx_s0_c021 971 queries 720s (741 ms/q)\n"}
+,{"stream_name":"stdout","time":1027.462565684,"data":"[feats_A]   [p0] ctx_s1_c001 1069 queries 746s (698 ms/q)\n"}
+,{"stream_name":"stdout","time":1050.4398157,"data":"[feats_A]   [p2] ctx_s1_c015 1621 queries 769s (475 ms/q)\n"}
+,{"stream_name":"stdout","time":1055.904449818,"data":"[feats_A]   [p0] ctx_s1_c004 1155 queries 775s (671 ms/q)\n"}
+,{"stream_name":"stdout","time":1084.459593277,"data":"[feats_A]   [p0] ctx_s1_c007 1256 queries 803s (639 ms/q)\n"}
+,{"stream_name":"stdout","time":1104.009305891,"data":"[feats_A]   [p2] ctx_s1_c018 1743 queries 823s (472 ms/q)\n"}
+,{"stream_name":"stdout","time":1144.022789271,"data":"[feats_A]   [p0] ctx_s1_c010 1390 queries 863s (621 ms/q)\n"}
+,{"stream_name":"stdout","time":1157.041640777,"data":"[feats_A]   [p2] ctx_s1_c021 1821 queries 876s (481 ms/q)\n"}
+,{"stream_name":"stdout","time":1181.301510517,"data":"[feats_A]   [p2] ctx_s2_c001 1915 queries 900s (470 ms/q)\n"}
+,{"stream_name":"stdout","time":1209.382050823,"data":"[feats_A]   [p2] ctx_s2_c004 1998 queries 928s (465 ms/q)\n"}
+,{"stream_name":"stdout","time":1268.356380553,"data":"[feats_A]   [p2] ctx_s2_c007 2090 queries 987s (472 ms/q)\n"}
+,{"stream_name":"stdout","time":1303.446597039,"data":"[feats_A]   [p2] ctx_s2_c010 2230 queries 1022s (458 ms/q)\n"}
+,{"stream_name":"stdout","time":1341.694641925,"data":"[feats_A]   [p0] ctx_s1_c013 1532 queries 1060s (692 ms/q)\n"}
+,{"stream_name":"stdout","time":1342.9683026,"data":"[feats_A]   [p2] ctx_s2_c013 2375 queries 1062s (447 ms/q)\n"}
+,{"stream_name":"stdout","time":1375.52446095,"data":"[feats_A]   [p0] ctx_s1_c016 1651 queries 1094s (663 ms/q)\n"}
+,{"stream_name":"stdout","time":1401.090772594,"data":"[feats_A]   [p0] ctx_s1_c019 1734 queries 1120s (646 ms/q)\n"}
+,{"stream_name":"stdout","time":1409.800776062,"data":"[feats_A]   [p2] ctx_s2_c016 2502 queries 1129s (451 ms/q)\n"}
+,{"stream_name":"stdout","time":1410.324092677,"data":"[feats_A]   [p1] ctx_s1_c008 1154 queries 1129s (978 ms/q)\n"}
+,{"stream_name":"stdout","time":1414.293332434,"data":"[feats_A]   [p0] ctx_s1_c022 1758 queries 1133s (644 ms/q)\n"}
+,{"stream_name":"stdout","time":1435.743350355,"data":"[feats_A]   [p2] ctx_s2_c019 2580 queries 1154s (447 ms/q)\n"}
+,{"stream_name":"stdout","time":1445.883871429,"data":"[feats_A]   [p0] ctx_s2_c002 1844 queries 1165s (632 ms/q)\n"}
+,{"stream_name":"stdout","time":1459.551868789,"data":"[feats_A]   [p2] ctx_s2_c022 2604 queries 1178s (452 ms/q)\n"}
+,{"stream_name":"stdout","time":1477.406295185,"data":"[feats_A]   [p0] ctx_s2_c005 1933 queries 1196s (619 ms/q)\n"}
+,{"stream_name":"stdout","time":1477.504337226,"data":"[feats_A]   [p1] ctx_s1_c011 1306 queries 1196s (916 ms/q)\n"}
+,{"stream_name":"stdout","time":1496.64133362,"data":"[feats_A]   [p2] ctx_s3_c002 2690 queries 1215s (452 ms/q)\n"}
+,{"stream_name":"stdout","time":1530.044131358,"data":"[feats_A]   [p2] ctx_s3_c005 2776 queries 1249s (450 ms/q)\n"}
+,{"stream_name":"stdout","time":1530.780451978,"data":"[feats_A]   [p0] ctx_s2_c008 2085 queries 1250s (599 ms/q)\n"}
+,{"stream_name":"stdout","time":1544.176717158,"data":"[feats_A]   [p1] ctx_s1_c014 1454 queries 1263s (869 ms/q)\n"}
+,{"stream_name":"stdout","time":1577.760262747,"data":"[feats_A]   [p0] ctx_s2_c011 2222 queries 1296s (583 ms/q)\n"}
+,{"stream_name":"stdout","time":1578.488247947,"data":"[feats_A]   [p2] ctx_s3_c008 2900 queries 1297s (447 ms/q)\n"}
+,{"stream_name":"stdout","time":1607.38662365,"data":"[feats_A]   [p1] ctx_s1_c017 1614 queries 1326s (822 ms/q)\n"}
+,{"stream_name":"stdout","time":1689.446459671,"data":"[feats_A]   [p0] ctx_s2_c014 2356 queries 1408s (598 ms/q)\n"}
+,{"stream_name":"stdout","time":1712.943543,"data":"[feats_A]   [p1] ctx_s1_c020 1697 queries 1432s (844 ms/q)\n"}
+,{"stream_name":"stdout","time":1848.001477703,"data":"[feats_A]   [p0] ctx_s2_c017 2522 queries 1567s (621 ms/q)\n"}
+,{"stream_name":"stdout","time":1861.433457224,"data":"[feats_A]   [p1] ctx_s2_c000 1897 queries 1580s (833 ms/q)\n"}
+,{"stream_name":"stdout","time":1904.434251819,"data":"[feats_A]   [p0] ctx_s2_c020 2602 queries 1623s (624 ms/q)\n"}
+,{"stream_name":"stdout","time":1914.117926335,"data":"[feats_A]   [p1] ctx_s2_c003 1983 queries 1633s (823 ms/q)\n"}
+,{"stream_name":"stdout","time":1953.117237121,"data":"[feats_A]   [p1] ctx_s2_c006 2069 queries 1672s (808 ms/q)\n"}
+,{"stream_name":"stdout","time":1970.490491046,"data":"[feats_A]   [p0] ctx_s3_c000 2802 queries 1689s (603 ms/q)\n"}
+,{"stream_name":"stdout","time":1995.82985568,"data":"[feats_A]   [p1] ctx_s2_c009 2197 queries 1715s (780 ms/q)\n"}
+,{"stream_name":"stdout","time":2006.233233404,"data":"[feats_A]   [p0] ctx_s3_c003 2885 queries 1725s (598 ms/q)\n"}
+,{"stream_name":"stdout","time":2034.889408048,"data":"[feats_A]   [p1] ctx_s2_c012 2328 queries 1754s (753 ms/q)\n"}
+,{"stream_name":"stdout","time":2037.4463417,"data":"[feats_A]   [p0] ctx_s3_c006 2974 queries 1756s (591 ms/q)\n"}
+,{"stream_name":"stdout","time":2078.07349287,"data":"[feats_A]   [p1] ctx_s2_c015 2465 queries 1797s (729 ms/q)\n"}
+,{"stream_name":"stdout","time":2088.074121033,"data":"[feats_A]   [p0] ctx_s3_c009 3123 queries 1807s (579 ms/q)\n"}
+,{"stream_name":"stdout","time":2142.643743068,"data":"[feats_A]   [p0] ctx_s3_c012 3260 queries 1861s (571 ms/q)\n"}
+,{"stream_name":"stdout","time":2183.006569267,"data":"[feats_A]   [p0] ctx_s3_c015 3394 queries 1902s (560 ms/q)\n"}
+,{"stream_name":"stdout","time":2229.866882403,"data":"[feats_A]   [p0] ctx_s3_c018 3522 queries 1949s (553 ms/q)\n"}
+,{"stream_name":"stdout","time":2231.17537457,"data":"[feats_A]   [p1] ctx_s2_c018 2580 queries 1950s (756 ms/q)\n"}
+,{"stream_name":"stdout","time":2254.674118099,"data":"[feats_A]   [p1] ctx_s2_c021 2656 queries 1973s (743 ms/q)\n"}
+,{"stream_name":"stdout","time":2265.72791356,"data":"[feats_A]   [p0] ctx_s3_c021 3600 queries 1984s (551 ms/q)\n"}
+,{"stream_name":"stdout","time":2286.852955671,"data":"[feats_A]   [p1] ctx_s3_c001 2754 queries 2006s (728 ms/q)\n"}
+,{"stream_name":"stdout","time":2293.517745661,"data":"[feats_A]   [p0] ctx_s4_c001 3701 queries 2012s (544 ms/q)\n"}
+,{"stream_name":"stdout","time":2316.065274859,"data":"[feats_A]   [p0] ctx_s4_c004 3790 queries 2035s (537 ms/q)\n"}
+,{"stream_name":"stdout","time":2316.683196426,"data":"[feats_A]   [p1] ctx_s3_c004 2837 queries 2035s (717 ms/q)\n"}
+,{"stream_name":"stdout","time":2339.120551078,"data":"[feats_A]   [p0] ctx_s4_c007 3885 queries 2058s (530 ms/q)\n"}
+,{"stream_name":"stdout","time":2348.994458808,"data":"[feats_A]   [p1] ctx_s3_c007 2944 queries 2068s (702 ms/q)\n"}
+,{"stream_name":"stdout","time":2376.506355819,"data":"[feats_A]   [p0] ctx_s4_c010 4023 queries 2095s (521 ms/q)\n"}
+,{"stream_name":"stdout","time":2383.548768794,"data":"[feats_A]   [p1] ctx_s3_c010 3078 queries 2102s (683 ms/q)\n"}
+,{"stream_name":"stdout","time":2407.783443856,"data":"[feats_A]   [p0] ctx_s4_c013 4151 queries 2127s (512 ms/q)\n"}
+,{"stream_name":"stdout","time":2413.009580616,"data":"[feats_A]   [p1] ctx_s3_c013 3194 queries 2132s (667 ms/q)\n"}
+,{"stream_name":"stdout","time":2470.229328792,"data":"[feats_A]   [p1] ctx_s3_c016 3326 queries 2189s (658 ms/q)\n"}
+,{"stream_name":"stdout","time":2478.475832761,"data":"[feats_A]   [p0] ctx_s4_c016 4302 queries 2197s (511 ms/q)\n"}
+,{"stream_name":"stdout","time":2498.215851247,"data":"[feats_A]   [p0] ctx_s4_c019 4384 queries 2217s (506 ms/q)\n"}
+,{"stream_name":"stdout","time":2508.624789678,"data":"[feats_A]   [p1] ctx_s3_c019 3427 queries 2227s (650 ms/q)\n"}
+,{"stream_name":"stdout","time":2514.439975973,"data":"[feats_A]   [p0] ctx_s4_c022 4406 queries 2233s (507 ms/q)\n"}
+,{"stream_name":"stdout","time":2522.748272037,"data":"[feats_A]   [p1] ctx_s3_c022 3451 queries 2241s (650 ms/q)\n"}
+,{"stream_name":"stdout","time":2535.548264814,"data":"[feats_A]   [p0] ctx_s5_c002 4486 queries 2254s (503 ms/q)\n"}
+,{"stream_name":"stdout","time":2544.58227388,"data":"[feats_A]   [p1] ctx_s4_c002 3540 queries 2263s (639 ms/q)\n"}
+,{"stream_name":"stdout","time":2561.428897365,"data":"[feats_A]   [p0] ctx_s5_c005 4572 queries 2280s (499 ms/q)\n"}
+,{"stream_name":"stdout","time":2563.747360873,"data":"[feats_A]   [p1] ctx_s4_c005 3623 queries 2282s (630 ms/q)\n"}
+,{"stream_name":"stdout","time":2596.148800067,"data":"[feats_A]   [p1] ctx_s4_c008 3742 queries 2315s (619 ms/q)\n"}
+,{"stream_name":"stdout","time":2613.077448303,"data":"[feats_A]   [p0] ctx_s5_c008 4715 queries 2332s (495 ms/q)\n"}
+,{"stream_name":"stdout","time":2639.059899925,"data":"[feats_A]   [p1] ctx_s4_c011 3882 queries 2358s (607 ms/q)\n"}
+,{"stream_name":"stdout","time":2656.792589063,"data":"[feats_A]   [p0] ctx_s5_c011 4845 queries 2376s (490 ms/q)\n"}
+,{"stream_name":"stdout","time":2674.701824482,"data":"[feats_A]   [p1] ctx_s4_c014 4013 queries 2393s (596 ms/q)\n"}
+,{"stream_name":"stdout","time":2692.396719899,"data":"[feats_A]   [p0] ctx_s5_c014 4985 queries 2411s (484 ms/q)\n"}
+,{"stream_name":"stdout","time":2761.949620738,"data":"[feats_A]   [p0] ctx_s5_c017 5148 queries 2481s (482 ms/q)\n"}
+,{"stream_name":"stdout","time":2787.664554885,"data":"[feats_A]   [p0] ctx_s5_c020 5228 queries 2506s (479 ms/q)\n"}
+,{"stream_name":"stdout","time":2934.145305652,"data":"[feats_A]   [p1] ctx_s4_c017 4164 queries 2653s (637 ms/q)\n"}
+,{"stream_name":"stdout","time":2971.656751949,"data":"[feats_A]   [p1] ctx_s4_c020 4242 queries 2690s (634 ms/q)\n"}
+,{"stream_name":"stdout","time":3009.501262329,"data":"[feats_A]   [p1] ctx_s5_c000 4441 queries 2728s (614 ms/q)\n"}
+,{"stream_name":"stdout","time":3026.922306856,"data":"[feats_A]   [p1] ctx_s5_c003 4524 queries 2746s (607 ms/q)\n"}
+,{"stream_name":"stdout","time":3045.813912109,"data":"[feats_A]   [p1] ctx_s5_c006 4607 queries 2765s (600 ms/q)\n"}
+,{"stream_name":"stdout","time":3084.578554494,"data":"[feats_A]   [p1] ctx_s5_c009 4756 queries 2803s (589 ms/q)\n"}
+,{"stream_name":"stdout","time":3126.685206312,"data":"[feats_A]   [p1] ctx_s5_c012 4886 queries 2845s (582 ms/q)\n"}
+,{"stream_name":"stdout","time":3157.219456976,"data":"[feats_A]   [p1] ctx_s5_c015 5023 queries 2876s (573 ms/q)\n"}
+,{"stream_name":"stdout","time":3190.779156737,"data":"[feats_A]   [p1] ctx_s5_c018 5156 queries 2910s (564 ms/q)\n"}
+,{"stream_name":"stdout","time":3222.396334658,"data":"[feats_A]   [p1] ctx_s5_c021 5236 queries 2941s (562 ms/q)\n"}
+,{"stream_name":"stdout","time":20060.567802515,"data":"[c12r   20059s] STEP feats_A: timeout 19800s -\u003e SIGTERM / SIGKILL\n"}
+,{"stream_name":"stdout","time":20061.586789083,"data":"[feats_A err] /usr/lib/python3.12/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown\n"}
+,{"stream_name":"stdout","time":20061.586826894,"data":"[feats_A err]   warnings.warn('resource_tracker: There appear to be %d '\n"}
+,{"stream_name":"stdout","time":20061.647506827,"data":"[c12r   20060s] STEP feats_A end: rc -15 (timeout), 19801.1s\n"}
+,{"stream_name":"stdout","time":20076.343687591,"data":"[c12r   20075s] GATE feats_A: FAIL {\"done\": null, \"n_ctx\": 138, \"npz\": {\"analog_struct\": 118, \"derivation\": 118, \"frag2\": 118, \"fragnet\": 118, \"ids\": 118, \"model_views\": 118}, \"packed\": {\"analog_struct\": 118, \"derivation\": 118, \"frag2\": 118, \"fragnet\": 118, \"ids\": 118, \"model_views\": 118}, \"rc\": -15, \"secs\": 19801.1}\n"}
+,{"stream_name":"stdout","time":20077.077238437,"data":"[c12r   20076s] res -\u003e ours (k2r) (/tmp/c12r/res_O)\n"}
+,{"stream_name":"stdout","time":20077.07787915,"data":"[c12r   20076s] STEP feats_O start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams derivation,fragnet --procs 3 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_O', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":20077.852956108,"data":"[feats_O] 138 ctx files, families ['derivation', 'fragnet'], procs 3\n"}
+,{"stream_name":"stdout","time":20170.835417418,"data":"[feats_O]   [p2] ctx_s0_c002 83 queries 33s (392 ms/q)\n"}
+,{"stream_name":"stdout","time":20175.375202345,"data":"[feats_O]   [p1] ctx_s0_c001 103 queries 37s (360 ms/q)\n"}
+,{"stream_name":"stdout","time":20188.431865188,"data":"[feats_O]   [p2] ctx_s0_c005 169 queries 50s (297 ms/q)\n"}
+,{"stream_name":"stdout","time":20190.666090218,"data":"[feats_O]   [p0] ctx_s0_c000 200 queries 52s (262 ms/q)\n"}
+,{"stream_name":"stdout","time":20195.469362435,"data":"[feats_O]   [p1] ctx_s0_c004 189 queries 57s (303 ms/q)\n"}
+,{"stream_name":"stdout","time":20207.2218253,"data":"[feats_O]   [p0] ctx_s0_c003 289 queries 69s (239 ms/q)\n"}
+,{"stream_name":"stdout","time":20217.147737166,"data":"[feats_O]   [p1] ctx_s0_c007 287 queries 79s (275 ms/q)\n"}
+,{"stream_name":"stdout","time":20222.979470747,"data":"[feats_O]   [p2] ctx_s0_c008 327 queries 85s (259 ms/q)\n"}
+,{"stream_name":"stdout","time":20223.295560099,"data":"[feats_O]   [p0] ctx_s0_c006 381 queries 85s (223 ms/q)\n"}
+,{"stream_name":"stdout","time":20244.843212086,"data":"[feats_O]   [p0] ctx_s0_c009 512 queries 107s (208 ms/q)\n"}
+,{"stream_name":"stdout","time":20244.94194331,"data":"[feats_O]   [p1] ctx_s0_c010 432 queries 107s (247 ms/q)\n"}
+,{"stream_name":"stdout","time":20244.945414273,"data":"[feats_O]   [p2] ctx_s0_c011 463 queries 107s (230 ms/q)\n"}
+,{"stream_name":"stdout","time":20261.418826421,"data":"[feats_O]   [p0] ctx_s0_c012 630 queries 123s (195 ms/q)\n"}
+,{"stream_name":"stdout","time":20271.939779057,"data":"[feats_O]   [p2] ctx_s0_c014 609 queries 134s (219 ms/q)\n"}
+,{"stream_name":"stdout","time":20278.450323408,"data":"[feats_O]   [p1] ctx_s0_c013 578 queries 140s (243 ms/q)\n"}
+,{"stream_name":"stdout","time":20280.246277426,"data":"[feats_O]   [p0] ctx_s0_c015 758 queries 142s (187 ms/q)\n"}
+,{"stream_name":"stdout","time":20298.057753299,"data":"[feats_O]   [p1] ctx_s0_c016 708 queries 160s (226 ms/q)\n"}
+,{"stream_name":"stdout","time":20313.900375011,"data":"[feats_O]   [p1] ctx_s0_c019 800 queries 176s (220 ms/q)\n"}
+,{"stream_name":"stdout","time":20319.356306812,"data":"[feats_O]   [p1] ctx_s0_c022 824 queries 181s (220 ms/q)\n"}
+,{"stream_name":"stdout","time":20326.884476432,"data":"[feats_O]   [p2] ctx_s0_c017 775 queries 189s (243 ms/q)\n"}
+,{"stream_name":"stdout","time":20334.984775366,"data":"[feats_O]   [p1] ctx_s1_c002 916 queries 197s (215 ms/q)\n"}
+,{"stream_name":"stdout","time":20346.037301273,"data":"[feats_O]   [p2] ctx_s0_c020 857 queries 208s (242 ms/q)\n"}
+,{"stream_name":"stdout","time":20347.763351659,"data":"[feats_O]   [p1] ctx_s1_c005 1002 queries 209s (209 ms/q)\n"}
+,{"stream_name":"stdout","time":20444.019518068,"data":"[feats_O]   [p2] ctx_s1_c000 1056 queries 306s (290 ms/q)\n"}
+,{"stream_name":"stdout","time":20459.197222678,"data":"[feats_O]   [p2] ctx_s1_c003 1142 queries 321s (281 ms/q)\n"}
+,{"stream_name":"stdout","time":20472.962875296,"data":"[feats_O]   [p2] ctx_s1_c006 1225 queries 335s (273 ms/q)\n"}
+,{"stream_name":"stdout","time":20492.983239375,"data":"[feats_O]   [p2] ctx_s1_c009 1365 queries 355s (260 ms/q)\n"}
+,{"stream_name":"stdout","time":20514.19094345,"data":"[feats_O]   [p2] ctx_s1_c012 1491 queries 376s (252 ms/q)\n"}
+,{"stream_name":"stdout","time":20539.362082998,"data":"[feats_O]   [p0] ctx_s0_c018 891 queries 401s (450 ms/q)\n"}
+,{"stream_name":"stdout","time":20546.872826656,"data":"[feats_O]   [p2] ctx_s1_c015 1621 queries 409s (252 ms/q)\n"}
+,{"stream_name":"stdout","time":20574.257215897,"data":"[feats_O]   [p2] ctx_s1_c018 1743 queries 436s (250 ms/q)\n"}
+,{"stream_name":"stdout","time":20575.558099242,"data":"[feats_O]   [p0] ctx_s0_c021 971 queries 437s (450 ms/q)\n"}
+,{"stream_name":"stdout","time":20592.123554307,"data":"[feats_O]   [p0] ctx_s1_c001 1069 queries 454s (425 ms/q)\n"}
+,{"stream_name":"stdout","time":20602.627253678,"data":"[feats_O]   [p2] ctx_s1_c021 1821 queries 464s (255 ms/q)\n"}
+,{"stream_name":"stdout","time":20607.685744177,"data":"[feats_O]   [p0] ctx_s1_c004 1155 queries 469s (406 ms/q)\n"}
+,{"stream_name":"stdout","time":20613.933648342,"data":"[feats_O]   [p2] ctx_s2_c001 1915 queries 476s (248 ms/q)\n"}
+,{"stream_name":"stdout","time":20622.791721356,"data":"[feats_O]   [p0] ctx_s1_c007 1256 queries 485s (386 ms/q)\n"}
+,{"stream_name":"stdout","time":20627.955497241,"data":"[feats_O]   [p2] ctx_s2_c004 1998 queries 490s (245 ms/q)\n"}
+,{"stream_name":"stdout","time":20653.659643239,"data":"[feats_O]   [p0] ctx_s1_c010 1390 queries 515s (371 ms/q)\n"}
+,{"stream_name":"stdout","time":20665.97372027,"data":"[feats_O]   [p2] ctx_s2_c007 2090 queries 528s (252 ms/q)\n"}
+,{"stream_name":"stdout","time":20686.569837503,"data":"[feats_O]   [p2] ctx_s2_c010 2230 queries 548s (246 ms/q)\n"}
+,{"stream_name":"stdout","time":20709.957922515,"data":"[feats_O]   [p2] ctx_s2_c013 2375 queries 572s (241 ms/q)\n"}
+,{"stream_name":"stdout","time":20752.594568798,"data":"[feats_O]   [p2] ctx_s2_c016 2502 queries 614s (246 ms/q)\n"}
+,{"stream_name":"stdout","time":20763.668340045,"data":"[feats_O]   [p2] ctx_s2_c019 2580 queries 625s (242 ms/q)\n"}
+,{"stream_name":"stdout","time":20780.690971585,"data":"[feats_O]   [p2] ctx_s2_c022 2604 queries 642s (247 ms/q)\n"}
+,{"stream_name":"stdout","time":20795.98390656,"data":"[feats_O]   [p2] ctx_s3_c002 2690 queries 658s (245 ms/q)\n"}
+,{"stream_name":"stdout","time":20809.855806364,"data":"[feats_O]   [p2] ctx_s3_c005 2776 queries 672s (242 ms/q)\n"}
+,{"stream_name":"stdout","time":20821.463780505,"data":"[feats_O]   [p0] ctx_s1_c013 1532 queries 683s (446 ms/q)\n"}
+,{"stream_name":"stdout","time":20829.624525826,"data":"[feats_O]   [p2] ctx_s3_c008 2900 queries 691s (238 ms/q)\n"}
+,{"stream_name":"stdout","time":20838.98892018,"data":"[feats_O]   [p0] ctx_s1_c016 1651 queries 701s (424 ms/q)\n"}
+,{"stream_name":"stdout","time":20848.607977116,"data":"[feats_O]   [p2] ctx_s3_c011 3037 queries 710s (234 ms/q)\n"}
+,{"stream_name":"stdout","time":20851.063833286,"data":"[feats_O]   [p0] ctx_s1_c019 1734 queries 713s (411 ms/q)\n"}
+,{"stream_name":"stdout","time":20859.71184278,"data":"[feats_O]   [p0] ctx_s1_c022 1758 queries 721s (410 ms/q)\n"}
+,{"stream_name":"stdout","time":20865.923376998,"data":"[feats_O]   [p2] ctx_s3_c014 3162 queries 728s (230 ms/q)\n"}
+,{"stream_name":"stdout","time":20872.350508551,"data":"[feats_O]   [p0] ctx_s2_c002 1844 queries 734s (398 ms/q)\n"}
+,{"stream_name":"stdout","time":20885.3016416,"data":"[feats_O]   [p0] ctx_s2_c005 1933 queries 747s (386 ms/q)\n"}
+,{"stream_name":"stdout","time":20901.647790657,"data":"[feats_O]   [p2] ctx_s3_c017 3336 queries 763s (229 ms/q)\n"}
+,{"stream_name":"stdout","time":20908.139959113,"data":"[feats_O]   [p0] ctx_s2_c008 2085 queries 770s (369 ms/q)\n"}
+,{"stream_name":"stdout","time":20916.563851314,"data":"[feats_O]   [p1] ctx_s1_c008 1154 queries 778s (674 ms/q)\n"}
+,{"stream_name":"stdout","time":20919.378645842,"data":"[feats_O]   [p2] ctx_s3_c020 3418 queries 781s (229 ms/q)\n"}
+,{"stream_name":"stdout","time":20927.195067459,"data":"[feats_O]   [p0] ctx_s2_c011 2222 queries 789s (355 ms/q)\n"}
+,{"stream_name":"stdout","time":20945.991564666,"data":"[feats_O]   [p1] ctx_s1_c011 1306 queries 808s (618 ms/q)\n"}
+,{"stream_name":"stdout","time":20947.205956541,"data":"[feats_O]   [p0] ctx_s2_c014 2356 queries 809s (343 ms/q)\n"}
+,{"stream_name":"stdout","time":20974.045968415,"data":"[feats_O]   [p1] ctx_s1_c014 1454 queries 836s (575 ms/q)\n"}
+,{"stream_name":"stdout","time":20999.145441146,"data":"[feats_O]   [p1] ctx_s1_c017 1614 queries 861s (533 ms/q)\n"}
+,{"stream_name":"stdout","time":21009.721378749,"data":"[feats_O]   [p0] ctx_s2_c017 2522 queries 871s (346 ms/q)\n"}
+,{"stream_name":"stdout","time":21019.780274851,"data":"[feats_O]   [p1] ctx_s1_c020 1697 queries 882s (519 ms/q)\n"}
+,{"stream_name":"stdout","time":21036.069747335,"data":"[feats_O]   [p0] ctx_s2_c020 2602 queries 898s (345 ms/q)\n"}
+,{"stream_name":"stdout","time":21048.231039468,"data":"[feats_O]   [p1] ctx_s2_c000 1897 queries 910s (480 ms/q)\n"}
+,{"stream_name":"stdout","time":21062.511312554,"data":"[feats_O]   [p0] ctx_s3_c000 2802 queries 924s (330 ms/q)\n"}
+,{"stream_name":"stdout","time":21062.755800519,"data":"[feats_O]   [p1] ctx_s2_c003 1983 queries 924s (466 ms/q)\n"}
+,{"stream_name":"stdout","time":21075.912504795,"data":"[feats_O]   [p0] ctx_s3_c003 2885 queries 938s (325 ms/q)\n"}
+,{"stream_name":"stdout","time":21076.3033625,"data":"[feats_O]   [p1] ctx_s2_c006 2069 queries 938s (453 ms/q)\n"}
+,{"stream_name":"stdout","time":21088.481524655,"data":"[feats_O]   [p0] ctx_s3_c006 2974 queries 950s (320 ms/q)\n"}
+,{"stream_name":"stdout","time":21093.891246269,"data":"[feats_O]   [p1] ctx_s2_c009 2197 queries 956s (435 ms/q)\n"}
+,{"stream_name":"stdout","time":21113.324124894,"data":"[feats_O]   [p0] ctx_s3_c009 3123 queries 975s (312 ms/q)\n"}
+,{"stream_name":"stdout","time":21115.078033814,"data":"[feats_O]   [p1] ctx_s2_c012 2328 queries 977s (420 ms/q)\n"}
+,{"stream_name":"stdout","time":21142.992541033,"data":"[feats_O]   [p1] ctx_s2_c015 2465 queries 1005s (408 ms/q)\n"}
+,{"stream_name":"stdout","time":21154.489553584,"data":"[feats_O]   [p0] ctx_s3_c012 3260 queries 1016s (312 ms/q)\n"}
+,{"stream_name":"stdout","time":21180.16207484,"data":"[feats_O]   [p0] ctx_s3_c015 3394 queries 1042s (307 ms/q)\n"}
+,{"stream_name":"stdout","time":21214.445632823,"data":"[feats_O]   [p0] ctx_s3_c018 3522 queries 1076s (306 ms/q)\n"}
+,{"stream_name":"stdout","time":21247.826062486,"data":"[feats_O]   [p0] ctx_s3_c021 3600 queries 1110s (308 ms/q)\n"}
+,{"stream_name":"stdout","time":21260.337111135,"data":"[feats_O]   [p2] ctx_s4_c000 3618 queries 1122s (310 ms/q)\n"}
+,{"stream_name":"stdout","time":21263.974771459,"data":"[feats_O]   [p0] ctx_s4_c001 3701 queries 1126s (304 ms/q)\n"}
+,{"stream_name":"stdout","time":21274.925929296,"data":"[feats_O]   [p2] ctx_s4_c003 3698 queries 1137s (307 ms/q)\n"}
+,{"stream_name":"stdout","time":21277.030825296,"data":"[feats_O]   [p0] ctx_s4_c004 3790 queries 1139s (300 ms/q)\n"}
+,{"stream_name":"stdout","time":21286.195521886,"data":"[feats_O]   [p2] ctx_s4_c006 3781 queries 1148s (304 ms/q)\n"}
+,{"stream_name":"stdout","time":21291.72046379,"data":"[feats_O]   [p0] ctx_s4_c007 3885 queries 1153s (297 ms/q)\n"}
+,{"stream_name":"stdout","time":21301.386483626,"data":"[feats_O]   [p1] ctx_s2_c018 2580 queries 1163s (451 ms/q)\n"}
+,{"stream_name":"stdout","time":21314.233458167,"data":"[feats_O]   [p0] ctx_s4_c010 4023 queries 1176s (292 ms/q)\n"}
+,{"stream_name":"stdout","time":21316.797533096,"data":"[feats_O]   [p2] ctx_s4_c009 3923 queries 1179s (300 ms/q)\n"}
+,{"stream_name":"stdout","time":21319.255865523,"data":"[feats_O]   [p1] ctx_s2_c021 2656 queries 1181s (445 ms/q)\n"}
+,{"stream_name":"stdout","time":21338.446569148,"data":"[feats_O]   [p2] ctx_s4_c012 4066 queries 1200s (295 ms/q)\n"}
+,{"stream_name":"stdout","time":21339.02328924,"data":"[feats_O]   [p0] ctx_s4_c013 4151 queries 1201s (289 ms/q)\n"}
+,{"stream_name":"stdout","time":21342.140524767,"data":"[feats_O]   [p1] ctx_s3_c001 2754 queries 1204s (437 ms/q)\n"}
+,{"stream_name":"stdout","time":21384.302636841,"data":"[feats_O]   [p1] ctx_s3_c004 2837 queries 1246s (439 ms/q)\n"}
+,{"stream_name":"stdout","time":21392.626389515,"data":"[feats_O]   [p2] ctx_s4_c015 4201 queries 1254s (299 ms/q)\n"}
+,{"stream_name":"stdout","time":21408.216055746,"data":"[feats_O]   [p1] ctx_s3_c007 2944 queries 1270s (431 ms/q)\n"}
+,{"stream_name":"stdout","time":21429.24123013,"data":"[feats_O]   [p2] ctx_s4_c018 4337 queries 1291s (298 ms/q)\n"}
+,{"stream_name":"stdout","time":21430.42563029,"data":"[feats_O]   [p1] ctx_s3_c010 3078 queries 1292s (420 ms/q)\n"}
+,{"stream_name":"stdout","time":21449.416851776,"data":"[feats_O]   [p1] ctx_s3_c013 3194 queries 1311s (411 ms/q)\n"}
+,{"stream_name":"stdout","time":21455.495464414,"data":"[feats_O]   [p2] ctx_s4_c021 4416 queries 1317s (298 ms/q)\n"}
+,{"stream_name":"stdout","time":21471.771419069,"data":"[feats_O]   [p2] ctx_s5_c001 4517 queries 1333s (295 ms/q)\n"}
+,{"stream_name":"stdout","time":21483.473378359,"data":"[feats_O]   [p1] ctx_s3_c016 3326 queries 1345s (404 ms/q)\n"}
+,{"stream_name":"stdout","time":21484.856058219,"data":"[feats_O]   [p2] ctx_s5_c004 4606 queries 1347s (292 ms/q)\n"}
+,{"stream_name":"stdout","time":21500.845033804,"data":"[feats_O]   [p2] ctx_s5_c007 4709 queries 1363s (289 ms/q)\n"}
+,{"stream_name":"stdout","time":21504.250701618,"data":"[feats_O]   [p1] ctx_s3_c019 3427 queries 1366s (399 ms/q)\n"}
+,{"stream_name":"stdout","time":21514.078528049,"data":"[feats_O]   [p1] ctx_s3_c022 3451 queries 1376s (399 ms/q)\n"}
+,{"stream_name":"stdout","time":21519.615798974,"data":"[feats_O]   [p2] ctx_s5_c010 4843 queries 1381s (285 ms/q)\n"}
+,{"stream_name":"stdout","time":21526.894393394,"data":"[feats_O]   [p1] ctx_s4_c002 3540 queries 1389s (392 ms/q)\n"}
+,{"stream_name":"stdout","time":21539.119961941,"data":"[feats_O]   [p1] ctx_s4_c005 3623 queries 1401s (387 ms/q)\n"}
+,{"stream_name":"stdout","time":21542.415014093,"data":"[feats_O]   [p2] ctx_s5_c013 4989 queries 1404s (281 ms/q)\n"}
+,{"stream_name":"stdout","time":21557.043128707,"data":"[feats_O]   [p1] ctx_s4_c008 3742 queries 1419s (379 ms/q)\n"}
+,{"stream_name":"stdout","time":21560.273636731,"data":"[feats_O]   [p2] ctx_s5_c016 5126 queries 1422s (277 ms/q)\n"}
+,{"stream_name":"stdout","time":21576.947767058,"data":"[feats_O]   [p2] ctx_s5_c019 5215 queries 1439s (276 ms/q)\n"}
+,{"stream_name":"stdout","time":21581.059296516,"data":"[feats_O]   [p1] ctx_s4_c011 3882 queries 1443s (372 ms/q)\n"}
+,{"stream_name":"stdout","time":21584.469000753,"data":"[feats_O]   [p2] ctx_s5_c022 5237 queries 1446s (276 ms/q)\n"}
+,{"stream_name":"stdout","time":21599.809962296,"data":"[feats_O]   [p1] ctx_s4_c014 4013 queries 1462s (364 ms/q)\n"}
+,{"stream_name":"stdout","time":21820.93029241,"data":"[feats_O]   [p1] ctx_s4_c017 4164 queries 1683s (404 ms/q)\n"}
+,{"stream_name":"stdout","time":21846.611115857,"data":"[feats_O]   [p1] ctx_s4_c020 4242 queries 1708s (403 ms/q)\n"}
+,{"stream_name":"stdout","time":21866.845671623,"data":"[feats_O]   [p1] ctx_s5_c000 4441 queries 1729s (389 ms/q)\n"}
+,{"stream_name":"stdout","time":21877.286802232,"data":"[feats_O]   [p1] ctx_s5_c003 4524 queries 1739s (384 ms/q)\n"}
+,{"stream_name":"stdout","time":21888.178846083,"data":"[feats_O]   [p1] ctx_s5_c006 4607 queries 1750s (380 ms/q)\n"}
+,{"stream_name":"stdout","time":21910.478223782,"data":"[feats_O]   [p1] ctx_s5_c009 4756 queries 1772s (373 ms/q)\n"}
+,{"stream_name":"stdout","time":21936.716682006,"data":"[feats_O]   [p1] ctx_s5_c012 4886 queries 1798s (368 ms/q)\n"}
+,{"stream_name":"stdout","time":21953.077943025,"data":"[feats_O]   [p1] ctx_s5_c015 5023 queries 1815s (361 ms/q)\n"}
+,{"stream_name":"stdout","time":21972.282963384,"data":"[feats_O]   [p1] ctx_s5_c018 5156 queries 1834s (356 ms/q)\n"}
+,{"stream_name":"stdout","time":21991.687381538,"data":"[feats_O]   [p1] ctx_s5_c021 5236 queries 1853s (354 ms/q)\n"}
+,{"stream_name":"stdout","time":36277.079160051,"data":"[c12r   36276s] STEP feats_O: timeout 16200s -\u003e SIGTERM / SIGKILL\n"}
+,{"stream_name":"stdout","time":36277.922691042,"data":"[feats_O err] /usr/lib/python3.12/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown\n"}
+,{"stream_name":"stdout","time":36277.92272874,"data":"[feats_O err]   warnings.warn('resource_tracker: There appear to be %d '\n"}
+,{"stream_name":"stdout","time":36277.996381035,"data":"[c12r   36277s] STEP feats_O end: rc -15 (timeout), 16200.9s\n"}
+,{"stream_name":"stdout","time":36284.483903756,"data":"[c12r   36283s] GATE feats_O: FAIL {\"built\": [\"derivation\", \"fragnet\"], \"done\": null, \"n_ctx\": 138, \"npz\": {\"derivation\": 128, \"fragnet\": 128}, \"packed\": {\"derivation\": 128, \"fragnet\": 128}, \"rc\": -15, \"secs\": 16200.9}\n"}
+,{"stream_name":"stdout","time":36284.569504962,"data":"[c12r   36283s] C12R k8a casmi-c12r-rank-a: status FAIL; run_id f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z; 25 output files; 36283s\n"}
+,{"stream_name":"stderr","time":36298.511133772,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":36298.511197602,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":36299.125968663,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":36299.126009889,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":36301.741258038,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":36304.052779344,"data":"[NbConvertApp] Writing 850029 bytes to __results__.html\n"}
+]

@@ -1,0 +1,12 @@
+{
+ "fixture_bytes": 204411,
+ "fixture_cases": 200,
+ "fixture_rdkit": "2026.03.3",
+ "fixture_sha256": "e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681",
+ "mismatches": 0,
+ "parity_line": "parity: 1500 products, 1421 with prior features, 79 not reproduced by the prior enumeration (both implementations agree), 39033 sibling entries compared; mismatches 0; port 5.1s",
+ "rc": 0,
+ "self_test": 0,
+ "self_test_rc": 0,
+ "tables_sha256": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b"
+}

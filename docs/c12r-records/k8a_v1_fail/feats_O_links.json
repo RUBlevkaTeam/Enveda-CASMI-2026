@@ -1,0 +1,22 @@
+{
+ "built": [
+  "derivation",
+  "fragnet"
+ ],
+ "from_feats_A": [
+  "ids",
+  "frag2",
+  "analog_struct",
+  "model_views"
+ ],
+ "res_equal": {
+  "analog_struct": {
+   "diff": [],
+   "equal": true
+  },
+  "frag2": {
+   "diff": [],
+   "equal": true
+  }
+ }
+}

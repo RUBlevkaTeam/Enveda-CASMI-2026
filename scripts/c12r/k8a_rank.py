@@ -5,8 +5,10 @@
   2. GR(d): res -> our res (/tmp/c12r/res_O: k2r frag2 / analog_struct / fragnet linked, derivation a real dir with the k2r tables),
      class3_v2/prior_tables.pkl -> the k2r tables; res_derivation.py (parity of the prior port on the sim1x contexts,
      'mismatches 0', writes parity_fixture.pkl) and derivation.self_test() == 0; the fixture goes to out/res_O (k9);
-  3. feats_A: res -> ahmed's (K0), build_feats --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3
-     (build_sim1x_loop.sh:5–6, :11) -> /tmp/c12r/feats_A, packs out/feats_A/*.c12rpack; 'N ctx files' = all;
+  3. feats_A: res -> ahmed's (K0), build_feats --fams ids,derivation,frag2,analog_struct,model_views,fragnet
+     (build_sim1x_loop.sh:5–6, :11) --procs cfg['build_procs'] (2 since k8a v1: at --procs 3 a worker was OOM-killed,
+     RAM 32.2 of 32.9 GB, and Pool.map hung until the step timeout; featlib.build_feats restarts a stalled build with
+     --procs 1) -> /tmp/c12r/feats_A, packs out/feats_A/*.c12rpack; 'N ctx files' = all;
   4. feats_O: res -> ours; only the families whose resources were rebuilt differently (derivation, fragnet; frag2 /
      analog_struct only if their k2r files differ from ahmed's) -> /tmp/c12r/feats_O, packs out/feats_O; the rest is
      taken from feats_A (out/feats_O_links.json; view /tmp/c12r/fv_O);
@@ -129,11 +131,11 @@ def main(cfg: dict, run: D.Run) -> str:
         run.note(f"resume from {rep['resume']['source']}: unpacked {rep['resume']['unpacked']}")
     set_res(run, k0res, "ahmed (K0 V4B res)")
     sampler.reset()
-    ba = F.build_feats(run, "feats_A", F.FAMS_BUILD, feats_A, n_ctx, T["feats_A"])
+    ba = F.build_feats(run, "feats_A", F.FAMS_BUILD, feats_A, n_ctx, T["feats_A"], procs=cfg.get("build_procs", 3))
     ba["sampler"] = sampler.snapshot()
     ba["packs"] = F.pack_feats(feats_A, os.path.join(D.OUT, "feats_A"), F.FAMS_BUILD)
     run.gate("feats_A", ba["ok"] and all(v["members"] == n_ctx for v in ba["packs"].values()),
-             **{k: ba.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")},
+             **{k: ba.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs", "procs", "restarts")},
              packed={f: v["members"] for f, v in ba["packs"].items()})
     rep["feats_A"] = ba
     # 4. feats_O: rebuilt families on our res, the rest from feats_A
@@ -142,14 +144,14 @@ def main(cfg: dict, run: D.Run) -> str:
     fams_O = ["derivation", "fragnet"] + [fam for fam in ("frag2", "analog_struct") if not eq[fam]["equal"]]
     set_res(run, RES_O, "ours (k2r)")
     sampler.reset()
-    bo = F.build_feats(run, "feats_O", fams_O, feats_O, n_ctx, T["feats_O"])
+    bo = F.build_feats(run, "feats_O", fams_O, feats_O, n_ctx, T["feats_O"], procs=cfg.get("build_procs", 3))
     bo["sampler"] = sampler.snapshot()
     bo["packs"] = F.pack_feats(feats_O, os.path.join(D.OUT, "feats_O"), fams_O)
     links = dict(built=fams_O, from_feats_A=[f for f in F.FAMS_BUILD if f not in fams_O],
                  res_equal={k: dict(equal=v["equal"], diff=v["diff"][:10]) for k, v in eq.items()})
     F.write("feats_O_links.json", links)
     run.gate("feats_O", bo["ok"] and all(v["members"] == n_ctx for v in bo["packs"].values()), built=fams_O,
-             **{k: bo.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs")},
+             **{k: bo.get(k) for k in ("rc", "n_ctx", "done", "npz", "secs", "procs", "restarts")},
              packed={f: v["members"] for f, v in bo["packs"].items()})
     rep["feats_O"] = dict(bo, links=links)
     fv_O = F.view(run, FV_O, {f: os.path.join(feats_O if f in fams_O else feats_A, f) for f in F.FAMS_BUILD})

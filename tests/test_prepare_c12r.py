@@ -1026,6 +1026,86 @@ def test_featlib_wait_old(tmp_path, monkeypatch):
         F.wait_old([str(f)], max_wait=0.0)
 
 
+# our stand-in for build_feats.py with a pool that loses a worker (k8a v1 28.10: OOM-killed worker, Pool.map waits forever):
+# with --procs > 1 it builds one file, leaves a cut npz of the next one and then hangs (STUB_MODE=stall), dies by SIGKILL
+# (oom) or exits with an error (error); with --procs 1 it builds every file that is missing (build_feats.py:34)
+STUB_BF_STALL = r'''
+import argparse, glob, os, sys, time
+import numpy as np
+ap = argparse.ArgumentParser(); ap.add_argument('--fams'); ap.add_argument('--procs', type=int); a = ap.parse_args()
+OUT, CTX = os.environ['FE_FEATS'], os.environ['FE_CTX']
+files = sorted(glob.glob(CTX + '/ctx_*.pkl')); fams = a.fams.split(',')
+print(f'{len(files)} ctx files, families {fams}, procs {a.procs}', flush=True)
+mode = os.environ.get('STUB_MODE', 'stall')
+os.makedirs(OUT, exist_ok=True)
+open(os.path.join(OUT, '.slot0'), 'w').write(str(os.getpid()))
+done = 0
+for i, fn in enumerate(files):
+    bn = os.path.basename(fn)[:-4]
+    todo = [f for f in fams if not os.path.exists(f'{OUT}/{f}/{bn}.npz')]
+    if not todo:
+        continue
+    if a.procs > 1 and done >= 1:
+        os.makedirs(f'{OUT}/{todo[0]}', exist_ok=True)
+        open(f'{OUT}/{todo[0]}/{bn}.npz', 'wb').write(b'PK\x03\x04cut')
+        if mode == 'oom':
+            os.kill(os.getpid(), 9)
+        if mode == 'error':
+            sys.exit(3)
+        time.sleep(3600)
+    for f in todo:
+        os.makedirs(f'{OUT}/{f}', exist_ok=True)
+        np.savez(f'{OUT}/{f}/{bn}.npz', ug=np.array([i], np.int64), n=np.array([1], np.int64),
+                 F=np.zeros((1, 1), np.float32), names=np.array(['x']))
+    done += 1
+    print(f'  [p0] {bn} {done} queries 1s (100 ms/q)', flush=True)
+print('done', done)
+'''
+
+
+@pytest.mark.parametrize("mode", ["stall", "oom", "error"])
+def test_build_feats_stall_restart(tmp_path, monkeypatch, mode):
+    """k8a v1 (28.10): воркер пула build_feats убит (OOM), Pool.map ждёт вечно -> таймаут шага. Сторож featlib.build_feats:
+    нет строки прогресса stall_s секунд (stall) или смерть от сигнала не по нашему таймауту (oom) -> kill группы, обрезанные
+    npz удаляются, перезапуск с --procs 1 (готовые npz пропускаются); ошибка с кодом > 0 (error) не перезапускается."""
+    import featlib as F
+    R = tmp_path / "R"
+    (R / F.FE).mkdir(parents=True)
+    (R / F.FE / "build_feats.py").write_text(STUB_BF_STALL)
+    ctx = tmp_path / "ctx"
+    ctx.mkdir()
+    for k in range(4):
+        (ctx / f"ctx_s0_c00{k}.pkl").write_bytes(b"x")
+    feats = tmp_path / "feats"
+    monkeypatch.setattr(D, "R", str(R))
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "out"))
+    monkeypatch.setenv("STUB_MODE", mode)
+    run = D.Run(dict(kernel="k8a", slug="x"))
+    t0 = D.time.time()
+    rep = F.build_feats(run, "fx", ["ids", "fragnet"], str(feats), 4, timeout=300, ctx=str(ctx), procs=2, stall_s=3)
+    assert D.time.time() - t0 < 120
+    assert not list(feats.glob(".slot*"))
+    a0 = rep["attempts"][0]
+    assert a0["procs"] == 2 and a0["step"] == "fx"
+    if mode == "error":
+        assert not rep["ok"] and rep["restarts"] == 0 and a0["rc"] == 3 and not a0["stalled"]
+        assert rep["dropped_after"] == ["ids/ctx_s0_c001.npz"] and rep["npz"] == dict(ids=1, fragnet=1)
+        return
+    assert rep["ok"], rep
+    assert rep["restarts"] == 1 and rep["n_ctx"] == 4 and rep["procs"] == 2
+    a1 = rep["attempts"][1]
+    assert a1["procs"] == 1 and a1["rc"] == 0 and a1["step"] == "fx_r1" and not a1["stalled"]
+    assert a1["dropped_before"] == ["ids/ctx_s0_c001.npz"] and a1["n_dropped"] == 1
+    if mode == "stall":
+        assert a0["stalled"] and a0["rc"] in (-15, -9) and not a0["timed_out"]
+        assert any(n.startswith("STALL fx:") for n in run.manifest["notes"])
+    else:
+        assert a0["rc"] == -9 and not a0["stalled"]
+    assert rep["npz"] == dict(ids=4, fragnet=4)
+    assert all(F.npz_ok(str(p)) for p in feats.glob("*/*.npz"))
+    assert (tmp_path / "out" / "logs" / "fx_r1.log").is_file()
+
+
 def _run_py_env(d: pathlib.Path, tmp: pathlib.Path, inp: pathlib.Path, **extra):
     env = dict(os.environ, C12R_OUT=str(tmp / "out"), C12R_R=str(tmp / "R"), C12R_INPUT=str(inp),
                C12R_LIB=str(tmp / "lib"), **extra)

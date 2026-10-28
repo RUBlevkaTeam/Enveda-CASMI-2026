@@ -32,6 +32,38 @@
    "status": "PASS",
    "version": 1
   },
+  "kratosyan/casmi-c12r-rank-a": {
+   "files": {
+    "out/NOTICE": "cceeebb30016b03ed5469d0cbeaf67bb5a5ba884b7ca1cc3356f43a6f1f51a27",
+    "out/feats_A/analog_struct.c12rpack": "4a856fe092e99ca2e3995e4388d83bf8057808ce0e8ba878181aa8860f9abd0d",
+    "out/feats_A/derivation.c12rpack": "a688878adef8f90a89c4a72682ba29f754981d9933cf90f3e083aff67e647b24",
+    "out/feats_A/frag2.c12rpack": "6563da66f44fff34a8896d84dad9c3402953eca4aee7b746a828e8ba1e853c88",
+    "out/feats_A/fragnet.c12rpack": "97cacfe0e182a041f404b2ae235e1c7b1c39f01435e28dee82934e9fae9e5c77",
+    "out/feats_A/ids.c12rpack": "dd07d992e21183df9575b2d178b401156216cf6c0ee19f54a8b50af669dd0cac",
+    "out/feats_A/model_views.c12rpack": "85d77310ddd01ab91a50986518b9479b82993dbde194310b7711aefa2ec45484",
+    "out/feats_O/derivation.c12rpack": "a6d22e787deba3ee2a5ba661fb2d591ca443c2f9f4f62ed283549d7150ab87f0",
+    "out/feats_O/fragnet.c12rpack": "c3c0e79d0e6ef9662ee3995828a7619456a8f8a49f18a613a97b90cec5b3d740",
+    "out/feats_O_links.json": "f935af880781a1c3fd986a874de0892b7a52a32dbc1a211e90b5ac783b00d39f",
+    "out/g2.json": "a49ed213bf92a20353e5c815fba1a847ca53aecab97b80349251dfd5ca5666fe",
+    "out/gates.json": "cca48bc541abb3b91748a88f7a898f3b517fe727ce1ffdb062c5bd52f50002c6",
+    "out/gr_d.json": "66cd343203fd4738a948f242e61bba97d99aa10eee59763671eb2fcd018a5c51",
+    "out/k8a_report.json": "0d33daa80219fbef83b3aa05e6fdb5dde006a68a1a87f9a45cfa8c4d361fd368",
+    "out/logs/feats_A.err.log": "05f6eaab17af8717f4e4ec6b266e36046d2dc5837a0b7d7cae1f8756c24d09a2",
+    "out/logs/feats_A.log": "2c2b9111950d46570f1e87f2f6cdc08bf95a414ff34a2352a7a0e574e0c4a937",
+    "out/logs/feats_O.err.log": "05f6eaab17af8717f4e4ec6b266e36046d2dc5837a0b7d7cae1f8756c24d09a2",
+    "out/logs/feats_O.log": "5ac91569999fe9405830407c2c371a084dc496850d596a2fceb018d7a4f2681a",
+    "out/logs/meta_all.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/meta_all.log": "38b1455e77bf7d92e67d3c6e0371646b2ee1b5b33644e0bd6df06cd3c9e420d8",
+    "out/logs/res_derivation.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/res_derivation.log": "5420d0a467a16dd91f28a457a43aa2138e5e2e990e48ef00ba7338d434e0872e",
+    "out/logs/self_test.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/self_test.log": "7119297054df28498e8e352810b2c33cd82d027c09e10eaba9ef6896f2da1e46",
+    "out/res_O/derivation/parity_fixture.pkl": "e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681"
+   },
+   "run_id": "f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z",
+   "status": "FAIL",
+   "version": 1
+  },
   "kratosyan/casmi-c12r-res": {
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",

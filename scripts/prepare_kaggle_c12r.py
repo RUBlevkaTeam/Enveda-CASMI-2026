@@ -427,6 +427,9 @@ K6_CONSUME_ROWS = ["out/sim1x/rows_[0-9].npz", "out/sim1x/rows_[0-9]_meta.parque
 K6_DEFAULT = (("casmi-c12r-sim-s01", (0, 1)), ("casmi-c12r-sim-s23", (2, 3)), ("casmi-c12r-sim-s45", (4, 5)))
 # k8a saves feats_A / feats_O as one pack per family (featlib.pack_feats; review 28.10: <= 500 output files)
 K8A_PACKS = ["out/feats_A/*.c12rpack", "out/feats_O/*.c12rpack"]
+# k8a v1 (28.10): at --procs 3 build_feats peaked at 32.2 of 32.9 GB, one pool worker was OOM-killed and Pool.map hung
+# until the step timeout (featlib.build_feats: stall watchdog, restart with --procs 1)
+K8A_BUILD_PROCS = 2
 RES_FAMILIES = ["analog_struct", "derivation", "frag2", "fragnet"]
 # k9 bundle texts (docs/c12r-runbook.md §3.11): LICENSE = the two full MIT texts; NOTICE = this + the CC BY 4.0 line of
 # the DreaMS checkpoint written by the kernel from k1's zenodo_record.json (title / creators verbatim)
@@ -626,7 +629,7 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
             cfg.update(slug=slug or (resume_from + "-r" if resume_from else SLUGS["k8a"]), resume_from=resume_from,
                        inputs=inputs, layout=code_layout() + data_layout() + RES_AHMED,
                        g3_ref=G3_REF, g3_tol=G3_TOL, g3_paired_min=G3_PAIRED_MIN, g4=G4_TOL,
-                       n_features=N_RANKER_FEATURES,
+                       n_features=N_RANKER_FEATURES, build_procs=K8A_BUILD_PROCS,
                        timeouts=T(meta=20, res_derivation=45, self_test=15, feats_A=330, feats_O=270, ranker=120, g4=60,
                                   evalfe_base=180, evalfe=150), **common)
         else:

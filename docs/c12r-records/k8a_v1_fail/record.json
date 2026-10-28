@@ -1,0 +1,13 @@
+{
+ "kernel": "k8a",
+ "slug": "casmi-c12r-rank-a",
+ "ref": "kratosyan/casmi-c12r-rank-a",
+ "version": 1,
+ "run_id": "f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z",
+ "status": "FAIL",
+ "pushed_utc": "2026-10-28 07:22:32",
+ "finished_utc": "2026-10-28 17:27:20",
+ "device": "CPU (4 vCPU, Intel Xeon @ 2.20GHz, avx2; RAM 32.9 GB)",
+ "session_h_approx": 10.08,
+ "note": "FAIL, not a gate result: assembly, G2 sum (15701 / 11086 / 1204687), meta_all 15701, GR(d) (mismatches 0, self_test 0, fixture 200 cases) PASS; both build_feats steps (--procs 3) ran into their step timeouts (feats_A 19800 s: 118 of 138 ctx; feats_O 16200 s: 128 of 138): RAM peaked at 32.18 / 32.38 GB, one pool worker per build was killed (feats_A p2 after ctx_s3_c008 at 1297 s, feats_O p0 after ctx_s4_c013 at 1201 s; the other two finished their chunks in 2941 / 1853 s) and multiprocessing Pool.map (build_feats.py:94-95) waited forever. Packs of the complete npz are in the output (feats_A 6 x 118, feats_O 2 x 128): pinned with release k8a --resume-input for casmi-c12r-rank-a-r."
+}
