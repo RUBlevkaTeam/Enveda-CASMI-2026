@@ -98,6 +98,7 @@
    "version": 1
   },
   "kratosyan/casmi-c12r-sim-s01": {
+   "device": "cpu",
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",
     "out/gates.json": "f4e4c465156caa6a1b58a85ce171fce3cc384e8b6b68ae6a7464fca7416dec3e",
@@ -256,6 +257,7 @@
    "version": 1
   },
   "kratosyan/casmi-c12r-sim-s23": {
+   "device": "cpu",
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",
     "out/gates.json": "92fd29bfffbbcdc4fa1fe3d5c5c20e4e0dd99ef0c57dbfde440450ddcd63c6e8",
@@ -414,6 +416,7 @@
    "version": 1
   },
   "kratosyan/casmi-c12r-sim-s45": {
+   "device": "cpu",
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",
     "out/gates.json": "37776573d67410148560873879952d08d6d71e9cf9ea27ecd69b5c9f4d39a2bb",

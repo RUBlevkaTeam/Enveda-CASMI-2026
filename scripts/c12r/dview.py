@@ -3,8 +3,12 @@ with ahmed's own path V1FE.context -> model_views (v1engine.py:87–117), instea
 unpublished engine_v6/simulate.py and writes slot 3, which model_views.py does not read).
 
   check     — recompute slot 2 with a checkpoint (D) and compare with the stored z_s[2] / z_m[2] (gates GV, GV-probe):
-              max |dz| <= 2 ulp of fp16 at the reference value;
+              max |dz| <= 2 ulp of fp16 at the reference value; with --out_ctx the recomputed files are written too (GV2:
+              model_views of them = model_views of the stored files);
   recompute — write each ctx file (same basename) with slot 2 = the new checkpoint (D') into --out_ctx, mtime - 120 s.
+--device follows the simulation (k6): cuda (fp16 autocast, as simulate_v1ctx.py:29–31) or cpu (fp32, P-CPU, deviation
+7); torch threads = OMP_NUM_THREADS as simulate_v1ctx.py:134. --part / --nparts split the (sorted) files between
+processes (k7 runs two).
 
 Run as a subprocess, cwd = R, C12R_ROOT = R, CUDA_VISIBLE_DEVICES set by the driver. Import order matters: FE_SIM first
 (ctxlib reads it at import), then simulate_v1ctx as a module (it puts the v1 casmi first on sys.path and patches the
@@ -33,13 +37,20 @@ def main(argv=None) -> dict:
     ap.add_argument("--expect_meta", type=int, default=0)
     ap.add_argument("--out_ctx", default="")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    ap.add_argument("--part", type=int, default=0)
+    ap.add_argument("--nparts", type=int, default=1)
     a = ap.parse_args(argv)
+    assert 0 <= a.part < a.nparts, (a.part, a.nparts)
+    assert a.mode == "check" or a.out_ctx, "recompute needs --out_ctx"
     root = os.environ["C12R_ROOT"]
     os.environ["FE_SIM"] = a.rows
     os.chdir(root)
     sys.path.insert(0, os.path.join(root, "work", "analysis", "fe_v4"))
     import numpy as np
     import simulate_v1ctx as S                               # noqa: E402 (side effects: v1 casmi, autocast patch)
+    import torch                                             # noqa: E402
+    torch.set_num_threads(max(1, int(os.environ.get("OMP_NUM_THREADS", "2"))))   # as simulate_v1ctx.py:134
     import ctxlib                                            # noqa: E402
     import v1engine                                          # noqa: E402
     from casmi import fpnet6                                 # noqa: E402
@@ -57,17 +68,19 @@ def main(argv=None) -> dict:
         assert len(meta) == a.expect_meta, (len(meta), a.expect_meta)
     qidx_of = {(int(s), int(g)): np.asarray(q, np.int64) for s, g, q in zip(meta["shard"].values, meta["gid"].values,
                                                                             meta["qidx"].values)}
-    bank = fpnet6.ModelBank([a.model], device="cuda")
+    bank = fpnet6.ModelBank([a.model], device=a.device)
     files = sorted(glob.glob(os.path.join(a.ctx, "ctx_s*_c[0-9][0-9][0-9].pkl")))
     if a.mode == "check" and a.files_per_shard:
         by = {}
         for f in files:
             by.setdefault(re.search(r"ctx_s(\d+)_c", os.path.basename(f)).group(1), []).append(f)
         files = [f for s in sorted(by) for f in by[s][:a.files_per_shard]]
+    files = files[a.part::a.nparts]
     if a.out_ctx:
         os.makedirs(a.out_ctx, exist_ok=True)
     stat = dict(files=len(files), queries=0, max_abs_dz=0.0, max_abs_z=0.0, n_over_2ulp=0, max_abs_del=0.0,
-                n_items_s=0, n_items_m=0, recipe=bank.describe())
+                n_items_s=0, n_items_m=0, recipe=bank.describe(), device=a.device, part=a.part, nparts=a.nparts,
+                threads=torch.get_num_threads(), file_names=[os.path.basename(f) for f in files])
     for fn in files:
         with open(fn, "rb") as f:
             recs = pickle.load(f)
@@ -91,14 +104,14 @@ def main(argv=None) -> dict:
                 for new, old in ((es[0], rec["el_s"][2]), (em[0], rec["el_m"][2])):
                     if new.size:
                         stat["max_abs_del"] = max(stat["max_abs_del"], float(np.abs(new - old).max()))
-            else:
+            if a.out_ctx:
                 z_s = np.array(rec["z_s"], copy=True); z_s[2] = zs[0]
                 el_s = np.array(rec["el_s"], copy=True); el_s[2] = es[0]
                 z_m = np.array(rec["z_m"], copy=True); z_m[2] = zm[0]
                 el_m = np.array(rec["el_m"], copy=True); el_m[2] = em[0]
                 rec.update(z_s=z_s.astype(np.float32), el_s=el_s.astype(np.float32), z_m=z_m.astype(np.float32),
                            el_m=el_m.astype(np.float32))
-        if a.mode == "recompute":
+        if a.out_ctx:
             dst = os.path.join(a.out_ctx, os.path.basename(fn))
             with open(dst, "wb") as f:
                 pickle.dump(recs, f, protocol=5)

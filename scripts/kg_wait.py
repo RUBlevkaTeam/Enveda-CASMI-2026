@@ -34,11 +34,16 @@ COMPETITION = "enveda-CASMI26-molecule-id-mass-spectra"
 TERMINAL = re.compile(r"KernelWorkerStatus\.(COMPLETE|ERROR|CANCEL\w*)")
 RATE = re.compile(r"Too Many Requests|\b429 Client Error|HTTP Error 429|status[_ ]code[ :=]+429|\(429\)", re.I)
 # small records of our kernels (kernels output matches with re.search on the published path, e.g. out/manifest.json).
-# k0 release needs tc_sha / sc_sha / a4r_sha; k3 / k4c decisions need probe_sim / probe_sim_cpu / interference. The k0
-# snapshot (out/snap/**: ahmed's 363 files, including his own *_summary.json / *.log / *.txt) is never fetched.
-SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|gates|[^/]*_summary|[^/]*_report|[^/]*_sha|zenodo_record|record|g1|"
-         r"g1_control|meta_cmp|gv_probe|sim_plan|watchdog|probe_sim|probe_sim_cpu|interference)\.json$"
-         r"|^(?!(?:out/)?snap/)(?:.*/)?[^/]+\.(?:log|txt)$")
+# k0 release needs tc_sha / sc_sha / a4r_sha; k3 / k4c decisions need probe_sim / probe_sim_cpu / interference; k7–k9:
+# gv / gv2 / g2 / gr_d / g3 / g3_od / g4 / g4b, *_report, feats_O_links, the evalfe tables eval/<tag>.json (not the base OOF
+# cache .npy or *_rr.parquet), ranker_R0 / R1 .json and the bundle's MANIFEST.json (k9 out/v4b_own/). Never fetched: the
+# k0 snapshot (out/snap/**: ahmed's 363 files, including his own *_summary.json / *.log / *.txt) and data text files under
+# res/** (fragnet stageB.txt, frag2 caps.txt).
+SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|MANIFEST|gates|[^/]*_summary|[^/]*_report|[^/]*_sha|zenodo_record|"
+         r"record|g1|g1_control|meta_cmp|gv_probe|sim_plan|watchdog|probe_sim|probe_sim_cpu|interference|gv|gv_p\d|"
+         r"g2|gr_d|g3|g3_od|g4|g4b|feats_O_links|ranker_R\d|dview_Dp_p\d)\.json$"
+         r"|^(?:out/)?eval/[^/]+\.json$"
+         r"|^(?!(?:out/)?(?:snap|res|v4b_own/res)/)(?:.*/)?[^/]+\.(?:log|txt)$")
 MIN_GAP, POLL_GAP = 30.0, 120.0
 
 

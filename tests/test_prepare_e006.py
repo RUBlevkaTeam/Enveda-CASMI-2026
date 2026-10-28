@@ -5695,6 +5695,11 @@ E006_LINE["c19"] = (E006_LINE["c18"][0] + ["--e1-det"], "e006_c19_kernel", "casm
 # Отличия от c19 — test_c20_diff_vs_c19
 E006_LINE["c20"] = (E006_LINE["c19"][0] + ["--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain"],
                     "e006_c20_kernel", "casmi26-e006-c20")
+# c21 = c19 + --v4b-own (c12-R шаги 5–6, docs/c12r-runbook.md §3.10; база c19 — путь (ii) c20, EXPERIMENTS §50): Engine 1 на
+# D' и R1 (и своих ресурсах семейств) из выхода нашего кернела casmi-c12r-v4b (k9); fe_D.pt и ranker_v4b.pkl ahmed не
+# открываются. Папка e006_c21_kernel не собирается до карточки c21 (сверка с собранной — пропуск). Отличия от c19 —
+# test_c21_diff_vs_c19
+E006_LINE["c21"] = (E006_LINE["c19"][0] + ["--v4b-own"], "e006_c21_kernel", "casmi26-e006-c21")
 
 
 @needs_src
@@ -6898,6 +6903,226 @@ def test_c20_diff_vs_c19():
     args = _args(c20)
     assert (args.ours_model, args.ours_kernel, args.e1_det, args.pin_ahmed_sha) == ("A4R", "casmi-train-a4ptrain", True,
                                                                                     True)
+
+
+def _v4b_pins_file(tmp_path, user="kratosyan"):
+    """Подложные пины k9 (release) в отдельном файле: sha256 трёх файлов out/v4b_own/."""
+    pins = {"format": 1, "kernels": {f"{user}/{pk.V4B_OWN_KERNEL}": dict(
+        version=1, run_id="rid-k9", status="PASS",
+        files={f"out/v4b_own/{f}": hashlib.sha256(f.encode()).hexdigest() for f in pk.V4B_OWN_FILES})}}
+    p = tmp_path / "c12r_pins.json"
+    p.write_text(json.dumps(pins))
+    return p
+
+
+def _assign_literal(src: str, name: str):
+    for n in ast.parse(src).body:
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+            return ast.literal_eval(n.value)
+    raise KeyError(name)
+
+
+def test_c21_diff_vs_c19(tmp_path, monkeypatch):
+    """c21 против c19 (c12-R шаг 5): ячеек столько же; отличаются только ячейка 0 (заметка V4B-OWN после E1-DET, атрибуция
+    AHMED-SHA варианта --v4b-own с абзацем c12-R и строкой CC BY DreaMS), ячейка настройки (сторож перед AHMED-SHA,
+    литерал AHMED_SHA_PINS без fe_D.pt / ranker_v4b.pkl, AHMED_SHA_UNREAD, строка «not pinned», MANIFEST бандла вместо
+    MANIFEST V4B) и ячейка Engine 1 (V1FE на V4B_OWN_FE, R1 бандла, assert на нарушения сторожа). Датасеты те же;
+    кернелы — c19 + casmi-c12r-v4b; проверки сборки проходят; ни одного строкового литерала с путём к fe_D.pt /
+    ranker_v4b.pkl, кроме двух присваиваний сторожа."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    monkeypatch.setattr(pk, "C12R_PINS", _v4b_pins_file(tmp_path))
+    c19, c21 = E006_LINE["c19"][0], E006_LINE["c21"][0]
+    assert c21 == c19 + ["--v4b-own"]
+    (a, ma), (b, mb) = _build(c19), _build(c21)
+    sa, sb = _srcs(a), _srcs(b)
+    assert len(sa) == len(sb) and [c["cell_type"] for c in a["cells"]] == [c["cell_type"] for c in b["cells"]]
+    diff = [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y]
+    i_set = next(i for i, s in enumerate(sa) if pk.AHMED_SHA_MARK in s)
+    i_e1 = next(i for i, s in enumerate(sa) if pk.V4B_OWN_V1FE[0] in s)
+    assert diff == [0, i_set, i_e1] and (i_set, i_e1) == (8, 21)
+    want = (sa[i_set].replace(pk.ahmed_sha_block(), pk.v4b_own_guard("kratosyan") + pk.ahmed_sha_block(v4b_own=True), 1)
+            .replace(pk.V4B_OWN_MAN_OLD, pk.v4b_own_man_block("kratosyan"), 1))
+    assert sb[i_set] == want and sb[i_set] != sa[i_set]
+    assert sb[i_e1] == (sa[i_e1].replace(*pk.V4B_OWN_V1FE).replace(*pk.V4B_OWN_RK)
+                        .replace(pk.V4B_OWN_READY_AT, pk.V4B_OWN_READY_AT + pk.V4B_OWN_READY))
+    note = pk.V4B_OWN_NOTE.replace("__USER__", "kratosyan")
+    assert sb[0] == sa[0].replace(pk.E1DET_NOTE, pk.E1DET_NOTE + "; " + note, 1).replace(*pk.v4b_own_attr("kratosyan"))
+    assert '"Weights of pre-trained DreaMS models" (Bushuiev, Roman), Zenodo record 10997887' in sb[0]
+    assert "fine-tuned (modified) by kratosyan, 2026" in sb[0] and "kratosyan/casmi-c12r-v4b" in sb[0]
+    # литерал пинов = c19 без двух файлов V4B; сторож — до вызова AHMED-SHA
+    pa, pb = _assign_literal(sa[i_set], "AHMED_SHA_PINS"), _assign_literal(sb[i_set], "AHMED_SHA_PINS")
+    assert pb == {k: {r: v for r, v in f.items() if not (k == pk.V4B_OWN_DS and r in pk.V4B_OWN_UNREAD)}
+                  for k, f in pa.items()}
+    assert set(pa[pk.V4B_OWN_DS]) - set(pb[pk.V4B_OWN_DS]) == set(pk.V4B_OWN_UNREAD)
+    assert _assign_literal(sb[i_set], "AHMED_SHA_UNREAD") == {pk.V4B_OWN_DS: pk.V4B_OWN_UNREAD}
+    assert sb[i_set].index("sys.addaudithook(_v4b_own_guard)") < sb[i_set].index("_ahmed_sha_check(AHMED_SHA_PINS)")
+    pins = _assign_literal(sb[i_set], "V4B_OWN_PINS")
+    assert pins == {f: hashlib.sha256(f.encode()).hexdigest() for f in pk.V4B_OWN_FILES}
+    # метаданные
+    assert mb["dataset_sources"] == ma["dataset_sources"]
+    assert mb["kernel_sources"] == ma["kernel_sources"] + ["kratosyan/casmi-c12r-v4b"]
+    assert {k: v for k, v in mb.items() if k != "kernel_sources"} == {k: v for k, v in ma.items() if k != "kernel_sources"}
+    # AST: строки с fe_D.pt / ranker_v4b.pkl — только в V4B_OWN_FORBIDDEN и AHMED_SHA_UNREAD; MANIFEST V4B не читается
+    hits = []
+    for i, src in enumerate(sb):
+        if b["cells"][i]["cell_type"] != "code":
+            continue
+        for n in ast.walk(ast.parse(src)):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and any(x in n.value for x in pk.V4B_OWN_UNREAD):
+                hits.append((i, n.lineno, n.value))
+    assert sorted(h[2] for h in hits) == sorted(pk.V4B_OWN_UNREAD * 2) and {h[0] for h in hits} == {i_set}
+    assert not [s for s in sb if "os.path.join(V4MOD, 'MANIFEST.json')" in s or "os.path.join(V4MOD, MAN[" in s]
+    for chk in (lambda: pk.check_e1_det(b), lambda: pk.check_pin_ahmed_sha(b, mb), lambda: pk.check_own_ice(b, mb),
+                lambda: pk.check_own_gl(b), lambda: pk.check_v4b_own(b, mb, "kratosyan")):
+        chk()
+    assert all(b["cells"][i]["outputs"] == [] for i in (i_set, i_e1))
+    args = _args(c21)
+    assert args.v4b_own and args.pin_ahmed_sha and args.e1_det
+
+
+def test_v4b_own_checks_reject(tmp_path, monkeypatch):
+    """check_pin_ahmed_sha принимает пины без fe_D.pt / ranker_v4b.pkl только со сторожем; check_v4b_own падает на путь к
+    fe_D.pt, на сторож после AHMED-SHA, на оставшуюся сверку MANIFEST V4B, на кернел вне kernel_sources."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    monkeypatch.setattr(pk, "C12R_PINS", _v4b_pins_file(tmp_path))
+    (a, ma), (b, mb) = _build(E006_LINE["c19"][0]), _build(E006_LINE["c21"][0])
+    sb = _srcs(b)
+    i_set = next(i for i, s in enumerate(sb) if pk.AHMED_SHA_MARK in s)
+
+    def with_cell(nb, i, text):
+        nb = copy.deepcopy(nb)
+        nb["cells"][i]["source"] = text.splitlines(keepends=True)
+        return nb
+    # c19 с пинами без двух файлов, но без сторожа
+    sa = _srcs(a)
+    no_guard = with_cell(a, i_set, sa[i_set].replace(pk.ahmed_sha_block(), pk.ahmed_sha_block(v4b_own=True), 1))
+    with pytest.raises(ValueError, match="без сторожа"):
+        pk.check_pin_ahmed_sha(no_guard, ma)
+    # c21 с полными пинами — литерал не тот
+    full = with_cell(b, i_set, sb[i_set].replace(pk.ahmed_sha_block(v4b_own=True),
+                                                 pk.ahmed_sha_block().replace(*pk.V4B_OWN_NOTPINNED), 1))
+    with pytest.raises(ValueError):
+        pk.check_pin_ahmed_sha(full, mb)
+    # путь к fe_D.pt в коде
+    for extra in ("_x = os.path.join(V4MOD, 'fe_D.pt')\n", "_y = glob.glob('/kaggle/input/**/ranker_v4b.pkl')\n"):
+        bad = with_cell(b, 21, extra + sb[21])
+        with pytest.raises(ValueError, match="вне сторожа"):
+            pk.check_v4b_own(bad, mb, "kratosyan")
+    # сторож после AHMED-SHA
+    g = pk.v4b_own_guard("kratosyan")
+    moved = sb[i_set].replace(g, "", 1).replace("_ahmed_sha_check(AHMED_SHA_PINS)\n",
+                                                 "_ahmed_sha_check(AHMED_SHA_PINS)\n" + g, 1)
+    with pytest.raises(ValueError, match="сторож не до AHMED-SHA"):
+        pk.check_v4b_own(with_cell(b, i_set, moved), mb, "kratosyan")
+    # сверка MANIFEST V4B осталась
+    back = sb[i_set].replace(pk.v4b_own_man_block("kratosyan"), pk.V4B_OWN_MAN_OLD + pk.v4b_own_man_block("kratosyan"))
+    with pytest.raises(ValueError, match="MANIFEST V4B|сверка MANIFEST"):
+        pk.check_v4b_own(with_cell(b, i_set, back), mb, "kratosyan")
+    with pytest.raises(ValueError, match="kernel_sources"):
+        pk.check_v4b_own(b, dict(mb, kernel_sources=mb["kernel_sources"][:-1]), "kratosyan")
+
+
+def test_v4b_own_draft_pins(tmp_path, monkeypatch):
+    """Без пина k9 в scripts/c12r_pins.json сборка — DRAFT: V4B_OWN_PINS из None, ноутбук остановится на первом assert
+    блока; с пином — sha256 трёх файлов out/v4b_own и источник (версия, run_id) в комментарии."""
+    monkeypatch.setattr(pk, "C12R_PINS", tmp_path / "none.json")
+    pins, e = pk.v4b_own_pins("kratosyan")
+    assert e is None and pins == {f: None for f in pk.V4B_OWN_FILES}
+    blk = pk.v4b_own_man_block("kratosyan")
+    assert "DRAFT: no pin of kratosyan/casmi-c12r-v4b" in blk
+    ns = {}
+    with pytest.raises(AssertionError, match="draft build"):
+        exec(compile(blk.split("_v4o_man = find(")[0], "<blk>", "exec"), ns)
+    monkeypatch.setattr(pk, "C12R_PINS", _v4b_pins_file(tmp_path))
+    pins, e = pk.v4b_own_pins("kratosyan")
+    assert e["run_id"] == "rid-k9" and all(len(v) == 64 for v in pins.values())
+    blk = pk.v4b_own_man_block("kratosyan")
+    assert "kratosyan/casmi-c12r-v4b v1, run_id rid-k9" in blk and repr(pins) in blk
+    compile(blk, "<blk>", "exec")
+
+
+def _guard_ns():
+    """Блок сторожа с подложным sys.addaudithook: хук не ставится в процесс pytest, а возвращается для вызова."""
+    import types
+    got = []
+    fake_sys = types.SimpleNamespace(addaudithook=got.append)
+    ns = {"os": os, "sys": fake_sys}
+    exec(compile(pk.v4b_own_guard("kratosyan"), "<guard>", "exec"), ns)
+    assert len(got) == 1 and got[0] is ns["_v4b_own_guard"]
+    return ns, got[0]
+
+
+def test_v4b_own_guard_fake_open(tmp_path, capsys):
+    """Сторож на подложных событиях open: путь к fe_D.pt / ranker_v4b.pkl (прямо, через ссылку с другим именем, bytes,
+    PathLike) — PermissionError и запись в V4B_OWN_VIOLATIONS; fe_A.pt, fe_Dp.pt, ranker_R1.pkl, дескриптор и прочие
+    события — пропускаются; при взведении печатается «V4B-OWN GUARD armed»."""
+    ns, hook = _guard_ns()
+    assert "V4B-OWN GUARD armed" in capsys.readouterr().out
+    ds = tmp_path / "casmi26-v4b-models"
+    ds.mkdir()
+    for n in ("fe_D.pt", "ranker_v4b.pkl", "fe_A.pt", "fe_Dp.pt", "ranker_R1.pkl"):
+        (ds / n).write_bytes(b"x")
+    (tmp_path / "alias.bin").symlink_to(ds / "fe_D.pt")
+    for p in (str(ds / "fe_D.pt"), ds / "ranker_v4b.pkl", str(tmp_path / "alias.bin").encode(),
+              str(ds / ".." / ds.name / "fe_D.pt")):
+        with pytest.raises(PermissionError, match="V4B-OWN GUARD"):
+            hook("open", (p, "rb", 0))
+    assert len(ns["V4B_OWN_VIOLATIONS"]) == 4 and all(v.endswith(pk.V4B_OWN_UNREAD) for v in ns["V4B_OWN_VIOLATIONS"])
+    for p in (ds / "fe_A.pt", str(ds / "fe_Dp.pt"), str(ds / "ranker_R1.pkl"), 3):
+        hook("open", (p, "rb", 0))
+    hook("os.listdir", (str(ds),))
+    hook("open", ())
+    assert len(ns["V4B_OWN_VIOLATIONS"]) == 4
+
+
+def test_v4b_own_guard_real_audit_hook(tmp_path):
+    """Сторож в отдельном процессе (аудит-хук не снимается): open / io.open / os.open / Path.read_bytes / numpy.load на
+    fe_D.pt и ranker_v4b.pkl падают, соседние файлы читаются; os.walk и os.path.getsize (AHMED-SHA) их не открывают."""
+    ds = tmp_path / "casmi26-v4b-models"
+    ds.mkdir()
+    for n in ("fe_D.pt", "ranker_v4b.pkl", "fe_A.pt"):
+        (ds / n).write_bytes(b"x" * 8)
+    run = ("import io, os, sys, pathlib\n" + pk.v4b_own_guard("kratosyan") + r"""
+d = sys.argv[1]
+res = {}
+for name, fn in (('open', lambda p: open(p, 'rb').read()), ('io.open', lambda p: io.open(p, 'rb').read()),
+                 ('os.open', lambda p: os.close(os.open(p, os.O_RDONLY))),
+                 ('read_bytes', lambda p: pathlib.Path(p).read_bytes())):
+    for f in ('fe_D.pt', 'ranker_v4b.pkl', 'fe_A.pt'):
+        try:
+            fn(os.path.join(d, f)); res[f'{name}:{f}'] = 'ok'
+        except PermissionError:
+            res[f'{name}:{f}'] = 'blocked'
+walked = sorted(f for _, _, fs in os.walk(d) for f in fs)
+sizes = {f: os.path.getsize(os.path.join(d, f)) for f in walked}
+print('RESULT', res, walked, sizes, len(V4B_OWN_VIOLATIONS))
+""")
+    r = subprocess.run([sys.executable, "-c", run, str(ds)], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "V4B-OWN GUARD armed" in r.stdout
+    out = next(ln for ln in r.stdout.splitlines() if ln.startswith("RESULT "))
+    res = ast.literal_eval(out[7:out.index("} [") + 1])
+    for name in ("open", "io.open", "os.open", "read_bytes"):
+        assert res[f"{name}:fe_D.pt"] == res[f"{name}:ranker_v4b.pkl"] == "blocked" and res[f"{name}:fe_A.pt"] == "ok"
+    assert "['fe_A.pt', 'fe_D.pt', 'ranker_v4b.pkl']" in out and out.rstrip().endswith(" 8")
+
+
+def test_v4b_own_args():
+    """--v4b-own — только с --pin-ahmed-sha и Engine 1 ahmed (без --no-e1 / --e1-own / --clean), не с --pseudo / --bench."""
+    base = ["--user", "kratosyan", "--src", "x.ipynb", "--src-meta", "x.json", "--slug", "s", "--out", "o", "--v4b-own"]
+    with pytest.raises(SystemExit):
+        pk.parse_args(base)
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    c21 = E006_LINE["c21"][0]
+    assert _args(c21).v4b_own
+    for extra in (["--pseudo", "kratosyan/casmi-pseudo"], ["--bench", "k"]):
+        with pytest.raises(SystemExit):
+            _args(c21 + extra)
+    with pytest.raises(SystemExit):
+        _args([f for f in c21 if f != "--pin-ahmed-sha"])
 
 
 def test_e1_det_args():

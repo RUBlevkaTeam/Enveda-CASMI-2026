@@ -250,6 +250,9 @@ N кандидатов PubChem-канала (структуры вне пула)
       --slug casmi26-e006-c15 --out e006_c15_kernel                     # c14 + N1A + челленджер + гейт pc465
   python scripts/prepare_kaggle_e006.py ... <флаги c12> --n1a --n1-joint --pc-cand-gate --own-gl --own-ice \\
       --pin-ahmed-sha --slug casmi26-e006-c16i --out e006_c16i_kernel   # c16h + свой ICE + пины sha всех файлов ahmed
+  python scripts/prepare_kaggle_e006.py ... <флаги c19> --v4b-own --slug casmi26-e006-c21 --out e006_c21_kernel
+                                                                        # c19 + D' и R1 нашего кернела casmi-c12r-v4b
+                                                                        # (c12-R, docs/c12r-runbook.md §3.10; после k9)
 """
 from __future__ import annotations
 
@@ -4302,28 +4305,37 @@ def ahmed_sha_release() -> dict:
     return load_release(AHMED_SHA_RELEASE)
 
 
-def ahmed_sha_pins(rel: dict | None = None) -> dict[str, dict[str, tuple[int, str]]]:
-    """Пины ноутбука из снимка: {датасет: {файл: (байт, sha256)}} в порядке AHMED_SLUGS и имён файлов."""
+def ahmed_sha_pins(rel: dict | None = None, v4b_own: bool = False) -> dict[str, dict[str, tuple[int, str]]]:
+    """Пины ноутбука из снимка: {датасет: {файл: (байт, sha256)}} в порядке AHMED_SLUGS и имён файлов. v4b_own: без
+    fe_D.pt и ranker_v4b.pkl casmi26-v4b-models (--v4b-own: они не открываются, V4B_OWN_UNREAD)."""
     from prepare_kaggle_ahmedsha import AHMED_SLUGS
     rel = rel or ahmed_sha_release()
-    return {s: {r: (v["bytes"], v["sha256"]) for r, v in sorted(rel["datasets"][s]["files"].items())}
+    return {s: {r: (v["bytes"], v["sha256"]) for r, v in sorted(rel["datasets"][s]["files"].items())
+                if not (v4b_own and s == V4B_OWN_DS and r in V4B_OWN_UNREAD)}
             for s in AHMED_SLUGS}
 
 
-def ahmed_sha_block(rel: dict | None = None) -> str:
-    """Блок AHMED-SHA ячейки настройки с пинами снимка (литерал)."""
+def ahmed_sha_block(rel: dict | None = None, v4b_own: bool = False) -> str:
+    """Блок AHMED-SHA ячейки настройки с пинами снимка (литерал). v4b_own (--v4b-own): пины без двух файлов V4B,
+    AHMED_SHA_UNREAD после литерала, строка «not pinned» их не считает."""
     rel = rel or ahmed_sha_release()
     pins = "".join(f"    {s!r}: {{\n" + "".join(f"        {r!r}: ({b}, {h!r}),\n" for r, (b, h) in files.items())
-                   + "    },\n" for s, files in ahmed_sha_pins(rel).items())
-    return fill(AHMED_SHA_BLOCK, {"__SOURCE__": rel["source_sha256"], "__PINS__": pins}).replace(
+                   + "    },\n" for s, files in ahmed_sha_pins(rel, v4b_own).items())
+    blk = AHMED_SHA_BLOCK
+    if v4b_own:
+        blk = _subst(blk, [("__PINS__}\n", "__PINS__}\n" + V4B_OWN_UNREAD_LINE.replace(
+            "__UNREAD__", repr({V4B_OWN_DS: V4B_OWN_UNREAD}))), V4B_OWN_NOTPINNED])
+    return fill(blk, {"__SOURCE__": rel["source_sha256"], "__PINS__": pins}).replace(
         "__KERNEL__", rel["kernel"]).replace("__VERSION__", str(rel["kernel_version"]))
 
 
-def patch_pin_ahmed_sha(nb: dict) -> str:
+def patch_pin_ahmed_sha(nb: dict, v4b_own: str | None = None) -> str:
     """--pin-ahmed-sha: блок AHMED-SHA в ячейку настройки сразу после def sha256 (до POP_LAM и первого find по входам).
+    v4b_own (пользователь, --v4b-own): перед блоком — сторож V4B-OWN, пины без fe_D.pt / ranker_v4b.pkl.
     Тексты атрибуции — в build. → заметка первой ячейки."""
+    head = v4b_own_guard(v4b_own) if v4b_own else ""
     patch_cell(nb, AHMED_SHA_MARK, [(AHMED_SHA_AT, AHMED_SHA_AT.replace(
-        "POP_LAM", ahmed_sha_block() + "POP_LAM", 1))])
+        "POP_LAM", head + ahmed_sha_block(v4b_own=bool(v4b_own)) + "POP_LAM", 1))])
     return AHMED_SHA_NOTE
 
 
@@ -4360,7 +4372,13 @@ def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
     атрибуция AHMED_SHA_ATTR на месте, формулировок AHMED_SHA_ATTR_FORBIDDEN нет. Иначе ValueError."""
     from prepare_kaggle_ahmedsha import AHMED_SLUGS
     rel = ahmed_sha_release()
-    want = ahmed_sha_pins(rel)
+    # --v4b-own: пины без fe_D.pt / ranker_v4b.pkl допустимы только вместе со сторожем V4B-OWN (AHMED_SHA_UNREAD и
+    # sys.addaudithook(_v4b_own_guard) в той же ячейке; полностью сторож проверяет check_v4b_own)
+    texts = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    v4b_own = any("AHMED_SHA_UNREAD = " in t for t in texts)
+    if v4b_own and not any("AHMED_SHA_UNREAD = " in t and "sys.addaudithook(_v4b_own_guard)" in t for t in texts):
+        raise ValueError("--pin-ahmed-sha: AHMED_SHA_UNREAD без сторожа V4B-OWN в ячейке настройки")
+    want = ahmed_sha_pins(rel, v4b_own)
     names, base = _ahmed_names()
     bad, at = [], {"pins": [], "src": [], "def": [], "call": [], "sha256": [], "read": []}
     for i, c in enumerate(nb["cells"]):
@@ -4411,8 +4429,11 @@ def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
     if miss:
         bad.append(f"датасетов ahmed нет в dataset_sources: {miss}")
     head = "".join(nb["cells"][0]["source"]) if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
-    if AHMED_SHA_ATTR[1] not in head:
+    if not v4b_own and AHMED_SHA_ATTR[1] not in head:
         bad.append("в ячейке 0 нет атрибуции AHMED-SHA (casmi26-training-code, пины)")
+    if v4b_own and not ("His fe_D, ranker_v4b and family resources (fragnet stage" in head
+                        and "kernel `casmi-ahmed-sha` before use, except `fe_D.pt` and" in head):
+        bad.append("в ячейке 0 нет атрибуции AHMED-SHA варианта --v4b-own")
     bad += [f"в ячейке 0 осталось {x!r}" for x in AHMED_SHA_ATTR_FORBIDDEN if x in head]
     if bad:
         raise ValueError(f"--pin-ahmed-sha: {bad}")
@@ -4590,6 +4611,259 @@ def check_e1_det(nb: dict) -> None:
         bad.append(f"пина {E1DET_PIN} нет в scripts/ahmed_sha.json")
     if bad:
         raise ValueError(f"--e1-det: {bad}")
+
+
+# --v4b-own (c12-R шаг 5, docs/c12r-runbook.md §3.10; kratosyan): Engine 1 ahmed без его fe_D (DreamsFP, вид D) и
+# ranker_v4b — вместо них D' и R1, переобученные нами его же кодом (MIT) на тех же данных; ресурсы семейств (fragnet
+# stage A / B, таблицы приоров) — пересобранные тем же кодом. Бандл — выход нашего кернела <user>/casmi-c12r-v4b (k9,
+# out/v4b_own: fe_Dp.pt, ranker_R1.pkl, res/**, MANIFEST.json в формате V4B); код (casmi v1, fe_v4) и FPNet A / B
+# остаются из casmi26-v4b-models под пинами AHMED-SHA. fe_D.pt и ranker_v4b.pkl ahmed не открываются:
+#   (1) из AHMED_SHA_PINS они удалены, а AHMED-SHA не считает их «лишними» (AHMED_SHA_UNREAD) — и не хеширует;
+#   (2) сторож sys.addaudithook на событие open (до AHMED-SHA и до первого чтения входов) не даёт открыть файл с таким
+#       именем (по realpath), печатает «V4B-OWN GUARD armed» и копит нарушения (assert в ячейке Engine 1);
+#   (3) ячейка настройки вместо MANIFEST V4B сверяет MANIFEST бандла (sha256 = пину scripts/c12r_pins.json, все его
+#       файлы, fe_models [A, B, D'], sha A / B = пинам AHMED-SHA, sha D' и R1 = пинам k9) и собирает дерево кода
+#       /tmp/v4b_own_code: ссылки на файлы кода V4B, а fe_v4/res — ресурсы бандла (семейства берут res от __file__);
+#   (4) ячейка Engine 1 строит V1FE на [A, B, D'] манифеста бандла и грузит R1 (sha256 сверяется ещё раз).
+# Пины бандла — из scripts/c12r_pins.json (release k9); без них сборка — DRAFT: ноутбук остановится на assert.
+V4B_OWN_KERNEL = "casmi-c12r-v4b"
+V4B_OWN_DS = "ahmedberatozer/casmi26-v4b-models"
+V4B_OWN_UNREAD = ("fe_D.pt", "ranker_v4b.pkl")
+V4B_OWN_FILES = ("MANIFEST.json", "fe_Dp.pt", "ranker_R1.pkl")      # out/v4b_own/<файл> в пинах кернела k9
+C12R_PINS = config.PROJECT_ROOT / "scripts" / "c12r_pins.json"
+K1_ZENODO = config.PROJECT_ROOT / "docs" / "c12r-records" / "k1" / "zenodo_record.json"
+V4B_OWN_GUARD = """\
+# V4B-OWN (kratosyan, --v4b-own; c12-R, docs/c12r-runbook.md §3.10): fe_D (DreamsFP) и ranker_v4b ahmed в этой сборке
+# заменены нашими D' и R1 (выход кернела __KERNEL__).
+# Сторож — до AHMED-SHA и до первого чтения входов: файл с этими именами (по realpath) в процессе ядра не открывается
+# (аудит-хук на open из Python; подпроцессы и C-библиотеки он не видит — пути к этим файлам сборщик ищет в тексте всех
+# ячеек), нарушения копятся в V4B_OWN_VIOLATIONS (assert в ячейке Engine 1).
+V4B_OWN_FORBIDDEN = __FORBIDDEN__
+V4B_OWN_VIOLATIONS = []
+def _v4b_own_guard(event, args):
+    if event != 'open' or not args or not isinstance(args[0], (str, bytes, os.PathLike)):
+        return
+    try:
+        _p = os.path.realpath(os.fsdecode(args[0]))
+    except Exception:
+        _p = os.fsdecode(args[0]) if isinstance(args[0], bytes) else str(args[0])
+    if os.path.basename(_p) in V4B_OWN_FORBIDDEN:
+        V4B_OWN_VIOLATIONS.append(_p)
+        print('V4B-OWN GUARD violation:', _p, flush=True)
+        raise PermissionError(f'V4B-OWN GUARD: {_p} must not be opened (--v4b-own)')
+sys.addaudithook(_v4b_own_guard)
+print('V4B-OWN GUARD armed:', V4B_OWN_FORBIDDEN, flush=True)
+"""
+V4B_OWN_UNREAD_LINE = ("AHMED_SHA_UNREAD = __UNREAD__   # --v4b-own: не открываются и не пинуются (сторож V4B-OWN выше)\n")
+V4B_OWN_NOTPINNED = ("        bad += [f'{slug}/{r}: not pinned' for r in sorted(found - set(files))]\n",
+                     "        bad += [f'{slug}/{r}: not pinned' for r in sorted(found - set(files) "
+                     "- set(AHMED_SHA_UNREAD.get(slug, ())))]\n")
+V4B_OWN_MAN_OLD = C7_MAN_OLD.split("print('V4CODE'")[0]           # MANIFEST V4B: в нём fe_D.pt и ranker_v4b.pkl
+V4B_OWN_MAN_NEW = """\
+# V4B-OWN (kratosyan, --v4b-own): вместо MANIFEST casmi26-v4b-models (в нём fe_D.pt и ranker_v4b.pkl) — MANIFEST бандла
+# __KERNEL__ (out/v4b_own, формат V4B) под пинами scripts/c12r_pins.json.
+# Файлы кода и FPNet A / B — из V4B (их сверил AHMED-SHA выше). Дерево кода /tmp/v4b_own_code: ссылки на файлы кода
+# V4B, fe_v4/res — ресурсы семейств бандла (семейства берут res от своего __file__).
+V4B_OWN_PINS = __PINS__   # sha256 out/v4b_own/<файл>: __PINSRC__
+assert all(isinstance(_h, str) and len(_h) == 64 for _h in V4B_OWN_PINS.values()), ('V4B-OWN: draft build without the pins of __KERNEL__', V4B_OWN_PINS)
+_v4o_man = find('__SLUG__/**/v4b_own/MANIFEST.json')
+assert sha256(_v4o_man) == V4B_OWN_PINS['MANIFEST.json'], ('V4B-OWN: __SLUG__ is not the pinned version', _v4o_man)
+V4B_OWN = os.path.dirname(_v4o_man)
+MAN = json.load(open(_v4o_man))
+bad = [rel for rel, h in sorted(MAN['files'].items())
+       if not os.path.isfile(os.path.join(V4B_OWN, rel)) or sha256(os.path.join(V4B_OWN, rel)) != h]
+assert not bad, f'V4B-OWN: bundle files differ from its MANIFEST.json: {bad}'
+_v4o_pins = AHMED_SHA_PINS['__DS__']
+assert [(m['name'], m['src'], m['file']) for m in MAN['fe_models']] == [('A', 'v4b', 'fe_A.pt'), ('B', 'v4b', 'fe_B.pt'), ("D'", 'bundle', 'fe_Dp.pt')], ('V4B-OWN: fe_models must be [A, B, D\\']', MAN['fe_models'])
+assert [m['sha256'] for m in MAN['fe_models']] == [_v4o_pins['fe_A.pt'][1], _v4o_pins['fe_B.pt'][1], V4B_OWN_PINS['fe_Dp.pt']], 'V4B-OWN: fe_models sha256'
+assert MAN['files']['fe_Dp.pt'] == V4B_OWN_PINS['fe_Dp.pt'] and MAN['ranker']['file'] == 'ranker_R1.pkl', 'V4B-OWN: D\\' / ranker file'
+assert MAN['ranker']['sha256'] == MAN['files']['ranker_R1.pkl'] == V4B_OWN_PINS['ranker_R1.pkl'], 'V4B-OWN: ranker sha256'
+V4B_OWN_FE = [os.path.join(V4MOD if m['src'] == 'v4b' else V4B_OWN, m['file']) for m in MAN['fe_models']]
+V4B_OWN_RANKER = os.path.join(V4B_OWN, MAN['ranker']['file'])
+import shutil as _v4o_shutil
+_v4o_code, _v4o_res = '/tmp/v4b_own_code', os.path.join('fe_v4', 'res')
+_v4o_shutil.rmtree(_v4o_code, ignore_errors=True)
+for _dp, _dn, _fn in os.walk(V4CODE):
+    _rel = os.path.relpath(_dp, V4CODE)
+    if _rel == _v4o_res or _rel.startswith(_v4o_res + os.sep):
+        _dn[:] = []
+        continue
+    os.makedirs(os.path.join(_v4o_code, _rel), exist_ok=True)
+    for _f in _fn:
+        os.symlink(os.path.join(_dp, _f), os.path.join(_v4o_code, _rel, _f))
+os.symlink(os.path.join(V4B_OWN, 'res'), os.path.join(_v4o_code, _v4o_res))
+V4CODE = _v4o_code
+print(f"V4B-OWN: bundle {V4B_OWN} (MANIFEST {V4B_OWN_PINS['MANIFEST.json'][:12]}, run_id {MAN.get('run_id')}); fe_models", [os.path.basename(_p) for _p in V4B_OWN_FE], '| ranker', MAN['ranker']['file'], '| res', sorted(MAN['res']['families']), flush=True)
+"""
+V4B_OWN_V1FE = ("V = v1engine.V1FE(E, [os.path.join(V4MOD, m['file']) for m in MAN['fe_models']], MAN['families'], "
+                "device=dev)\n",
+                "V = v1engine.V1FE(E, V4B_OWN_FE, MAN['families'], device=dev)   # V4B-OWN: [A, B, D'] (A, B — V4B; D' — "
+                "бандл)\n")
+V4B_OWN_RK = ("RK = pickle.load(open(os.path.join(V4MOD, MAN['ranker']['file']), 'rb'))\n",
+              "assert sha256(V4B_OWN_RANKER) == V4B_OWN_PINS['ranker_R1.pkl'], ('V4B-OWN: ranker', V4B_OWN_RANKER)   "
+              "# V4B-OWN: R1 бандла\nRK = pickle.load(open(V4B_OWN_RANKER, 'rb'))\n")
+V4B_OWN_READY_AT = ("print('engine ready; ranker features', len(RK_FEATS), 'boosters', len(RK_B), "
+                    "f'{time.time()-T0:.0f}s')\n")
+V4B_OWN_READY = ("assert not V4B_OWN_VIOLATIONS, ('V4B-OWN GUARD violations', V4B_OWN_VIOLATIONS)\n"
+                 "print('V4B-OWN: Engine 1 on', [os.path.basename(_p) for _p in V4B_OWN_FE], '+', "
+                 "os.path.basename(V4B_OWN_RANKER), '| guard violations', len(V4B_OWN_VIOLATIONS), flush=True)\n")
+V4B_OWN_NOTE = ("Engine 1's DreamsFP view fe_D and ranker ranker_v4b replaced by D' and R1 that we retrained with Ahmed "
+                "Berat Özer's MIT training code on the same data (c12-R), with the family resources rebuilt by the same "
+                "code: the output of our notebook __USER__/casmi-c12r-v4b; his fe_D.pt and ranker_v4b.pkl are never "
+                "opened (an audit hook stops the notebook if anything tries) and are left out of the sha256 pins; FPNet A "
+                "/ B and the engine code stay his pinned files")
+V4B_OWN_ATTR_TEXT = """is MIT since 2026-10-13. His weights used here (FPNet A, B and full1) and his data `casmi26-v2-pool` and
+  `casmi26-pubchem-tier` were produced by his public training code `ahmedberatozer/casmi26-training-code` (MIT,
+  published 2026-10-19; the sha256 of the weight files match its README). Its records have gaps: no seeds recorded for
+  FPNet B and full1 (the full1 command was reconstructed). His fe_D, ranker_v4b and family resources (fragnet stage
+  A/B, prior tables) are not used here: engine 1 runs on D' (DreamsFP) and R1 (ranker) with family resources that we
+  rebuilt by re-running that code on Kaggle (c12-R; output of our notebook `__USER__/casmi-c12r-v4b`; his code is
+  Copyright (c) 2026 Ahmed Berat Özer, MIT, patched only for paths, fp16 on T4 and a deterministic adduct tie-break).
+  D' is fine-tuned from the DreaMS checkpoint "__TITLE__" (__CREATORS__), Zenodo record 10997887,
+  https://zenodo.org/records/10997887, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/);
+  fine-tuned (modified) by kratosyan, 2026 (the DreaMS architecture port is MIT, Copyright (c) 2024 Roman Bushuiev;
+  full licence texts in LICENSE and NOTICE of that output). Every file of his five datasets attached here
+  (`casmi26-fpnet-full1`, `casmi26-pubchem-tier`, `casmi26-v2-pool`, `casmi26-v3-models`, `casmi26-v4b-models`) is
+  checked by size and sha256 against pins from our kernel `casmi-ahmed-sha` before use, except `fe_D.pt` and
+  `ranker_v4b.pkl`, which are never opened (an audit hook stops the notebook if anything tries); the notebook stops on
+  any mismatch.
+  """
+
+
+def v4b_own_pins(user: str) -> tuple[dict, dict | None]:
+    """Пины бандла k9 из scripts/c12r_pins.json: ({файл out/v4b_own: sha256 | None}, запись кернела | None)."""
+    pins = (json.loads(C12R_PINS.read_text()).get("kernels", {}) if C12R_PINS.is_file() else {})
+    e = pins.get(f"{user}/{V4B_OWN_KERNEL}")
+    if not e or e.get("status") != "PASS":
+        return {f: None for f in V4B_OWN_FILES}, None
+    return {f: e["files"].get(f"out/v4b_own/{f}") for f in V4B_OWN_FILES}, e
+
+
+def v4b_own_ccby() -> tuple[str, str]:
+    """Название и авторы записи Zenodo 10997887 дословно из записей k1 (docs/c12r-records/k1/zenodo_record.json)."""
+    meta = json.loads(K1_ZENODO.read_text()).get("metadata") or {}
+    creators = "; ".join((c.get("name") or (c.get("person_or_org") or {}).get("name") or "")
+                         for c in meta.get("creators") or [])
+    assert meta.get("title") and creators, ("нет title / creators в", K1_ZENODO)
+    return meta["title"], creators
+
+
+def v4b_own_attr(user: str) -> tuple[str, str]:
+    """(старое, новое) для атрибуции AHMED-SHA с --v4b-own: веса ahmed без fe_D / ranker_v4b, абзац c12-R."""
+    title, creators = v4b_own_ccby()
+    return AHMED_SHA_ATTR[1], fill(V4B_OWN_ATTR_TEXT, {"__USER__": user, "__TITLE__": title, "__CREATORS__": creators})
+
+
+def v4b_own_guard(user: str) -> str:
+    return fill(V4B_OWN_GUARD, {"__KERNEL__": f"{user}/{V4B_OWN_KERNEL}", "__FORBIDDEN__": repr(V4B_OWN_UNREAD)})
+
+
+def v4b_own_man_block(user: str) -> str:
+    pins, e = v4b_own_pins(user)
+    src = (f"{user}/{V4B_OWN_KERNEL} v{e['version']}, run_id {e['run_id']}" if e else
+           f"DRAFT: no pin of {user}/{V4B_OWN_KERNEL} in scripts/c12r_pins.json")
+    return fill(V4B_OWN_MAN_NEW, {"__PINS__": repr(pins), "__PINSRC__": src, "__DS__": V4B_OWN_DS}).replace(
+        "__KERNEL__", f"{user}/{V4B_OWN_KERNEL}").replace("__SLUG__", V4B_OWN_KERNEL)
+
+
+def patch_v4b_own(nb: dict, user: str) -> str:
+    """--v4b-own: ячейка настройки — MANIFEST бандла вместо MANIFEST V4B (сторож и пины без двух файлов ставит
+    patch_pin_ahmed_sha); ячейка Engine 1 — V1FE на [A, B, D'] бандла, R1 бандла, assert на нарушения сторожа.
+    → заметка первой ячейки."""
+    patch_cell(nb, AHMED_SHA_MARK, [(V4B_OWN_MAN_OLD, v4b_own_man_block(user))])
+    patch_cell(nb, V4B_OWN_V1FE[0], [V4B_OWN_V1FE, V4B_OWN_RK, (V4B_OWN_READY_AT, V4B_OWN_READY_AT + V4B_OWN_READY)])
+    return V4B_OWN_NOTE.replace("__USER__", user)
+
+
+def _v4b_own_lit(v: str) -> bool:
+    return any(x in v for x in V4B_OWN_UNREAD) or "fe_D." in v or "ranker_v4b" in v
+
+
+def check_v4b_own(nb: dict, meta: dict, user: str) -> None:
+    """--v4b-own по AST всех ячеек и метаданным: сторож (def _v4b_own_guard и sys.addaudithook(_v4b_own_guard) — по разу,
+    на верхнем уровне ячейки настройки, раньше вызова _ahmed_sha_check и любого вызова со строкой — именем файла ahmed);
+    V4B_OWN_FORBIDDEN = V4B_OWN_UNREAD, AHMED_SHA_UNREAD = {V4B: V4B_OWN_UNREAD}, строка «not pinned» с AHMED_SHA_UNREAD;
+    строковые литералы с fe_D.pt / ranker_v4b.pkl — только в этих двух присваиваниях (ни одного пути к ним); MANIFEST
+    V4B не читается (MAN — из бандла), V4B_OWN_PINS = пинам scripts/c12r_pins.json; V1FE — на V4B_OWN_FE, RK — из
+    V4B_OWN_RANKER, assert на V4B_OWN_VIOLATIONS; кернел бандла — в kernel_sources; ячейка 0: заметка и атрибуция.
+    Иначе ValueError."""
+    bad, at = [], {"hook": [], "def": [], "call": [], "forb": [], "unread": [], "pins": []}
+    names, base = _ahmed_names()
+    first_read = None
+    texts = ["".join(c["source"]) for c in nb["cells"]]
+    for i, c in enumerate(nb["cells"]):
+        if c["cell_type"] != "code":
+            continue
+        tree = ast.parse(texts[i])
+        allowed = set()
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in ("V4B_OWN_FORBIDDEN", "AHMED_SHA_UNREAD")
+                                                 for t in n.targets):
+                key = "forb" if n.targets[0].id == "V4B_OWN_FORBIDDEN" else "unread"
+                at[key].append((i, n.lineno))
+                try:
+                    val = ast.literal_eval(n.value)
+                except ValueError:
+                    val = None
+                want = V4B_OWN_UNREAD if key == "forb" else {V4B_OWN_DS: V4B_OWN_UNREAD}
+                if val != want:
+                    bad.append(f"{n.targets[0].id} = {val!r} ≠ {want!r}")
+                allowed |= {id(x) for x in ast.walk(n.value)}
+            elif isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "V4B_OWN_PINS" for t in n.targets):
+                at["pins"].append((i, n.lineno))
+                try:
+                    if ast.literal_eval(n.value) != v4b_own_pins(user)[0]:
+                        bad.append("V4B_OWN_PINS ≠ scripts/c12r_pins.json")
+                except ValueError:
+                    bad.append("V4B_OWN_PINS — не литерал")
+            elif isinstance(n, ast.FunctionDef) and n.name == "_v4b_own_guard":
+                at["def"].append((i, n.lineno))
+            elif (isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+                  and _call_name(n.value.func) == "sys.addaudithook"):
+                if [ast.unparse(a) for a in n.value.args] == ["_v4b_own_guard"]:
+                    at["hook"].append((i, n.lineno))
+        for n in ast.walk(tree):
+            pos = (i, getattr(n, "lineno", 0), getattr(n, "col_offset", 0))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in allowed and _v4b_own_lit(n.value):
+                bad.append(f"литерал с файлом ahmed вне сторожа: ячейка {i} строка {pos[1]}: {n.value[:60]!r}")
+            if isinstance(n, ast.Call):
+                if _call_name(n.func) == "_ahmed_sha_check":
+                    at["call"].append(pos)
+                lits = [a.value for a in ast.walk(n) if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+                if any(_ahmed_lit_hit(v, names, base) for v in lits) and (first_read is None or pos < first_read):
+                    first_read = pos
+    for k, what in (("hook", "sys.addaudithook(_v4b_own_guard)"), ("def", "def _v4b_own_guard"),
+                    ("forb", "V4B_OWN_FORBIDDEN ="), ("unread", "AHMED_SHA_UNREAD ="), ("pins", "V4B_OWN_PINS ="),
+                    ("call", "_ahmed_sha_check(…)")):
+        if len(at[k]) != 1:
+            bad.append(f"{what}: {len(at[k])} раз (нужно 1)")
+    if not bad:
+        hook, call = at["hook"][0], at["call"][0]
+        if not (at["def"][0] < hook and hook[0] == call[0] and hook < call[:2]):
+            bad.append(f"сторож не до AHMED-SHA своей ячейки: def {at['def']}, hook {hook}, check {call}")
+        if first_read is not None and first_read[:2] < hook:
+            bad.append(f"файлы ahmed ищутся раньше сторожа: {first_read} < {hook}")
+        if "AHMED_SHA_UNREAD.get(slug, ())" not in texts[call[0]]:
+            bad.append("AHMED-SHA считает непрочитанные файлы «лишними»")
+    joined = "\n".join(texts[i] for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code")
+    for s, what in ((V4B_OWN_MAN_OLD, "сверка MANIFEST V4B"), (V4B_OWN_V1FE[0], "V1FE на fe_models V4B"),
+                    (V4B_OWN_RK[0], "ranker из V4MOD"), ("os.path.join(V4MOD, 'MANIFEST.json')", "MANIFEST V4B")):
+        if s in joined:
+            bad.append(f"осталась {what}")
+    for s, what in ((V4B_OWN_V1FE[1], "V1FE на V4B_OWN_FE"), (V4B_OWN_RK[1], "R1 из бандла"),
+                    (V4B_OWN_READY, "assert на нарушения сторожа"), (v4b_own_man_block(user), "блок MANIFEST бандла"),
+                    (v4b_own_guard(user), "сторож")):
+        if joined.count(s) != 1:
+            bad.append(f"нет (или не один) {what}")
+    if f"{user}/{V4B_OWN_KERNEL}" not in meta["kernel_sources"]:
+        bad.append(f"{user}/{V4B_OWN_KERNEL} нет в kernel_sources")
+    if V4B_OWN_DS not in meta["dataset_sources"]:
+        bad.append(f"{V4B_OWN_DS} нет в dataset_sources (код и FPNet A / B)")
+    head = texts[0] if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
+    if V4B_OWN_NOTE.replace("__USER__", user) not in head or v4b_own_attr(user)[1] not in head:
+        bad.append("в ячейке 0 нет заметки / атрибуции V4B-OWN")
+    if bad:
+        raise ValueError(f"--v4b-own: {bad}")
 
 
 def patch_l0(nb: dict, args) -> list[str]:
@@ -5162,6 +5436,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="Engine 1 (casmi.engine ahmed): при равенстве аддуктов полярности объединённый спектр берёт "
                          "первый максимум в порядке строк — модуль пересобирается в памяти в ячейке E1 до создания "
                          "Engine (выбор через set зависел от хеш-сида процесса ядра); файлы датасета не меняются")
+    ap.add_argument("--v4b-own", action="store_true",
+                    help="c12-R шаг 5 (docs/c12r-runbook.md §3.10): Engine 1 на D' и R1 (и своих ресурсах семейств) из "
+                         "выхода нашего кернела <user>/casmi-c12r-v4b вместо fe_D и ranker_v4b ahmed; их файлы не "
+                         "открываются (сторож addaudithook) и удалены из пинов AHMED-SHA; требует --pin-ahmed-sha")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -5428,6 +5706,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                  "AHMED_SHA_PINS (патч — только к закреплённому engine.py d914bf9d…)")
     if args.e1_det and (args.pseudo or args.bench):
         ap.error("--e1-det с --pseudo / --bench: не проверялось (бенчмарк правит ячейку Engine 1)")
+    if args.v4b_own:
+        if not args.pin_ahmed_sha:
+            ap.error("--v4b-own требует --pin-ahmed-sha: пины без fe_D.pt / ranker_v4b.pkl и сторож ставятся в блок "
+                     "AHMED-SHA ячейки настройки")
+        if args.no_e1 or args.e1_own is not None or args.clean:
+            ap.error("--v4b-own — только с Engine 1 ahmed (V1FE v4b): без --no-e1, --e1-own, --clean")
+        if args.pseudo or args.bench:
+            ap.error("--v4b-own с --pseudo / --bench: не проверялось")
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
@@ -5601,9 +5887,11 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.own_ice:                            # OWN-ICE: после patch_own_gl (якорь run_manifest — строка OWN-GL)
         notes.append(patch_own_ice(nb, args))
     if args.pin_ahmed_sha:                      # AHMED-SHA: пины всех файлов ahmed в ячейке настройки после def sha256
-        notes.append(patch_pin_ahmed_sha(nb))
+        notes.append(patch_pin_ahmed_sha(nb, args.user if args.v4b_own else None))
     if args.e1_det:                             # E1-DET: пересборка casmi.engine в ячейке E1 до создания Engine
         notes.append(patch_e1_det(nb))
+    if args.v4b_own:                            # V4B-OWN: MANIFEST бандла k9, V1FE на [A, B, D'], R1 (сторож — выше)
+        notes.append(patch_v4b_own(nb, args.user))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -5743,6 +6031,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             attribution = [_subst(attribution[0], [OWN_ICE_ATTR[args.ice_wheels], OWN_ICE_ATTR_CKPT])]
         if args.pin_ahmed_sha:                  # AHMED-SHA: код обучения ahmed (compliance §1) и пины его файлов
             attribution = [_subst(attribution[0], [AHMED_SHA_ATTR])]
+        if args.v4b_own:                        # V4B-OWN: веса ahmed без fe_D / ranker_v4b, абзац c12-R, CC BY DreaMS
+            attribution = [_subst(attribution[0], [v4b_own_attr(args.user)])]
     for c in nb["cells"]:                       # все ячейки должны компилироваться
         if c["cell_type"] == "code":
             compile("".join(c["source"]), "<cell>", "exec")
@@ -5795,6 +6085,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
     if args.own_ice:                            # OWN-ICE: наш экспорт чекпойнтов ICEBERG и (вариант A) колёса site с PyPI
         kernels += [f"{args.user}/{k}" for k in (OWN_ICE_CKPT_KERNEL,) + (
             (OWN_ICE_WHEELS_KERNEL,) if args.ice_wheels == "simwheels" else ()) if f"{args.user}/{k}" not in kernels]
+    if args.v4b_own:                            # V4B-OWN: бандл k9 (D', R1, ресурсы семейств) — последним
+        kernels.append(f"{args.user}/{V4B_OWN_KERNEL}")
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -5822,6 +6114,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_pin_ahmed_sha(nb, meta)
     if args.e1_det:                             # пересборка до первого использования Engine, лог, assert на единственность
         check_e1_det(nb)
+    if args.v4b_own:                            # сторож до AHMED-SHA, ни одного пути к fe_D.pt / ranker_v4b.pkl, MAN бандла
+        check_v4b_own(nb, meta, args.user)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -5866,6 +6160,8 @@ def main(argv: list[str] | None = None) -> None:
              if args.own_ice else "")
           + ("; пины sha256 всех файлов ahmed (scripts/ahmed_sha.json)" if args.pin_ahmed_sha else "")
           + ("; E1-DET: аддукт объединённого спектра E1 — первый максимум" if args.e1_det else "")
+          + (f"; V4B-OWN: D' и R1 из {args.user}/{V4B_OWN_KERNEL}"
+             + ("" if v4b_own_pins(args.user)[1] else " (DRAFT: нет пина k9)") if args.v4b_own else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 

@@ -2,9 +2,10 @@
 permitted data (docs/c12r-runbook.md; plan docs/e2-recovery-plan.md §3). Builds script kernels; never pushes.
 
   python scripts/prepare_kaggle_c12r.py build k0 --user kratosyan [--out-root DIR]   # -> DIR/casmi_c12r_k0/{run.py, kernel-metadata.json}
-  python scripts/prepare_kaggle_c12r.py build-all --user kratosyan --out-root DIR    # k0 k1 k2 k2r k3 k4c k5 k6 (shard 0)
+  python scripts/prepare_kaggle_c12r.py build-all --user kratosyan --out-root DIR    # k0 … k6 (shard 0), k7, k8a, k8b, k9
   python scripts/prepare_kaggle_c12r.py build k6 --shards 0,1 [--device cpu] [--resume-from casmi-c12r-sim-s01]
   python scripts/prepare_kaggle_c12r.py build k5 [--no-grad-ckpt] [--resume-from casmi-c12r-fed]
+  python scripts/prepare_kaggle_c12r.py build k8a      # k7 / k9: [--k5-slug casmi-c12r-fed-r] if k5 was resumed
   python scripts/prepare_kaggle_c12r.py release k0 --out <downloaded out/ dir> --version N [--ahmed-code $A]
   python scripts/prepare_kaggle_c12r.py release <k> --out <downloaded out/ dir> --version N      # -> scripts/c12r_pins.json
 
@@ -17,7 +18,10 @@ Kernels (all private, GOOD_IMAGE, internet only in k1; GPU = one 2×T4 session, 
   k4c casmi-c12r-probe-sim-cpu  CPU  simulation probe on CPU (P-CPU)
   k5  casmi-c12r-fed            GPU  fe_D' 20k (watchdog, resume kernel casmi-c12r-fed-r), EMA step 20 000, G1
   k6  casmi-c12r-sim-s{K}       GPU  sim1x shards (N per kernel; CPU variant), G2 per shard
-k7–k9 (dview, ranker, bundle) are built in a later step (docs/c12r-runbook.md §3.8–3.10).
+  k7  casmi-c12r-dview          CPU  D' view of the sim1x contexts (dview: GV, GV2, feats_Dp/model_views); device = k6's
+  k8a casmi-c12r-rank-a         CPU  sim1x assembly, G2 sum, GR(d), feats_A / feats_O, R0, G4, G3 (v1_all4/5, v4b_A / O)
+  k8b casmi-c12r-rank-b         CPU  feats_OD (k7 model_views), v4b_OD, R1, top-1 agreement R1 / v4b (f for c21)
+  k9  casmi-c12r-v4b            CPU  bundle out/v4b_own (fe_Dp, R1, res, MANIFEST in the V4B format, LICENSE / NOTICE)
 
 run.py is self-contained (kaggle kernels push sends only code_file): our modules scripts/c12r/*.py are embedded as
 LIB = {name: source} with LIB_SHA, the configuration (pins, patch table, layout, commands, gates) as CFG; run.py writes
@@ -58,9 +62,10 @@ RDK = "metric/rdkit-2026-3-3-wheel"
 A4PT = "casmi-train-a4ptrain"                                 # our kernel (A4R, 15.10), only hashed by k0
 
 SLUGS = {"k0": "casmi-c12r-snap", "k1": "casmi-c12r-dreams-ckpt", "k2": "casmi-c12r-speccache", "k2r": "casmi-c12r-res",
-         "k3": "casmi-c12r-probe", "k4c": "casmi-c12r-probe-sim-cpu", "k5": "casmi-c12r-fed", "k6": "casmi-c12r-sim-s"}
-KERNELS = ("k0", "k1", "k2", "k2r", "k3", "k4c", "k5", "k6")
-GPU_KERNELS = ("k3", "k5", "k6")
+         "k3": "casmi-c12r-probe", "k4c": "casmi-c12r-probe-sim-cpu", "k5": "casmi-c12r-fed", "k6": "casmi-c12r-sim-s",
+         "k7": "casmi-c12r-dview", "k8a": "casmi-c12r-rank-a", "k8b": "casmi-c12r-rank-b", "k9": "casmi-c12r-v4b"}
+KERNELS = ("k0", "k1", "k2", "k2r", "k3", "k4c", "k5", "k6", "k7", "k8a", "k8b", "k9")
+GPU_KERNELS = ("k3", "k5", "k6", "k7")                      # k6 / k7: only on the GPU device (k7 follows k6)
 
 SSL_SHA256 = "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"   # README.md:109 of ahmed
 SSL_BYTES = 1392710212
@@ -228,9 +233,10 @@ LIB_COMMON = ("c12r_driver", "c12r_patch")
 LIB_BY_KERNEL = {"k0": ("k0_snap",), "k1": ("k1_ckpt",), "k2": ("k2_speccache", "speccache_cmp"),
                  "k2r": ("k2r_res", "res_cmp"), "k3": ("k3_probe", "simlane", "trainlog", "g1_eval", "dview"),
                  "k4c": ("k3_probe", "simlane", "trainlog"), "k5": ("k5_fed", "trainlog", "g1_eval", "meta_cmp"),
-                 "k6": ("k6_sim", "simlane")}
+                 "k6": ("k6_sim", "simlane"), "k7": ("k7_dview", "featlib", "dview"),
+                 "k8a": ("k8a_rank", "featlib", "g4"), "k8b": ("k8b_rank", "featlib", "g4"), "k9": ("k9_bundle",)}
 MODULE = {"k0": "k0_snap", "k1": "k1_ckpt", "k2": "k2_speccache", "k2r": "k2r_res", "k3": "k3_probe", "k4c": "k3_probe",
-          "k5": "k5_fed", "k6": "k6_sim"}
+          "k5": "k5_fed", "k6": "k6_sim", "k7": "k7_dview", "k8a": "k8a_rank", "k8b": "k8b_rank", "k9": "k9_bundle"}
 
 
 def lib_sources(kernel: str) -> dict:
@@ -388,9 +394,45 @@ WEIGHTS_ONLY_FALSE = {
     "k4c": ["fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py"],
     "k5": ["train_dreams_fp.py --resume (k5-r)", "dreams_model.load_dreams_fp (final_eval)", "extract_step20k_ema.py",
            "casmi.fpnet.load_model (g1_eval: A, B)"],
-    "k6": ["fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py"]}
+    "k6": ["fpnet.ModelBank / fpnet6.ModelBank in simulate_v1ctx.py"],
+    "k7": ["fpnet6.ModelBank (load_model of fe_D / fe_Dp) in dview", "pickle of our own sim1x ctx files (dview, "
+           "build_feats)", "np.load(allow_pickle=True) of the rows npz in ctxlib.BaseRows (ahmed)"],
+    "k8a": ["pickle of our own sim1x ctx files (build_feats, res_derivation)", "pickle of the prior tables and the "
+            "parity fixture (res_derivation.py, fams.derivation)", "RankerBag.load (engine_v6 casmi.ranker: pickle of "
+            "booster strings) of ranker_v4b.pkl and R0 in g4.py", "np.load(allow_pickle=True) of rows / feature npz in "
+            "ctxlib / evalfe / train_v4_ranker (ahmed)"],
+    "k8b": ["RankerBag.load of ranker_v4b.pkl, R0 and R1 in g4.py", "np.load(allow_pickle=True) of rows / feature npz "
+            "in ctxlib / evalfe / train_v4_ranker (ahmed)"],
+    "k9": []}
 DEVIATIONS = {"k0": [20], "k1": [], "k2": [12, 20], "k2r": [16, 20], "k3": [1, 2, 3, 4, 5, 6, 17, 19, 20],
-              "k4c": [4, 6, 7, 8, 20], "k5": [1, 2, 3, 4, 5, 13, 14, 17, 20], "k6": [4, 6, 8, 18, 20]}
+              "k4c": [4, 6, 7, 8, 20], "k5": [1, 2, 3, 4, 5, 13, 14, 17, 20], "k6": [4, 6, 8, 18, 20],
+              "k7": [4, 9, 19, 20], "k8a": [4, 5, 10, 16, 18, 19, 20], "k8b": [4, 5, 9, 10, 16, 18, 19, 20],
+              "k9": [16, 20]}
+# k7 / k8 (docs/c12r-runbook.md §3.7–§3.9): G2 sums (README.md:174–175, ranker_v4b.json), G3 references (ahmed's
+# v1fe_sim1x/eval/v1_all{4,5}_b3.json, fold 'all' regime 'ALL'), G3 paired minimum, G4 tolerances, R0 / R1 width
+G2_EXPECT = dict(queries=15701, has_truth=11086, rows_truth_groups=1204705, tol=0.005)
+G3_REF = {"v1_all4_b3": dict(base=0.9051020733132245, new=0.9156590143752009),
+          "v1_all5_b3": dict(base=0.9051020733132245, new=0.9171384487040553)}
+G3_TOL, G3_PAIRED_MIN = 0.003, -0.003
+G4_TOL = dict(dmrr=0.003, top1=0.95)
+N_RANKER_FEATURES = 160                                       # 94 v1 base + 66 of fe_v4/v4b_only.txt
+K6_CONSUME = ["out/sim1x/rows_[0-9].npz", "out/sim1x/rows_[0-9]_meta.parquet", "out/sim1x/ctx/*", "out/shard_report.json"]
+K6_CONSUME_ROWS = ["out/sim1x/rows_[0-9].npz", "out/sim1x/rows_[0-9]_meta.parquet", "out/shard_report.json"]
+K6_DEFAULT = (("casmi-c12r-sim-s01", (0, 1)), ("casmi-c12r-sim-s23", (2, 3)), ("casmi-c12r-sim-s45", (4, 5)))
+RES_FAMILIES = ["analog_struct", "derivation", "frag2", "fragnet"]
+# k9 bundle texts (docs/c12r-runbook.md §3.11): LICENSE = the two full MIT texts; NOTICE = this + the CC BY 4.0 line of
+# the DreaMS checkpoint written by the kernel from k1's zenodo_record.json (title / creators verbatim)
+LICENSE_TEXT = (AHMED_LICENSE + "\n=== DreaMS architecture port (dreams_ft/dreams_model.py; THIRD_PARTY_NOTICES.txt of "
+                "the training code) ===\n" + THIRD_PARTY_NOTICES)
+BUNDLE_NOTICE = (
+    "casmi-c12r-v4b (kratosyan, Enveda CASMI 2026, c12-R): fe_Dp.pt (D'), ranker_R1.pkl (R1) and the family resources "
+    "res/** were produced by us on Kaggle with the MIT-licensed training code of Ahmed Berat Özer "
+    "(ahmedberatozer/casmi26-training-code, Copyright (c) 2026 Ahmed Berat Özer; full licence text in LICENSE), patched "
+    "byte-wise (ROOT paths, fp16 + GradScaler on T4, deterministic adduct tie-break, CPU logits; docs/c12r-runbook.md "
+    "§2.2) — derivative works of that code under the MIT licence. fe_Dp.pt is fine-tuned from the DreaMS checkpoint "
+    "below; the DreaMS architecture port carries the MIT licence of Roman Bushuiev (Copyright (c) 2024; full text in "
+    "LICENSE). fe_A.pt, fe_B.pt and the code are not part of this bundle: they stay in ahmedberatozer/casmi26-v4b-models "
+    "(its own licence notice applies).\n")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -405,8 +447,53 @@ def _kern(user, slug, consume, pins, accept=("PASS",)):
     return dict(kind="kernel", ref=ref, verify=True, consume=list(consume), accept=list(accept), pin=pins.get(ref))
 
 
+def k6_sources(user: str, pins: dict) -> list:
+    """Accepted sim1x kernels: [(input name, slug, shards)] covering shards 0–5 once. A slug casmi-c12r-sim-s<digits>
+    (+ '-r' per resume) with status PASS; of two kernels with the same shards the later resume (longer slug) wins.
+    Without any pin: the default packing s01 / s23 / s45 (DRAFT build)."""
+    import re
+    rx = re.compile(r"^casmi-c12r-sim-s(\d{1,6})((?:-r)*)$")
+    acc = {}
+    for ref, v in pins.items():
+        own, _, slug = ref.partition("/")
+        m = rx.match(slug)
+        if own != user or not m or v.get("status") != "PASS":
+            continue
+        sh = tuple(int(c) for c in m.group(1))
+        if sh not in acc or len(slug) > len(acc[sh]):
+            acc[sh] = slug
+    if not acc:
+        acc = {sh: slug for slug, sh in K6_DEFAULT}
+    cover = sorted(x for sh in acc for x in sh)
+    if cover != list(range(6)):
+        raise ValueError(f"k6 pins cover shards {cover}, not 0–5 once: {acc}")
+    return [(f"K6S{''.join(map(str, sh))}", slug, list(sh)) for sh, slug in sorted(acc.items())]
+
+
+def k6_device(user: str, pins: dict, slugs) -> str | None:
+    """Device of the accepted simulation (pins 'device', written by release k6): one value for all shards."""
+    devs = {(pins.get(f"{user}/{s}") or {}).get("device") for s in slugs}
+    if len(devs) > 1:
+        raise ValueError(f"k6 shards on different devices {devs}: the D' view must follow one device")
+    return devs.pop()
+
+
+def k5_source(user: str, pins: dict, override: str | None = None) -> str:
+    """Slug of the accepted fe_D' kernel (casmi-c12r-fed, its resume -r or a -v2 repeat); several -> --k5-slug."""
+    import re
+    if override:
+        return override
+    rx = re.compile(r"^casmi-c12r-fed(?:-r|-v\d+)*$")
+    c = sorted(ref.partition("/")[2] for ref, v in pins.items()
+               if ref.startswith(f"{user}/") and rx.match(ref.partition("/")[2]) and v.get("status") == "PASS")
+    if len(c) > 1:
+        raise ValueError(f"several accepted k5 kernels {c}: pass --k5-slug")
+    return c[0] if c else SLUGS["k5"]
+
+
 def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", grad_ckpt: bool = True,
-           resume_from: str | None = None, slug: str | None = None, g1_gates: dict | None = None) -> dict:
+           resume_from: str | None = None, slug: str | None = None, g1_gates: dict | None = None,
+           k5_slug: str | None = None) -> dict:
     pins = kernel_pins()
     k0 = lambda consume: _kern(user, SLUGS["k0"], consume, pins)
     k2 = lambda: _kern(user, SLUGS["k2"], ["out/data/*"], pins)
@@ -498,6 +585,49 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
                    shard_queries_ref=SHARD_QUERIES_REF, budget_h=11.0)
         if cpu:
             cfg["deviations"] = sorted(set(cfg["deviations"]) | {7})
+    elif kernel in ("k7", "k8a", "k8b"):
+        k6s = k6_sources(user, pins)
+        k6in = {n: _kern(user, sl, K6_CONSUME_ROWS if kernel == "k8b" else K6_CONSUME, pins) for n, sl, _ in k6s}
+        common = dict(k6=[dict(name=n, ref=f"{user}/{sl}", shards=sh) for n, sl, sh in k6s], g2_expect=G2_EXPECT)
+        if kernel == "k7":
+            dev = k6_device(user, pins, [sl for _, sl, _ in k6s]) or "cpu"      # runbook §3.8: k7 follows k6
+            cpu = dev == "cpu"
+            inputs = dict(RDK=rdk, K0=k0(K0_CODE + [f"{SNAP}/pool/*", f"{SNAP}/v4b/fe_D.pt"]), K2=k2(),
+                          K5=_kern(user, k5_source(user, pins, k5_slug), ["out/fe_Dp.pt", "out/g1.json"], pins), **k6in)
+            cfg.update(slug=SLUGS["k7"], device=dev, inputs=inputs, layout=code_layout(cpu_sim=cpu) + data_layout(),
+                       dview_procs=2, gv_files_per_shard=2, gv2_tol=1e-6,
+                       k6_devices={sl: (pins.get(f"{user}/{sl}") or {}).get("device") for _, sl, _ in k6s},
+                       timeouts=T(gv=150 if cpu else 45, gv2=45, feats=120), **common)
+            if cpu:
+                cfg["deviations"] = sorted(set(cfg["deviations"]) | {7})
+        elif kernel == "k8a":
+            inputs = dict(RDK=rdk, K0=k0(K0_CODE + [f"{SNAP}/pool/*", f"{SNAP}/v4b/code/fe_v4/res/*",
+                                                    f"{SNAP}/v4b/ranker_v4b.pkl"]), K2=k2(),
+                          K2R=_kern(user, SLUGS["k2r"], ["out/res/*"], pins), **k6in)
+            cfg.update(slug=SLUGS["k8a"], inputs=inputs, layout=code_layout() + data_layout() + RES_AHMED,
+                       g3_ref=G3_REF, g3_tol=G3_TOL, g3_paired_min=G3_PAIRED_MIN, g4=G4_TOL,
+                       n_features=N_RANKER_FEATURES,
+                       timeouts=T(meta=20, res_derivation=45, self_test=15, feats_A=330, feats_O=270, ranker=120, g4=60,
+                                  evalfe_base=180, evalfe=150), **common)
+        else:
+            inputs = dict(RDK=rdk, K0=k0(K0_CODE + [f"{SNAP}/pool/pool_meta.parquet", f"{SNAP}/v4b/ranker_v4b.pkl"]),
+                          K8A=_kern(user, SLUGS["k8a"], ["out/feats_A/*", "out/feats_O/*", "out/feats_O_links.json",
+                                                         "out/eval/*", "out/ranker_R0.pkl", "out/ranker_R0.json"], pins),
+                          K7=_kern(user, SLUGS["k7"], ["out/feats_Dp/*", "out/gv.json"], pins), **k6in)
+            cfg.update(slug=SLUGS["k8b"], inputs=inputs,
+                       layout=code_layout() + [_ln("K0", f"{SNAP}/pool/pool_meta.parquet", "work/pool_meta.parquet")],
+                       g3_paired_min=G3_PAIRED_MIN, n_features=N_RANKER_FEATURES,
+                       timeouts=T(evalfe=150, ranker=120, g4=60), **common)
+    elif kernel == "k9":
+        v4b = ahmed_pins()["V4B"]
+        inputs = dict(K0=k0([f"{SNAP}/v4b/MANIFEST.json"]), K1=_kern(user, SLUGS["k1"], ["out/zenodo_record.json"], pins),
+                      K2R=_kern(user, SLUGS["k2r"], ["out/res/*"], pins),
+                      K5=_kern(user, k5_source(user, pins, k5_slug), ["out/fe_Dp.pt"], pins),
+                      K8A=_kern(user, SLUGS["k8a"], ["out/res_O/derivation/parity_fixture.pkl"], pins),
+                      K8B=_kern(user, SLUGS["k8b"], ["out/ranker_R1.pkl", "out/ranker_R1.json"], pins))
+        cfg.update(slug=SLUGS["k9"], inputs=inputs, v4b_dataset=V4B,
+                   v4b_pins={n: v4b[n][0] for n in ("fe_A.pt", "fe_B.pt")}, license_text=LICENSE_TEXT,
+                   bundle_notice=BUNDLE_NOTICE, n_features=N_RANKER_FEATURES, res_families=RES_FAMILIES)
     else:
         raise ValueError(f"unknown kernel {kernel}")
     missing = [n for n, s in cfg["inputs"].items() if s["kind"] == "kernel" and s.get("verify") and not s.get("pin")]
@@ -509,7 +639,7 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
 
 
 def is_gpu(cfg: dict) -> bool:
-    return cfg["kernel"] in ("k3", "k5") or (cfg["kernel"] == "k6" and cfg["device"] == "gpu")
+    return cfg["kernel"] in ("k3", "k5") or (cfg["kernel"] in ("k6", "k7") and cfg["device"] == "gpu")
 
 
 def kernel_metadata(cfg: dict) -> dict:
@@ -642,6 +772,14 @@ def release(kernel: str, out: Path, version: int, user: str = USER, slug: str | 
                              files=tc["files"]),
                      sc=dict(format=1, **src, dataset=SC, n_files=sc["n_files"], bytes=sc["bytes"], files=sc["files"]))
         entry["a4r"] = a4r
+    if kernel == "k6":                                        # k7 runs on the device of the simulation (§3.8)
+        devs = set((man.get("devices") or {}).values())
+        entry["device"] = ("cpu" if devs == {"cpu"} else
+                           "gpu" if devs and all(str(d).startswith("cuda") for d in devs) else None)
+        if entry["device"] is None:
+            raise ValueError(f"{o}: k6 devices {sorted(devs)} are not one device")
+    if kernel == "k7":
+        entry["device"] = (man.get("devices") or {}).get("device")
     if write:
         pins = load_json(pins_path, {"format": 1, "kernels": {}})
         pins["kernels"][f"{user}/{slug}"] = entry
@@ -666,6 +804,7 @@ def main(argv=None):
     b.add_argument("--resume-from", default=None, help="k5 / k6: slug of the interrupted kernel (PARTIAL)")
     b.add_argument("--slug", default=None)
     b.add_argument("--g1-gates", default=None, help="k5: JSON overriding the G1 thresholds (relative G1, §3.5)")
+    b.add_argument("--k5-slug", default=None, help="k7 / k9: the accepted fe_D' kernel if not unique in the pins")
     ba = sub.add_parser("build-all")
     ba.add_argument("--user", default=USER)
     ba.add_argument("--out-root", default=None)
@@ -686,6 +825,8 @@ def main(argv=None):
             kw.update(resume_from=a.resume_from, slug=a.slug)
         if a.kernel == "k5":
             kw.update(grad_ckpt=not a.no_grad_ckpt, g1_gates=json.loads(a.g1_gates) if a.g1_gates else None)
+        if a.kernel in ("k7", "k9"):
+            kw.update(k5_slug=a.k5_slug)
         d = build(a.kernel, a.user, Path(a.out_root) if a.out_root else None, **kw)
         cfg = config(a.kernel, a.user, **kw)
         print(f"build {a.kernel}: {d}" + (f"  [DRAFT: missing pins {cfg['draft_missing']}]" if cfg["draft"] else ""))

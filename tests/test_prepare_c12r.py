@@ -187,9 +187,10 @@ def _cfg(d):
 
 
 def test_metadata_flags(built):
-    """Всё приватное, образ GOOD_IMAGE; интернет только в k1; GPU (2×T4) — k3, k5, k6 на GPU; RDK — у всех, кто исполняет
-    RDKit (k2, k2r, k3, k4c, k6); соревнование — только k2; ни одного ARC."""
-    rdk_users = {"k2", "k2r", "k3", "k4c", "k6", "k6_01", "k6_cpu", "k6_r"}
+    """Всё приватное, образ GOOD_IMAGE; интернет только в k1; GPU (2×T4) — k3, k5, k6 на GPU (k7 — на устройстве k6, по
+    пинам CPU); RDK — у всех, кто исполняет RDKit (k2, k2r, k3, k4c, k6, k7, k8a) и у k8b; соревнование — только k2;
+    ни одного ARC."""
+    rdk_users = {"k2", "k2r", "k3", "k4c", "k6", "k6_01", "k6_cpu", "k6_r", "k7", "k8a", "k8b"}
     gpu = {"k3", "k5", "k6", "k6_01", "k6_r", "k5_r"}
     for name, d in built.items():
         m = _meta(d)
@@ -211,6 +212,22 @@ def test_metadata_flags(built):
     assert _meta(built["k6_r"])["id"] == "kratosyan/casmi-c12r-sim-s01-r"
     assert "kratosyan/casmi-c12r-sim-s01" in _meta(built["k6_r"])["kernel_sources"]
     assert _meta(built["k5_r"])["id"] == "kratosyan/casmi-c12r-fed-r"
+    k6 = ["kratosyan/casmi-c12r-sim-s01", "kratosyan/casmi-c12r-sim-s23", "kratosyan/casmi-c12r-sim-s45"]
+    assert _meta(built["k7"])["id"] == "kratosyan/casmi-c12r-dview"
+    assert _meta(built["k7"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-fed", "kratosyan/casmi-c12r-snap",
+                                                           "kratosyan/casmi-c12r-speccache"] + k6)
+    assert _meta(built["k8a"])["id"] == "kratosyan/casmi-c12r-rank-a"
+    assert _meta(built["k8a"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-res", "kratosyan/casmi-c12r-snap",
+                                                            "kratosyan/casmi-c12r-speccache"] + k6)
+    assert _meta(built["k8b"])["id"] == "kratosyan/casmi-c12r-rank-b"
+    assert _meta(built["k8b"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-dview", "kratosyan/casmi-c12r-rank-a",
+                                                            "kratosyan/casmi-c12r-snap"] + k6)
+    assert _meta(built["k9"])["id"] == "kratosyan/casmi-c12r-v4b" and _meta(built["k9"])["dataset_sources"] == []
+    assert _meta(built["k9"])["kernel_sources"] == sorted(
+        f"kratosyan/{x}" for x in ("casmi-c12r-dreams-ckpt", "casmi-c12r-fed", "casmi-c12r-rank-a", "casmi-c12r-rank-b",
+                                   "casmi-c12r-res", "casmi-c12r-snap"))
+    for k in ("k7", "k8a", "k8b", "k9"):
+        assert not _meta(built[k])["enable_gpu"] and "machine_shape" not in _meta(built[k])
 
 
 def test_run_py_self_contained(built):
@@ -242,7 +259,8 @@ def test_run_py_self_contained(built):
 
 def test_lib_modules_import_ahmed_code_only_inside_functions():
     """Наши модули не импортируют код ahmed на верхнем уровне (только внутри функций, после раскладки R)."""
-    ahmed_mods = {"casmi", "v2lib", "dreams_model", "ctxlib", "v1engine", "simulate_v1ctx", "fams", "derive6"}
+    ahmed_mods = {"casmi", "v2lib", "dreams_model", "ctxlib", "v1engine", "simulate_v1ctx", "fams", "derive6", "evalfe",
+                  "build_feats", "train_v4_ranker", "res_derivation"}
     for p in sorted(B.LIB_DIR.glob("*.py")):
         for node in ast.parse(p.read_text()).body:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -302,10 +320,19 @@ def test_configs(built):
 
 
 def test_draft_without_pins(built, tmp_path, monkeypatch):
-    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT."""
+    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (28.10):
+    k8a собирается полностью (k0, k2, k2r, k6 приняты), k7 ждёт k5, k8b — k7 и k8a, k9 — k5, k8a, k8b."""
+    assert not _cfg(built["k8a"])[0]["draft"]
+    assert _cfg(built["k7"])[0]["draft_missing"] == ["K5"]
+    assert _cfg(built["k8b"])[0]["draft_missing"] == ["K8A", "K7"]
+    assert _cfg(built["k9"])[0]["draft_missing"] == ["K5", "K8A", "K8B"]
+    assert "DRAFT build: missing pins K5" in (built["k7"] / "run.py").read_text()
     monkeypatch.setattr(B, "PINS", tmp_path / "none.json")
     c = B.config("k2r")
     assert c["draft"] and c["inputs"]["K0"]["pin"] is None
+    for k in ("k7", "k8a", "k8b", "k9"):
+        c = B.config(k)
+        assert c["draft"] and all(s.get("pin") is None for s in c["inputs"].values() if s["kind"] == "kernel"), k
     pins = {"format": 1, "kernels": {f"kratosyan/{B.SLUGS[k]}": dict(version=1, run_id=f"r{k}", status="PASS",
                                                                        files={"out/x": "0" * 64}) for k in ("k0", "k2")}}
     (tmp_path / "p.json").write_text(json.dumps(pins))
@@ -330,20 +357,90 @@ def _fake_kernel_out(root: pathlib.Path, files: dict, status="PASS", run_id="rid
     return dict(version=1, run_id=run_id, status=status, files=files)
 
 
+FAMS6 = ("ids", "derivation", "frag2", "analog_struct", "model_views", "fragnet")
+K1_RECORD = ROOT / "docs" / "c12r-records" / "k1" / "zenodo_record.json"
+
+
+def _npz(**arrays) -> bytes:
+    import io
+    import numpy as np
+    b = io.BytesIO()
+    np.savez(b, **arrays)
+    return b.getvalue()
+
+
+def _parquet(**cols) -> bytes:
+    import io
+    import pandas as pd
+    b = io.BytesIO()
+    pd.DataFrame(cols).to_parquet(b, index=False)
+    return b.getvalue()
+
+
+def _feats_npz(shard: int, k: int, names=("a", "b")) -> bytes:
+    import numpy as np
+    ug = np.array([shard * 10_000_000 + 2 * k, shard * 10_000_000 + 2 * k + 1], np.int64)
+    return _npz(ug=ug, n=np.array([2, 1], np.int64), F=np.zeros((3, len(names)), np.float32), names=np.array(names))
+
+
+def _k6_files(shards) -> dict:
+    """Подложный выход k6: по 2 части / ctx на шард, слитые rows / meta, shard_report.json."""
+    import numpy as np
+    files, rep = {}, {"device": "cpu", "shards": {}}
+    for s in shards:
+        files[f"sim1x/rows_{s}.npz"] = _npz(X=np.zeros((3, 2), np.float32), y=np.zeros(3, np.int8),
+                                            g=np.zeros(3, np.int32), features=np.array(["f0", "f1"]))
+        files[f"sim1x/rows_{s}_meta.parquet"] = _parquet(gid=[0, 1, 2, 3], has_truth=[1, 0, 1, 1], n_cand=[3, 4, 5, 6],
+                                                         sid=[10 * s + i for i in range(4)],
+                                                         fold=["np", "nplib", "syn", "plusk"],
+                                                         regime=["c1", "c2", "c3", "c1"])
+        for k in range(2):
+            files[f"sim1x/ctx/ctx_s{s}_c{k:03d}.pkl"] = b"ctx"
+            files[f"sim1x/rows_{s}_p{k:03d}.npz"] = b"part"
+        rep["shards"][str(s)] = {"ok": True, "outputs": {"ctx": 2, "parts": 2, "queries": 4, "has_truth": 3}}
+    files["shard_report.json"] = json.dumps(rep).encode()
+    return files
+
+
 @pytest.fixture(scope="module")
 def fake_inputs(tmp_path_factory):
+    """Подложные входы всех кернелов (K0 — снимок с TC из локальной копии ahmed). -> (input root, {имя входа: пин},
+    {имя входа: slug})."""
     if A is None:
         pytest.skip("нет локальной копии casmi26-training-code")
     inp = tmp_path_factory.mktemp("input")
     nb = inp / "notebooks" / "kratosyan"
     tc = {f"snap/tc/{p.relative_to(A)}": p for p in A.rglob("*") if p.is_file()}
     pool = {f"snap/pool/{n}": n.encode() for n in B.POOL_WORK + ("train_structs.parquet", "fp_bits.npy")}
-    v4b = {f"snap/v4b/{n}": n.encode() for n in ("fe_A.pt", "fe_B.pt", "fe_D.pt", "code/fe_v4/res/frag2/caps.txt")}
-    pins = {"K0": _fake_kernel_out(nb / B.SLUGS["k0"], {**tc, **pool, **v4b}, run_id="r0"),
-            "K1": _fake_kernel_out(nb / B.SLUGS["k1"], {"ssl_model.ckpt": b"ckpt", "zenodo_record.json": b"{}"},
-                                   run_id="r1"),
-            "K2": _fake_kernel_out(nb / B.SLUGS["k2"], {f"data/{n}": n.encode() for n in
-                                                       B.K2_WORK + ("np_split.parquet", "evalq.parquet")}, run_id="r2")}
+    v4b = {f"snap/v4b/{n}": n.encode() for n in ("fe_A.pt", "fe_B.pt", "fe_D.pt", "ranker_v4b.pkl",
+                                                  "code/fe_v4/res/frag2/caps.txt")}
+    v4b["snap/v4b/MANIFEST.json"] = json.dumps({"families": list(FAMS6[1:]), "engine": "v1 (v3.6 backbone)"}).encode()
+    slugs = {"K0": B.SLUGS["k0"], "K1": B.SLUGS["k1"], "K2": B.SLUGS["k2"], "K2R": B.SLUGS["k2r"], "K5": B.SLUGS["k5"],
+             "K7": B.SLUGS["k7"], "K8A": B.SLUGS["k8a"], "K8B": B.SLUGS["k8b"], "K6S01": "casmi-c12r-sim-s01",
+             "K6S23": "casmi-c12r-sim-s23", "K6S45": "casmi-c12r-sim-s45"}
+    feats = {f"feats_A/{f}/ctx_s{s}_c{k:03d}.npz": _feats_npz(s, k) for f in FAMS6 for s in range(6) for k in range(2)}
+    feats.update({f"feats_O/{f}/ctx_s{s}_c{k:03d}.npz": _feats_npz(s, k) for f in ("derivation", "fragnet")
+                  for s in range(6) for k in range(2)})
+    files = {
+        "K0": {**tc, **pool, **v4b},
+        "K1": {"ssl_model.ckpt": b"ckpt", "zenodo_record.json": K1_RECORD.read_bytes()},
+        "K2": {f"data/{n}": n.encode() for n in B.K2_WORK + ("np_split.parquet", "evalq.parquet")},
+        "K2R": {f"res/{r}": r.encode() for r in ("frag2/caps.txt", "frag2/pool_cap.npy", "analog_struct/pool_hash.npy",
+                                                 "fragnet/stageB.txt", "derivation/prior_tables.pkl")},
+        "K5": {"fe_Dp.pt": b"dprime", "g1.json": b"{}"},
+        "K7": {**{f"feats_Dp/model_views/ctx_s{s}_c{k:03d}.npz": _feats_npz(s, k) for s in range(6) for k in range(2)},
+               "gv.json": b"{}"},
+        "K8A": {**feats, "feats_O_links.json": json.dumps(dict(built=["derivation", "fragnet"], from_feats_A=[
+            "ids", "frag2", "analog_struct", "model_views"])).encode(), "eval/base_0123.npy": b"b",
+            "eval/v4b_O_rr.parquet": b"r", "ranker_R0.pkl": b"r0", "ranker_R0.json": b"{}",
+            "res_O/derivation/parity_fixture.pkl": b"fixture"},
+        "K8B": {"ranker_R1.pkl": b"r1", "ranker_R1.json": json.dumps(dict(
+            fams=list(FAMS6[1:]), rounds=500, seeds="0,1,2,3", n_groups=11086, n_rows=1204705,
+            features=[f"b{i}" for i in range(94)] + [f"derivation__x{i}" for i in range(66)])).encode()},
+        **{n: _k6_files(sh) for n, sh in (("K6S01", (0, 1)), ("K6S23", (2, 3)), ("K6S45", (4, 5)))}}
+    pins = {n: _fake_kernel_out(nb / slugs[n], f, run_id=f"r{n}") for n, f in files.items()}
+    for n in ("K6S01", "K6S23", "K6S45"):
+        pins[n]["device"] = "cpu"
     for dp, dn, fn in os.walk(nb):                           # /kaggle/input is read-only: copies must be writable
         for f in fn:
             os.chmod(os.path.join(dp, f), 0o444)
@@ -353,15 +450,22 @@ def fake_inputs(tmp_path_factory):
     comp = inp / "competitions" / B.COMPETITION
     comp.mkdir(parents=True)
     (comp / "train.parquet").write_bytes(b"x")
-    return inp, pins
+    return inp, pins, slugs
+
+
+def _fake_pins_file(tmp_path, fake) -> pathlib.Path:
+    _, pins, slugs = fake
+    p = tmp_path / "pins.json"
+    p.write_text(json.dumps({"format": 1, "kernels": {f"kratosyan/{slugs[n]}": v for n, v in pins.items()}}))
+    return p
 
 
 @needs_ahmed
-@pytest.mark.parametrize("kernel", ["k2", "k2r", "k3", "k4c", "k5", "k6"])
+@pytest.mark.parametrize("kernel", ["k2", "k2r", "k3", "k4c", "k5", "k6", "k7", "k8a", "k8b"])
 def test_layout_on_local_copy(kernel, fake_inputs, tmp_path, monkeypatch):
     """Раскладка R (§1.4) по снимку K0 из локальной копии: копии, ссылки, байтовые патчи с sha после = константам; пины
     upstream сверяются; код ahmed не исполняется."""
-    inp, pins = fake_inputs
+    inp, pins, _ = fake_inputs
     cfg = B.config(kernel)
     for name, s in cfg["inputs"].items():
         if s["kind"] == "kernel":
@@ -388,8 +492,9 @@ def test_layout_on_local_copy(kernel, fake_inputs, tmp_path, monkeypatch):
     assert not (R / "work/analysis/fpnet_v2/np_split.parquet").exists() or kernel != "k2"
     if kernel == "k2r":
         assert (R / "work/analysis/fe_v4/res").is_dir() and not os.listdir(R / "work/analysis/fe_v4/res")
-    if kernel in ("k3", "k4c", "k6"):
+    if kernel in ("k3", "k4c", "k6", "k8a"):
         assert (R / "work/analysis/fe_v4/res").is_symlink()
+    if kernel in ("k3", "k4c", "k6"):
         assert (R / "work/analysis/dreams_ft/s2/pilot_d1_step20k_ema.pt").is_symlink()
     # чужой пин -> UPSTREAM FAIL
     bad = dict(cfg["inputs"]["K0"], pin=dict(pins["K0"], run_id="other"))
@@ -611,10 +716,19 @@ def test_kg_wait_small_pattern():
             "out/g1_control.json", "out/gv_probe.json", "out/sim_plan.json", "out/speccache_report.json",
             "out/res_report.json", "out/k5_report.json", "out/watchdog.json", "out/meta_cmp.json", "out/g1.json",
             "out/shard_report.json", "out/zenodo_record.json", "out/k1_report.json", "out/PROVENANCE.txt",
-            "out/logs/train.log", "out/logs/s01_train_structs.err.log", "out/logs_train/pilot_d1_summary.json"]
+            "out/logs/train.log", "out/logs/s01_train_structs.err.log", "out/logs_train/pilot_d1_summary.json",
+            # k7–k9 (28.10)
+            "out/gv.json", "out/gv_p0.json", "out/dview_Dp_p1.json", "out/dview_report.json", "out/g2.json",
+            "out/gr_d.json", "out/g3.json", "out/g3_od.json", "out/g4.json", "out/g4b.json", "out/k8a_report.json",
+            "out/k8b_report.json", "out/k9_report.json", "out/feats_O_links.json", "out/ranker_R0.json",
+            "out/ranker_R1.json", "out/eval/v1_all5_b3.json", "out/eval/v4b_OD.json", "out/v4b_own/MANIFEST.json",
+            "out/logs/feats_A.log", "out/logs/evalfe_v4b_O.err.log"]
     never = ["out/snap/tc/dreams_ft/logs/pilot_d1_summary.json", "out/snap/tc/fe_v4/build_feats.log",
              "out/snap/MANIFEST.json", "out/data/spec_meta.parquet", "out/fe_Dp.pt", "out/ssl_model.ckpt",
-             "out/sim1x/ctx/ctx_s0_c000.pkl", "out/ckpt/pilot_d1_last.pt"]
+             "out/sim1x/ctx/ctx_s0_c000.pkl", "out/ckpt/pilot_d1_last.pt",
+             "out/snap/v4b/MANIFEST.json", "out/feats_A/ids/ctx_s0_c000.npz", "out/eval/base_0123abcd.npy",
+             "out/eval/v4b_O_rr.parquet", "out/ranker_R0.pkl", "out/v4b_own/fe_Dp.pt", "out/v4b_own/ranker_R1.pkl",
+             "out/v4b_own/res/fragnet/stageB.txt", "out/res/frag2/caps.txt", "out/res_O/derivation/parity_fixture.pkl"]
     assert [n for n in need if not p.search(n)] == []
     assert [n for n in never if p.search(n)] == []
 
@@ -681,3 +795,682 @@ def test_resume_slugs_never_collide(tmp_path):
         kw = dict(resume_from=prev) | (dict(shards=[0, 1]) if k == "k6" else {})
         c = B.config(k, **kw)
         assert c["slug"] == want and c["inputs"][("K5PREV" if k == "k5" else "K6PREV")]["ref"] == f"kratosyan/{prev}"
+
+
+# ---------------------------------------------------------------------------------------------------- k7 / k8a / k8b / k9
+def _pins_with(tmp_path, entries: dict) -> pathlib.Path:
+    p = tmp_path / "pins_x.json"
+    p.write_text(json.dumps({"format": 1, "kernels": entries}))
+    return p
+
+
+def _pin(status="PASS", **kw):
+    return dict(version=1, run_id="r", status=status, files={"out/x": "0" * 64}, **kw)
+
+
+def test_k6_k5_sources(tmp_path, monkeypatch):
+    """k6: шарды 0–5 ровно по разу, из двух кернелов с одними шардами — поздний -r; PARTIAL не берётся; без пинов —
+    s01 / s23 / s45 (DRAFT). k5: единственный принятый fed / fed-r / fed-v2, иначе --k5-slug."""
+    k = lambda *a: {f"kratosyan/{s}": _pin(**kw) for s, kw in a}
+    pins = k(("casmi-c12r-sim-s01", {}), ("casmi-c12r-sim-s01-r", {}), ("casmi-c12r-sim-s23", {}),
+             ("casmi-c12r-sim-s45", dict(status="PARTIAL")), ("casmi-c12r-sim-s45-r", {}), ("casmi-c12r-fed-r", {}),
+             ("casmi-c12r-fed", dict(status="PARTIAL")))
+    assert B.k6_sources("kratosyan", pins) == [("K6S01", "casmi-c12r-sim-s01-r", [0, 1]),
+                                               ("K6S23", "casmi-c12r-sim-s23", [2, 3]),
+                                               ("K6S45", "casmi-c12r-sim-s45-r", [4, 5])]
+    assert B.k5_source("kratosyan", pins) == "casmi-c12r-fed-r"
+    assert [x[1] for x in B.k6_sources("kratosyan", {})] == ["casmi-c12r-sim-s01", "casmi-c12r-sim-s23",
+                                                             "casmi-c12r-sim-s45"]
+    assert B.k5_source("kratosyan", {}) == "casmi-c12r-fed"
+    with pytest.raises(ValueError, match="cover"):
+        B.k6_sources("kratosyan", k(("casmi-c12r-sim-s01", {}), ("casmi-c12r-sim-s12", {}), ("casmi-c12r-sim-s345", {})))
+    with pytest.raises(ValueError, match="several"):
+        B.k5_source("kratosyan", k(("casmi-c12r-fed", {}), ("casmi-c12r-fed-v2", {})))
+    assert B.k5_source("kratosyan", k(("casmi-c12r-fed", {}), ("casmi-c12r-fed-v2", {})), "casmi-c12r-fed-v2") == \
+        "casmi-c12r-fed-v2"
+    monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, pins))
+    c = B.config("k8a")
+    assert [s["ref"] for s in c["k6"]] == ["kratosyan/casmi-c12r-sim-s01-r", "kratosyan/casmi-c12r-sim-s23",
+                                           "kratosyan/casmi-c12r-sim-s45-r"]
+    assert c["inputs"]["K5" if "K5" in c["inputs"] else "K6S01"]["ref"] == "kratosyan/casmi-c12r-sim-s01-r"
+
+
+def test_k7_device_follows_k6(tmp_path, monkeypatch, built):
+    """k7 считает вид D' на устройстве симуляции (§3.8): по пинам k6 (28.10) — CPU (P-CPU, отступление 7, без GPU в
+    метаданных); если бы k6 шёл на GPU — GPU-кернел 2×T4 без P-CPU; смешанные устройства — ошибка сборки."""
+    c = _cfg(built["k7"])[0]
+    assert c["device"] == "cpu" and 7 in c["deviations"] and set(c["k6_devices"].values()) == {"cpu"}
+    assert "simulate_cpu" in {op.get("variant") for op in c["layout"]} and c["dview_procs"] == 2
+    real = B.kernel_pins()
+    gpu = {r: (dict(v, device="gpu") if "sim-s" in r else v) for r, v in real.items()}
+    monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, gpu))
+    c = B.config("k7")
+    m = B.kernel_metadata(c)
+    assert c["device"] == "gpu" and m["enable_gpu"] and m["machine_shape"] == "NvidiaTeslaT4" and 7 not in c["deviations"]
+    assert "simulate_cpu" not in {op.get("variant") for op in c["layout"]}
+    mixed = dict(real)
+    mixed["kratosyan/casmi-c12r-sim-s01"] = dict(real["kratosyan/casmi-c12r-sim-s01"], device="gpu")
+    monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, mixed))
+    with pytest.raises(ValueError, match="different devices"):
+        B.config("k7")
+
+
+def test_k6_pins_carry_device():
+    """Пины принятых шардов k6 несут устройство (release k6; 28.10 — CPU у всех трёх)."""
+    k6 = {r: v for r, v in B.kernel_pins().items() if "/casmi-c12r-sim-s" in r}
+    assert len(k6) == 3 and {v.get("device") for v in k6.values()} == {"cpu"}
+
+
+def test_release_device(tmp_path):
+    """release k6 пишет в пин устройство по devices манифеста (все cpu -> cpu, все cuda:i -> gpu, иначе ошибка);
+    release k7 — устройство вида D'."""
+    out = tmp_path / "dl" / "out"
+    out.mkdir(parents=True)
+    (out / "gates.json").write_text(json.dumps(dict(status="PASS", run_id="R6")))
+    sha = _sha((out / "gates.json").read_bytes())
+    for devs, want in (({"sim_s0": "cpu", "sim_s1": "cpu"}, "cpu"), ({"sim_s0": "cuda:0", "sim_s1": "cuda:1"}, "gpu"),
+                       ({"sim_s0": "cpu", "sim_s1": "cuda:1"}, None)):
+        (out / "manifest.json").write_text(json.dumps(dict(run_id="R6", kernel="k6", slug="casmi-c12r-sim-s01",
+                                                           devices=devs, files={"out/gates.json": dict(sha256=sha)})))
+        if want is None:
+            with pytest.raises(ValueError, match="one device"):
+                B.release("k6", tmp_path / "dl", 1, pins_path=tmp_path / "p.json")
+        else:
+            assert B.release("k6", tmp_path / "dl", 1, pins_path=tmp_path / "p.json")["entry"]["device"] == want
+    (out / "manifest.json").write_text(json.dumps(dict(run_id="R6", kernel="k7", slug="casmi-c12r-dview",
+                                                       devices=dict(device="cpu"),
+                                                       files={"out/gates.json": dict(sha256=sha)})))
+    assert B.release("k7", tmp_path / "dl", 1, pins_path=tmp_path / "p.json")["entry"]["device"] == "cpu"
+
+
+def test_k8_configs(built):
+    """k8a: входы K0 (код, пул, res V4B, ranker_v4b.pkl), k2, k2r, три k6 (с ctx); раскладка с res -> V4B (переключает
+    модуль); эталоны G3 / G2 / G4 из ранбука. k8b: k8a, k7, k6 только rows / meta, pool_meta. k9: пины fe_A / fe_B =
+    scripts/ahmed_sha.json, тексты лицензий."""
+    a = _cfg(built["k8a"])[0]
+    assert set(a["inputs"]) == {"RDK", "K0", "K2", "K2R", "K6S01", "K6S23", "K6S45"}
+    assert f"{B.SNAP}/v4b/ranker_v4b.pkl" in a["inputs"]["K0"]["consume"] and a["inputs"]["K2R"]["consume"] == ["out/res/*"]
+    assert all(a["inputs"][n]["consume"] == B.K6_CONSUME for n in ("K6S01", "K6S23", "K6S45"))
+    assert a["g2_expect"] == dict(queries=15701, has_truth=11086, rows_truth_groups=1204705, tol=0.005)
+    assert a["g3_tol"] == 0.003 and a["g3_paired_min"] == -0.003 and a["g4"] == dict(dmrr=0.003, top1=0.95)
+    assert a["n_features"] == 160 and [s["shards"] for s in a["k6"]] == [[0, 1], [2, 3], [4, 5]]
+    assert any(op["op"] == "link" and op["dst"] == "work/analysis/fe_v4/res" for op in a["layout"])
+    n_ctx = sum(1 for n in ("K6S01", "K6S23", "K6S45") for r in a["inputs"][n]["pin"]["files"]
+                if r.startswith("out/sim1x/ctx/"))
+    assert n_ctx == 138
+    b = _cfg(built["k8b"])[0]
+    assert all(b["inputs"][n]["consume"] == B.K6_CONSUME_ROWS for n in ("K6S01", "K6S23", "K6S45"))
+    assert {"out/feats_A/*", "out/feats_O/*", "out/eval/*"} <= set(b["inputs"]["K8A"]["consume"])
+    assert b["inputs"]["K7"]["consume"][0] == "out/feats_Dp/*"
+    k9 = _cfg(built["k9"])[0]
+    v4b = B.load_json(B.AHMED_SHA)["datasets"][B.V4B]["files"]
+    assert k9["v4b_pins"] == {n: v4b[n]["sha256"] for n in ("fe_A.pt", "fe_B.pt")}
+    assert k9["license_text"].count("Permission is hereby granted") == 2
+    assert "Copyright (c) 2026 Ahmed Berat Özer" in k9["license_text"] and "Copyright (c) 2024 Roman Bushuiev" in \
+        k9["license_text"] and "derivative works" in k9["bundle_notice"]
+
+
+@needs_ahmed
+def test_g3_refs_match_ahmed_records():
+    """Эталоны G3 = строка fold 'all' / regime 'ALL' ahmed (v1fe_sim1x/eval/v1_all{4,5}_b3.json); 66 признаков v1_all5_b3 =
+    v4b_only.txt (поэтому v4b_A — тот же набор, что v1_all5_b3); 160 признаков ranker_v4b.json = 94 + 66."""
+    for tag, ref in B.G3_REF.items():
+        js = json.loads((A / "v1fe_sim1x" / "eval" / f"{tag}.json").read_text())
+        row = next(r for r in js["table"] if r["fold"] == "all" and r["regime"] == "ALL")
+        assert (row["base"], row["new"]) == (ref["base"], ref["new"]) and js["bag"] == 3 and js["n_groups"] == 11086
+    v4b = (A / "fe_v4" / "v4b_only.txt").read_text().strip().split(",")
+    js5 = json.loads((A / "v1fe_sim1x" / "eval" / "v1_all5_b3.json").read_text())
+    assert sorted(f.replace("__", ":") for f in js5["new_feats"]) == sorted(v4b) and len(v4b) == 66
+    rk = json.loads((A / "fe_v4" / "ranker_v4b.json").read_text())
+    assert len(rk["features"]) == B.N_RANKER_FEATURES and rk["n_groups"] == B.G2_EXPECT["has_truth"]
+    assert rk["n_rows"] == B.G2_EXPECT["rows_truth_groups"] and rk["rounds"] == 500 and rk["seeds"] == "0,1,2,3"
+
+
+def test_featlib_helpers(tmp_path, monkeypatch):
+    """featlib на подложных данных: сборка sim1x по пинам k6 (лишний ctx вне пина — UPSTREAM FAIL), суммы G2, вид из
+    ссылок, сверка наборов признаков (имена файлов, ug), равенство ресурсов (.txt по LF), парная разность _rr."""
+    import numpy as np
+    import pandas as pd
+    import featlib as F
+    monkeypatch.setattr(D, "R", str(tmp_path / "R"))
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "out"))
+    roots, k6, inputs = {}, [], {}
+    for name, sh in (("K6S01", (0, 1)), ("K6S23", (2, 3)), ("K6S45", (4, 5))):
+        root = tmp_path / "in" / name
+        pin = _fake_kernel_out(root, _k6_files(sh), run_id=name)
+        roots[name] = str(root)
+        inputs[name] = dict(kind="kernel", ref=f"kratosyan/x-{name}", pin=pin)
+        k6.append(dict(name=name, ref=f"kratosyan/x-{name}", shards=list(sh)))
+    run = D.Run(dict(kernel="k8a", slug="x", inputs=inputs))
+    asm = F.assemble(run, roots, k6, with_ctx=True)
+    assert asm["n_ctx"] == asm["n_ctx_report"] == 12 and asm["ctx_ok"] and asm["parts_ok"]
+    assert os.path.islink(tmp_path / "R" / F.SIM_DIR / "rows_3_meta.parquet")
+    g2 = F.g2_sum(dict(queries=24, has_truth=18, rows_truth_groups=84, tol=0.005))
+    assert g2["ok"] and g2["total"] == dict(queries=24, has_truth=18, rows_truth_groups=84, rows=108)
+    assert not F.g2_sum(dict(queries=25, has_truth=18, rows_truth_groups=84, tol=0.005))["ok"]
+    # ctx в выходе, но не в пине -> UPSTREAM FAIL
+    extra = tmp_path / "in" / "K6S01" / "out" / "sim1x" / "ctx" / "ctx_s0_c009.pkl"
+    extra.write_bytes(b"x")
+    with pytest.raises(D.C12RFail, match="differ from the pin"):
+        F.assemble(run, roots, k6, with_ctx=True)
+    extra.unlink()
+    # наборы признаков и вид
+    fa, fd = tmp_path / "fa", tmp_path / "fd"
+    for f in ("ids", "model_views"):
+        for s in range(2):
+            for d in (fa, fd):
+                (d / f).mkdir(parents=True, exist_ok=True)
+                (d / f / f"ctx_s{s}_c000.npz").write_bytes(_feats_npz(s, 0))
+    v = F.view(run, str(tmp_path / "v"), {"ids": str(fa / "ids"), "model_views": str(fd / "model_views")})
+    assert F.check_feats({f: os.path.join(v, f) for f in ("ids", "model_views")}, 2)["ok"]
+    (fd / "model_views" / "ctx_s1_c000.npz").write_bytes(_feats_npz(1, 5))
+    assert F.check_feats({f: os.path.join(v, f) for f in ("ids", "model_views")}, 2)["ug_mismatch"] == [
+        "model_views/ctx_s1_c000.npz"]
+    assert F.npz_names(str(fa / "ids" / "ctx_s0_c000.npz")) == ["a", "b"]
+    # ресурсы
+    ra, rb = tmp_path / "ra", tmp_path / "rb"
+    for d, eol in ((ra, b"\r\n"), (rb, b"\n")):
+        d.mkdir()
+        (d / "caps.txt").write_bytes(b"1" + eol + b"2" + eol)
+        np.save(d / "t.npy", np.arange(3))
+    assert F.res_equal(str(ra), str(rb))["equal"]
+    np.save(rb / "t.npy", np.arange(3, dtype=np.uint8))
+    assert F.res_equal(str(ra), str(rb))["diff"] == ["t.npy: differs"]
+    # парная разность по группам
+    ev = tmp_path / "ev"
+    ev.mkdir()
+    base = dict(ug=[1, 2, 3], fold=["np", "np", "nplib"], regime=["c1", "c2", "c3"], rr_base=[0.5, 1.0, 0.0])
+    pd.DataFrame(dict(base, rr_new=[0.5, 1.0, 0.25])).to_parquet(ev / "a.parquet")
+    pd.DataFrame(dict(base, rr_new=[1.0, 1.0, 0.0])).to_parquet(ev / "b.parquet")
+    pr = F.paired(str(ev / "a.parquet"), str(ev / "b.parquet"))
+    assert pr["same_groups"] and abs(pr["d"] - 0.25 / 3) < 1e-12 and pr["n_changed"] == 2 and pr["base_equal"]
+    rows = F.table_rows(dict(n_groups=3, new_feats=["x"], table=[dict(fold="all", regime="ALL", n=3, base=0.9, new=0.91,
+                                                                      d=0.01, lo90=0, hi90=0.02)]))
+    assert rows["all"]["new"] == 0.91 and rows["np_ALL"] is None
+    ref = F.g3_ref(dict(ok=True, all=dict(base=0.9071, new=0.9171)), dict(base=0.9051, new=0.9171), 0.003)
+    assert ref["ok"] and not F.g3_ref(dict(ok=True, all=dict(base=0.9091, new=0.9171)), dict(base=0.9051, new=0.9171),
+                                       0.003)["ok"]
+
+
+def test_featlib_wait_old(tmp_path, monkeypatch):
+    """Файлы моложе 60 с build_feats молча пропускает: wait_old ждёт (ограниченно) и падает на «будущем» mtime."""
+    import featlib as F
+    f = tmp_path / "ctx_s0_c000.pkl"
+    f.write_bytes(b"x")
+    t = D.time.time() - 200
+    os.utime(f, (t, t))
+    assert F.wait_old([str(f)])["waited"] == 0
+    t = D.time.time() + 3600
+    os.utime(f, (t, t))
+    monkeypatch.setattr(F.time, "sleep", lambda s: None)
+    with pytest.raises(D.C12RFail, match="MTIME"):
+        F.wait_old([str(f)], max_wait=0.0)
+
+
+def _run_py_env(d: pathlib.Path, tmp: pathlib.Path, inp: pathlib.Path, **extra):
+    env = dict(os.environ, C12R_OUT=str(tmp / "out"), C12R_R=str(tmp / "R"), C12R_INPUT=str(inp),
+               C12R_LIB=str(tmp / "lib"), **extra)
+    r = subprocess.run([sys.executable, "-I", str(d / "run.py")], env=env, capture_output=True, text=True, timeout=900)
+    g = json.loads((tmp / "out" / "gates.json").read_text())
+    m = json.loads((tmp / "out" / "manifest.json").read_text())
+    return r, g, m
+
+
+@needs_ahmed
+@pytest.mark.parametrize("kernel", ["k7", "k8a", "k8b"])
+def test_run_py_dry_run_on_fake_inputs(kernel, fake_inputs, tmp_path, monkeypatch):
+    """run.py k7 / k8a / k8b на подложных входах с C12R_DRY_RUN=1: пины сверены, RDKit (2026.03.3 из .venv), раскладка
+    с патчами, сборка sim1x (12 ctx по пинам) и суммы G2 (подложные — не сходятся с эталоном), у k8b — вид feats_OD;
+    затем остановка ДО первого шага с кодом ahmed (ни одного лога шага)."""
+    inp, _, _ = fake_inputs
+    monkeypatch.setattr(B, "PINS", _fake_pins_file(tmp_path, fake_inputs))
+    d = B.build(kernel, out_root=tmp_path / "b")
+    assert not B.config(kernel)["draft"]
+    r, g, m = _run_py_env(d, tmp_path / "run", inp, C12R_DRY_RUN="1")
+    assert r.returncode == 0, r.stderr[-3000:]
+    assert g["status"] == "FAIL" and "dry_run" in g["gates"] and "fatal" not in g["gates"], g["gates"].get("fatal")
+    assert not g["gates"]["G2_sum"]["ok"] and g["gates"]["G2_sum"]["queries"] == 24
+    assert len(m["upstream"]) == len([1 for s in B.config(kernel)["inputs"].values() if s["kind"] == "kernel"])
+    assert not m["steps"] and not (tmp_path / "run" / "out" / "logs").exists()
+    if kernel in ("k7", "k8a"):
+        assert g["gates"]["assembly"]["ok"] and g["gates"]["assembly"]["n_ctx"] == 12
+        assert len(os.listdir(tmp_path / "run" / "R" / "work/analysis/v1fe/sim1x/ctx")) == 12
+    if kernel == "k8b":
+        assert g["gates"]["feats_OD_rows"]["ok"], g["gates"]["feats_OD_rows"]
+        rep = json.loads((tmp_path / "run" / "out" / "k8b_report.json").read_text())
+        assert rep["feats"]["links"]["built"] == ["derivation", "fragnet"]
+    if kernel == "k7":
+        assert any(p["variant"] == "simulate_cpu" for p in m["patches"])
+
+
+@pytest.mark.skipif(not K1_RECORD.is_file(), reason="нет записи k1 (docs/c12r-records/k1/zenodo_record.json)")
+def test_run_py_k9_bundle_on_fake_inputs(tmp_path, monkeypatch):
+    """k9 целиком (кода ahmed в нём нет) на подложных входах: бандл out/v4b_own — fe_Dp, R1, res k2r + фикстура k8a,
+    LICENSE (два полных MIT), NOTICE со строкой CC BY 4.0 (title / creators из записи k1 дословно, «fine-tuned
+    (modified) by kratosyan, 2026»), MANIFEST в формате V4B (fe_models [A, B, D'] с пинами V4B, ranker, files = sha256)."""
+    inp = tmp_path / "input"
+    nb = inp / "notebooks" / "kratosyan"
+    fams = ["derivation", "frag2", "analog_struct", "model_views", "fragnet"]
+    feats = [f"b{i}" for i in range(94)] + [f"{fams[i % 5]}__x{i}" for i in range(66)]
+    files = {
+        "K0": {"snap/v4b/MANIFEST.json": json.dumps(dict(families=fams, engine="v1 (v3.6 backbone)")).encode()},
+        "K1": {"zenodo_record.json": K1_RECORD.read_bytes()},
+        "K2R": {f"res/{r}": r.encode() for r in ("frag2/caps.txt", "analog_struct/pool_hash.npy",
+                                                 "fragnet/stageB.txt", "derivation/prior_tables.pkl")},
+        "K5": {"fe_Dp.pt": b"dprime"},
+        "K8A": {"res_O/derivation/parity_fixture.pkl": b"fixture"},
+        "K8B": {"ranker_R1.pkl": b"r1", "ranker_R1.json": json.dumps(dict(fams=fams, rounds=500, seeds="0,1,2,3",
+                                                                          n_groups=11086, n_rows=1204705,
+                                                                          features=feats)).encode()}}
+    slugs = {"K0": B.SLUGS["k0"], "K1": B.SLUGS["k1"], "K2R": B.SLUGS["k2r"], "K5": B.SLUGS["k5"], "K8A": B.SLUGS["k8a"],
+             "K8B": B.SLUGS["k8b"]}
+    pins = {f"kratosyan/{slugs[n]}": _fake_kernel_out(nb / slugs[n], f, run_id=f"r{n}") for n, f in files.items()}
+    monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, pins))
+    d = B.build("k9", out_root=tmp_path / "b")
+    r, g, m = _run_py_env(d, tmp_path / "run", inp)
+    assert r.returncode == 0, r.stderr[-3000:]
+    assert g["status"] == "PASS", g["gates"]
+    out = tmp_path / "run" / "out" / "v4b_own"
+    man = json.loads((out / "MANIFEST.json").read_text())
+    v4b = B.load_json(B.AHMED_SHA)["datasets"][B.V4B]["files"]
+    assert [(x["name"], x["src"], x["file"]) for x in man["fe_models"]] == [("A", "v4b", "fe_A.pt"), ("B", "v4b", "fe_B.pt"),
+                                                                            ("D'", "bundle", "fe_Dp.pt")]
+    assert [x["sha256"] for x in man["fe_models"]] == [v4b["fe_A.pt"]["sha256"], v4b["fe_B.pt"]["sha256"],
+                                                       _sha(b"dprime")]
+    assert man["ranker"]["file"] == "ranker_R1.pkl" and man["ranker"]["sha256"] == _sha(b"r1") and \
+        man["ranker"]["n_boosters"] == 4 and man["ranker"]["n_features"] == 160
+    assert man["families"] == fams and len(man["family_features"]) == 66 and man["run_id"] == g["run_id"]
+    for rel, h in man["files"].items():
+        assert _sha((out / rel).read_bytes()) == h, rel
+    assert set(man["files"]) == {"fe_Dp.pt", "ranker_R1.pkl", "ranker_R1.json", "LICENSE", "NOTICE",
+                                 "res/frag2/caps.txt", "res/analog_struct/pool_hash.npy", "res/fragnet/stageB.txt",
+                                 "res/derivation/prior_tables.pkl", "res/derivation/parity_fixture.pkl"}
+    assert (out / "LICENSE").read_text(encoding="utf-8") == B.LICENSE_TEXT
+    notice = (out / "NOTICE").read_text(encoding="utf-8")
+    rec = json.loads(K1_RECORD.read_text())["metadata"]
+    assert notice.startswith(B.BUNDLE_NOTICE) and f"{rec['title']} (Bushuiev, Roman), Zenodo record 10997887" in notice
+    assert "licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); fine-tuned (modified) by " \
+           "kratosyan, 2026" in notice
+    assert set(man["sources"]) == set(slugs) and man["sources"]["K8B"]["run_id"] == "rK8B"
+    # путь бандла длиннее корня V4B: find('MANIFEST.json') без префикса его не предпочтёт
+    assert len("/kaggle/input/notebooks/kratosyan/casmi-c12r-v4b/out/v4b_own/MANIFEST.json") > len(
+        "/kaggle/input/datasets/ahmedberatozer/casmi26-v4b-models/MANIFEST.json")
+
+
+def test_dview_cli_compat():
+    """dview.py: k3 (GV-пробник на GPU) вызывает его прежней командой (умолчания --device cuda, --part 0/1);
+    k7 — с --device по k6 и двумя частями; запись ctx в режиме check (GV2) и обязательный --out_ctx у recompute."""
+    import ast as _ast
+    src = (B.LIB_DIR / "dview.py").read_text()
+    tree = _ast.parse(src)
+    adds = {_ast.literal_eval(n.args[0]): {k.arg: _ast.unparse(k.value) for k in n.keywords} for n in _ast.walk(tree)
+            if isinstance(n, _ast.Call) and getattr(n.func, "attr", "") == "add_argument"}
+    assert adds["--device"]["default"] == "'cuda'" and adds["--part"]["default"] == "0" and adds["--nparts"]["default"] == "1"
+    assert "bank = fpnet6.ModelBank([a.model], device=a.device)" in src and 'device="cuda"' not in src
+    assert "torch.set_num_threads(" in src and "files = files[a.part::a.nparts]" in src
+    k7 = (B.LIB_DIR / "k7_dview.py").read_text()
+    assert '"--device",' in k7 and '"--part", str(i), "--nparts", str(n)' in k7
+
+
+# ------------------------------------------------------------------- k8a / k8b: orchestration on stub scripts (not ahmed's)
+# Our own stand-ins for build_feats.py / evalfe.py / train_v4_ranker.py / res_derivation.py / ctxlib.py / fams.derivation /
+# casmi.ranker with the same CLI, env (FE_*), output files and log lines the kernel modules parse. They let the k8a / k8b
+# step logic (res switching, views, gates, outputs for k8b / k9) run end to end locally without executing ahmed's code.
+STUB_CTXLIB = r'''
+import glob, os, sys
+import numpy as np, pandas as pd
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+sys.path.insert(0, os.path.join(ROOT, 'work', 'analysis', 'engine_v6', 'code'))
+SIM = os.environ['FE_SIM']
+def load_meta_all():
+    ms = []
+    for f in sorted(glob.glob(SIM + '_[0-9]_meta.parquet')):
+        m = pd.read_parquet(f); m['shard'] = int(f[len(SIM) + 1]); ms.append(m)
+    m = pd.concat(ms, ignore_index=True)
+    m['ug'] = m.shard.values * 10_000_000 + m.gid.values
+    return m.sort_values('ug').reset_index(drop=True)
+class BaseRows:
+    features = ['b0', 'b1', 'b2']
+    def __init__(self):
+        self.n = dict(zip(load_meta_all().ug, load_meta_all().n_cand))
+    def get(self, ug):
+        n = int(self.n[ug]); X = np.tile(np.arange(n, dtype=np.float32)[:, None], (1, 3)); y = np.zeros(n, np.float32)
+        y[0] = 1
+        return X, y
+'''
+STUB_BUILD_FEATS = r'''
+import argparse, glob, os, sys
+import numpy as np, pandas as pd
+HERE = os.path.dirname(os.path.abspath(__file__))
+ap = argparse.ArgumentParser(); ap.add_argument('--fams'); ap.add_argument('--procs', type=int); a = ap.parse_args()
+OUT, CTX, SIM = os.environ['FE_FEATS'], os.environ['FE_CTX'], os.environ['FE_SIM']
+files = sorted(glob.glob(CTX + '/ctx_*.pkl')); fams = a.fams.split(',')
+print(f'{len(files)} ctx files, families {fams}, procs {a.procs}', flush=True)
+nc = {}
+for f in glob.glob(SIM + '_[0-9]_meta.parquet'):
+    m = pd.read_parquet(f)
+    nc.update({(int(f[len(SIM) + 1]), int(g)): int(n) for g, n in zip(m.gid, m.n_cand)})
+NAMES = {'ids': ['pid'], 'fragnet': ['fn_a', 'fn_b'], 'model_views': ['fzD_gap'], 'derivation': ['dp_hit'],
+         'frag2': ['mix_rank'], 'analog_struct': ['st_rank']}
+os.makedirs(OUT, exist_ok=True)
+with open(os.path.join(OUT, 'res_seen_' + '_'.join(fams) + '.txt'), 'w') as fh:
+    fh.write(os.path.realpath(os.path.join(HERE, 'res')))
+for fn in files:
+    bn = os.path.basename(fn)[:-4]; s = int(bn.split('_')[1][1:]); k = int(bn.split('_c')[1])
+    ug = [s * 10_000_000 + g for g in (2 * k, 2 * k + 1)]; n = [nc[(s, g)] for g in (2 * k, 2 * k + 1)]
+    for fam in fams:
+        os.makedirs(f'{OUT}/{fam}', exist_ok=True)
+        F = np.full((sum(n), len(NAMES[fam])), 0.5, np.float32)
+        np.savez(f'{OUT}/{fam}/{bn}.npz', ug=np.array(ug, np.int64), n=np.array(n, np.int64), F=F, names=np.array(NAMES[fam]))
+    print(f'  [p0] {bn} 2 queries 1s (100 ms/q)', flush=True)
+print('done', 2 * len(files))
+'''
+STUB_EVALFE = r'''
+import argparse, glob, json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import numpy as np, pandas as pd
+import ctxlib
+FE = os.environ.get('FE_FEATS'); EV = os.environ.get('FE_EVAL')
+def load_family(name):
+    d, names = {}, None
+    for f in sorted(glob.glob(f'{FE}/{name}/*.npz')):
+        with np.load(f, allow_pickle=False) as z:
+            names = [str(x) for x in z['names']]; off = np.r_[0, np.cumsum(z['n'])]
+            for i, u in enumerate(z['ug']):
+                d[int(u)] = z['F'][off[i]:off[i + 1]]
+    return d, names or []
+def rr_groups(score, y, starts, ends):
+    out = np.zeros(len(starts))
+    for i, (a, b) in enumerate(zip(starts, ends)):
+        ys, ss = y[a:b], score[a:b]
+        if ys.max() <= 0:
+            continue
+        ts = ss[ys > 0].max(); r = 1 + (ss > ts).sum() + 0.5 * ((ss == ts).sum() - 1)
+        out[i] = 1.0 / r if r <= 25 else 0.0
+    return out
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    for k in ('--bag', '--fams', '--only', '--tag', '--threads'):
+        ap.add_argument(k)
+    a = ap.parse_args()
+    m = ctxlib.load_meta_all(); m = m[m.has_truth > 0].reset_index(drop=True)
+    new = {'v1_all4_b3': 0.9156590143752009, 'v1_all5_b3': 0.9171384487040553}.get(a.tag, 0.917)
+    os.makedirs(EV, exist_ok=True)
+    bc = os.path.join(EV, 'base_0123abcd.npy')
+    if not os.path.exists(bc):
+        np.save(bc, np.zeros(3))
+    json.dump(dict(tag=a.tag, n_groups=len(m), new_feats=a.only.split(','), fams=a.fams.split(','), feats=FE,
+                   table=[dict(fold='all', regime='ALL', n=len(m), base=0.9051020733132245, new=new, d=new - 0.9051,
+                               lo90=0.0, hi90=0.02)]), open(f'{EV}/{a.tag}.json', 'w'))
+    rr = np.full(len(m), 0.5) + {'v4b_O': 0.01, 'v4b_OD': 0.012}.get(a.tag, 0.0)
+    pd.DataFrame(dict(ug=m.ug, sid=m.gid, fold='np', regime='c1', rr_base=0.4, rr_new=rr, w_temp=1.0)).to_parquet(
+        f'{EV}/{a.tag}_rr.parquet', index=False)
+    print(f'groups {len(m)} rows {int(m.n_cand.sum())} new feats {len(a.only.split(","))} (0s)', flush=True)
+'''
+STUB_TRAIN = r'''
+import argparse, json, os, pickle, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import ctxlib
+sys.argv.remove('--no_lock')
+ap = argparse.ArgumentParser()
+for k in ('--fams', '--only', '--rounds', '--lr', '--seeds', '--threads', '--out'):
+    ap.add_argument(k)
+a = ap.parse_args()
+assert os.path.isabs(a.out)
+m = ctxlib.load_meta_all(); t = m[m.has_truth > 0]
+nf = 3 + len(a.only.split(','))
+print(f'groups {len(t)} of {len(m)} (coverage {len(m)}), rows {int(t.n_cand.sum())}, features {nf} (0s)', flush=True)
+pickle.dump(dict(features=[], params={}, rounds=500, boosters=[], feats=os.environ['FE_FEATS']), open(a.out, 'wb'))
+json.dump(dict(fams=a.fams.split(','), n_groups=len(t), features=['b0'] * nf), open(a.out.replace('.pkl', '.json'), 'w'))
+'''
+STUB_RES_DERIVATION = r'''
+import os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+src = os.path.join(ROOT, 'work', 'analysis', 'class3_v2', 'prior_tables.pkl')
+dst = os.path.join(HERE, 'res', 'derivation', 'prior_tables.pkl')
+assert open(src, 'rb').read() == open(dst, 'rb').read()
+fx = os.path.join(HERE, 'res', 'derivation', 'parity_fixture.pkl')
+open(fx, 'wb').write(b'fixture-from-' + os.environ['FE_CTX'].encode())
+print('tables', dst, 'md5', flush=True)
+print('fixture', fx, 200, 'cases, rdkit', '2026.03.3', flush=True)
+print('parity: 1500 products, 1429 with prior features, 71 not reproduced, 26369 sibling entries compared; mismatches 0; port 1.0s')
+'''
+STUB_RANKER = r'''
+import pickle
+import numpy as np
+class RankerBag:
+    def __init__(self):
+        self.features, self.params, self.boosters = [], {}, [1, 2, 3, 4]
+    @classmethod
+    def load(cls, path):
+        pickle.load(open(path, 'rb')); return cls()
+    def predict(self, X, names=None):
+        return -X[:, 0] + 1e-3 * X[:, -1]
+'''
+
+
+def _stub_tree(R: pathlib.Path) -> None:
+    fe = R / "work" / "analysis" / "fe_v4"
+    (fe / "fams").mkdir(parents=True)
+    (R / "work" / "analysis" / "class3_v2").mkdir(parents=True)
+    (R / "work" / "analysis" / "engine_v6" / "code" / "casmi").mkdir(parents=True)
+    for n, t in (("ctxlib.py", STUB_CTXLIB), ("build_feats.py", STUB_BUILD_FEATS), ("evalfe.py", STUB_EVALFE),
+                 ("train_v4_ranker.py", STUB_TRAIN), ("res_derivation.py", STUB_RES_DERIVATION)):
+        (fe / n).write_text(t)
+    (fe / "fams" / "__init__.py").write_text("")
+    (fe / "fams" / "derivation.py").write_text("def self_test():\n    return 0\n")
+    (R / "work" / "analysis" / "engine_v6" / "code" / "casmi" / "__init__.py").write_text("")
+    (R / "work" / "analysis" / "engine_v6" / "code" / "casmi" / "ranker.py").write_text(STUB_RANKER)
+    (fe / "v4_only.txt").write_text("derivation:dp_hit,frag2:mix_rank,analog_struct:st_rank,model_views:fzD_gap\n")
+    (fe / "v4b_only.txt").write_text("derivation:dp_hit,frag2:mix_rank,analog_struct:st_rank,model_views:fzD_gap,"
+                                     "fragnet:fn_a,fragnet:fn_b\n")
+
+
+def _stub_inputs(tmp_path) -> tuple[dict, dict]:
+    """Inputs of k8a / k8b as mounted roots + their pins (the fake k6 outputs, k2r res, K0 v4b res / ranker / eval refs)."""
+    import pickle as _pk
+    import numpy as np
+    files = {
+        "K0": {"snap/v4b/ranker_v4b.pkl": _pk.dumps({"features": []}),
+               **{f"snap/v4b/code/fe_v4/res/{r}": r.encode() for r in ("frag2/caps.txt", "analog_struct/pool_hash.npy",
+                                                                       "fragnet/stageB.txt",
+                                                                       "derivation/prior_tables.pkl")},
+               **{f"snap/tc/v1fe_sim1x/eval/{t}.json": json.dumps(dict(table=[dict(fold="all", regime="ALL", **ref)]))
+                  .encode() for t, ref in B.G3_REF.items()}},
+        "K2R": {f"res/{r}": r.encode() for r in ("frag2/caps.txt", "analog_struct/pool_hash.npy", "fragnet/stageB.txt")},
+        **{n: _k6_files(sh) for n, sh in (("K6S01", (0, 1)), ("K6S23", (2, 3)), ("K6S45", (4, 5)))}}
+    files["K2R"]["res/derivation/prior_tables.pkl"] = b"OUR TABLES"
+    files["K2R"]["res/frag2/caps.txt"] = b"frag2/caps.txt".replace(b"/", b"/")   # = V4B
+    roots, pins = {}, {}
+    for n, f in files.items():
+        root = tmp_path / "in" / n
+        pins[n] = _fake_kernel_out(root, f, run_id=f"r{n}")
+        roots[n] = str(root)
+        t = D.time.time() - 600
+        for dp, _, fn in os.walk(root):
+            for x in fn:
+                os.utime(os.path.join(dp, x), (t, t))
+    np.random.seed(0)
+    return roots, pins
+
+
+def test_k8a_k8b_orchestration_on_stubs(tmp_path, monkeypatch):
+    """k8a и k8b до конца на заглушках (наш код вместо скриптов ahmed, тот же CLI / env / выходы / строки логов): res
+    переключается (feats_A — на ресурсах V4B, GR(г) и feats_O — на своих), feats_O собирает только derivation + fragnet
+    (frag2 / analog_struct равны V4B), R0 / G4 / G3 / парные разности считаются и попадают в ворота, выходы для k8b / k9
+    на месте; k8b собирает feats_OD (model_views k7), v4b_OD, R1 и g4b на выходах k8a. Статус PASS у обоих."""
+    import k8a_rank
+    import k8b_rank
+    import pandas as pd
+    roots, pins = _stub_inputs(tmp_path)
+    R = tmp_path / "w" / "R"
+    _stub_tree(R)
+    monkeypatch.setattr(D, "R", str(R))
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "w" / "out_a"))
+    monkeypatch.setattr(D, "open_inputs", lambda run: {n: roots.get(n, "/nonexistent") for n in run.cfg["inputs"]})
+    monkeypatch.setattr(D, "install_rdkit", lambda root: "2026.03.3")
+    monkeypatch.setattr(D, "layout", lambda run, r, ops: (R / "work/analysis/fe_v4/res").symlink_to(
+        os.path.join(roots["K0"], "out/snap/v4b/code/fe_v4/res")))
+    expect = dict(queries=24, has_truth=18, rows_truth_groups=84, tol=0.005)
+    cfg = B.config("k8a")
+    cfg.update(g2_expect=expect, n_features=9)
+    for n in ("K0", "K2R", "K6S01", "K6S23", "K6S45"):
+        cfg["inputs"][n]["pin"] = pins[n]
+    run = D.Run(cfg)
+    st = k8a_rank.main(cfg, run)
+    out = tmp_path / "w" / "out_a"
+    assert st == "PASS", {k: v for k, v in run.gates.items() if not v["ok"]}
+    assert (out / "feats_A" / "res_seen_ids_derivation_frag2_analog_struct_model_views_fragnet.txt").read_text() == \
+        os.path.realpath(os.path.join(roots["K0"], "out/snap/v4b/code/fe_v4/res"))
+    assert (out / "feats_O" / "res_seen_derivation_fragnet.txt").read_text() == os.path.realpath(tmp_path / "w" / "res_O")
+    links = json.loads((out / "feats_O_links.json").read_text())
+    assert links["built"] == ["derivation", "fragnet"] and links["res_equal"]["frag2"]["equal"]
+    assert sorted(os.listdir(out / "feats_O")) == ["derivation", "fragnet", "res_seen_derivation_fragnet.txt"]
+    assert (out / "res_O" / "derivation" / "parity_fixture.pkl").read_bytes().startswith(b"fixture-from-")
+    assert run.gates["GR_d"]["mismatches"] == 0 and run.gates["GR_d"]["self_test"] == 0
+    assert run.gates["G2_sum"]["queries"] == 24 and run.gates["meta_all"]["got"] == 24
+    assert run.gates["R0"]["groups"] == 18 and run.gates["R0"]["features"] == 9
+    assert run.gates["G4"]["top1_agree"] == 1.0 and run.gates["G4"]["d_mrr"] == 0.0
+    assert run.gates["G3_ref"]["ok"] and run.gates["G3_ref"]["refs_match_snapshot"]
+    assert abs(run.gates["G3_O_minus_A"]["d"] - 0.01) < 1e-12
+    for t in ("v1_all4_b3", "v1_all5_b3", "v4b_A", "v4b_O"):
+        js = json.loads((out / "eval" / f"{t}.json").read_text())
+        assert js["feats"] == (str(tmp_path / "w" / "fv_O") if t == "v4b_O" else str(out / "feats_A")), t
+    assert json.loads((out / "eval" / "v1_all5_b3.json").read_text())["new_feats"][-2:] == ["fragnet:fn_a",
+                                                                                           "fragnet:fn_b"]
+    assert len(json.loads((out / "eval" / "v4b_A.json").read_text())["new_feats"]) == 6
+    g4 = json.loads((out / "g4.json").read_text())
+    assert set(g4["models"]) == {"v4b", "R0"} and g4["n_groups"] == 18
+    for f in ("g2.json", "gr_d.json", "g3.json", "k8a_report.json", "ranker_R0.pkl", "ranker_R0.json"):
+        assert (out / f).is_file(), f
+    # k8b on the k8a output (+ k7 model_views) -----------------------------------------------------------------------
+    k8a_root = tmp_path / "in" / "K8A"
+    (k8a_root / "out").parent.mkdir(parents=True, exist_ok=True)
+    import shutil as _sh
+    _sh.copytree(out, k8a_root / "out", symlinks=False)
+    (k8a_root / "out" / "gates.json").write_text(json.dumps(dict(status="PASS", run_id="rK8A")))
+    (k8a_root / "out" / "manifest.json").write_text(json.dumps(dict(run_id="rK8A")))
+    k7_root = tmp_path / "in" / "K7"
+    _sh.copytree(out / "feats_A" / "model_views", k7_root / "out" / "feats_Dp" / "model_views")
+    (k7_root / "out" / "gates.json").write_text(json.dumps(dict(status="PASS", run_id="rK7")))
+    (k7_root / "out" / "manifest.json").write_text(json.dumps(dict(run_id="rK7")))
+    roots.update(K8A=str(k8a_root), K7=str(k7_root))
+    _sh.rmtree(R)
+    _stub_tree(R)
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "w" / "out_b"))
+    monkeypatch.setattr(D, "layout", lambda run, r, ops: None)
+    cfg = B.config("k8b")
+    cfg.update(g2_expect=expect, n_features=9)
+    for n in ("K0", "K6S01", "K6S23", "K6S45"):
+        cfg["inputs"][n]["pin"] = pins[n]
+    run = D.Run(cfg)
+    st = k8b_rank.main(cfg, run)
+    ob = tmp_path / "w" / "out_b"
+    assert st == "PASS", {k: v for k, v in run.gates.items() if not v["ok"]}
+    assert (ob / "eval" / "base_0123abcd.npy").is_file()                   # base OOF cache copied from k8a
+    assert json.loads((ob / "eval" / "v4b_OD.json").read_text())["feats"] == str(tmp_path / "w" / "fv_OD")
+    assert os.path.realpath(tmp_path / "w" / "fv_OD" / "model_views") == str(k7_root / "out/feats_Dp/model_views")
+    assert os.path.realpath(tmp_path / "w" / "fv_OD" / "derivation") == str(k8a_root / "out/feats_O/derivation")
+    assert os.path.realpath(tmp_path / "w" / "fv_OD" / "frag2") == str(k8a_root / "out/feats_A/frag2")
+    assert run.gates["G3_OD_minus_O"]["d"] == pytest.approx(0.002)        # stub: v4b_O +0.01, v4b_OD +0.012
+    assert run.gates["R1"]["groups"] == 18 and (ob / "ranker_R1.pkl").is_file() and (ob / "ranker_R1.json").is_file()
+    g4b = json.loads((ob / "g4b.json").read_text())
+    assert set(g4b["models"]) == {"v4b", "R0", "R1"} and g4b["pairs"]["R1"]["top1_agree"] == 1.0
+    assert run.gates["g4b_report"]["f_top1_R1_vs_v4b"] == 0.0
+    rr = pd.read_parquet(ob / "eval" / "v4b_OD_rr.parquet")
+    assert len(rr) == 18
+
+
+STUB_DVIEW = r'''
+import argparse, glob, json, os, re, shutil, time
+ap = argparse.ArgumentParser()
+for k in ('--mode', '--rows', '--ctx', '--model', '--out_ctx', '--out', '--device', '--expect_meta'):
+    ap.add_argument(k)
+ap.add_argument('--files_per_shard', type=int, default=0); ap.add_argument('--part', type=int, default=0)
+ap.add_argument('--nparts', type=int, default=1)
+a = ap.parse_args()
+files = sorted(glob.glob(os.path.join(a.ctx, 'ctx_s*_c[0-9][0-9][0-9].pkl')))
+if a.mode == 'check' and a.files_per_shard:
+    by = {}
+    for f in files:
+        by.setdefault(re.search(r'ctx_s(\d+)_c', os.path.basename(f)).group(1), []).append(f)
+    files = [f for s in sorted(by) for f in by[s][:a.files_per_shard]]
+files = files[a.part::a.nparts]
+os.makedirs(a.out_ctx, exist_ok=True)
+for f in files:
+    d = os.path.join(a.out_ctx, os.path.basename(f)); shutil.copyfile(f, d); t = time.time() - 120; os.utime(d, (t, t))
+json.dump(dict(files=len(files), queries=2 * len(files), max_abs_dz=0.0, max_abs_z=1.0, n_over_2ulp=0, max_abs_del=0.0,
+               n_items_s=4, n_items_m=2, recipe=[dict(path=a.model)], device=a.device, threads=2, secs=1.0,
+               file_names=[os.path.basename(f) for f in files], ok=True, mode=a.mode), open(a.out, 'w'))
+'''
+
+
+def test_k7_orchestration_on_stubs(tmp_path, monkeypatch):
+    """k7 до конца на заглушке dview.py (наш stand-in: копирует ctx, пишет статистику) и заглушке build_feats.py: GV на
+    12 файлах (2 процесса по 6, по 2 на шард), GV2 (model_views исходных = пересчитанных), D' по всем файлам, feats_Dp;
+    tmp удалён; при провале GV — стоп без пересчёта D'."""
+    import k7_dview
+    roots, pins = _stub_inputs(tmp_path)
+    for n, f in (("K5", {"fe_Dp.pt": b"dprime", "g1.json": b"{}"}), ("K2", {"data/x": b"x"})):
+        pins[n] = _fake_kernel_out(tmp_path / "in" / n, f, run_id=f"r{n}")
+        roots[n] = str(tmp_path / "in" / n)
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "dview.py").write_text(STUB_DVIEW)
+    R = tmp_path / "w" / "R"
+    _stub_tree(R)
+    monkeypatch.setattr(D, "__file__", str(lib / "c12r_driver.py"))
+    monkeypatch.setattr(D, "R", str(R))
+    monkeypatch.setattr(D, "OUT", str(tmp_path / "w" / "out"))
+    monkeypatch.setattr(D, "open_inputs", lambda run: {n: roots.get(n, "/nonexistent") for n in run.cfg["inputs"]})
+    monkeypatch.setattr(D, "install_rdkit", lambda root: "2026.03.3")
+    monkeypatch.setattr(D, "layout", lambda run, r, ops: None)
+    cfg = B.config("k7")
+    cfg.update(g2_expect=dict(queries=24, has_truth=18, rows_truth_groups=84, tol=0.005))
+    for n in ("K0", "K2", "K5", "K6S01", "K6S23", "K6S45"):
+        cfg["inputs"][n]["pin"] = pins[n]
+    run = D.Run(cfg)
+    st = k7_dview.main(cfg, run)
+    out = tmp_path / "w" / "out"
+    assert st == "PASS", {k: v for k, v in run.gates.items() if not v["ok"]}
+    assert run.gates["GV"]["files"] == 12 and run.gates["GV2"]["n"] == 12 and run.gates["GV2"]["max_abs"] == 0.0
+    assert run.gates["dview_Dp"]["files"] == 12 and len(os.listdir(out / "feats_Dp" / "model_views")) == 12
+    gv = json.loads((out / "gv.json").read_text())
+    assert gv["GV"]["parts"] == 2 and sorted(gv["GV"]["file_names"]) == gv["GV"]["file_names"]
+    assert {json.loads((out / f"gv_p{i}.json").read_text())["files"] for i in (0, 1)} == {6}
+    p0 = json.loads((out / "dview_Dp_p0.json").read_text())
+    assert p0["device"] == "cpu" and p0["recipe"][0]["path"].endswith("out/fe_Dp.pt")
+    assert not (tmp_path / "w" / "k7").exists()                            # tmp removed
+    # GV провален -> D' не считается
+    (lib / "dview.py").write_text(STUB_DVIEW.replace("n_over_2ulp=0", "n_over_2ulp=3"))
+    import shutil as _sh
+    _sh.rmtree(out)
+    _sh.rmtree(R)
+    _stub_tree(R)
+    run = D.Run(cfg)
+    assert k7_dview.main(cfg, run) == "FAIL"
+    assert not run.gates["GV"]["ok"] and "dview_Dp" not in run.gates and not (out / "feats_Dp").exists()
+
+
+def test_run_py_k9_draft_stops_on_missing_pin(tmp_path, monkeypatch):
+    """DRAFT-сборка (нет пинов k5 / k8a / k8b) на смонтированных входах: k0 / k1 / k2r сверены по пинам, затем
+    UPSTREAM FAIL на первом входе без пина; бандл не пишется, код возврата 0, gates FAIL."""
+    inp = tmp_path / "input"
+    nb = inp / "notebooks" / "kratosyan"
+    pins = {}
+    for n, slug, f in (("K0", B.SLUGS["k0"], {"snap/v4b/MANIFEST.json": b"{}"}),
+                       ("K1", B.SLUGS["k1"], {"zenodo_record.json": b"{}"}),
+                       ("K2R", B.SLUGS["k2r"], {"res/frag2/caps.txt": b"c"})):
+        pins[f"kratosyan/{slug}"] = _fake_kernel_out(nb / slug, f, run_id=f"r{n}")
+    for slug in (B.SLUGS["k5"], B.SLUGS["k8a"], B.SLUGS["k8b"]):
+        _fake_kernel_out(nb / slug, {"x": b"x"}, run_id="unpinned")
+    monkeypatch.setattr(B, "PINS", _pins_with(tmp_path, pins))
+    d = B.build("k9", out_root=tmp_path / "b")
+    assert B.config("k9")["draft_missing"] == ["K5", "K8A", "K8B"]
+    assert "DRAFT build: missing pins K5, K8A, K8B" in (d / "run.py").read_text()
+    r, g, m = _run_py_env(d, tmp_path / "run", inp)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert g["status"] == "FAIL" and "UPSTREAM FAIL kratosyan/casmi-c12r-fed: no pin" in g["gates"]["fatal"]["error"]
+    assert set(m["upstream"]) == {"K0", "K1", "K2R"} and not (tmp_path / "run" / "out" / "v4b_own").exists()

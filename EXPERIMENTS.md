@@ -1754,3 +1754,16 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
   213) → GP1(б) PASS, **GP1 PASS**, GP2 PASS (`docs/c12r-records/k3/gp1b_amended.json`). k5 по GP1 разблокирован, ждёт
   только сброса квоты (сб 31.10 00:00 UTC, ворота GQ). Проверка самого k5 не менялась: пропусков < 0.1% шагов (< 20 из
   20 000). (2) **F1: A4R — записанный no-op** (f = 0 на коммите c20), c22 не делаем; c21 = c19 + `--v4b-own`.
+- **Код k7, k8a / k8b, k9, `--v4b-own` и строка c21 (28.10; docs/c12r-runbook.md §3.8–§3.10, §9.2).** k8 разделён:
+  **k8a `casmi-c12r-rank-a`** (CPU, не ждёт D': сумма G2, GR(г) `res_derivation` + `self_test`, feats_A на ресурсах ahmed,
+  feats_O на своих — заново derivation и fragnet, R0, G4 против ranker_v4b, G3 `v1_all4/5_b3` против эталонов ahmed и
+  `v4b_O − v4b_A`) — собран полностью (`artifacts/kaggle/casmi_c12r_rank_a`, run.py 3a264351…, пины k0 / k2 / k2r / k6 есть); **k8b**
+  (feats_OD с видом D' k7, `v4b_OD − v4b_O`, R1, согласие топ-1 R1 / v4b — f для карточки c21), **k7** (вид D' на CPU, как
+  k6: GV / GV2, затем D' по 138 ctx) и **k9** (бандл `out/v4b_own`: fe_Dp, R1, res k2r + фикстура k8a, MANIFEST в формате
+  V4B, LICENSE / NOTICE) — DRAFT до пинов k5 / k7 / k8. Оценки: k8a ≈ 4–5.5 ч (худший хост ≈ 8 ч; feats_A по B1 k3
+  917–1 136 мс/запрос × 15 701 / 3 ≈ 1.35–1.65 ч, feats_O ≈ 1.0–1.3 ч, evalfe × 4 ≈ 1.2–2.5 ч, R0 ≈ 10–25 мин), пик RAM
+  ≈ 5–8 ГБ (build_feats `--procs 3`) из 32.9; k7 ≈ 3–6 ч (до 8.5), RAM ≈ 15 ГБ (2 процесса dview); k8b ≈ 0.6–1.2 ч; k9 ≈ 10 мин.
+  `--v4b-own` (c21 = c19 + `--v4b-own`): сторож `sys.addaudithook` на open до AHMED-SHA (fe_D.pt / ranker_v4b.pkl ahmed не
+  открываются и удалены из пинов), MANIFEST бандла под пинами k9, дерево кода V4B с `fe_v4/res` бандла, V1FE на
+  [A, B, D'], R1; отличия от c19 — ячейки 0, 8, 21 (`test_c21_diff_vs_c19`). Папка c21 не собирается до карточки.
+  Тесты: весь набор 2 101 passed, 20 skipped (c21 — сверка с собранной папкой пропущена).

@@ -1,7 +1,8 @@
 <!-- Ранбук c12-R, шаги 0–6. Ревизия 27.10 по ревью (41 замечание, решения — §8). Основан только на тексте кода ahmed (MIT,
 «Copyright (c) 2026 Ahmed Berat Özer»), прочитанном как текст (байты, python -I); ничего из него локально не исполнялось.
 Источники: docs/e2-recovery-plan.md §3–§6, отчёт e2r/c12r-report.md, копия пакета ahmedberatozer/casmi26-training-code
-(363 файла, листинг 19.10 = копия 23.10). Код k0–k6 написан 28.10 (§9); k7–k9, c20f, `--ours-sha` — следующим шагом. -->
+(363 файла, листинг 19.10 = копия 23.10). Код k0–k6 написан 28.10 (§9); k7, k8a / k8b, k9 и `--v4b-own` (строка c21) — 28.10
+(§9, вторая часть); c20f, `--ours-sha` — не нужны (c20 по пути (ii)). -->
 
 # c12-R: ранбук шагов 0–6 (27.10, ревизия по ревью)
 
@@ -36,11 +37,12 @@
    - c20f (офлайн-доля смен топ-1 OURS, CPU) → карточка c20 → c20 (коммит GPU) → сабмит или нет по правилу §4;
    - k3 (пробник: одна сессия 2×T4 — лейн F на GPU0, лейн S на GPU1) и k4c (пробник симуляции на CPU);
    - квотные ворота GQ (§5.1) → k5 (fe_D' 20k, G1);
-   - k6 (6 шардов sim1x, G2) → k7 (вид D', GV) → k8 (признаки, R0 / R1, G3 / G4, CPU) → k9 (бандл v4b, CPU);
+   - k6 (6 шардов sim1x, G2) → k8a (сумма G2, GR(г), признаки feats_A / feats_O, R0, G4, G3 без D'; CPU — не ждёт k5);
+   - k5 → k7 (вид D', GV / GV2; устройство — как у k6) → k8b (feats_OD, v4b_OD, R1, CPU) → k9 (бандл v4b, CPU);
    - флаг сборщика `--v4b-own` (шаг 5) → карточка c21 → c21 (шаг 6, G5).
 2. **Цена.**
-   - CPU (квоту GPU не тратят): k0, k1, k2, k2r, c20f, k4c, k8, k9.
-   - GPU (часы сессии 2×T4; в T4-ч — × F4-множитель): c20 ≈ 0.5; k3 ≈ 1.2–1.5; k5 = 20 000 × 128 / r_F + 0.6 ч, то есть 4.7–8.9 ч при 80–150 спектрах/с на 4 vCPU (у ahmed 293–357 спектров/с на RTX 5090 с `--grad_ckpt`, `logs/probe_p60_bs128_ckpt*.log`); k6 — по пробнику (§3.5); k7 0.3–0.6; c21 ≈ 0.5.
+   - CPU (квоту GPU не тратят): k0, k1, k2, k2r, c20f, k4c, k8a, k8b, k9; k6 и k7 — по решению §3.5 (28.10: CPU).
+   - GPU (часы сессии 2×T4; в T4-ч — × F4-множитель): c20 ≈ 0.5; k3 ≈ 1.2–1.5; k5 = 20 000 × 128 / r_F + 0.6 ч, то есть 4.7–8.9 ч при 80–150 спектрах/с на 4 vCPU (у ahmed 293–357 спектров/с на RTX 5090 с `--grad_ckpt`, `logs/probe_p60_bs128_ckpt*.log`); k6 — по пробнику (§3.5; 28.10 — на CPU); k7 — на устройстве k6 (28.10: CPU, 0 T4-ч); c21 ≈ 0.5.
    - **На этой неделе** (до сб 31.10 00:00 UTC, остаток ≤ 15 T4-ч, на c12-R ≤ 7.5): c20 и k3. k5 — только если проходят квотные ворота GQ (§5.1); иначе k5 стартует сразу после сброса. При ×2 и любой реалистичной скорости k5 уходит на следующую неделю.
 3. **Что нашлось при чтении кода.** Это меняет детали плана, но не его суть.
    - **`kaggle kernels push` загружает только `code_file`** (CLI 2.2.4, `kaggle_api_extended.py:6413–6433`: `request.text = script_body`). Наши вспомогательные модули встраиваются в `run.py` (§3.0).
@@ -225,7 +227,7 @@
   - `"docker_image"` = GOOD_IMAGE (`gcr.io/kaggle-private-byod/python@sha256:37c64f7d…`);
   - для GPU — `"enable_gpu": true` и `"machine_shape": "NvidiaTeslaT4"`. В этом проекте это сессия **2×T4** (`docs/msnet-team.md:7`): каждый GPU-кернел использует оба GPU через `CUDA_VISIBLE_DEVICES` подпроцессов, отображение — в `manifest.json`;
   - `"enable_internet": false`, кроме k1.
-  - Тест сборщика: каждый кернел, который исполняет `01_build_train_structs.py`, `np_split.py`, симуляцию (генерация `derive` — RDKit), семейства (`derivation`, `analog_struct`, `fragnet`) или сборщики `res_*` / `priors_build.py`, монтирует RDK и ставит колесо с assert `2026.03.3`. Это k2, k2r, k3, k4c, k6, k7, k8.
+  - Тест сборщика: каждый кернел, который исполняет `01_build_train_structs.py`, `np_split.py`, симуляцию (генерация `derive` — RDKit), семейства (`derivation`, `analog_struct`, `fragnet`) или сборщики `res_*` / `priors_build.py`, монтирует RDK и ставит колесо с assert `2026.03.3`. Это k2, k2r, k3, k4c, k6, k7, k8a (и k8b — для единого окружения; k9 RDKit не исполняет).
 - **Драйвер `run.py`:**
   1. версии в лог: python, torch, cuda, GPU (`nvidia-smi -L`), numpy, pandas, pyarrow, numba, lightgbm, rdkit; `os.cpu_count()`, RAM;
   2. `find_root` входов;
@@ -457,71 +459,100 @@
   - (д) число ctx-pkl = числу частей по каждому шарду;
   - (б) не точно, но в пределах ±0.5% → прошло, расхождение разобрать. Кандидаты: E1-DET, `len(C.pid) == 0` (`:184`), `ok` аддуктов (`:91`).
 
-### 3.8 k7 `casmi-c12r-dview` — вид D' (GPU, ≈ 0.3–0.6 ч)
+### 3.8 k7 `casmi-c12r-dview` — вид D' (устройство — как у k6; 28.10: CPU, ≈ 3–6 ч)
 
-- **Входы:** K0 (`fe_D` — для GV), k2, k5 (`fe_Dp.pt`), все k6, RDK.
+- **Устройство.** Как у симуляции: сборщик берёт его из пинов k6 (`device` в `scripts/c12r_pins.json`, пишет `release k6`; 28.10 у всех трёх шардов — `cpu`). На CPU — P-CPU, логиты fp32 (отступление 7), `machine_shape` нет; на GPU был бы 2×T4 с fp16. Иначе GV не сойдётся по точности. Смешанные устройства шардов — ошибка сборки.
+- **Входы:** K0 (`fe_D` — для GV, код, пул), k2, k5 (`fe_Dp.pt`; slug — единственный принятый `casmi-c12r-fed*`, иначе `--k5-slug`), все k6 (rows / meta / ctx), RDK.
+- **Сборка sim1x** (как в k8a): `R/work/analysis/v1fe/sim1x/` — ссылки на `rows_s.npz`, `rows_s_meta.parquet` и `ctx/ctx_s*_c*.pkl` **по списку файлов пина** k6 (файл, которого нет в пине, не берётся; набор ctx пина = смонтированному); число ctx = сумме `shard_report.json` (138), сумма G2.
 - **Наш `dview.py`** повторяет путь `V1FE.context` → `model_views` (`v1engine.py:87–117`) тем же кодом ahmed:
   1. `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows` выставляется **до** импортов (`ctxlib.py:273` читает его при импорте). Первым импортируется `simulate_v1ctx` (как модуль, без `main()`): он переходит в `R`, ставит v1 `casmi` первым в `sys.path` (`:18–21`), патчит autocast (`:29–31`) и импортирует `v1engine` / `ctxlib` с v1-пакетом. Если первым импортировать `ctxlib`, он поставит `casmi` engine_v6 (`ctxlib.py:38–39`), и `from casmi import fpnet6` в `v1engine.v6_items` упадёт: `fpnet6` есть только в v1.
   2. `L = Library('work')`, `P = Pool('work')` (v1), `ctx = simulate_v1ctx.Ctx(L, P)`. Ресурсы — **не** конструктором `ctxlib.Resources()` (он зовёт `Library(wd, verbose, mmap=True, lean=True)` в сигнатуре v6, `ctxlib.py:108–116`, а v1 `Library(workdir, verbose)` даёт `TypeError`, `v1fe_code_casmi/library.py:30`), а как в симуляции (`resources_from_engine`, `v1engine.py:79`, `ctxlib.py:435–439`): `res = ctxlib.Resources.__new__(ctxlib.Resources)`; `res.cfg = EngineCfg()` (`max_query_spectra = 16`, `engine.py:38`); `res.cache = {}`. `res.prepare` использует только `cfg` и v1 `clean_peaks`.
-  3. Assert `len(ctxlib.load_meta_all()) == 15701` до расчёта.
-  4. `bank = fpnet6.ModelBank([fe_Dp.pt], device='cuda')` (как `V1FE.__init__`, `:78`). Для каждой записи ctx: `qidx` из meta по `(shard, gid)` → `ctx.spectra(qidx)` (`:115–120`) → `res.prepare` → `v1engine.v6_items(prep)` (`:47–70`) → `bank.logits_el_each(items_s)` и `(items_m)` **с умолчанием `bs=64`**, как `V1FE.model_views` (`:91`): от разбиения на батчи зависит паддинг, а с ним fp16-числа.
-  5. В записи заменяются `z_s[2]`, `el_s[2]`, `z_m[2]`, `el_m[2]`; временный ctx пишется в `/tmp/ctx_Dp/` **с тем же именем файла** (`ctx_s{s}_cNNN.pkl`): build_feats называет признаки по имени ctx-файла (`build_feats.py:33, :55`), и `feats_Dp/model_views` в k8 должен совпасть с `feats/*` по именам. `mtime` сдвигается на 2 мин назад (`build_feats.py:69` пропускает файлы моложе 60 с).
-  6. `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows FE_CTX=/tmp/ctx_Dp FE_FEATS=/kaggle/working/out/feats_Dp python work/analysis/fe_v4/build_feats.py --fams model_views --procs 3`; строка `N ctx files` — N = числу ctx-файлов всех шардов.
-  7. tmp удаляется.
-- **Ворота GV:** на первых 2 файлах каждого шарда тот же пересчёт с **D** даёт max|dz| ≤ 2 ulp fp16 (аналог `--check_slot 2`, `ctx_addmodel.py:49–50`).
-- **Ворота GV2:** признаки `model_views` из ctx с пересчитанным D равны признакам из исходного ctx (max|Δ| ≤ 1e-6).
-- **Выход:** `feats_Dp/model_views/*.npz` (≈ 150 МБ), `gv.json`.
-- Если симуляция шла на CPU, k7 тоже на CPU, иначе GV не сойдётся по точности.
+  3. Assert `len(ctxlib.load_meta_all()) == 15701` до расчёта (`--expect_meta`).
+  4. `bank = fpnet6.ModelBank([модель], device=<cpu | cuda>)` (как `V1FE.__init__`, `:78`); потоки torch = `OMP_NUM_THREADS` (2), как `simulate_v1ctx.py:134`. Для каждой записи ctx: `qidx` из meta по `(shard, gid)` → `ctx.spectra(qidx)` → `res.prepare` → `v1engine.v6_items(prep)` (`:47–70`) → `bank.logits_el_each(items_s)` и `(items_m)` **с умолчанием `bs=64`**, как `V1FE.model_views` (`:91`).
+  5. В записи заменяются `z_s[2]`, `el_s[2]`, `z_m[2]`, `el_m[2]`; ctx пишется в tmp **с тем же именем файла** (`ctx_s{s}_cNNN.pkl`: build_feats называет признаки по имени ctx-файла, `build_feats.py:33, :55`), `mtime` −120 с (`build_feats.py:69`).
+  6. Два процесса `dview.py` (`--part i --nparts 2`, по 2 потока: 4 vCPU), файлы делятся по отсортированному списку.
+- **Шаги k7:**
+  1. **GV:** `dview.py --mode check` с **D** (K0 `fe_D.pt`) на первых 2 ctx-файлах каждого шарда (12 файлов, ≈ 1 300 запросов, 2 процесса) — max|dz| ≤ 2 ulp fp16 (аналог `--check_slot 2`, `ctx_addmodel.py:49–50`), ожидание 0 (в k3 на GPU — ровно 0). Пересчитанные файлы пишутся в tmp (`--out_ctx`).
+  2. **GV2:** `build_feats.py --fams model_views --procs 3` на этих 12 исходных ctx (ссылки) и на 12 пересчитанных с D — признаки равны: те же `ug` / `n` / имена, max|ΔF| ≤ 1e-6.
+  3. GV или GV2 не прошли → стоп (FAIL), D' не считается.
+  4. **D':** `dview.py --mode recompute` с k5 `fe_Dp.pt` по всем 138 файлам (2 процесса) → `/tmp/c12r/k7/ctx_Dp/`.
+  5. `FE_SIM=<R>/…/sim1x/rows FE_CTX=/tmp/c12r/k7/ctx_Dp FE_FEATS=/kaggle/working/out/feats_Dp python work/analysis/fe_v4/build_feats.py --fams model_views --procs 3`; строка `138 ctx files`, по npz на файл.
+  6. tmp удаляется.
+- **Выход:** `feats_Dp/model_views/*.npz` (≈ 150 МБ), `gv.json` (GV, GV2), `gv_p*.json`, `dview_Dp_p*.json`, `dview_report.json`.
+- **Время (оценка, CPU):** вид D (DreamsFP) — основная цена: по k6 / k3 модели на CPU добавляют ≈ 2.4–2.8 с/запрос на 4 прохода (банк A и виды A, B, D), DreamsFP — больше всех; ≈ 1–2 с/запрос на процесс → D' 15 701 / 2 × (1–2) с ≈ 2.2–4.4 ч (медленный хост Kaggle, как s01 / s23 против s45 ×1.7, — до ≈ 7 ч); GV ≈ 0.2–0.4 ч; build_feats model_views ≈ 10–20 мин; раскладка и пины (≈ 12 ГБ: ctx 7.6 ГБ) ≈ 5 мин. Итого ≈ 3–6 ч, худший случай ≈ 8.5 ч < `C12R_BUDGET_S` 11.7 ч. RAM: 2 процесса × ≈ 7 ГБ (v1 Library + Pool, как процесс k4c S1 7.2 ГБ) ≈ 14–15 ГБ из 32.9.
 
-### 3.9 k8 `casmi-c12r-rank` — признаки, ранкеры, G3 / G4 (CPU)
+### 3.9 k8 — признаки, ранкеры, G3 / G4 (CPU): k8a `casmi-c12r-rank-a` и k8b `casmi-c12r-rank-b`
 
-- **Входы:** K0 (`ranker_v4b.pkl`, `res` ahmed), k2, k2r (свои `res`), все k6, k7, **RDK** (семейства считают RDKit: `analog_struct._rd()`, `derivation._rdk()` / `derive6`, `fragnet` при `ok == 2`; рантайм c21 проверяет ту же версию в ячейке 8). Колесо ставится и assert `2026.03.3` проверяется до build_feats, evalfe и ранкеров.
-- **Сборка.** `R/work/analysis/v1fe/sim1x/` — ссылки на `rows_s.npz` и `rows_s_meta.parquet` всех шардов (только объединённые файлы: `_shards` берёт `_(\d+)\.npz$`, `ctxlib.py:278–283`) и `ctx/` — ссылки на все `ctx_s*_c*.pkl`. Assert: `load_meta_all()` = 15 701 строк; число ctx-pkl = сумме из `shard_report.json` k6.
-- **Env** каждого подпроцесса build_feats / evalfe / train_v4_ranker: `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows`, `FE_CTX=<R>/work/analysis/v1fe/sim1x/ctx`, `FE_FEATS=<набор>`, `FE_EVAL=/kaggle/working/out/eval` (иначе evalfe пишет в `R/work/analysis/fe_v4/eval`, `evalfe.py:23`; у ahmed задан, `eval_sim1x.sh:5`).
-- **Сумма G2.**
-- **Ресурсы derivation (перенесено из k2r, ревью 28.10).** До `feats_O`: копия `res` k2r в `R`, затем `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows FE_CTX=<R>/work/analysis/v1fe/sim1x/ctx python work/analysis/fe_v4/res_derivation.py` (таблицы из `class3_v2/prior_tables.pkl` k2r → `parity_fixture.pkl`, паритет `mismatches 0`) и `fams.derivation.self_test() == 0` (GR(г)); `parity_fixture.pkl` идёт в бандл k9.
-- **Наборы признаков:**
-  - `feats_A` — ресурсы ahmed (`res` из K0), вид D: `build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3` (`build_sim1x_loop.sh:5–6, :11`; перед ним ctx старше 60 с). Строка `N ctx files` = ожидаемому числу;
-  - `feats_O` — свои ресурсы (k2r), вид D: заново только семейства, читающие пересобранные ресурсы (`derivation`, `fragnet`; `frag2` / `analog_struct` — только если GR(а) нашли отличия), остальные — ссылки на `feats_A`;
-  - `feats_OD` — свои ресурсы, вид D': `model_views` из k7 плюс остальное из `feats_O`. Только `model_views` читает `z_s` / `z_m` (grep по `fams/*.py`, `model_views.py:16–67`).
-- **G3** (`evalfe.py`, P-EVALFE, `--threads 4`; `V4=$(cat <R>/work/analysis/fe_v4/v4_only.txt)`, `V4B=$(cat <R>/work/analysis/fe_v4/v4b_only.txt)`):
-  - на `feats_A`: `--bag 3 --fams derivation,frag2,analog_struct,model_views --only $V4 --tag v1_all4_b3` и `--bag 3 --fams derivation,frag2,analog_struct,model_views,fragnet --only $V4,<все fragnet:…> --tag v1_all5_b3` (`eval_sim1x.sh:7–12`);
-  - v4b-набор: `--bag 3 --fams derivation,frag2,analog_struct,model_views,fragnet --only "$V4B"` (`after_sim1x_d2.sh:15`) с тегами `v4b_A` (на `feats_A`), `v4b_O` (`feats_O`), `v4b_OD` (`feats_OD`).
-- **Ранкеры** (README §2.3 шаг 4; пути — абсолютные, `--out` иначе разрешается от `cwd=R`, а `.json` пишется рядом, `train_v4_ranker.py:62–68`):
-  - `train_v4_ranker.py --no_lock --fams derivation,frag2,analog_struct,model_views,fragnet --only "$V4B" --rounds 500 --lr 0.03 --seeds 0,1,2,3 --threads 4 --out /kaggle/working/out/ranker_R0.pkl` на `feats_A`;
-  - то же на `feats_OD` → `/kaggle/working/out/ranker_R1.pkl`.
-  - Ожидается `groups 11086 of 15701 … features 160` (`train_v4_ranker.py:49`).
-- **G4:** предсказания `ranker_v4b.pkl` (dict со строками бустеров, `engine_v6_casmi/ranker.py` `RankerBag.save/load`) и R0 на одних строках `feats_A`. Строки собираются как `train_v4_ranker.py:43–48`, MRR — `evalfe.rr_groups` (`:45–54`); плюс согласие топ-1.
+**Разделение (28.10).** Всё, что не требует D', идёт в k8a и может стартовать сразу (входы приняты: k0, k2, k2r, k6); k8b — после k7 (а k7 — после k5). Между ними пины §1.2: k8b монтирует выход k8a (`feats_A`, `feats_O`, `eval/`, `ranker_R0`).
+
+**Общее k8a / k8b.**
+- **RDK** (семейства считают RDKit: `analog_struct._rd()`, `derivation._rdk()` / `derive6`, `fragnet` при `ok == 2`; рантайм c21 проверяет ту же версию в ячейке 8). Колесо ставится и assert `2026.03.3` проверяется до build_feats, evalfe и ранкеров. k8b RDKit не исполняет, RDK у него — для единообразия окружения.
+- **Сборка sim1x.** `R/work/analysis/v1fe/sim1x/` — ссылки на `rows_s.npz` и `rows_s_meta.parquet` всех шардов (только объединённые файлы: `_shards` берёт `_(\d+)\.npz$`, `ctxlib.py:278–283`) и `ctx/` — ссылки на все `ctx_s*_c*.pkl` **из списка файлов пина** k6 (k8b — без ctx). Источники k6 сборщик берёт из пинов: slug `casmi-c12r-sim-s<цифры>(-r)*` со статусом PASS, шарды 0–5 ровно по разу, при двух кернелах с одними шардами — поздний `-r`.
+- **Env** каждого подпроцесса build_feats / evalfe / train_v4_ranker / g4: `FE_SIM=<R>/work/analysis/v1fe/sim1x/rows`, `FE_CTX=<R>/work/analysis/v1fe/sim1x/ctx`, `FE_FEATS=<набор>`, `FE_EVAL=/kaggle/working/out/eval` (иначе evalfe пишет в `R/work/analysis/fe_v4/eval`, `evalfe.py:23`; у ahmed задан, `eval_sim1x.sh:5`); build_feats — ещё `NUMBA_NUM_THREADS=2 OMP_NUM_THREADS=2` (`build_sim1x_loop.sh:4`).
+- **Наборы признаков** — каталоги в `/kaggle/working/out/` (настоящие файлы) и виды из ссылок в `/tmp/c12r/fv_*` (по семейству на ссылку): только `model_views` читает `z_s` / `z_m` (`model_views.py:16–67`), только `derivation` / `frag2` / `analog_struct` / `fragnet` читают `res`.
+- **Отладка локально:** `C12R_DRY_RUN=1` останавливает k7 / k8a / k8b после пинов, раскладки, сборки sim1x и G2 — до первого запуска кода ahmed (тест `tests/test_prepare_c12r.py`).
+
+**k8a** (входы: K0 — код, пул, `res` V4B, `ranker_v4b.pkl`; k2; k2r; три k6; RDK):
+1. Сборка sim1x; assert: число ctx = сумме `shard_report.json` k6 (138) и = пину; **сумма G2** (наш pandas по метам): 15 701 / 11 086 / 1 204 705 ± 0.5% (k6: 15 701 / 11 086 / 1 204 687); `ctxlib.load_meta_all()` ahmed (подпроцесс) = 15 701; `mtime` целей ссылок старше 70 с (`wait_old`, иначе build_feats молча пропустит файлы).
+2. **GR(г)** на своих ресурсах: `R/work/analysis/fe_v4/res` → `/tmp/c12r/res_O` (`frag2`, `analog_struct`, `fragnet` — ссылки на k2r; `derivation` — настоящий каталог с копией таблиц k2r: туда `res_derivation.py` пишет фикстуру), `class3_v2/prior_tables.pkl` → таблицы k2r (`res_derivation.py:19`, md5 = копии в `res`, `:66`). `FE_SIM=… FE_CTX=… python work/analysis/fe_v4/res_derivation.py` — паритет порта на контекстах sim1x (`ctx_files()[:12]`), `mismatches 0`, `parity_fixture.pkl` (200 случаев); затем `derivation.self_test() == 0`. Фикстура → `out/res_O/derivation/parity_fixture.pkl` (для k9).
+3. **feats_A** (`res` → K0 V4B): `build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 3` (`build_sim1x_loop.sh:5–6, :11`) → `out/feats_A`; `138 ctx files`, по npz на файл и семейство.
+4. **feats_O** (`res` → свои): заново `derivation` и `fragnet`; `frag2` / `analog_struct` — только если их файлы k2r отличаются от V4B (sha256; `.txt` — после CRLF → LF: семейства читают их текстом; по GR(а) 28.10 равны) → `out/feats_O`; прочее — из `feats_A`; что откуда — `out/feats_O_links.json`; вид `/tmp/c12r/fv_O`; сверка: одни и те же npz и векторы `ug` у всех семейств.
+5. **R0** (README §2.3 шаг 4, `--threads 4`, абсолютный `--out`): `train_v4_ranker.py --no_lock --fams derivation,frag2,analog_struct,model_views,fragnet --only "$(cat v4b_only.txt)" --rounds 500 --lr 0.03 --seeds 0,1,2,3 --threads 4 --out /kaggle/working/out/ranker_R0.pkl` на `feats_A`; строка `groups 11086 of 15701 (coverage …), rows …, features 160` — groups = has_truth, rows = строкам групп с истиной из G2, features = 160.
+6. **G4** (наш `g4.py`, подпроцесс): `ranker_v4b.pkl` (K0) и R0 на одних строках `feats_A` — строки как `train_v4_ranker.py:24–48`, `RankerBag.load` (ahmed: pickle строк бустеров, только в кернеле), MRR — `evalfe.rr_groups` (`:45–54`), согласие топ-1 (первая строка с максимумом) и разбивка по фолдам / режимам. |ΔMRR| ≤ 0.003, согласие ≥ 95%.
+7. **G3** (`evalfe.py`, P-EVALFE, `--bag 3 --threads 4`): `v1_all4_b3` (`--fams derivation,frag2,analog_struct,model_views --only $V4`) и `v1_all5_b3` (`… ,fragnet --only $V4,<все fragnet:… из первого npz feats_A/fragnet>`, `eval_sim1x.sh:9–12`) — fold `all` / regime `ALL` против `v1fe_sim1x/eval` ahmed: base 0.9051, new 0.9157 / 0.9171, ± 0.003 (эталоны сборщика сверяются с файлами снимка K0 в кернеле); `v4b_A` (`feats_A`) и `v4b_O` (`fv_O`) с `--only "$V4B"` (`after_sim1x_d2.sh:15`); парно по группам (`_rr.parquet`, `rr_new`): `v4b_O − v4b_A` ≥ −0.003. `v4b_A` — тот же набор из 66 признаков, что `v1_all5_b3`: их разность показывает шум evalfe между прогонами (только отчёт). Базовый OOF считается один раз (кэш `eval/base_<md5>.npy`, `evalfe.py:128–133`), остальные прогоны его берут.
+- **Выход k8a:** `feats_A/**` (≈ 1 ГБ), `feats_O/**` (≈ 0.4 ГБ), `feats_O_links.json`, `eval/` (таблицы `<tag>.json`, `<tag>_rr.parquet`, кэш базы), `ranker_R0.pkl` / `.json`, `res_O/derivation/parity_fixture.pkl`, `g2.json`, `gr_d.json`, `g3.json`, `g4.json`, `k8a_report.json`, логи.
+- **Время k8a (оценка):**
+  - пины и раскладка (≈ 12.6 ГБ хешей: ctx 7.6, k2 1.7, K0 2.3, k2r 0.6) и RDKit ≈ 3–6 мин; G2, `load_meta_all`, GR(г) (`res_derivation` у ahmed — 8 с сбор + порт) ≈ 3–5 мин;
+  - `feats_A`: B1 k3 — 917–1 136 мс/запрос на процесс при 3 процессах → 15 701 / 3 × (0.92–1.14) с ≈ 1.35–1.65 ч; на медленном хосте Kaggle (×1.7, как s01 / s23 против s45) — до ≈ 2.8 ч;
+  - `feats_O`: derivation + fragnet ≈ 0.77 цены семейств (у ahmed ≈ 100 + 223 из ≈ 420 мс/запрос: `feats_derivation_build.log`, `build_fragnet.log`, `build_frag2_final.log`, `build_analog_struct.log`) → ≈ 1.0–1.3 ч (до ≈ 2.2 ч);
+  - R0: у ahmed 193 с на 12 потоках (`after_sim1x_d2.log`) → ≈ 10–25 мин на 4 vCPU; G4 ≈ 5 мин;
+  - evalfe × 4: у ahmed база 349 с + вариант 491 с на 6 потоках (`eval_sim1x.log`) → `v1_all4_b3` ≈ 30–50 мин, остальные три (база из кэша) по ≈ 15–30 мин → ≈ 1.2–2.5 ч;
+  - **итого ≈ 4–5.5 ч, худший случай ≈ 8 ч < 11.7 ч** (`C12R_BUDGET_S`; порядок шагов — сначала сборки признаков, потом ранкер и оценки).
+- **RAM k8a:** CPU-сессия Kaggle 4 vCPU / 32.9 ГБ (`manifest.json` k6). Пик — build_feats `--procs 3` (максимум самого `build_feats.py:72`): каждый процесс держит `BaseRows` всех 1.75 млн строк (X 94 × float32 ≈ 0.66 ГБ), мету, mmap библиотеки / пула и ресурсы семейств (таблицы приоров, fragnet `rec_*`) — ≈ 1.5–2.5 ГБ → ≈ 5–8 ГБ; evalfe / train_v4_ranker / g4 — по одному, ≈ 3–5 ГБ (X 1.2 млн × 160 float32 ≈ 0.77 ГБ, все признаки семейств ≈ 1 ГБ, датасет LightGBM). Запас ×4; `--procs` уменьшать незачем.
+
+**k8b** (входы: K0 — код, `pool_meta`, `ranker_v4b.pkl`; k8a; k7; три k6 — только rows / meta; RDK):
+1. Сборка sim1x без ctx, G2.
+2. **feats_OD:** `model_views` — k7 `out/feats_Dp/model_views`; остальное — из `feats_O` k8a (пересобранные семейства из `out/feats_O`, прочие — из `out/feats_A` по `feats_O_links.json`); вид `/tmp/c12r/fv_OD`. Проверки: у всех семейств одни npz (138) и одни `ug` по файлам; имена признаков `model_views` = именам `feats_A`.
+3. **v4b_OD:** evalfe `--bag 3 --threads 4 --only "$V4B"` на `fv_OD` (кэш базы — копия из k8a: те же группы); **`v4b_OD − v4b_O`** (парно, `_rr.parquet` k8a) ≥ −0.003.
+4. **R1:** `train_v4_ranker` как R0, но на `fv_OD` → `out/ranker_R1.pkl` (+ `.json`); groups / rows / features — как у R0.
+5. **g4b:** `ranker_v4b` (`feats_A`), R0 (`feats_A`), R1 (`fv_OD`) на одних группах: MRR и согласие топ-1; 1 − согласие R1 с v4b — офлайн-f для карточки c21 (§3.10 шаг 6). Только отчёт.
+- **Выход k8b:** `ranker_R1.pkl` / `.json`, `eval/v4b_OD*`, `g3_od.json`, `g4b.json`, `k8b_report.json`. **Время** ≈ 0.6–1.2 ч (пины ≈ 2 ГБ, v4b_OD ≈ 15–30 мин, R1 ≈ 10–25 мин, g4b ≈ 5–10 мин).
+
 - **Ворота G3:**
-  - `v1_all5_b3` «all / ALL»: base 0.9051 ± 0.003, new 0.9171 ± 0.003 (`v1fe_sim1x/eval/v1_all5_b3.json`);
-  - свои ресурсы: `v4b_O − v4b_A` (new, парно по группам из `_rr.parquet`) ≥ −0.003;
-  - D': `v4b_OD − v4b_O` ≥ −0.003.
-- **Ворота G4:** |MRR(R0) − MRR(v4b)| ≤ 0.003, согласие топ-1 ≥ 95%. Оговорка: обе модели видели эти запросы (in-sample). Чистая версия — мини-симуляция с сидом 22 на ≈ 300 структурах (опционально).
-- **Время:** build_feats `feats_A` — по мс/запрос из B1 k3 (× 15 701 / 3 процесса); `feats_O` — derivation и fragnet заново; 5 прогонов evalfe; 2 ранкера. Оценка 4–7 CPU-ч. Если прогноз > 10 ч — делить на k8a (признаки) и k8b (оценка и ранкеры) с пинами между ними.
+  - `v1_all4_b3` / `v1_all5_b3` «all / ALL»: base 0.9051 ± 0.003, new 0.9157 / 0.9171 ± 0.003 (`v1fe_sim1x/eval/v1_all{4,5}_b3.json`) — k8a;
+  - свои ресурсы: `v4b_O − v4b_A` (new, парно по группам из `_rr.parquet`) ≥ −0.003 — k8a;
+  - D': `v4b_OD − v4b_O` ≥ −0.003 — k8b.
+- **Ворота G4:** |MRR(R0) − MRR(v4b)| ≤ 0.003, согласие топ-1 ≥ 95% — k8a. Оговорка: обе модели видели эти запросы (in-sample). Чистая версия — мини-симуляция с сидом 22 на ≈ 300 структурах (опционально).
 - **Отказ.**
   - G3 base вне допуска → дрейф среды: LightGBM, E1-DET или данные; разбор по фолдам.
   - base в норме, а new нет → семейства или `res`.
   - `v4b_O − v4b_A` < −0.003 → разбор ресурсов (GR(б)); решение F3 — за пользователем.
-  - G4 → сравнить по режимам c1 / c2 / c3.
+  - G4 → сравнить по режимам c1 / c2 / c3 (`g4.json`: `fold`, `regime`).
+  - k8a FAIL → k8b не стартует (принимается только PASS); после разбора — повтор под новым slug (§1.2 п.5) или решение пользователя.
 
 ### 3.10 k9 `casmi-c12r-v4b` — бандл (CPU), шаги 5–6
 
-**k9.** Бандл собирается **выходом CPU-кернела**, а не локальным `kaggle datasets create`: ≈ 1.3 ГБ при 1.7 ГБ свободного места, а тяжёлое по правилам локально не качаем.
-- **Входы** (`kernel_sources`, пины §1.2): k5 (`fe_Dp.pt`), k8 (`ranker_R1.pkl` + `.json`), k2r (`res/**`).
-- **Выход:** `fe_Dp.pt`, `ranker_R1.pkl` (+ `.json`), `res/**` (свои), `MANIFEST.json` (формат V4B: `fe_models` — `[A: путь V4B fe_A.pt + пин, B: путь V4B fe_B.pt + пин, D': fe_Dp.pt этого бандла + sha]`; `families` — свои `res` + sha; `ranker` — `ranker_R1.pkl` + sha; `run_id` всех источников), `LICENSE` и `NOTICE` (§3.11).
+**k9.** Бандл собирается **выходом CPU-кернела**, а не локальным `kaggle datasets create`: ≈ 1.1 ГБ при 1.7 ГБ свободного места, а тяжёлое по правилам локально не качаем.
+- **Входы** (`kernel_sources`, пины §1.2): k5 (`fe_Dp.pt`; slug — как у k7), k8b (`ranker_R1.pkl` + `.json`), k2r (`res/**`), k8a (`res_O/derivation/parity_fixture.pkl`), k1 (`zenodo_record.json`), K0 (`snap/v4b/MANIFEST.json` — шаблон: `families`, `engine`).
+- **Выход — подкаталог `out/v4b_own/`** (MANIFEST бандла не лежит рядом с `manifest.json` драйвера): `fe_Dp.pt`, `ranker_R1.pkl` (+ `.json`), `res/**` (k2r + фикстура k8a), `LICENSE`, `NOTICE`, `MANIFEST.json` в формате V4B (`build_v4v1.py:244–248`): `families` (из MANIFEST V4B; = `fams` R1), `family_features` (признаки R1 с `__`), `fe_models` = `[A: fe_A.pt, src v4b, sha = пин scripts/ahmed_sha.json; B: так же; D': fe_Dp.pt, src bundle, sha]`, `ranker` (файл, sha, `n_features`, `rounds`, `seeds`, `n_boosters` — из `ranker_R1.json`, без распаковки pickle), `res`, `files` (`{путь: sha256}` всех файлов бандла, кроме самого MANIFEST), `sources` (`run_id` всех входов), `run_id` k9. Плюс `k9_report.json`.
 - `fe_A`, `fe_B` и код в бандл **не копируются**: c21 монтирует их из V4B под существующими пинами `scripts/ahmed_sha.json`.
+- **Время** ≈ 10 мин (копии ≈ 1.1 ГБ с хешами).
 
-**Шаг 5 — флаг сборщика `--v4b-own`** в `scripts/prepare_kaggle_e006.py`:
-- `kernel_sources` + `kratosyan/casmi-c12r-v4b`; `dataset_sources` не меняются (V4B остаётся ради `fe_A`, `fe_B`, кода).
-- Правит ячейку 8 (поиск V4MOD и сверка MANIFEST, `cell08_code.txt:193–205`: бандл k9 вместо MANIFEST V4B), ячейку 21 (`MAN['fe_models']`, `MAN['ranker']`, `cell21_code.txt:35, :40`) и ячейку 0 (заметка и атрибуция, §3.11).
-- **Пины.** Из `AHMED_SHA_PINS` при `--v4b-own` удаляются `fe_D.pt` и `ranker_v4b.pkl` ahmed: иначе `_ahmed_sha_check` открывает их для хеша. `check_pin_ahmed_sha` принимает это подмножество только вместе с `--v4b-own`.
-- **Сторож в рантайме:** `sys.addaudithook` на событие `open`: путь к `fe_D.pt` или `ranker_v4b.pkl` V4B → исключение. Печать `V4B-OWN GUARD armed`. Плюс assert: порядок `MAN['fe_models']` = [A, B, D'], `MAN['ranker']` — файл бандла k9, sha = MANIFEST.
-- Тест `test_c21_diff_vs_<база>` (база — по пути §4): отличаются только ячейки 0, 8, 21 и ячейка настройки (литерал `AHMED_SHA_PINS` без двух файлов); `kernel_sources` = база + `kratosyan/casmi-c12r-v4b`; `dataset_sources` равны базе; AST-скан: путей к `fe_D.pt` и `ranker_v4b.pkl` ahmed в коде нет.
+**Шаг 5 — флаг сборщика `--v4b-own`** в `scripts/prepare_kaggle_e006.py` (требует `--pin-ahmed-sha`; только с Engine 1 ahmed — без `--no-e1` / `--e1-own` / `--clean`; не с `--pseudo` / `--bench`):
+- `kernel_sources` = база + `kratosyan/casmi-c12r-v4b` (последним); `dataset_sources` не меняются (V4B остаётся ради `fe_A`, `fe_B`, кода).
+- **Ячейка настройки (8)** — три правки:
+  1. **сторож V4B-OWN** — сразу после `def sha256`, **до** AHMED-SHA и до первого чтения входов: `sys.addaudithook` на событие `open`; файл с именем `fe_D.pt` или `ranker_v4b.pkl` (по `realpath`, то есть и через ссылку с другим именем) — `PermissionError` и запись в `V4B_OWN_VIOLATIONS`; печать `V4B-OWN GUARD armed`. Хук видит открытия из Python процесса ядра (`open`, `io.open`, `os.open`, numpy / torch / pickle); подпроцессы и C-библиотеки он не видит — поэтому сборщик проверяет текст всех ячеек (ниже);
+  2. **пины AHMED-SHA без двух файлов**: из литерала `AHMED_SHA_PINS` удалены `fe_D.pt` и `ranker_v4b.pkl` V4B (иначе `_ahmed_sha_check` открыл бы их для хеша); `AHMED_SHA_UNREAD = {V4B: (fe_D.pt, ranker_v4b.pkl)}`, строка «not pinned» их не считает лишними. `check_pin_ahmed_sha` принимает это подмножество только вместе со сторожем в той же ячейке;
+  3. **MANIFEST бандла вместо MANIFEST V4B** (строки `MAN = json.load(…)` … `assert not bad` ячейки 8; в MANIFEST V4B есть `fe_D.pt` и `ranker_v4b.pkl`, и цикл сверки их хеширует): `V4B_OWN_PINS` — sha256 `out/v4b_own/{MANIFEST.json, fe_Dp.pt, ranker_R1.pkl}` из `scripts/c12r_pins.json` (release k9; без пина сборка — DRAFT, ноутбук стоит на первом assert); `find('casmi-c12r-v4b/**/v4b_own/MANIFEST.json')`, sha = пину; все файлы бандла = его MANIFEST; assert `fe_models` = `[(A, v4b, fe_A.pt), (B, v4b, fe_B.pt), (D', bundle, fe_Dp.pt)]`, sha A / B = пинам AHMED-SHA, D' и R1 = пинам k9; `V4B_OWN_FE`, `V4B_OWN_RANKER`; **дерево кода `/tmp/v4b_own_code`**: ссылки на все файлы кода V4B, кроме `fe_v4/res/**`, и `fe_v4/res` → `res` бандла, `V4CODE` = этому дереву (семейства берут `res` от своего `__file__`: `fams/derivation.py:106–107`, `fragnet.py:100`, `frag2.py:92`, `analog_struct.py:111`; `self_test` — фикстура k8a). Ячейка 20 (`sys.path` от `V4CODE`) не меняется; E1-DET читает `engine.py` через ссылку — те же байты, тот же пин.
+- **Ячейка Engine 1 (21):** `V1FE(E, V4B_OWN_FE, MAN['families'], …)` вместо `os.path.join(V4MOD, m['file']) for m in MAN['fe_models']`; R1 — `V4B_OWN_RANKER` после повторной сверки sha с пином; после `engine ready` — `assert not V4B_OWN_VIOLATIONS` и строка `V4B-OWN: Engine 1 on [fe_A.pt, fe_B.pt, fe_Dp.pt] + ranker_R1.pkl`.
+- **Ячейка 0:** заметка V4B-OWN (после E1-DET); атрибуция AHMED-SHA — вариант `--v4b-own` (веса ahmed — только FPNet A, B, full1; fe_D, ranker_v4b, fragnet stage A / B, таблицы приоров не используются; абзац c12-R: код MIT ahmed, строка CC BY 4.0 DreaMS с title / creators из `docs/c12r-records/k1/zenodo_record.json` дословно и «fine-tuned (modified) by kratosyan, 2026», MIT Bushuiev; исключение двух файлов из пинов).
+- **Проверка сборщика `check_v4b_own`** (AST всех ячеек): сторож — по разу и раньше вызова `_ahmed_sha_check` и любого вызова со строкой — именем файла ahmed; строковые литералы с `fe_D.pt` / `ranker_v4b.pkl` — только в `V4B_OWN_FORBIDDEN` и `AHMED_SHA_UNREAD`; нет сверки MANIFEST V4B, `os.path.join(V4MOD, MAN[…])`; `V4B_OWN_PINS` = пинам; кернел бандла — в `kernel_sources`; заметка и атрибуция в ячейке 0.
+- **Строка линии** `c21 = c19 + --v4b-own` (`E006_LINE` в `tests/test_prepare_e006.py`; база c19 — путь (ii) c20, EXPERIMENTS §50). Тест `test_c21_diff_vs_c19`: отличаются только ячейки 0, 8 (настройка: сторож, литерал пинов без двух файлов, `AHMED_SHA_UNREAD`, MANIFEST бандла) и 21; `kernel_sources` = c19 + `kratosyan/casmi-c12r-v4b`; `dataset_sources` равны; AST-скан: путей к `fe_D.pt` / `ranker_v4b.pkl` в коде нет. Тесты сторожа: подложные события `open` (хук не ставится в процесс pytest) и настоящий аудит-хук в подпроцессе (`open` / `io.open` / `os.open` / `Path.read_bytes` блокируются, `os.walk` / `getsize` — нет). Папка `artifacts/kaggle/e006_c21_kernel` не собирается до карточки c21 (сверка с собранной — пропуск, как было с c20).
 
-**Шаг 6 — c21** (база — c20 или c19 по пути §4; ≈ 0.5 ч GPU).
-- Карточка в EXPERIMENTS — **до сборки** (поля как у c20, §4 п.2: механизм; класс (a); f-top1 против базы, оценённый офлайн по согласию топ-1 R1 и v4b на строках k8; σ_Δ; три полосы Δ с действиями). Измеренное и решение дописываются потом.
+**Шаг 6 — c21** (база — c19, путь (ii) §4; ≈ 0.5 ч GPU).
+- Карточка в EXPERIMENTS — **до сборки** (поля как у c20, §4 п.2: механизм; класс (a); f-top1 против базы, оценённый офлайн по согласию топ-1 R1 и v4b на строках k8b (`g4b.json`); σ_Δ; три полосы Δ с действиями). Измеренное и решение дописываются потом.
 - Коммит, проверка выхода, сабмит командой с `-v` (§4 п.8).
-- **G5:** без ошибок; `AHMED-SHA OK` (пины без двух файлов); `V4B-OWN GUARD armed`, нарушений нет; E1-DET в логе; MANIFEST наш (`run_id` k9); f₁₂ и смена топ-1 против базы — в отчёт.
+- **G5:** без ошибок; `AHMED-SHA OK` (пины без двух файлов); `V4B-OWN GUARD armed`, `guard violations 0`; E1-DET в логе; строка `V4B-OWN: bundle … run_id <k9>`; f₁₂ и смена топ-1 против базы — в отчёт.
 - Вето по классу (a): Δ ≥ −0.004 → принять; −0.020 < Δ < −0.004 → принять с пометкой (правка допуска); Δ ≤ −0.020 → вето, разбор и сабмит варианта R0 (план §3, шаг 6; §4.3; вопрос F7).
 - Псевдотест для сборки от c19 недоступен (`--pseudo` запрещён с `--n1a` / `--own-ice` / `--e1-det`, `scripts/prepare_kaggle_e006.py:5403, :5418, :5430`).
 
@@ -594,9 +625,10 @@
 | k4c | CPU | — | 1–2 | до 31.10 |
 | k5 | GPU | 20 000 × 128 / r_F + 0.6 (4.7–8.9 + 0.6) | — | по GQ; иначе сразу после сброса 31.10 00:00 UTC |
 | k6 (6 шардов) | GPU (по умолчанию) | по k3 (пример 8.7–12.6) | 0 (или 25–50 при CPU) | после 31.10, старт ≤ 07.11 |
-| k7 | GPU | 0.3–0.6 | — | после k5 и k6 |
-| k8 (k8a / k8b) | CPU | — | 4–7 | после k7 |
-| k9 | CPU | — | ≈ 0.2 | после k8 |
+| k7 | как k6 (28.10: CPU) | — | ≈ 3–6 (до 8.5) | после k5 и k6 |
+| k8a | CPU | — | ≈ 4–5.5 (до 8) | сразу (k0, k2, k2r, k6 приняты) |
+| k8b | CPU | — | ≈ 0.6–1.2 | после k7 и k8a |
+| k9 | CPU | — | ≈ 0.2 | после k8b |
 | c21 коммит | GPU | ≈ 0.5 | — | 07–14.11 |
 | (опц.) c12-pseudo | GPU | 2.5–5 | — | по желанию (план §3, шаг 6) |
 
@@ -636,7 +668,8 @@
 | 29–30.10 | c20: проверка, путь (i) / (ii). Квотные ворота GQ → k5 (GPU) или перенос | G1 |
 | 31.10–01.11 | k5 после сброса (если перенесён); решение по устройству k6 (§3.5); при GPU — шарды по одному-два слота; при CPU — все кернелы сразу (лимит одновременных CPU-сессий не проверен [?]) | G2 по шардам |
 | ≤ 07.11 | Старт последнего шарда k6 (план §3, оговорка критика) | — |
-| после k6 | k7 → k8 → G3 / G4 → k9 → шаг 5 (флаг, тесты) → карточка c21 → c21 коммит (G5) → сабмит | вето класса (a) |
+| 28.10 | Код k7, k8a / k8b, k9, `--v4b-own` и строка c21 (тесты); сборка k8a (пины upstream есть), push k8a (CPU) | G2 сумма, GR(г), G3 (A / O), G4 |
+| после k5 | k7 (CPU, как k6) → k8b → k9 → `release`, сборка c21 с пинами k9 → карточка c21 → c21 коммит (G5) → сабмит | GV / GV2, G3 (OD), вето класса (a) |
 | ≤ 22.11 | c12-R завершён: записи в EXPERIMENTS, compliance (отступления §2.3) и `docs/c12r-records/` | — |
 | ≤ 30.11 | Публичность k1–k9 и бандла — только по явному согласию (F6) | — |
 
@@ -647,16 +680,16 @@
 | G0 | k0 | пины POOL / V4B; sha используемых файлов TC = копия `$A` | стоп, прочитать изменения |
 | GD | k1 | размер 1 392 710 212, sha256 4b73da58…6fef, md5 = Zenodo; 2 запроса, без редиректов | стоп |
 | GS | k2 | `train_structs` и `fp_bits` = POOL; `.npy` кэша = SC побайтно; `spec_meta`, `split` = SC, `np_split`, `evalq` = TC по содержимому; счётчики | (а) → запасной путь; иначе стоп, F5 |
-| GR | k2r (+ k8) | таблицы = V4B; priors-счётчики равны; fragnet V-MRR 0.7712 ± 0.005; `self_test` 0 — в k8 (нужны контексты) | стоп, F3 |
+| GR | k2r (+ k8a) | таблицы = V4B; priors-счётчики равны; fragnet V-MRR 0.7712 ± 0.005; GR(г) `res_derivation` `mismatches 0` и `self_test` 0 — в k8a (нужны контексты) | стоп, F3 |
 | GP1 | k3/F | P0 = `probe_p60_bs128_ckpt.log` (строки 1–5, `neg_stats`, потери); P1 = `pilot_d1.txt:1–6`; потери конечны; пропуски ≤ 3 на 1 000 шагов, не подряд (28.10); контроль ±0.003 | §3.5 |
 | GP2 | k3/S | инициализация (35 / 25 / 20 структур; 892 / 891 в драйвере); `done shard`; B1 конечен, `N ctx files`; `self_test` 0; GV-пробник | §3.5 |
 | GQ | после k3 | потрачено + H5 × F4 ≤ 7.5 T4-ч | k5 после сброса |
 | G1 | k5 | 10k ≥ 0.53; D' `np_merged` ≥ 0.627; `nplib_single` ≥ 0.670; A+B+D' ≥ 0.634; `last['step']` 20 000; `final_eval`; `neg_stats` | §3.6 |
-| G2 | k6, k8 | 15 701 запрос (допуск ±0.5%); 11 086; 1 204 705; ctx-pkl = частям | §3.7 |
-| GV, GV2 | k3/S, k7 | слот 2 с D воспроизводится (≤ 2 ulp); признаки `model_views` равны | стоп |
-| G3 | k8 | base 0.9051 и new 0.9171 ± 0.003; `v4b_O − v4b_A` ≥ −0.003; `v4b_OD − v4b_O` ≥ −0.003 | разбор |
-| G4 | k8 | \|ΔMRR(R0, v4b)\| ≤ 0.003; согласие топ-1 ≥ 95% | разбор, мини-симуляция с сидом 22 |
-| G5 | c21 | коммит чистый; AHMED-SHA (без fe_D / v4b); `V4B-OWN GUARD armed`; E1-DET; MANIFEST k9 | стоп |
+| G2 | k6; сумма — k8a (и k7, k8b) | 15 701 запрос (допуск ±0.5%); 11 086; 1 204 705; ctx-pkl = частям = пину (138); `load_meta_all()` = 15 701 | §3.7 |
+| GV, GV2 | k3/S, k7 | слот 2 с D воспроизводится (≤ 2 ulp fp16; 12 файлов, по 2 на шард); признаки `model_views` из пересчитанных ctx = из исходных (≤ 1e-6) | стоп (D' не считается) |
+| G3 | k8a, k8b | k8a: `v1_all4_b3` / `v1_all5_b3` base 0.9051, new 0.9157 / 0.9171 ± 0.003; `v4b_O − v4b_A` ≥ −0.003; k8b: `v4b_OD − v4b_O` ≥ −0.003 | разбор |
+| G4 | k8a | \|ΔMRR(R0, v4b)\| ≤ 0.003; согласие топ-1 ≥ 95% (k8b: R1 против v4b — только отчёт, f для c21) | разбор, мини-симуляция с сидом 22 |
+| G5 | c21 | коммит чистый; AHMED-SHA (без fe_D.pt / ranker_v4b.pkl); `V4B-OWN GUARD armed`, нарушений 0; E1-DET; MANIFEST k9 (`run_id`) | стоп |
 | (все) | нижние кернелы | upstream `status == PASS`, `run_id` и sha = пины | `UPSTREAM FAIL`, стоп |
 
 ## 7. Открытые вопросы к пользователю (F)
@@ -738,6 +771,21 @@
   - `g1_eval.py`: ошибка загрузки одной модели (например, `weights_only=True` на чужом чекпойнте) больше не валит все наборы — наборы с ней пропускаются (`skipped`), G1 для D' считается;
   - `-r` шардов k6 копирует только части, записанные целиком (npz + meta + ctx и sid в `done_sids.txt`), `done_sids.txt` — до последней полной строки (§3.7);
   - slug повторного возобновления — `<прежний>-r` (`fed-r` → `fed-r-r`), а не slug монтируемого кернела.
+
+### 9.2 Реализация 28.10, часть 2 (k7, k8a / k8b, k9, `--v4b-own`, строка c21)
+
+- **Файлы.** `scripts/c12r/featlib.py` (общее k7 / k8: сборка sim1x по пинам k6, суммы G2, виды из ссылок, build_feats / evalfe / train_v4_ranker подпроцессами с `FE_*`, парные разности `_rr.parquet`), `k7_dview.py`, `k8a_rank.py`, `k8b_rank.py`, `k9_bundle.py`, `g4.py` (ранкеры на одних строках: MRR, топ-1); `dview.py`: `--device`, `--part` / `--nparts`, потоки torch = `OMP_NUM_THREADS`, запись ctx и в режиме `check` (GV2). Вызов k3 прежний (умолчания `cuda`, одна часть), но `run.py` k3 из-за нового `dview.py` уже не равен запушенному 27.10 (k3 не перезапускается). k0, k1, k2, k2r, k6 этой частью не затронуты (сборка побайтно как раньше); `run.py` k3 / k4c / k5 меняет ещё и `trainlog.py` (поправка GP1(б), коммит 37efcae): k5 из текущего сборщика — b2a5ae58…, а не 425233dc… папки `artifacts/kaggle/casmi_c12r_fed` от 28.10 03:07 — перед push k5 пересобрать.
+- **Сборщик** (`scripts/prepare_kaggle_c12r.py`): kernels k7, k8a, k8b, k9 (`build`, `build-all`, `release`); источники k6 — из пинов (`k6_sources`: `casmi-c12r-sim-s<цифры>(-r)*`, PASS, шарды 0–5 по разу), k5 — единственный принятый `casmi-c12r-fed*` или `--k5-slug` (`k5_source`); устройство k7 = `device` пинов k6 (`k6_device`, смешанные — ошибка). `release k6` пишет в пин `device` (по `devices` манифеста), `release k7` — `device` вида D'. Существующим пинам s01 / s23 / s45 вписано `device: cpu` по `docs/c12r-records/k6_*/manifest.json`.
+- **Статус сборок 28.10:** k8a — полная (`artifacts/kaggle/casmi_c12r_rank_a`; пины k0, k2, k2r, k6 есть); k7 — DRAFT (нет пина k5), k8b — DRAFT (k8a, k7), k9 — DRAFT (k5, k8a, k8b): кернел остановится на `UPSTREAM FAIL`. После `release` нужного upstream — пересобрать.
+- **`kg_wait.py` SMALL:** + `gv` / `gv_p*` / `g2` / `gr_d` / `g3` / `g3_od` / `g4` / `g4b` / `feats_O_links` / `ranker_R*` / `dview_Dp_p*` `.json`, таблицы evalfe `eval/<tag>.json` (без кэша базы и `_rr.parquet`), MANIFEST бандла (`out/v4b_own/MANIFEST.json`); текстовые файлы данных под `res/**` (stageB.txt, caps.txt) не качаются.
+- **Отличия от текста ранбука до этой части** (записать в compliance вместе с §2.3):
+  - k8 разделён на k8a (без D', стартует сразу) и k8b (с D'); k8b монтирует k6 только ради rows / meta (evalfe и ранкер читают `BaseRows` и мету), RDK у k8b — для единого окружения;
+  - k7 — на устройстве k6 (28.10: CPU, P-CPU, отступление 7); GV — на 12 файлах (по 2 на шард), GV2 — сборка `model_views` на этих же 12 файлах (исходных и пересчитанных с D);
+  - бандл k9 — в подкаталоге `out/v4b_own/` (MANIFEST бандла не рядом с `manifest.json` драйвера; путь длиннее корня V4B);
+  - `--v4b-own`: ресурсы семейств бандла подключаются деревом кода `/tmp/v4b_own_code` (ссылки на код V4B + `fe_v4/res` бандла, `V4CODE` → дерево) в ячейке 8, поэтому ячейка 20 не меняется; AHMED-SHA не считает fe_D.pt / ranker_v4b.pkl «лишними» (`AHMED_SHA_UNREAD`); MANIFEST V4B в c21 не читается;
+  - база c21 — c19 (путь (ii) c20).
+- **Оценки и RAM** — §3.8 (k7 ≈ 3–6 ч, до 8.5; RAM ≈ 15 ГБ), §3.9 (k8a ≈ 4–5.5 ч, до 8; пик RAM ≈ 5–8 ГБ при build_feats `--procs 3`; k8b ≈ 0.6–1.2 ч), §3.10 (k9 ≈ 10 мин). Все в пределах `C12R_BUDGET_S` 11.7 ч на CPU-сессии 4 vCPU / 32.9 ГБ.
+- **Тесты** (`tests/test_prepare_c12r.py`): метаданные новых кернелов (приватные, CPU, без интернета, RDK у k7 / k8a / k8b, slugs, `kernel_sources`), самодостаточность и побайтная повторяемость сборки (через `build-all`), DRAFT k7 / k8b / k9 и полная k8a, устройство k7 по пинам k6 (CPU / GPU / смешанные), источники k6 / k5, `device` в release, конфиги k8a / k8b / k9, эталоны G3 = записи ahmed (66 признаков `v1_all5_b3` = `v4b_only.txt`, 160 = 94 + 66), функции featlib на подложных данных, раскладка R k7 / k8a / k8b по локальной копии; `run.py` k7 / k8a / k8b на подложных входах с `C12R_DRY_RUN=1` (пины, RDKit, раскладка с патчами, сборка sim1x, G2, вид feats_OD — и остановка до первого шага с кодом ahmed); `run.py` k9 целиком на подложных входах (бандл, MANIFEST в формате V4B, LICENSE / NOTICE с CC BY по записи k1). `tests/test_prepare_e006.py`: строка c21, `test_c21_diff_vs_c19`, отказы `check_pin_ahmed_sha` / `check_v4b_own`, DRAFT-пины бандла, сторож на подложных событиях `open` и в подпроцессе с настоящим аудит-хуком, аргументы `--v4b-own`.
 
 ## Ссылки
 
