@@ -1,0 +1,14 @@
+{
+ "kernel": "k8a",
+ "slug": "casmi-c12r-rank-a-r",
+ "ref": "kratosyan/casmi-c12r-rank-a-r",
+ "version": 1,
+ "run_id": "e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-28 18:25:39",
+ "finished_utc": "2026-10-28 21:28:16",
+ "device": "CPU (4 vCPU, Intel Xeon @ 2.20GHz, avx2; RAM 32.9 GB)",
+ "session_h_approx": 3.04,
+ "resume_from": "kratosyan/casmi-c12r-rank-a v1 (FAIL, run_id f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z; docs/c12r-records/k8a_v1_fail)",
+ "note": "Resumed k8a (build_feats --procs 2, stall watchdog, no restarts): unpacked feats_A 6 x 118 and feats_O 2 x 128, built the missing 20 + 10 ctx (1013 s / 193 s). G2 sum 15701 / 11086 / 1204687; GR(d) mismatches 0, self_test 0; R0 'groups 11086 of 15701 (coverage 15701), rows 1204687, features 160', 966 s; G4 |dMRR| 6.0e-05 (R0 0.99795 vs v4b 0.99789, in-sample), top-1 agreement 0.99856; G3 v1_all4_b3 base 0.90632 / new 0.91638, v1_all5_b3 base 0.90632 / new 0.91805 (refs 0.90510 / 0.91566 / 0.91714, tol 0.003); v4b_A 0.91805 (= v1_all5_b3, 0 groups changed), v4b_O 0.91732, paired v4b_O - v4b_A = -0.00073 (>= -0.003). RAM max 17.1 GB (feats_O), 15.5 (feats_A), 14.9 (R0), 6.4 (evalfe). Wall 10950 s."
+}

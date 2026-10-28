@@ -1,0 +1,140 @@
+{
+ "assembly": {
+  "ctx_ok": true,
+  "n_ctx": 138,
+  "n_ctx_pinned": 138,
+  "n_ctx_report": 138,
+  "parts_ok": true,
+  "shards": {
+   "0": {
+    "ctx": 23,
+    "has_truth": 1877,
+    "kernel": "kratosyan/casmi-c12r-sim-s01",
+    "ok": true,
+    "queries": 2652,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 211110
+   },
+   "1": {
+    "ctx": 23,
+    "has_truth": 1857,
+    "kernel": "kratosyan/casmi-c12r-sim-s01",
+    "ok": true,
+    "queries": 2624,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 204435
+   },
+   "2": {
+    "ctx": 23,
+    "has_truth": 1802,
+    "kernel": "kratosyan/casmi-c12r-sim-s23",
+    "ok": true,
+    "queries": 2586,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 188319
+   },
+   "3": {
+    "ctx": 23,
+    "has_truth": 1843,
+    "kernel": "kratosyan/casmi-c12r-sim-s23",
+    "ok": true,
+    "queries": 2607,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 209793
+   },
+   "4": {
+    "ctx": 23,
+    "has_truth": 1830,
+    "kernel": "kratosyan/casmi-c12r-sim-s45",
+    "ok": true,
+    "queries": 2595,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 189366
+   },
+   "5": {
+    "ctx": 23,
+    "has_truth": 1877,
+    "kernel": "kratosyan/casmi-c12r-sim-s45",
+    "ok": true,
+    "queries": 2637,
+    "report_ctx": 23,
+    "report_parts": 23,
+    "rows_truth_groups": 201664
+   }
+  },
+  "with_ctx": true
+ },
+ "g2": {
+  "checks": {
+   "has_truth": {
+    "exact": true,
+    "expect": 11086,
+    "got": 11086,
+    "ok": true
+   },
+   "queries": {
+    "exact": true,
+    "expect": 15701,
+    "got": 15701,
+    "ok": true
+   },
+   "rows_truth_groups": {
+    "exact": false,
+    "expect": 1204705,
+    "got": 1204687,
+    "ok": true
+   }
+  },
+  "ok": true,
+  "shards": {
+   "0": {
+    "has_truth": 1877,
+    "queries": 2652,
+    "rows": 292724,
+    "rows_truth_groups": 211110
+   },
+   "1": {
+    "has_truth": 1857,
+    "queries": 2624,
+    "rows": 286421,
+    "rows_truth_groups": 204435
+   },
+   "2": {
+    "has_truth": 1802,
+    "queries": 2586,
+    "rows": 267767,
+    "rows_truth_groups": 188319
+   },
+   "3": {
+    "has_truth": 1843,
+    "queries": 2607,
+    "rows": 293719,
+    "rows_truth_groups": 209793
+   },
+   "4": {
+    "has_truth": 1830,
+    "queries": 2595,
+    "rows": 266421,
+    "rows_truth_groups": 189366
+   },
+   "5": {
+    "has_truth": 1877,
+    "queries": 2637,
+    "rows": 278516,
+    "rows_truth_groups": 201664
+   }
+  },
+  "tol": 0.005,
+  "total": {
+   "has_truth": 11086,
+   "queries": 15701,
+   "rows": 1685568,
+   "rows_truth_groups": 1204687
+  }
+ }
+}

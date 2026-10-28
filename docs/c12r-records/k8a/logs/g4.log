@@ -1,0 +1,4 @@
+[g4] /tmp/c12r/feats_A: groups 11086 rows 1204687 features 160 (15s)
+[g4] v4b: MRR 0.99789 (4 boosters, 160 features)
+[g4] R0: MRR 0.99795 (4 boosters, 160 features)
+[g4] done {"R0": {"vs": "v4b", "d_mrr": 6.013590715014949e-05, "top1_agree": 0.9985567382283962, "n_top1_differ": 16}}

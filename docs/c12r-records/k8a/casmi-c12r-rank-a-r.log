@@ -1,0 +1,291 @@
+[{"stream_name":"stdout","time":1.674579228,"data":"C12R LIB c12r_driver f06a7cf0ed32 24879\n"}
+,{"stream_name":"stdout","time":1.674849507,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.674871663,"data":"C12R LIB featlib 4a2e3e72e625 26662\n"}
+,{"stream_name":"stdout","time":1.674980411,"data":"C12R LIB g4 5ab8d2e4a81f 6891\n"}
+,{"stream_name":"stdout","time":1.6755578039999999,"data":"C12R LIB k8a_rank e7d6fabc63ee 15230\n"}
+,{"stream_name":"stdout","time":1.722699341,"data":"[c12r       0s] C12R kernel k8a (casmi-c12r-rank-a-r), run_id e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z, draft False\n"}
+,{"stream_name":"stdout","time":28.873029584,"data":"[c12r      27s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9, \"cpu_model\": \"Intel(R) Xeon(R) CPU @ 2.20GHz\", \"cpu_vendor\": \"GenuineIntel\", \"cpu_flags\": [\"avx\", \"avx2\", \"fma\"]}\n"}
+,{"stream_name":"stdout","time":28.891946512,"data":"[c12r      27s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":28.891987354,"data":"[c12r      27s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":28.891993561,"data":"[c12r      27s] input K2R kernel kratosyan/casmi-c12r-res -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-res\n"}
+,{"stream_name":"stdout","time":28.891998287,"data":"[c12r      27s] input K6S01 kernel kratosyan/casmi-c12r-sim-s01 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01\n"}
+,{"stream_name":"stdout","time":28.892004209,"data":"[c12r      27s] input K6S23 kernel kratosyan/casmi-c12r-sim-s23 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23\n"}
+,{"stream_name":"stdout","time":28.892080429,"data":"[c12r      27s] input K6S45 kernel kratosyan/casmi-c12r-sim-s45 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45\n"}
+,{"stream_name":"stdout","time":28.892107277,"data":"[c12r      27s] input K8APREV kernel kratosyan/casmi-c12r-rank-a -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-rank-a\n"}
+,{"stream_name":"stdout","time":28.892137827,"data":"[c12r      27s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":117.96734603,"data":"[c12r     116s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 401 files, 89s\n"}
+,{"stream_name":"stdout","time":138.377583215,"data":"[c12r     137s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 20s\n"}
+,{"stream_name":"stdout","time":149.526162217,"data":"[c12r     148s] UPSTREAM OK K2R kratosyan/casmi-c12r-res v1 run_id ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z: 29 files, 11s\n"}
+,{"stream_name":"stdout","time":191.879952039,"data":"[c12r     190s] UPSTREAM OK K6S01 kratosyan/casmi-c12r-sim-s01 v1 run_id cfcea9b0-109d-4507-86d4-3abca4a25fcb_20261027T230616Z: 51 files, 42s\n"}
+,{"stream_name":"stdout","time":236.022092359,"data":"[c12r     234s] UPSTREAM OK K6S23 kratosyan/casmi-c12r-sim-s23 v1 run_id 4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z: 51 files, 44s\n"}
+,{"stream_name":"stdout","time":272.143829165,"data":"[c12r     270s] UPSTREAM OK K6S45 kratosyan/casmi-c12r-sim-s45 v1 run_id 44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z: 51 files, 36s\n"}
+,{"stream_name":"stdout","time":286.825312217,"data":"[c12r     285s] UPSTREAM OK K8APREV kratosyan/casmi-c12r-rank-a v1 run_id f7f55ead-9692-4104-829b-817a0bc58ba8_20261028T072237Z: 8 files, 14s\n"}
+,{"stream_name":"stdout","time":293.75853919,"data":"[c12r     292s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":307.57921605,"data":"[c12r     306s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":307.588535931,"data":"[c12r     306s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588571877,"data":"[c12r     306s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588577148,"data":"[c12r     306s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588581122,"data":"[c12r     306s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588584854,"data":"[c12r     306s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588588492,"data":"[c12r     306s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588592,"data":"[c12r     306s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.588595557,"data":"[c12r     306s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":307.595406529,"data":"[c12r     306s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":307.59546703,"data":"[c12r     306s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":307.605147407,"data":"[c12r     306s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":307.607330735,"data":"[c12r     306s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":307.611740377,"data":"[c12r     306s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":307.614791495,"data":"[c12r     306s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":307.628795002,"data":"[c12r     306s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":307.635177285,"data":"[c12r     306s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":307.635212968,"data":"[c12r     306s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":307.645149371,"data":"[c12r     306s] layout: 41 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":307.848409032,"data":"[c12r     306s] GATE assembly: PASS {\"n_ctx\": 138, \"n_ctx_pinned\": 138, \"n_ctx_report\": 138}\n"}
+,{"stream_name":"stdout","time":308.059605052,"data":"[c12r     306s] GATE G2_sum: PASS {\"exact\": {\"has_truth\": true, \"queries\": true, \"rows_truth_groups\": false}, \"has_truth\": 11086, \"queries\": 15701, \"rows_truth_groups\": 1204687}\n"}
+,{"stream_name":"stdout","time":308.112468971,"data":"[c12r     306s] STEP meta_all start: /usr/bin/python3 -c import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; m = ctxlib.load_meta_all(); print('C12R META', len(m), int(m.has_truth.sum()), flush=True) | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":309.593449055,"data":"[meta_all] C12R META 15701 11086\n"}
+,{"stream_name":"stdout","time":309.834796901,"data":"[c12r     308s] STEP meta_all end: rc 0, 1.7s\n"}
+,{"stream_name":"stdout","time":309.835220389,"data":"[c12r     308s] GATE meta_all: PASS {\"expect\": 15701, \"got\": 15701, \"has_truth\": 11086}\n"}
+,{"stream_name":"stdout","time":309.922846625,"data":"[c12r     308s] res -\u003e ours (k2r) (/tmp/c12r/res_O)\n"}
+,{"stream_name":"stdout","time":309.923273728,"data":"[c12r     308s] STEP res_derivation start: /usr/bin/python3 work/analysis/fe_v4/res_derivation.py | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":310.175816224,"data":"[res_derivation] tables /tmp/c12r/R/work/analysis/fe_v4/res/derivation/prior_tables.pkl 3bff6e55cba41dce9e31b9903ae729ea\n"}
+,{"stream_name":"stdout","time":354.783023874,"data":"[res_derivation] 1500 triples (87 of pool candidates) 45s\n"}
+,{"stream_name":"stdout","time":366.740673244,"data":"[res_derivation] original priors.py ran on /tmp/c12r/R/src/casmi/__init__.py\n"}
+,{"stream_name":"stdout","time":366.74081777,"data":"[res_derivation] fixture /tmp/c12r/R/work/analysis/fe_v4/res/derivation/parity_fixture.pkl 200 cases, rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":366.740836563,"data":"[res_derivation] parity: 1500 products, 1421 with prior features, 79 not reproduced by the prior enumeration (both implementations agree), 39033 sibling entries compared; mismatches 0; port 5.5s\n"}
+,{"stream_name":"stdout","time":371.984841383,"data":"[c12r     370s] STEP res_derivation end: rc 0, 62.1s\n"}
+,{"stream_name":"stdout","time":371.985390704,"data":"[c12r     370s] STEP self_test start: /usr/bin/python3 -c import sys; sys.path.insert(0, 'work/analysis/fe_v4'); import ctxlib; from fams import derivation; print('C12R SELF_TEST', derivation.self_test(), flush=True) | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":373.996578856,"data":"[self_test] C12R SELF_TEST 0\n"}
+,{"stream_name":"stdout","time":374.159706111,"data":"[c12r     372s] STEP self_test end: rc 0, 2.2s\n"}
+,{"stream_name":"stdout","time":374.161826784,"data":"[c12r     372s] GATE GR_d: PASS {\"fixture_bytes\": 204411, \"fixture_cases\": 200, \"fixture_rdkit\": \"2026.03.3\", \"fixture_sha256\": \"e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681\", \"mismatches\": 0, \"rc\": 0, \"self_test\": 0, \"self_test_rc\": 0, \"tables_sha256\": \"93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b\"}\n"}
+,{"stream_name":"stdout","time":376.563403296,"data":"[c12r     375s] NOTE resume from kratosyan/casmi-c12r-rank-a: unpacked {'feats_A': {'analog_struct': 118, 'derivation': 118, 'frag2': 118, 'fragnet': 118, 'ids': 118, 'model_views': 118}, 'feats_O': {'derivation': 128, 'fragnet': 128}}\n"}
+,{"stream_name":"stdout","time":376.565329414,"data":"[c12r     375s] res -\u003e ahmed (K0 V4B res) (/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/code/fe_v4/res)\n"}
+,{"stream_name":"stdout","time":378.443329762,"data":"[c12r     377s] STEP feats_A start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams ids,derivation,frag2,analog_struct,model_views,fragnet --procs 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":378.674541519,"data":"[feats_A] 138 ctx files, families ['ids', 'derivation', 'frag2', 'analog_struct', 'model_views', 'fragnet'], procs 2\n"}
+,{"stream_name":"stdout","time":606.691206431,"data":"[feats_A]   [p1] ctx_s3_c014 125 queries 207s (1652 ms/q)\n"}
+,{"stream_name":"stdout","time":618.78708589,"data":"[feats_A]   [p0] ctx_s3_c011 137 queries 219s (1596 ms/q)\n"}
+,{"stream_name":"stdout","time":665.563052797,"data":"[feats_A]   [p1] ctx_s3_c020 207 queries 265s (1282 ms/q)\n"}
+,{"stream_name":"stdout","time":715.392000838,"data":"[feats_A]   [p0] ctx_s3_c017 311 queries 315s (1014 ms/q)\n"}
+,{"stream_name":"stdout","time":732.245925445,"data":"[feats_A]   [p1] ctx_s4_c003 287 queries 332s (1157 ms/q)\n"}
+,{"stream_name":"stdout","time":798.425022722,"data":"[feats_A]   [p1] ctx_s4_c009 429 queries 398s (928 ms/q)\n"}
+,{"stream_name":"stdout","time":854.448851499,"data":"[feats_A]   [p1] ctx_s4_c015 564 queries 454s (806 ms/q)\n"}
+,{"stream_name":"stdout","time":907.272204149,"data":"[feats_A]   [p1] ctx_s4_c021 643 queries 507s (789 ms/q)\n"}
+,{"stream_name":"stdout","time":950.055184525,"data":"[feats_A]   [p1] ctx_s5_c004 732 queries 550s (751 ms/q)\n"}
+,{"stream_name":"stdout","time":1004.082212515,"data":"[feats_A]   [p1] ctx_s5_c010 866 queries 604s (697 ms/q)\n"}
+,{"stream_name":"stdout","time":1053.094860196,"data":"[feats_A]   [p1] ctx_s5_c016 1003 queries 653s (651 ms/q)\n"}
+,{"stream_name":"stdout","time":1068.121735893,"data":"[feats_A]   [p1] ctx_s5_c022 1025 queries 668s (652 ms/q)\n"}
+,{"stream_name":"stdout","time":1104.43829132,"data":"[feats_A]   [p0] ctx_s4_c000 511 queries 704s (1378 ms/q)\n"}
+,{"stream_name":"stdout","time":1133.553775739,"data":"[feats_A]   [p0] ctx_s4_c006 594 queries 733s (1235 ms/q)\n"}
+,{"stream_name":"stdout","time":1175.959446789,"data":"[feats_A]   [p0] ctx_s4_c012 737 queries 776s (1053 ms/q)\n"}
+,{"stream_name":"stdout","time":1242.717228674,"data":"[feats_A]   [p0] ctx_s4_c018 873 queries 843s (965 ms/q)\n"}
+,{"stream_name":"stdout","time":1279.108789809,"data":"[feats_A]   [p0] ctx_s5_c001 974 queries 879s (902 ms/q)\n"}
+,{"stream_name":"stdout","time":1315.546409181,"data":"[feats_A]   [p0] ctx_s5_c007 1077 queries 915s (850 ms/q)\n"}
+,{"stream_name":"stdout","time":1360.16160707,"data":"[feats_A]   [p0] ctx_s5_c013 1223 queries 960s (785 ms/q)\n"}
+,{"stream_name":"stdout","time":1390.596212961,"data":"[feats_A]   [p0] ctx_s5_c019 1312 queries 990s (755 ms/q)\n"}
+,{"stream_name":"stdout","time":1391.303064166,"data":"[feats_A] done 2337\n"}
+,{"stream_name":"stdout","time":1391.529812335,"data":"[c12r    1390s] STEP feats_A end: rc 0, 1013.1s\n"}
+,{"stream_name":"stdout","time":1402.01617968,"data":"[c12r    1400s] GATE feats_A: PASS {\"done\": 2337, \"n_ctx\": 138, \"npz\": {\"analog_struct\": 138, \"derivation\": 138, \"frag2\": 138, \"fragnet\": 138, \"ids\": 138, \"model_views\": 138}, \"packed\": {\"analog_struct\": 138, \"derivation\": 138, \"frag2\": 138, \"fragnet\": 138, \"ids\": 138, \"model_views\": 138}, \"procs\": 2, \"rc\": 0, \"restarts\": 0, \"secs\": 1017.3}\n"}
+,{"stream_name":"stdout","time":1402.352031177,"data":"[c12r    1401s] res -\u003e ours (k2r) (/tmp/c12r/res_O)\n"}
+,{"stream_name":"stdout","time":1403.129976885,"data":"[c12r    1401s] STEP feats_O start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams derivation,fragnet --procs 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_O', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1403.411652873,"data":"[feats_O] 138 ctx files, families ['derivation', 'fragnet'], procs 2\n"}
+,{"stream_name":"stdout","time":1439.868332077,"data":"[feats_O]   [p1] ctx_s4_c019 82 queries 23s (275 ms/q)\n"}
+,{"stream_name":"stdout","time":1461.061022016,"data":"[feats_O]   [p1] ctx_s5_c002 162 queries 44s (270 ms/q)\n"}
+,{"stream_name":"stdout","time":1485.138923385,"data":"[feats_O]   [p0] ctx_s4_c016 151 queries 68s (449 ms/q)\n"}
+,{"stream_name":"stdout","time":1497.801953595,"data":"[feats_O]   [p0] ctx_s4_c022 173 queries 81s (465 ms/q)\n"}
+,{"stream_name":"stdout","time":1506.21699573,"data":"[feats_O]   [p1] ctx_s5_c008 305 queries 89s (292 ms/q)\n"}
+,{"stream_name":"stdout","time":1519.513710837,"data":"[feats_O]   [p0] ctx_s5_c005 259 queries 102s (395 ms/q)\n"}
+,{"stream_name":"stdout","time":1531.703522091,"data":"[feats_O]   [p1] ctx_s5_c014 445 queries 114s (257 ms/q)\n"}
+,{"stream_name":"stdout","time":1550.145490531,"data":"[feats_O]   [p0] ctx_s5_c011 389 queries 133s (342 ms/q)\n"}
+,{"stream_name":"stdout","time":1558.107917472,"data":"[feats_O]   [p1] ctx_s5_c020 525 queries 141s (268 ms/q)\n"}
+,{"stream_name":"stdout","time":1595.152187653,"data":"[feats_O]   [p0] ctx_s5_c017 552 queries 178s (322 ms/q)\n"}
+,{"stream_name":"stdout","time":1595.583957498,"data":"[feats_O] done 1077\n"}
+,{"stream_name":"stdout","time":1595.899973167,"data":"[c12r    1594s] STEP feats_O end: rc 0, 192.8s\n"}
+,{"stream_name":"stdout","time":1599.779818923,"data":"[c12r    1598s] GATE feats_O: PASS {\"built\": [\"derivation\", \"fragnet\"], \"done\": 1077, \"n_ctx\": 138, \"npz\": {\"derivation\": 138, \"fragnet\": 138}, \"packed\": {\"derivation\": 138, \"fragnet\": 138}, \"procs\": 2, \"rc\": 0, \"restarts\": 0, \"secs\": 194.5}\n"}
+,{"stream_name":"stdout","time":1600.081461038,"data":"[c12r    1598s] GATE feats_O_rows: PASS {\"n\": {\"analog_struct\": 138, \"derivation\": 138, \"frag2\": 138, \"fragnet\": 138, \"ids\": 138, \"model_views\": 138}, \"same_files\": true, \"ug_mismatch\": []}\n"}
+,{"stream_name":"stdout","time":1600.082576123,"data":"[c12r    1598s] STEP ranker_R0 start: /usr/bin/python3 work/analysis/fe_v4/train_v4_ranker.py --no_lock --fams derivation,frag2,analog_struct,model_views,fragnet --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead --rounds 500 --lr 0.03 --seeds 0,1,2,3 --threads 4 --out /kaggle/working/out/ranker_R0.pkl | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1618.97798324,"data":"[ranker_R0] groups 11086 of 15701 (coverage 15701), rows 1204687, features 160 (14s)\n"}
+,{"stream_name":"stdout","time":2562.282964465,"data":"[ranker_R0] saved /kaggle/working/out/ranker_R0.pkl 957s\n"}
+,{"stream_name":"stdout","time":2562.283111711,"data":"[ranker_R0] top gain: [('model_views__fzABD_gap', 795984), ('fz_softmax', 222541), ('fz_gap', 82718), ('derivation__dg_rank_site', 80320), ('ap_rank', 43111), ('lib_max', 40836), ('el_rank', 40359), ('gen_rank_fz', 39967), ('mass_ppm_rank', 37788), ('fp_ll_gap', 34253), ('best_tan', 30944), ('derivation__dg_rank_sup', 28353), ('fz_single_gap', 27457), ('analog_struct__st_rank', 23618), ('lib_nspec', 20851)]\n"}
+,{"stream_name":"stdout","time":2565.917114605,"data":"[c12r    2564s] STEP ranker_R0 end: rc 0, 965.8s\n"}
+,{"stream_name":"stdout","time":2565.973326586,"data":"[c12r    2564s] GATE R0: PASS {\"features\": 160, \"groups\": 11086, \"queries\": 15701, \"rc\": 0, \"rows\": 1204687, \"secs\": 965.8}\n"}
+,{"stream_name":"stdout","time":2565.973924692,"data":"[c12r    2564s] STEP g4 start: /usr/bin/python3 /tmp/c12r/lib/g4.py --model v4b=/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/ranker_v4b.pkl@/tmp/c12r/feats_A --model R0=/kaggle/working/out/ranker_R0.pkl@/tmp/c12r/feats_A --ref v4b --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead --out /kaggle/working/out/g4.json | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2584.819530525,"data":"[g4] [g4] /tmp/c12r/feats_A: groups 11086 rows 1204687 features 160 (15s)\n"}
+,{"stream_name":"stdout","time":2691.423016179,"data":"[g4] [g4] v4b: MRR 0.99789 (4 boosters, 160 features)\n"}
+,{"stream_name":"stdout","time":2804.529264603,"data":"[g4] [g4] R0: MRR 0.99795 (4 boosters, 160 features)\n"}
+,{"stream_name":"stdout","time":2804.529591476,"data":"[g4] [g4] done {\"R0\": {\"vs\": \"v4b\", \"d_mrr\": 6.013590715014949e-05, \"top1_agree\": 0.9985567382283962, \"n_top1_differ\": 16}}\n"}
+,{"stream_name":"stdout","time":2807.064130227,"data":"[c12r    2805s] STEP g4 end: rc 0, 241.1s\n"}
+,{"stream_name":"stdout","time":2807.064738788,"data":"[c12r    2805s] GATE G4: PASS {\"d_mrr\": 6.013590715014949e-05, \"mrr_R0\": 0.9979508689638583, \"mrr_v4b\": 0.9978907330567082, \"rc\": 0, \"tol\": {\"dmrr\": 0.003, \"top1\": 0.95}, \"top1_agree\": 0.9985567382283962}\n"}
+,{"stream_name":"stdout","time":2807.068957345,"data":"[c12r    2805s] STEP evalfe_v1_all4_b3 start: /usr/bin/python3 work/analysis/fe_v4/evalfe.py --bag 3 --fams derivation,frag2,analog_struct,model_views --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst --tag v1_all4_b3 --threads 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":2819.68532999,"data":"[evalfe_v1_all4_b3] groups 11086 rows 1204687 new feats 52 (11s)\n"}
+,{"stream_name":"stdout","time":4020.953554455,"data":"[evalfe_v1_all4_b3]   base OOF done (1213s)\n"}
+,{"stream_name":"stdout","time":5620.77894885,"data":"[evalfe_v1_all4_b3]   variant OOF done (2812s)\n"}
+,{"stream_name":"stdout","time":5624.410032507,"data":"[evalfe_v1_all4_b3]  fold   regime     n   base    new      d    lo90   hi90\n"}
+,{"stream_name":"stdout","time":5624.410101471,"data":"[evalfe_v1_all4_b3]    np       c1   500 0.8735 0.8909 0.0174  0.0077 0.0272\n"}
+,{"stream_name":"stdout","time":5624.410109506,"data":"[evalfe_v1_all4_b3]    np       c2   500 0.8843 0.8958 0.0115  0.0014 0.0215\n"}
+,{"stream_name":"stdout","time":5624.410115426,"data":"[evalfe_v1_all4_b3]    np  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410132155,"data":"[evalfe_v1_all4_b3]    np  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410138155,"data":"[evalfe_v1_all4_b3]    np  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410144127,"data":"[evalfe_v1_all4_b3]    np       c3   100 0.5426 0.7390 0.1963  0.1476 0.2470\n"}
+,{"stream_name":"stdout","time":5624.41014923,"data":"[evalfe_v1_all4_b3]    np  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410187794,"data":"[evalfe_v1_all4_b3]    np    C2FAM   500 0.8843 0.8958 0.0115  0.0014 0.0215\n"}
+,{"stream_name":"stdout","time":5624.410193598,"data":"[evalfe_v1_all4_b3]    np    C3FAM   100 0.5426 0.7390 0.1963  0.1476 0.2470\n"}
+,{"stream_name":"stdout","time":5624.4101985,"data":"[evalfe_v1_all4_b3]    np      ALL  1100 0.8483 0.8793 0.0310  0.0229 0.0404\n"}
+,{"stream_name":"stdout","time":5624.410212078,"data":"[evalfe_v1_all4_b3]    np C2FAM_wt   500 0.8843 0.8958 0.0115  0.0014 0.0215\n"}
+,{"stream_name":"stdout","time":5624.41023889,"data":"[evalfe_v1_all4_b3] nplib       c1  2421 0.9409 0.9438 0.0028 -0.0002 0.0059\n"}
+,{"stream_name":"stdout","time":5624.410243813,"data":"[evalfe_v1_all4_b3] nplib       c2  4207 0.9110 0.9141 0.0031 -0.0002 0.0064\n"}
+,{"stream_name":"stdout","time":5624.410247834,"data":"[evalfe_v1_all4_b3] nplib  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410252509,"data":"[evalfe_v1_all4_b3] nplib  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410265574,"data":"[evalfe_v1_all4_b3] nplib  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410270004,"data":"[evalfe_v1_all4_b3] nplib       c3   510 0.5800 0.6565 0.0766  0.0583 0.0974\n"}
+,{"stream_name":"stdout","time":5624.410274155,"data":"[evalfe_v1_all4_b3] nplib  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410286077,"data":"[evalfe_v1_all4_b3] nplib    C2FAM  4207 0.9110 0.9141 0.0031 -0.0002 0.0064\n"}
+,{"stream_name":"stdout","time":5624.410290303,"data":"[evalfe_v1_all4_b3] nplib    C3FAM   510 0.5800 0.6565 0.0766  0.0583 0.0974\n"}
+,{"stream_name":"stdout","time":5624.410295084,"data":"[evalfe_v1_all4_b3] nplib      ALL  7138 0.8975 0.9058 0.0082  0.0056 0.0110\n"}
+,{"stream_name":"stdout","time":5624.410299235,"data":"[evalfe_v1_all4_b3] nplib C2FAM_wt  4207 0.9110 0.9141 0.0031 -0.0002 0.0064\n"}
+,{"stream_name":"stdout","time":5624.410303387,"data":"[evalfe_v1_all4_b3]   all       c1  3379 0.9272 0.9332 0.0060  0.0030 0.0092\n"}
+,{"stream_name":"stdout","time":5624.410316923,"data":"[evalfe_v1_all4_b3]   all       c2  7036 0.9280 0.9319 0.0038  0.0014 0.0062\n"}
+,{"stream_name":"stdout","time":5624.410321272,"data":"[evalfe_v1_all4_b3]   all  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410328762,"data":"[evalfe_v1_all4_b3]   all  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410342389,"data":"[evalfe_v1_all4_b3]   all  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410346581,"data":"[evalfe_v1_all4_b3]   all       c3   671 0.5734 0.6692 0.0959  0.0782 0.1134\n"}
+,{"stream_name":"stdout","time":5624.410351019,"data":"[evalfe_v1_all4_b3]   all  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":5624.410363932,"data":"[evalfe_v1_all4_b3]   all    C2FAM  7036 0.9280 0.9319 0.0038  0.0014 0.0062\n"}
+,{"stream_name":"stdout","time":5624.410368321,"data":"[evalfe_v1_all4_b3]   all    C3FAM   671 0.5734 0.6692 0.0959  0.0782 0.1134\n"}
+,{"stream_name":"stdout","time":5624.410372087,"data":"[evalfe_v1_all4_b3]   all      ALL 11086 0.9063 0.9164 0.0101  0.0078 0.0120\n"}
+,{"stream_name":"stdout","time":5624.410385696,"data":"[evalfe_v1_all4_b3]   all C2FAM_wt  7036 0.9280 0.9319 0.0038  0.0014 0.0062\n"}
+,{"stream_name":"stdout","time":5624.410390349,"data":"[evalfe_v1_all4_b3] provenance (c2fam, share of decoys below truth): {\"base\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.993}, \"new\": {\"win_vs_train\": 0.9952, \"win_vs_coconut\": 0.9935}}\n"}
+,{"stream_name":"stdout","time":5624.410403951,"data":"[evalfe_v1_all4_b3] done 2816s -\u003e /kaggle/working/out/eval/v1_all4_b3.json\n"}
+,{"stream_name":"stdout","time":5625.529533308,"data":"[c12r    5624s] STEP evalfe_v1_all4_b3 end: rc 0, 2818.5s\n"}
+,{"stream_name":"stdout","time":5625.532637276,"data":"[c12r    5624s] STEP evalfe_v1_all5_b3 start: /usr/bin/python3 work/analysis/fe_v4/evalfe.py --bag 3 --fams derivation,frag2,analog_struct,model_views,fragnet --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead --tag v1_all5_b3 --threads 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":5639.830136291,"data":"[evalfe_v1_all5_b3] groups 11086 rows 1204687 new feats 66 (14s)\n"}
+,{"stream_name":"stdout","time":5639.837661549,"data":"[evalfe_v1_all5_b3]   base OOF done (14s)\n"}
+,{"stream_name":"stdout","time":7382.759307393,"data":"[evalfe_v1_all5_b3]   variant OOF done (1756s)\n"}
+,{"stream_name":"stdout","time":7386.183870438,"data":"[evalfe_v1_all5_b3]  fold   regime     n   base    new      d   lo90   hi90\n"}
+,{"stream_name":"stdout","time":7386.183927288,"data":"[evalfe_v1_all5_b3]    np       c1   500 0.8735 0.8920 0.0185 0.0075 0.0290\n"}
+,{"stream_name":"stdout","time":7386.1839362,"data":"[evalfe_v1_all5_b3]    np       c2   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":7386.183942461,"data":"[evalfe_v1_all5_b3]    np  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.183951813,"data":"[evalfe_v1_all5_b3]    np  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.183964186,"data":"[evalfe_v1_all5_b3]    np  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.183968208,"data":"[evalfe_v1_all5_b3]    np       c3   100 0.5426 0.7306 0.1880 0.1382 0.2422\n"}
+,{"stream_name":"stdout","time":7386.183972162,"data":"[evalfe_v1_all5_b3]    np  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.183976133,"data":"[evalfe_v1_all5_b3]    np    C2FAM   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":7386.183979899,"data":"[evalfe_v1_all5_b3]    np    C3FAM   100 0.5426 0.7306 0.1880 0.1382 0.2422\n"}
+,{"stream_name":"stdout","time":7386.183985262,"data":"[evalfe_v1_all5_b3]    np      ALL  1100 0.8483 0.8800 0.0317 0.0231 0.0409\n"}
+,{"stream_name":"stdout","time":7386.184140883,"data":"[evalfe_v1_all5_b3]    np C2FAM_wt   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":7386.184146651,"data":"[evalfe_v1_all5_b3] nplib       c1  2421 0.9409 0.9453 0.0043 0.0011 0.0077\n"}
+,{"stream_name":"stdout","time":7386.184149886,"data":"[evalfe_v1_all5_b3] nplib       c2  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":7386.184152866,"data":"[evalfe_v1_all5_b3] nplib  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.18415583,"data":"[evalfe_v1_all5_b3] nplib  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184158929,"data":"[evalfe_v1_all5_b3] nplib  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184161896,"data":"[evalfe_v1_all5_b3] nplib       c3   510 0.5800 0.6681 0.0882 0.0679 0.1078\n"}
+,{"stream_name":"stdout","time":7386.184164954,"data":"[evalfe_v1_all5_b3] nplib  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184167933,"data":"[evalfe_v1_all5_b3] nplib    C2FAM  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":7386.184171659,"data":"[evalfe_v1_all5_b3] nplib    C3FAM   510 0.5800 0.6681 0.0882 0.0679 0.1078\n"}
+,{"stream_name":"stdout","time":7386.184174773,"data":"[evalfe_v1_all5_b3] nplib      ALL  7138 0.8975 0.9077 0.0102 0.0074 0.0130\n"}
+,{"stream_name":"stdout","time":7386.184177756,"data":"[evalfe_v1_all5_b3] nplib C2FAM_wt  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":7386.184180798,"data":"[evalfe_v1_all5_b3]   all       c1  3379 0.9272 0.9349 0.0077 0.0046 0.0108\n"}
+,{"stream_name":"stdout","time":7386.184183767,"data":"[evalfe_v1_all5_b3]   all       c2  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":7386.184186882,"data":"[evalfe_v1_all5_b3]   all  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184192091,"data":"[evalfe_v1_all5_b3]   all  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184195109,"data":"[evalfe_v1_all5_b3]   all  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184198066,"data":"[evalfe_v1_all5_b3]   all       c3   671 0.5734 0.6775 0.1041 0.0862 0.1218\n"}
+,{"stream_name":"stdout","time":7386.184201017,"data":"[evalfe_v1_all5_b3]   all  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":7386.184203977,"data":"[evalfe_v1_all5_b3]   all    C2FAM  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":7386.184206925,"data":"[evalfe_v1_all5_b3]   all    C3FAM   671 0.5734 0.6775 0.1041 0.0862 0.1218\n"}
+,{"stream_name":"stdout","time":7386.184209941,"data":"[evalfe_v1_all5_b3]   all      ALL 11086 0.9063 0.9180 0.0117 0.0094 0.0141\n"}
+,{"stream_name":"stdout","time":7386.184212941,"data":"[evalfe_v1_all5_b3]   all C2FAM_wt  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":7386.184231353,"data":"[evalfe_v1_all5_b3] provenance (c2fam, share of decoys below truth): {\"base\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.993}, \"new\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.9934}}\n"}
+,{"stream_name":"stdout","time":7386.184237111,"data":"[evalfe_v1_all5_b3] done 1760s -\u003e /kaggle/working/out/eval/v1_all5_b3.json\n"}
+,{"stream_name":"stdout","time":7387.501245858,"data":"[c12r    7386s] STEP evalfe_v1_all5_b3 end: rc 0, 1762.0s\n"}
+,{"stream_name":"stdout","time":7387.504798503,"data":"[c12r    7386s] STEP evalfe_v4b_A start: /usr/bin/python3 work/analysis/fe_v4/evalfe.py --bag 3 --fams derivation,frag2,analog_struct,model_views,fragnet --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead --tag v4b_A --threads 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/feats_A', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":7399.335643801,"data":"[evalfe_v4b_A] groups 11086 rows 1204687 new feats 66 (11s)\n"}
+,{"stream_name":"stdout","time":7399.342665704,"data":"[evalfe_v4b_A]   base OOF done (11s)\n"}
+,{"stream_name":"stdout","time":9143.706179058,"data":"[evalfe_v4b_A]   variant OOF done (1755s)\n"}
+,{"stream_name":"stdout","time":9147.157915118,"data":"[evalfe_v4b_A]  fold   regime     n   base    new      d   lo90   hi90\n"}
+,{"stream_name":"stdout","time":9147.157983106,"data":"[evalfe_v4b_A]    np       c1   500 0.8735 0.8920 0.0185 0.0075 0.0290\n"}
+,{"stream_name":"stdout","time":9147.157991195,"data":"[evalfe_v4b_A]    np       c2   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":9147.15799699,"data":"[evalfe_v4b_A]    np  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158002961,"data":"[evalfe_v4b_A]    np  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158009062,"data":"[evalfe_v4b_A]    np  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158015079,"data":"[evalfe_v4b_A]    np       c3   100 0.5426 0.7306 0.1880 0.1382 0.2422\n"}
+,{"stream_name":"stdout","time":9147.158020981,"data":"[evalfe_v4b_A]    np  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158026584,"data":"[evalfe_v4b_A]    np    C2FAM   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":9147.158032708,"data":"[evalfe_v4b_A]    np    C3FAM   100 0.5426 0.7306 0.1880 0.1382 0.2422\n"}
+,{"stream_name":"stdout","time":9147.158038787,"data":"[evalfe_v4b_A]    np      ALL  1100 0.8483 0.8800 0.0317 0.0231 0.0409\n"}
+,{"stream_name":"stdout","time":9147.158044944,"data":"[evalfe_v4b_A]    np C2FAM_wt   500 0.8843 0.8978 0.0136 0.0036 0.0240\n"}
+,{"stream_name":"stdout","time":9147.158069442,"data":"[evalfe_v4b_A] nplib       c1  2421 0.9409 0.9453 0.0043 0.0011 0.0077\n"}
+,{"stream_name":"stdout","time":9147.15807588,"data":"[evalfe_v4b_A] nplib       c2  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":9147.158128559,"data":"[evalfe_v4b_A] nplib  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158133881,"data":"[evalfe_v4b_A] nplib  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158138014,"data":"[evalfe_v4b_A] nplib  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158141907,"data":"[evalfe_v4b_A] nplib       c3   510 0.5800 0.6681 0.0882 0.0679 0.1078\n"}
+,{"stream_name":"stdout","time":9147.15814613,"data":"[evalfe_v4b_A] nplib  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158154415,"data":"[evalfe_v4b_A] nplib    C2FAM  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":9147.158157238,"data":"[evalfe_v4b_A] nplib    C3FAM   510 0.5800 0.6681 0.0882 0.0679 0.1078\n"}
+,{"stream_name":"stdout","time":9147.1581599,"data":"[evalfe_v4b_A] nplib      ALL  7138 0.8975 0.9077 0.0102 0.0074 0.0130\n"}
+,{"stream_name":"stdout","time":9147.158163241,"data":"[evalfe_v4b_A] nplib C2FAM_wt  4207 0.9110 0.9151 0.0041 0.0007 0.0076\n"}
+,{"stream_name":"stdout","time":9147.158182479,"data":"[evalfe_v4b_A]   all       c1  3379 0.9272 0.9349 0.0077 0.0046 0.0108\n"}
+,{"stream_name":"stdout","time":9147.158186869,"data":"[evalfe_v4b_A]   all       c2  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":9147.158273355,"data":"[evalfe_v4b_A]   all  c2L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158295858,"data":"[evalfe_v4b_A]   all  c2L0.70     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158707491,"data":"[evalfe_v4b_A]   all  c2L0.55     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158733711,"data":"[evalfe_v4b_A]   all       c3   671 0.5734 0.6775 0.1041 0.0862 0.1218\n"}
+,{"stream_name":"stdout","time":9147.158739159,"data":"[evalfe_v4b_A]   all  c3L0.85     0    NaN    NaN    NaN    NaN    NaN\n"}
+,{"stream_name":"stdout","time":9147.158743297,"data":"[evalfe_v4b_A]   all    C2FAM  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":9147.158748026,"data":"[evalfe_v4b_A]   all    C3FAM   671 0.5734 0.6775 0.1041 0.0862 0.1218\n"}
+,{"stream_name":"stdout","time":9147.158752433,"data":"[evalfe_v4b_A]   all      ALL 11086 0.9063 0.9180 0.0117 0.0094 0.0141\n"}
+,{"stream_name":"stdout","time":9147.15875735,"data":"[evalfe_v4b_A]   all C2FAM_wt  7036 0.9280 0.9329 0.0049 0.0022 0.0074\n"}
+,{"stream_name":"stdout","time":9147.158761983,"data":"[evalfe_v4b_A] provenance (c2fam, share of decoys below truth): {\"base\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.993}, \"new\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.9934}}\n"}
+,{"stream_name":"stdout","time":9147.158769884,"data":"[evalfe_v4b_A] done 1759s -\u003e /kaggle/working/out/eval/v4b_A.json\n"}
+,{"stream_name":"stdout","time":9148.477258512,"data":"[c12r    9147s] STEP evalfe_v4b_A end: rc 0, 1761.0s\n"}
+,{"stream_name":"stdout","time":9148.478887732,"data":"[c12r    9147s] STEP evalfe_v4b_O start: /usr/bin/python3 work/analysis/fe_v4/evalfe.py --bag 3 --fams derivation,frag2,analog_struct,model_views,fragnet --only derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead --tag v4b_O --threads 4 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx', 'FE_FEATS': '/tmp/c12r/fv_O', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":9163.475693359,"data":"[evalfe_v4b_O] groups 11086 rows 1204687 new feats 66 (14s)\n"}
+,{"stream_name":"stdout","time":9163.482821256,"data":"[evalfe_v4b_O]   base OOF done (14s)\n"}
+,{"stream_name":"stdout","time":10945.690437896,"data":"[evalfe_v4b_O]   variant OOF done (1796s)\n"}
+,{"stream_name":"stdout","time":10949.982100721,"data":"[evalfe_v4b_O]  fold   regime     n   base    new      d    lo90   hi90\n"}
+,{"stream_name":"stdout","time":10949.982185088,"data":"[evalfe_v4b_O]    np       c1   500 0.8735 0.8933 0.0198  0.0100 0.0297\n"}
+,{"stream_name":"stdout","time":10949.982193044,"data":"[evalfe_v4b_O]    np       c2   500 0.8843 0.8971 0.0129  0.0039 0.0218\n"}
+,{"stream_name":"stdout","time":10949.982198411,"data":"[evalfe_v4b_O]    np  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.98221683,"data":"[evalfe_v4b_O]    np  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982222147,"data":"[evalfe_v4b_O]    np  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982227425,"data":"[evalfe_v4b_O]    np       c3   100 0.5426 0.7181 0.1755  0.1286 0.2249\n"}
+,{"stream_name":"stdout","time":10949.982247253,"data":"[evalfe_v4b_O]    np  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982253122,"data":"[evalfe_v4b_O]    np    C2FAM   500 0.8843 0.8971 0.0129  0.0039 0.0218\n"}
+,{"stream_name":"stdout","time":10949.982258279,"data":"[evalfe_v4b_O]    np    C3FAM   100 0.5426 0.7181 0.1755  0.1286 0.2249\n"}
+,{"stream_name":"stdout","time":10949.982272231,"data":"[evalfe_v4b_O]    np      ALL  1100 0.8483 0.8791 0.0308  0.0232 0.0394\n"}
+,{"stream_name":"stdout","time":10949.982278364,"data":"[evalfe_v4b_O]    np C2FAM_wt   500 0.8843 0.8971 0.0129  0.0039 0.0218\n"}
+,{"stream_name":"stdout","time":10949.982284118,"data":"[evalfe_v4b_O] nplib       c1  2421 0.9409 0.9438 0.0028 -0.0003 0.0061\n"}
+,{"stream_name":"stdout","time":10949.982552509,"data":"[evalfe_v4b_O] nplib       c2  4207 0.9110 0.9145 0.0035  0.0001 0.0071\n"}
+,{"stream_name":"stdout","time":10949.98259545,"data":"[evalfe_v4b_O] nplib  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982602502,"data":"[evalfe_v4b_O] nplib  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982608395,"data":"[evalfe_v4b_O] nplib  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982634248,"data":"[evalfe_v4b_O] nplib       c3   510 0.5800 0.6683 0.0883  0.0688 0.1085\n"}
+,{"stream_name":"stdout","time":10949.982668795,"data":"[evalfe_v4b_O] nplib  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.98267349,"data":"[evalfe_v4b_O] nplib    C2FAM  4207 0.9110 0.9145 0.0035  0.0001 0.0071\n"}
+,{"stream_name":"stdout","time":10949.982678056,"data":"[evalfe_v4b_O] nplib    C3FAM   510 0.5800 0.6683 0.0883  0.0688 0.1085\n"}
+,{"stream_name":"stdout","time":10949.982682766,"data":"[evalfe_v4b_O] nplib      ALL  7138 0.8975 0.9068 0.0093  0.0066 0.0123\n"}
+,{"stream_name":"stdout","time":10949.982687391,"data":"[evalfe_v4b_O] nplib C2FAM_wt  4207 0.9110 0.9145 0.0035  0.0001 0.0071\n"}
+,{"stream_name":"stdout","time":10949.982691549,"data":"[evalfe_v4b_O]   all       c1  3379 0.9272 0.9336 0.0064  0.0034 0.0097\n"}
+,{"stream_name":"stdout","time":10949.982696113,"data":"[evalfe_v4b_O]   all       c2  7036 0.9280 0.9324 0.0043  0.0017 0.0067\n"}
+,{"stream_name":"stdout","time":10949.982700351,"data":"[evalfe_v4b_O]   all  c2L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982704445,"data":"[evalfe_v4b_O]   all  c2L0.70     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982708807,"data":"[evalfe_v4b_O]   all  c2L0.55     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982712919,"data":"[evalfe_v4b_O]   all       c3   671 0.5734 0.6773 0.1039  0.0863 0.1216\n"}
+,{"stream_name":"stdout","time":10949.982717283,"data":"[evalfe_v4b_O]   all  c3L0.85     0    NaN    NaN    NaN     NaN    NaN\n"}
+,{"stream_name":"stdout","time":10949.982721312,"data":"[evalfe_v4b_O]   all    C2FAM  7036 0.9280 0.9324 0.0043  0.0017 0.0067\n"}
+,{"stream_name":"stdout","time":10949.982725796,"data":"[evalfe_v4b_O]   all    C3FAM   671 0.5734 0.6773 0.1039  0.0863 0.1216\n"}
+,{"stream_name":"stdout","time":10949.982730559,"data":"[evalfe_v4b_O]   all      ALL 11086 0.9063 0.9173 0.0110  0.0087 0.0132\n"}
+,{"stream_name":"stdout","time":10949.982734559,"data":"[evalfe_v4b_O]   all C2FAM_wt  7036 0.9280 0.9324 0.0043  0.0017 0.0067\n"}
+,{"stream_name":"stdout","time":10949.982739217,"data":"[evalfe_v4b_O] provenance (c2fam, share of decoys below truth): {\"base\": {\"win_vs_train\": 0.9953, \"win_vs_coconut\": 0.993}, \"new\": {\"win_vs_train\": 0.9951, \"win_vs_coconut\": 0.9934}}\n"}
+,{"stream_name":"stdout","time":10949.98274773,"data":"[evalfe_v4b_O] done 1801s -\u003e /kaggle/working/out/eval/v4b_O.json\n"}
+,{"stream_name":"stdout","time":10951.435661569,"data":"[c12r   10950s] STEP evalfe_v4b_O end: rc 0, 1803.0s\n"}
+,{"stream_name":"stdout","time":10951.899139846,"data":"[c12r   10950s] GATE G3_ref: PASS {\"refs_match_snapshot\": true, \"tol\": 0.003, \"v1_all4_b3\": {\"base\": 0.9063161322709379, \"new\": 0.9163805596535969}, \"v1_all5_b3\": {\"base\": 0.9063161322709379, \"new\": 0.9180470503798002}}\n"}
+,{"stream_name":"stdout","time":10951.899250599,"data":"[c12r   10950s] GATE G3_O_minus_A: PASS {\"d\": -0.000727475648086476, \"min\": -0.003, \"mrr_A\": 0.9180470503798002, \"mrr_O\": 0.9173195747317139, \"n\": 11086}\n"}
+,{"stream_name":"stdout","time":10951.999891811,"data":"[c12r   10950s] C12R k8a casmi-c12r-rank-a-r: status PASS; run_id e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z; 50 output files; 10950s\n"}
+,{"stream_name":"stderr","time":10960.850595927,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":10960.850674222,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":10961.304875263,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":10961.304938044,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":10962.336803747,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":10964.841456835,"data":"[NbConvertApp] Writing 870457 bytes to __results__.html\n"}
+]

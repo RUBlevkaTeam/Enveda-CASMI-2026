@@ -1,0 +1,12 @@
+138 ctx files, families ['derivation', 'fragnet'], procs 2
+  [p1] ctx_s4_c019 82 queries 23s (275 ms/q)
+  [p1] ctx_s5_c002 162 queries 44s (270 ms/q)
+  [p0] ctx_s4_c016 151 queries 68s (449 ms/q)
+  [p0] ctx_s4_c022 173 queries 81s (465 ms/q)
+  [p1] ctx_s5_c008 305 queries 89s (292 ms/q)
+  [p0] ctx_s5_c005 259 queries 102s (395 ms/q)
+  [p1] ctx_s5_c014 445 queries 114s (257 ms/q)
+  [p0] ctx_s5_c011 389 queries 133s (342 ms/q)
+  [p1] ctx_s5_c020 525 queries 141s (268 ms/q)
+  [p0] ctx_s5_c017 552 queries 178s (322 ms/q)
+done 1077

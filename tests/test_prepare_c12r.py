@@ -221,13 +221,15 @@ def test_metadata_flags(built):
     assert _meta(built["k8a"])["id"] == "kratosyan/casmi-c12r-rank-a"
     assert _meta(built["k8a"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-res", "kratosyan/casmi-c12r-snap",
                                                             "kratosyan/casmi-c12r-speccache"] + k6)
+    # k8b / k9 mount the accepted (PASS) k8a of the real pins: casmi-c12r-rank-a-r since 28.10 (v1 FAIL, resumed)
+    k8a_src = "kratosyan/" + B.accepted_source("kratosyan", B.kernel_pins(), "k8a")
     assert _meta(built["k8b"])["id"] == "kratosyan/casmi-c12r-rank-b"
-    assert _meta(built["k8b"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-dview", "kratosyan/casmi-c12r-rank-a",
+    assert _meta(built["k8b"])["kernel_sources"] == sorted(["kratosyan/casmi-c12r-dview", k8a_src,
                                                             "kratosyan/casmi-c12r-snap"] + k6)
     assert _meta(built["k9"])["id"] == "kratosyan/casmi-c12r-v4b" and _meta(built["k9"])["dataset_sources"] == []
     assert _meta(built["k9"])["kernel_sources"] == sorted(
-        f"kratosyan/{x}" for x in ("casmi-c12r-dreams-ckpt", "casmi-c12r-fed", "casmi-c12r-rank-a", "casmi-c12r-rank-b",
-                                   "casmi-c12r-res", "casmi-c12r-snap"))
+        [f"kratosyan/{x}" for x in ("casmi-c12r-dreams-ckpt", "casmi-c12r-fed", "casmi-c12r-rank-b", "casmi-c12r-res",
+                                    "casmi-c12r-snap")] + [k8a_src])
     for k in ("k7", "k8a", "k8b", "k9", "k7_r", "k8a_r"):
         assert not _meta(built[k])["enable_gpu"] and "machine_shape" not in _meta(built[k])
     assert _meta(built["k7_r"])["id"] == "kratosyan/casmi-c12r-dview-r"
@@ -326,12 +328,13 @@ def test_configs(built):
 
 
 def test_draft_without_pins(built, tmp_path, monkeypatch):
-    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (28.10):
-    k8a собирается полностью (k0, k2, k2r, k6 приняты), k7 ждёт k5, k8b — k7 и k8a, k9 — k5, k8a, k8b."""
+    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (28.10,
+    после k8a-r PASS): k8a собирается полностью (k0, k2, k2r, k6 приняты), k7 ждёт k5, k8b — k7, k9 — k5 и k8b."""
     assert not _cfg(built["k8a"])[0]["draft"]
     assert _cfg(built["k7"])[0]["draft_missing"] == ["K5"]
-    assert _cfg(built["k8b"])[0]["draft_missing"] == ["K8A", "K7"]
-    assert _cfg(built["k9"])[0]["draft_missing"] == ["K5", "K8A", "K8B"]
+    assert _cfg(built["k8b"])[0]["draft_missing"] == ["K7"]
+    assert _cfg(built["k9"])[0]["draft_missing"] == ["K5", "K8B"]
+    assert _cfg(built["k8b"])[0]["inputs"]["K8A"]["ref"] == "kratosyan/casmi-c12r-rank-a-r"
     assert "DRAFT build: missing pins K5" in (built["k7"] / "run.py").read_text()
     monkeypatch.setattr(B, "PINS", tmp_path / "none.json")
     c = B.config("k2r")
@@ -433,7 +436,8 @@ def fake_inputs(tmp_path_factory):
                                                   "code/fe_v4/res/frag2/caps.txt")}
     v4b["snap/v4b/MANIFEST.json"] = json.dumps({"families": list(FAMS6[1:]), "engine": "v1 (v3.6 backbone)"}).encode()
     slugs = {"K0": B.SLUGS["k0"], "K1": B.SLUGS["k1"], "K2": B.SLUGS["k2"], "K2R": B.SLUGS["k2r"], "K5": B.SLUGS["k5"],
-             "K7": B.SLUGS["k7"], "K8A": B.SLUGS["k8a"], "K8B": B.SLUGS["k8b"], "K6S01": "casmi-c12r-sim-s01",
+             "K7": B.SLUGS["k7"], "K8A": B.accepted_source("kratosyan", B.kernel_pins(), "k8a"),    # PASS pin: rank-a-r
+             "K8B": B.SLUGS["k8b"], "K6S01": "casmi-c12r-sim-s01",
              "K6S23": "casmi-c12r-sim-s23", "K6S45": "casmi-c12r-sim-s45"}
     one = {f"ctx_s{s}_c{k:03d}.npz": _feats_npz(s, k) for s in range(6) for k in range(2)}
     feats = {f"feats_A/{f}.c12rpack": _pack(one) for f in FAMS6}               # k8a: one pack per family (featlib)
