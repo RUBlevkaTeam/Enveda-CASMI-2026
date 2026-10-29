@@ -1,0 +1,26 @@
+PASS guard_armed | V4B-OWN GUARD armed: ('fe_D.pt', 'ranker_v4b.pkl')
+PASS ahmed_sha_93 | AHMED-SHA OK: 93 files, 10691383797 bytes, 81.4 s (pins fc6fd76abdc7)
+PASS guard_before_ahmed_sha | 9 < 10
+PASS e1_det | E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; file sha d914bf9d5eb5)
+PASS bundle | V4B-OWN: bundle /kaggle/input/notebooks/kratosyan/casmi-c12r-v4b/out/v4b_own (MANIFEST d393162faa93, run_id db00d425-b215-4667-b592-fd667be30879_20261029T135136Z); fe_models ['fe_A.pt', 'fe_B.pt', 'fe_Dp.pt'] | ranker ranker_R1.pkl | res ['analog_struct', 'derivation', 'frag2', 'fragnet']
+PASS engine1 | V4B-OWN: Engine 1 on ['fe_A.pt', 'fe_B.pt', 'fe_Dp.pt'] + ranker_R1.pkl | guard violations 0
+PASS no_guard_violation_lines | None
+PASS no_errors | []
+log end t = 1220 s
+smoke ids: 12
+f12 (top-1 changed on smoke): 0 []
+smoke lists changed: 12 ['m_005e53', 'm_006153', 'm_00b5aa', 'm_01e922', 'm_0259d4', 'm_02d188', 'm_0318b5', 'm_043e86', 'm_050bf1', 'm_05b52e', 'm_068354', 'm_06e13d']
+  m_005e53: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_006153: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_00b5aa: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_01e922: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_0259d4: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_02d188: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_0318b5: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_043e86: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_050bf1: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_05b52e: c19 top1..3 -> c21 ranks [1, 2, 4]; len 25->25
+  m_068354: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+  m_06e13d: c19 top1..3 -> c21 ranks [1, 2, 3]; len 25->25
+non-smoke rows changed: 0
+G5: PASS

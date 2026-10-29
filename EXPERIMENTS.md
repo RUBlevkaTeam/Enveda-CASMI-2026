@@ -1926,3 +1926,19 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
 - **F9 принят (29.10 ~21:15 UTC):** «ок, допуск принимаю, пушь c21» — допуск GV 2 ulp fp16 при max(|z|, 1) действует,
   k7 v2 → k8b → k9 и пины c21 в силе. Слоты (§5.2): кернелов аккаунта RUNNING / QUEUED — 0 (последние — k9 / k8b / k7, все
   COMPLETE). **Push c21 v1 — 21:16 UTC** (ноутбук b081dd02…, GPU T4); вывод ждёт `kg_wait` → G5 и сравнение с c19 v2.
+- **Коммит c21 v1 (29.10 21:16 → ≈ 21:40 UTC, 1 165 с против 1 755 у c19 v2; записи `docs/c12r-records/c21/`): G5 PASS.**
+  - Маркеры: `V4B-OWN GUARD armed: ('fe_D.pt', 'ranker_v4b.pkl')` (строка 9) до `AHMED-SHA OK: 93 files, 10 691 383 797 bytes`
+    (строка 10, пины fc6fd76abdc7); E1-DET d914bf9d5eb5; `V4B-OWN: bundle … (MANIFEST d393162faa93, run_id db00d425…)`,
+    fe_models [fe_A, fe_B, fe_Dp], ranker_R1, res [analog_struct, derivation, frag2, fragnet]; `V4B-OWN: Engine 1 on
+    ['fe_A.pt', 'fe_B.pt', 'fe_Dp.pt'] + ranker_R1.pkl | guard violations 0`; ошибок и строк нарушения нет.
+  - Против c19 v2 (`compare_aa.py`): DIFF ровно по списку карточки — `e004_candidate_inputs`, `gl_work/{gl_in,gl_out}`,
+    `ice_work/{ice_in,ice_out}`, `n1_work/{n1_in,n1_out}`, `experiment_audit_factorial` (sha контроля и сабмита;
+    `gl/ice_finite_count` ±1 в 5 строках), `experiment_audit`, `experiment_verification`, `candidate_audit`. Сверх списка —
+    только производные: `e004_verification.json` (хеши файлов, время), `*.meta.json` и `run_manifest.json` (тайминги, pid,
+    n_cands 748 → 747 / N1 n_pred 1 817 → 1 818: сменился союз E1 топ-60 ∪ E2 топ-40). SAME: `eng_lists`, `ours_lists*`,
+    `probe_applied.txt`; SAME-CONTENT: `pc_lists`. Ветки те же: GL-COVERED 11 вызовов, `CLAW STAGE SCORED ice=11 gl=11`,
+    `metric_identity_fusion` changed 5 / top-1 0.
+  - **f₁₂ = 0**: топ-1 финала (`submission.csv`, sha e81af6cb…) тот же у всех 12 смоук-молекул; списки сменились у 12 / 12
+    (у m_05b52e 3-й c19 ушёл на 4-е); остальные 388 строк — без изменений. PREFUSION: топ-1 сменился 0 / 12, топ-3 — 3 / 12.
+    При f̂ 0.04–0.07 исход 0 / 12 ожидаем (P ≈ 0.4–0.6), карточку не меняет.
+- **Сабмит c21 (29.10 21:42 UTC, `-v 1`, «c21 = c19 + --v4b-own: …»):** ждёт скор (`kg_wait`); решение — по полосам выше.
