@@ -15,6 +15,33 @@
    "status": "PASS",
    "version": 1
   },
+  "kratosyan/casmi-c12r-fed": {
+   "files": {
+    "out/NOTICE": "0927123781b33b082b11f7c990e3ab9fcb2758a7e6553d8ef0e9369ca64eb296",
+    "out/ckpt/pilot_d1.pt": "e06a4fbbd51e12fabae4b27f98989e0a443051e814e41e761453e7cef238615c",
+    "out/ckpt/pilot_d1_last.pt": "522e67d96f049ed1da6af316fabe3fdbbd3f0a020dc45973d61626f90931e605",
+    "out/evals/pilot_d1.parquet": "28a124f56392b30fd2ca3803848c154749585583507460164fbac556fb3a3b1a",
+    "out/fe_Dp.pt": "15437b68a568b839186d8618e522ae3c04165b621b89f942eb113b9ba7970932",
+    "out/g1.json": "4c570acafb30452498698c782b5fd27cecefe36af9e25e3d0ef5e0fee7a28ddc",
+    "out/gates.json": "29febac988941c85893880a54046deeaec6516dbda3e05fd8b8e028fe26a5e51",
+    "out/k5_report.json": "2721ce6b46b62b26b6d8d38eb18fa01711e049d0f06e322a36000f55c2d676c8",
+    "out/logs/extract.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/extract.log": "8b0a459fbfd9ce70c4f240d730042c574a9cf37fa8f8d916281e1c30a0ac6336",
+    "out/logs/g1.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/g1.log": "013780c6e468ca9c461bdd88d5c7d44fe191ceabe2427c55f5dca78e620051a0",
+    "out/logs/meta_cmp.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/meta_cmp.log": "0233a61229df010489a36d7a44ab4ebac263a3edb8b0700e5aa18bd1ea601e40",
+    "out/logs/train.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/train.log": "979a2bb4e0c1028d0f4953e156059468e22162b80f61860447d094a8fce3c83b",
+    "out/logs_train/pilot_d1_summary.json": "f6a21d857919402f6439d9bfc935c0cdbde6f0c9c0857e56eb51ec6070817d12",
+    "out/meta_cmp.json": "3e2792d0c96dcd58ff2fbcf0f018c228c7f693ab1465d4850a650ad251ff0cdc",
+    "out/runs.jsonl": "b72a02fd4f1b03b5cbd4253b9eff9aa991ba988464e04cac065fed2e2d965b70",
+    "out/watchdog.json": "303a666e37e338a708818c1f8521ca41d60e616e06f73c3c9af99f325c72847c"
+   },
+   "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+   "status": "PASS",
+   "version": 1
+  },
   "kratosyan/casmi-c12r-probe-sim-cpu": {
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",

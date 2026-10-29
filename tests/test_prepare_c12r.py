@@ -328,14 +328,15 @@ def test_configs(built):
 
 
 def test_draft_without_pins(built, tmp_path, monkeypatch):
-    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (28.10,
-    после k8a-r PASS): k8a собирается полностью (k0, k2, k2r, k6 приняты), k7 ждёт k5, k8b — k7, k9 — k5 и k8b."""
+    """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (29.10,
+    после k5 PASS): k8a и k7 собираются полностью (k0, k2, k2r, k5, k6 приняты), k8b ждёт k7, k9 — k8b."""
     assert not _cfg(built["k8a"])[0]["draft"]
-    assert _cfg(built["k7"])[0]["draft_missing"] == ["K5"]
+    assert not _cfg(built["k7"])[0]["draft"]
+    assert _cfg(built["k7"])[0]["inputs"]["K5"]["ref"] == "kratosyan/casmi-c12r-fed"
     assert _cfg(built["k8b"])[0]["draft_missing"] == ["K7"]
-    assert _cfg(built["k9"])[0]["draft_missing"] == ["K5", "K8B"]
+    assert _cfg(built["k9"])[0]["draft_missing"] == ["K8B"]
     assert _cfg(built["k8b"])[0]["inputs"]["K8A"]["ref"] == "kratosyan/casmi-c12r-rank-a-r"
-    assert "DRAFT build: missing pins K5" in (built["k7"] / "run.py").read_text()
+    assert "DRAFT build: missing pins K7" in (built["k8b"] / "run.py").read_text()
     monkeypatch.setattr(B, "PINS", tmp_path / "none.json")
     c = B.config("k2r")
     assert c["draft"] and c["inputs"]["K0"]["pin"] is None
@@ -749,8 +750,8 @@ def test_kg_wait_small_pattern():
             "out/shard_report.json", "out/zenodo_record.json", "out/k1_report.json", "out/PROVENANCE.txt",
             "out/logs/train.log", "out/logs/s01_train_structs.err.log", "out/logs_train/pilot_d1_summary.json",
             # k7–k9 (28.10)
-            "out/gv.json", "out/gv_p0.json", "out/dview_Dp_p1.json", "out/dview_report.json", "out/g2.json",
-            "out/gr_d.json", "out/g3.json", "out/g3_od.json", "out/g4.json", "out/g4b.json", "out/k8a_report.json",
+            "out/gv.json", "out/gv_p0.json", "out/gv_pass_p0.json", "out/dview_Dp_p1.json", "out/dview_report.json",
+            "out/g2.json", "out/gr_d.json", "out/g3.json", "out/g3_od.json", "out/g4.json", "out/g4b.json", "out/k8a_report.json",
             "out/k8b_report.json", "out/k9_report.json", "out/feats_O_links.json", "out/ranker_R0.json",
             "out/ranker_R1.json", "out/eval/v1_all5_b3.json", "out/eval/v4b_OD.json", "out/v4b_own/MANIFEST.json",
             "out/logs/feats_A.log", "out/logs/evalfe_v4b_O.err.log"]
@@ -1267,6 +1268,57 @@ def _v4b_own_block_on_bundle(tmp_path, monkeypatch, k9_out: pathlib.Path, run_id
         run_block()
 
 
+def test_dview_gv_compare_tolerance():
+    """GV (поправка 29.10 после k7 v1): допуск 2 ulp fp16 при max(|z|, 1); старое правило (2 ulp при |z|) считается как
+    n_over_2ulp. Шум fp32 у нуля (k7 v1: |dz| до 6.1e-5) проходит; сдвиг логитов от чужого чекпойнта — нет."""
+    import numpy as np
+    import dview
+
+    fresh = dview.gv_stat
+    old = np.array([[1e-4, 0.0, 200.0, -3.0], [0.5, -0.002, 7.0, 221.0]], np.float32)
+    st = fresh()
+    dview.gv_compare(old.copy(), old, st)
+    assert st["n_dz_nonzero"] == 0 and st["n_over_tol"] == 0 and st["n_over_2ulp"] == 0 and st["max_abs_dz"] == 0.0
+    noise = np.array([[6e-5, 1e-5, 6e-5, 1e-3], [3e-5, 2e-5, 0.0, 6.1e-5]], np.float32)
+    st = fresh()
+    dview.gv_compare(old + noise, old, st)
+    assert st["n_over_tol"] == 0 and st["n_dz_nonzero"] == 7
+    assert st["n_over_2ulp"] == 3                                  # 1e-4, 0.0, -0.002 (old rule); 0.5 stays within
+    assert st["max_abs_z_over_2ulp"] == np.float32(0.002) and 0 < st["max_ratio_tol"] < 1
+    assert len(st["worst"]) == dview.GV_WORST and st["worst"][0][1] == max(w[1] for w in st["worst"])
+    assert st["max_abs_z"] == np.float32(221.0)
+    st2 = dict(st)                                                 # a second array accumulates
+    dview.gv_compare(old + noise, old, st2)
+    assert st2["n_over_2ulp"] == 6 and st2["n_dz_nonzero"] == 14 and len(st2["worst"]) == dview.GV_WORST
+    wrong = old + np.float32(0.01) * np.sign(old + np.float32(1e-9)) + np.float32(0.05) * (np.abs(old) < 8)
+    st = fresh()
+    dview.gv_compare(wrong, old, st)
+    assert st["n_over_tol"] >= 5 and st["max_ratio_tol"] > 1      # |z| < 8: 2 ulp <= 0.0156 < 0.05
+    assert 2 * float(np.spacing(np.float16(1.0))) == 2 ** -9 and dview.GV_FLOOR == 1.0
+    # non-finite: the same NaN / inf on both sides is reproduced (reported); a mismatch is over both tolerances
+    z = np.array([0.5, 3.0, -2.0, 10.0], np.float32)
+    for bad, n_tol in ((np.array([0.5, np.nan, -2.0, 10.0], np.float32), 1),
+                       (np.full(4, np.nan, np.float32), 4), (np.array([0.5, 3.0, np.inf, 10.0], np.float32), 1)):
+        st = fresh()
+        dview.gv_compare(bad, z, st)
+        assert st["n_over_tol"] == n_tol and st["n_over_2ulp"] == n_tol and st["n_dz_nonzero"] == n_tol, bad
+        assert st["n_nonfinite"] == n_tol and st["max_abs_dz"] == float("inf") and st["max_abs_z"] == 10.0
+    both = np.array([np.nan, 1.0, np.inf, -np.inf], np.float32)
+    st = fresh()
+    dview.gv_compare(both.copy(), both, st)
+    assert st["n_over_tol"] == 0 and st["n_dz_nonzero"] == 0 and st["n_nonfinite"] == 3 and st["max_abs_dz"] == 0.0
+    st = fresh()                                                   # |z| above the fp16 range: clipped, not inf spacing
+    dview.gv_compare(np.array([7.05e4, 1.0e5], np.float32), np.array([7.0e4, 1.0e5], np.float32), st)
+    assert st["n_over_tol"] == 1 and st["max_abs_z"] == 1.0e5
+    # per-file counters fold into the part's stat
+    tot, f1, f2 = dview.gv_stat(), dview.gv_stat(), dview.gv_stat()
+    dview.gv_compare(old + noise, old, f1)
+    dview.gv_compare(old.copy(), old, f2)
+    dview.gv_fold(tot, f1); dview.gv_fold(tot, f2)
+    assert tot["n_elements"] == 16 and tot["n_dz_nonzero"] == 7 and tot["n_over_2ulp"] == 3 and tot["worst"][0][1] > 0
+    assert set(dview.gv_stat()) == set(dview.GV_SUM) | set(dview.GV_MAX) | {"worst"}
+
+
 def test_dview_cli_compat():
     """dview.py: k3 (GV-пробник на GPU) вызывает его прежней командой (умолчания --device cuda, --part 0/1);
     k7 — с --device по k6 и двумя частями; запись ctx в режиме check (GV2) и обязательный --out_ctx у recompute."""
@@ -1613,8 +1665,16 @@ for i, f in enumerate(files):
     d = os.path.join(a.out_ctx, os.path.basename(f)); data = open(f, 'rb').read()
     open(d, 'wb').write((b'drift' if drift else b'') + data); t = time.time() - 120; os.utime(d, (t, t))
 dz = drift and os.environ.get('STUB_DRIFT') == '1'
-json.dump(dict(files=len(files), skipped=len(skipped), queries=2 * len(files), max_abs_dz=1e-7 if dz else 0.0,
-               max_abs_z=1.0, n_over_2ulp=0, n_dz_nonzero=5 if dz else 0, max_abs_del=0.0, n_items_s=4, n_items_m=2,
+# as k7 v1: the files of the shards from another k6 host (4, 5) are not bit-identical, the others are
+pf = [dict(file=os.path.basename(f), queries=2, n_elements=1000, n_over_2ulp=0, n_over_tol=0, n_nonfinite=0,
+           n_dz_nonzero=150 if dz and re.search(r'ctx_s[45]_', os.path.basename(f)) else 0, max_abs_z=1.0,
+           max_abs_dz=6.1e-05 if dz and re.search(r'ctx_s[45]_', os.path.basename(f)) else 0.0) for f in files]
+vs_d = 777 if a.mode == 'recompute' else 0                      # D' vs the stored D: far over the GV tolerance
+json.dump(dict(files=len(files), skipped=len(skipped), queries=2 * len(files), max_abs_dz=6.1e-05 if dz else 0.0,
+               max_abs_z=1.0, n_over_2ulp=264 if dz else 0, n_over_tol=vs_d, n_dz_nonzero=sum(r['n_dz_nonzero'] for r in pf),
+               n_elements=1000 * len(files), n_nonfinite=0, per_file=pf, max_abs_del=0.0,
+               n_items_s=4, n_items_m=2, max_ratio_tol=0.03 if dz else 0.0, tol_rule='2 ulp fp16 at max(|z|, 1.0)',
+               worst=[[0.001, 6.1e-05]] if dz else [], max_abs_z_over_2ulp=0.02 if dz else 0.0,
                recipe=[dict(path=a.model)], device=a.device, threads=2, secs=1.0, mode=a.mode,
                file_names=[os.path.basename(f) for f in files], ok=True), open(a.out, 'w'))
 """
@@ -1675,6 +1735,8 @@ def test_k7_orchestration_on_stubs(tmp_path, monkeypatch):
     assert run.gates["GV2"]["queries"] == 24 and run.gates["GV2_D"]["mode"].startswith("strict")
     assert run.gates["GV2_D"]["max_abs"] == 0.0 and run.gates["GV2_D"]["rows_rank_changed"] == 0
     assert run.gates["dview_Dp"]["files"] == 12 and run.gates["dview_Dp"]["computed"] == 12
+    assert run.gates["dview_Dp"]["vs_D"]["n_over_tol"] == 2 * 777 and run.gates["GV"]["n_elements"] == 12000
+    assert run.gates["GV"]["files_not_identical"] == [] and len(run.gates["GV"]["worst"]) == 0
     assert len(os.listdir(out / "feats_Dp" / "model_views")) == 12
     gv = json.loads((out / "gv.json").read_text())
     assert gv["GV"]["parts"] == 2 and sorted(gv["GV"]["file_names"]) == gv["GV"]["file_names"]
@@ -1684,7 +1746,9 @@ def test_k7_orchestration_on_stubs(tmp_path, monkeypatch):
     assert p0["device"] == "cpu" and p0["recipe"][0]["path"].endswith("out/fe_Dp.pt")
     assert not (tmp_path / "w" / "k7").exists() and not (out / "ctx_Dp").exists()     # tmp and D' contexts removed
     # GV провален -> D' не считается
-    (tmp_path / "lib" / "dview.py").write_text(STUB_DVIEW.replace("n_over_2ulp=0", "n_over_2ulp=3"))
+    bad = STUB_DVIEW.replace("vs_d = 777 if a.mode == 'recompute' else 0", "vs_d = 777 if a.mode == 'recompute' else 3")
+    assert bad != STUB_DVIEW
+    (tmp_path / "lib" / "dview.py").write_text(bad)
     _reset_k7(R, out)
     run = D.Run(cfg)
     assert k7_dview.main(cfg, run) == "FAIL"
@@ -1693,7 +1757,8 @@ def test_k7_orchestration_on_stubs(tmp_path, monkeypatch):
 
 
 def test_k7_gv2_d_report_when_logits_drift(tmp_path, monkeypatch):
-    """Логиты D на другом типе CPU отличаются в последних битах (GV: в пределах 2 ulp fp16, n_dz_nonzero > 0), ранговый
+    """Логиты D на другом типе CPU отличаются в последних битах (GV: в допуске 2 ulp fp16 при max(|z|, 1), n_dz_nonzero > 0;
+    по старому правилу — 2 ulp при |z| — у нуля 528 элементов, как k7 v1 29.10: это отчёт), ранговый
     признак model_views на почти-ничьей переставился: GV2 (passthrough) проходит, GV2_D — отчёт (не ворота), k7 PASS.
     Тот же сдвиг признаков при побитном GV (n_dz_nonzero = 0) — GV2_D строгий и падает (FAIL, D' не считается)."""
     import k7_dview
@@ -1704,7 +1769,13 @@ def test_k7_gv2_d_report_when_logits_drift(tmp_path, monkeypatch):
     g = run.gates["GV2_D"]
     assert g["mode"].startswith("report") and g["max_abs_rank"] == 0.25 and g["max_abs_other"] == 0.0
     assert g["rows_rank_changed"] == 12 and g["features_changed"] == ["fzD_rank"] and g["max_abs"] == 0.25
-    assert run.gates["GV2"]["max_abs"] == 0.0 and run.gates["GV"]["n_dz_nonzero"] == 10
+    assert run.gates["GV2"]["max_abs"] == 0.0 and run.gates["GV"]["n_dz_nonzero"] == 600
+    gv = run.gates["GV"]
+    assert gv["ok"] and gv["n_over_tol"] == 0 and gv["n_over_2ulp"] == 528 and gv["max_abs_z_over_2ulp"] == 0.02
+    assert gv["max_abs_dz"] == 6.1e-05 and gv["n_elements"] == 12000 and gv["n_nonfinite"] == 0
+    assert gv["files_not_identical"] == [f"ctx_s{s}_c00{c}.pkl" for s in (4, 5) for c in (0, 1)]
+    assert g["mode"] == "report (GV within tolerance, not bit-identical)"
+    assert gv["tol_rule"] == "2 ulp fp16 at max(|z|, 1.0)" and gv["worst"] == [[0.001, 6.1e-05], [0.001, 6.1e-05]]
     monkeypatch.setenv("STUB_DRIFT", "silent")
     _reset_k7(R, out)
     run = D.Run(cfg)

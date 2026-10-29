@@ -1,0 +1,13 @@
+{
+ "kernel": "k7",
+ "slug": "casmi-c12r-dview",
+ "ref": "kratosyan/casmi-c12r-dview",
+ "version": 1,
+ "run_id": "7b95aa30-aba9-48dc-8d51-e5b039b59021_20261029T091744Z",
+ "status": "FAIL",
+ "pushed_utc": "2026-10-29 09:16:20",
+ "finished_utc": "2026-10-29 09:37:41",
+ "device": "CPU (4 vCPU, Intel Xeon @ 2.20GHz, avx avx2 fma); the k6 shards did not record their CPU model",
+ "session_h_approx": 0.35,
+ "note": "GV FAIL under the pre-29.10 rule (2 ulp fp16 at |z|): 12 files, 1793 queries; the 8 files of shards 0-3 (k6 sim-s01, sim-s23) bit-identical (running max|dz| 0 in logs/gv_p*.log); all drift in the 4 files of shards 4-5 (k6 sim-s45, another CPU type): max|dz| 6.1e-5 at max|z| 221, n_dz_nonzero 20114850, n_over_2ulp 528 (205+162+89+72), all at |z| < 2^-5 (0.031); max|del| 2.6e-6. Total compared elements not recorded in v1 (~75 M). GV2 PASS (max|dF| 0). GV2_D report: 191525 rows, no rank feature changed, other max|dF| 7.6e-6 (fzABD_gap, fzD_gap, fzD_z). Assembly 138/138, G2 sum 15701 / 11086 / 1204687. D' not computed (stop by §3.8). gv_pass_p0.json listed in the manifest was not downloaded (kg_wait pattern, fixed 29.10); its content is in gv.json GV2.passthrough. Diagnosis and the proposed amendment (2 ulp fp16 at max(|z|, 1), user decision F9): docs/c12r-runbook.md §9.5."
+}

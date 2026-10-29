@@ -43,7 +43,7 @@ RATE = re.compile(r"Too Many Requests|\b429 Client Error|HTTP Error 429|status[_
 # k0 snapshot (out/snap/**: ahmed's 363 files, including his own *_summary.json / *.log / *.txt) and data text files under
 # res/** (fragnet stageB.txt, frag2 caps.txt).
 SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|MANIFEST|gates|[^/]*_summary|[^/]*_report|[^/]*_sha|zenodo_record|"
-         r"record|g1|g1_control|meta_cmp|gv_probe|sim_plan|watchdog|probe_sim|probe_sim_cpu|interference|gv|gv_p\d|"
+         r"record|g1|g1_control|meta_cmp|gv_probe|sim_plan|watchdog|probe_sim|probe_sim_cpu|interference|gv|gv_p\d|gv_pass_p\d|"
          r"g2|gr_d|g3|g3_od|g4|g4b|feats_O_links|ranker_R\d|dview_Dp_p\d)\.json$"
          r"|^(?:out/)?eval/[^/]+\.json$"
          r"|^(?!(?:out/)?(?:snap|res|v4b_own/res)/)(?:.*/)?[^/]+\.(?:log|txt)$")

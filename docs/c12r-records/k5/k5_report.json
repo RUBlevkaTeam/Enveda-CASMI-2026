@@ -1,0 +1,175 @@
+{
+ "checks": {
+  "evaluator_line": true,
+  "extract_rc": 0,
+  "final_eval": true,
+  "g1_rc": 0,
+  "g1_skipped": {},
+  "load_missing": [],
+  "load_unexpected": [],
+  "meta_cmp_ok": true,
+  "meta_cmp_rc": 0,
+  "neg_ok": true,
+  "neg_stats": [
+   96187861,
+   0,
+   65124395
+  ],
+  "nonfinite": 10,
+  "nonfinite_ok": true,
+  "steps_done": 20000,
+  "stop_reason": "steps"
+ },
+ "g1": {
+  "A": {
+   "np_merged": 0.614487,
+   "np_molecule": 0.648096,
+   "np_single": 0.578578,
+   "nplib_merged": 0.715104,
+   "nplib_molecule": 0.738211,
+   "nplib_single": 0.690677,
+   "npo_merged": 0.539851,
+   "npo_molecule": 0.585877,
+   "npo_single": 0.525286
+  },
+  "A+B": {
+   "np_merged": 0.629867,
+   "np_molecule": 0.671575,
+   "np_single": 0.584234,
+   "nplib_merged": 0.720193,
+   "nplib_molecule": 0.742659,
+   "nplib_single": 0.697658,
+   "npo_merged": 0.531181,
+   "npo_molecule": 0.590049,
+   "npo_single": 0.527642
+  },
+  "A+B+D": {
+   "np_merged": 0.643939,
+   "np_molecule": 0.672353,
+   "np_single": 0.60421,
+   "nplib_merged": 0.72844,
+   "nplib_molecule": 0.75075,
+   "nplib_single": 0.706043,
+   "npo_merged": 0.560796,
+   "npo_molecule": 0.601173,
+   "npo_single": 0.550142
+  },
+  "A+B+Dp": {
+   "np_merged": 0.649753,
+   "np_molecule": 0.675635,
+   "np_single": 0.606466,
+   "nplib_merged": 0.727858,
+   "nplib_molecule": 0.750289,
+   "nplib_single": 0.704431,
+   "npo_merged": 0.55703,
+   "npo_molecule": 0.604978,
+   "npo_single": 0.55115
+  },
+  "B": {
+   "np_merged": 0.624623,
+   "np_molecule": 0.659642,
+   "np_single": 0.574912,
+   "nplib_merged": 0.710902,
+   "nplib_molecule": 0.736071,
+   "nplib_single": 0.691773,
+   "npo_merged": 0.534738,
+   "npo_molecule": 0.586539,
+   "npo_single": 0.516079
+  },
+  "D": {
+   "np_merged": 0.63691,
+   "np_molecule": 0.655842,
+   "np_single": 0.597034,
+   "nplib_merged": 0.711154,
+   "nplib_molecule": 0.734633,
+   "nplib_single": 0.679882,
+   "npo_merged": 0.565011,
+   "npo_molecule": 0.609174,
+   "npo_single": 0.549528
+  },
+  "Dp": {
+   "np_merged": 0.648304,
+   "np_molecule": 0.656986,
+   "np_single": 0.606756,
+   "nplib_merged": 0.710636,
+   "nplib_molecule": 0.735074,
+   "nplib_single": 0.678286,
+   "npo_merged": 0.557607,
+   "npo_molecule": 0.609536,
+   "npo_single": 0.549607
+  }
+ },
+ "speed": 225.0,
+ "val": [
+  {
+   "np": 0.4542,
+   "np_merged": 0.4783,
+   "nplib": 0.5201,
+   "step": 2000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.5446,
+   "np_merged": 0.6154,
+   "nplib": 0.5752,
+   "step": 4000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.572,
+   "np_merged": 0.6248,
+   "nplib": 0.5908,
+   "step": 6000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.5945,
+   "np_merged": 0.65,
+   "nplib": 0.5998,
+   "step": 8000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.5954,
+   "np_merged": 0.6535,
+   "nplib": 0.6082,
+   "step": 10000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.6044,
+   "np_merged": 0.6575,
+   "nplib": 0.6125,
+   "step": 12000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.5954,
+   "np_merged": 0.6604,
+   "nplib": 0.6144,
+   "step": 14000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.604,
+   "np_merged": 0.6751,
+   "nplib": 0.6178,
+   "step": 16000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.6125,
+   "np_merged": 0.6756,
+   "nplib": 0.6191,
+   "step": 18000,
+   "tag": "np-dev"
+  },
+  {
+   "np": 0.6134,
+   "np_merged": 0.6717,
+   "nplib": 0.624,
+   "step": 20000,
+   "tag": "np-dev"
+  }
+ ]
+}

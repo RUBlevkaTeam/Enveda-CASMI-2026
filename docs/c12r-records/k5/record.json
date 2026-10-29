@@ -1,0 +1,14 @@
+{
+ "kernel": "k5",
+ "slug": "casmi-c12r-fed",
+ "ref": "kratosyan/casmi-c12r-fed",
+ "version": 1,
+ "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-29 05:55:20",
+ "finished_utc": "2026-10-29 09:12:28",
+ "device": "GPU 2x Tesla T4 (4 vCPU, Intel Xeon @ 2.00GHz); torch 2.10.0+cu128",
+ "session_h_approx": 3.29,
+ "build": "build k5 --stop-h 7.5 (watchdog stop 7.5 h, hard timeout 7.7 h); run.py dd163ebd",
+ "note": "fe_D' (DreamsFP, ahmed's MIT trainer on permitted data): 20000 steps, stop_reason steps, 225 spec/s, maxmem 4.50/5.36 GB; watchdog projected end 3.83-3.84 h (never stopped). GradScaler skips 10 (0.05% of steps; 213, 449, 775 in the first 1000 steps, none adjacent: GP1(b) amended rule holds). G1: (a) first val >= 10k np 0.5954 / np_merged 0.6535 / nplib 0.6082; (b) np_merged D' 0.64830 vs D 0.63691; (c) nplib_single D' 0.67829 vs D 0.67988; (d) A+B+D' np_merged 0.64975 vs A+B+D 0.64394. neg_stats [96187861, 0, 65124395]; meta_cmp ok; load_missing / unexpected empty. Wall 11828 s."
+}

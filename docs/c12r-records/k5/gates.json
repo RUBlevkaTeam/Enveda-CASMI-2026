@@ -1,0 +1,64 @@
+{
+ "finished_utc": "2026-10-29 09:12:28",
+ "gates": {
+  "G1": {
+   "ok": true
+  },
+  "G1_a_kill_rule": {
+   "first_val_ge_10k": {
+    "np": 0.5954,
+    "np_merged": 0.6535,
+    "nplib": 0.6082,
+    "step": 10000,
+    "tag": "np-dev"
+   },
+   "ok": true,
+   "stop_reason": "steps"
+  },
+  "G1_b_np_merged": {
+   "D": 0.63691,
+   "got": 0.648304,
+   "ok": true
+  },
+  "G1_c_nplib_single": {
+   "D": 0.679882,
+   "got": 0.678286,
+   "ok": true
+  },
+  "G1_d_ABDp": {
+   "ABD": 0.643939,
+   "got": 0.649753,
+   "ok": true
+  },
+  "checks": {
+   "evaluator_line": true,
+   "extract_rc": 0,
+   "final_eval": true,
+   "g1_rc": 0,
+   "g1_skipped": {},
+   "load_missing": [],
+   "load_unexpected": [],
+   "meta_cmp_ok": true,
+   "meta_cmp_rc": 0,
+   "neg_ok": true,
+   "neg_stats": [
+    96187861,
+    0,
+    65124395
+   ],
+   "nonfinite": 10,
+   "nonfinite_ok": true,
+   "ok": true,
+   "steps_done": 20000,
+   "stop_reason": "steps"
+  },
+  "ssl_ckpt_pin": {
+   "ok": true,
+   "pin": "4b73da583a4b4e4abef4bb3ab496dc12f716ed484ea0e4066ad45d6952856fef"
+  }
+ },
+ "kernel": "k5",
+ "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+ "slug": "casmi-c12r-fed",
+ "status": "PASS"
+}

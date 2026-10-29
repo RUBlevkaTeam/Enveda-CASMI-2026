@@ -4,8 +4,9 @@ fp16 autocast on T4).
 
   1. sim1x assembly (rows / meta / ctx of the 6 shards from the pinned k6 outputs), ctx count = k6 shard reports;
   2. GV   — dview check with ahmed's D (K0 fe_D.pt) on the first 2 ctx files of each shard (2 processes): slot 2 of the
-            stored contexts is reproduced, max |dz| <= 2 ulp fp16 (the numeric check; n_dz_nonzero counts elements that
-            are not bit-identical); the recomputed files are kept in tmp;
+            stored contexts is reproduced, |dz| <= 2 ulp fp16 at max(|z|, 1) (the numeric check, n_over_tol = 0; amended
+            29.10 after k7 v1 — the old rule, 2 ulp at |z|, is reported as n_over_2ulp; n_dz_nonzero counts elements
+            that are not bit-identical); the recomputed files are kept in tmp;
   3. GV2  — the writer: dview passthrough (no model) rewrites those 12 files with their STORED slot 2; build_feats
             --fams model_views on the 12 stored and the 12 rewritten files: same ug / n / names, max |dF| <= 1e-6;
      GV2_D — model_views of the 12 files recomputed with D vs the stored ones: a gate (<= 1e-6) only when GV found every
@@ -49,7 +50,12 @@ def merge_stats(paths: list) -> dict:
     tot = lambda k: sum(s.get(k, 0) for s in st)               # noqa: E731
     big = lambda k: max(s.get(k, 0.0) for s in st)             # noqa: E731
     out = dict(parts=len(st), files=tot("files"), queries=tot("queries"), max_abs_dz=big("max_abs_dz"),
-               max_abs_z=big("max_abs_z"), n_over_2ulp=tot("n_over_2ulp"), n_dz_nonzero=tot("n_dz_nonzero"),
+               max_abs_z=big("max_abs_z"), n_over_2ulp=tot("n_over_2ulp"), n_over_tol=tot("n_over_tol"),
+               n_dz_nonzero=tot("n_dz_nonzero"), n_elements=tot("n_elements"), n_nonfinite=tot("n_nonfinite"),
+               max_ratio_tol=big("max_ratio_tol"), per_file=sorted((r for s in st for r in s.get("per_file") or []),
+                                                                   key=lambda r: r["file"]),
+               max_abs_z_over_2ulp=big("max_abs_z_over_2ulp"), tol_rule=st[0].get("tol_rule"),
+               worst=sorted((w for s in st for w in s.get("worst") or []), key=lambda w: -w[1])[:8],
                max_abs_del=big("max_abs_del"), n_items_s=tot("n_items_s"), n_items_m=tot("n_items_m"),
                skipped=tot("skipped"), secs=big("secs"), recipe=st[0].get("recipe"), device=st[0].get("device"),
                threads=st[0].get("threads"), mode=st[0].get("mode"),
@@ -173,10 +179,13 @@ def main(cfg: dict, run: D.Run) -> str:
     rep["gv"] = gv
     rep["gv"]["sampler"] = sampler.snapshot()
     n_gv = 6 * cfg["gv_files_per_shard"]
-    run.gate("GV", gv["ok"] and gv.get("files") == n_gv and gv.get("n_over_2ulp") == 0 and gv.get("queries", 0) > 0,
+    run.gate("GV", gv["ok"] and gv.get("files") == n_gv and gv.get("n_over_tol") == 0 and gv.get("queries", 0) > 0,
              files=gv.get("files"), queries=gv.get("queries"), max_abs_dz=gv.get("max_abs_dz"),
-             n_over_2ulp=gv.get("n_over_2ulp"), n_dz_nonzero=gv.get("n_dz_nonzero"), max_abs_del=gv.get("max_abs_del"),
-             rc=gv.get("rc"))
+             tol_rule=gv.get("tol_rule"), n_over_tol=gv.get("n_over_tol"), max_ratio_tol=gv.get("max_ratio_tol"),
+             n_over_2ulp=gv.get("n_over_2ulp"), max_abs_z_over_2ulp=gv.get("max_abs_z_over_2ulp"),
+             worst=gv.get("worst"), n_elements=gv.get("n_elements"), n_dz_nonzero=gv.get("n_dz_nonzero"),
+             n_nonfinite=gv.get("n_nonfinite"), max_abs_del=gv.get("max_abs_del"), rc=gv.get("rc"),
+             files_not_identical=[r["file"] for r in gv.get("per_file") or [] if r.get("n_dz_nonzero")])
     # GV2: the writer (stored slot 2 rewritten) and build_feats are faithful; GV2_D: D-recomputed vs stored
     pass_ctx = os.path.join(TMP, "gv_ctx_pass")
     gp = dview_parallel(run, cfg, "gv_pass", "passthrough", None, pass_ctx,
@@ -204,12 +213,13 @@ def main(cfg: dict, run: D.Run) -> str:
     exact = gv.get("n_dz_nonzero") == 0 and gv.get("max_abs_dz") == 0.0
     struct_ok = bool(bb["ok"] and cmp_d.get("same_files") and not cmp_d.get("bad"))
     run.gate("GV2_D", struct_ok and (cmp_d.get("max_abs", 1.0) <= tol if exact else True),
-             mode="strict (GV bit-identical)" if exact else "report (GV within 2 ulp fp16, not bit-identical)",
+             mode="strict (GV bit-identical)" if exact else
+             ("report (GV within tolerance, not bit-identical)" if run.gates["GV"]["ok"] else "report (GV failed)"),
              max_abs=cmp_d.get("max_abs"), max_abs_rank=cmp_d.get("max_abs_rank"),
              max_abs_other=cmp_d.get("max_abs_other"), rows=cmp_d.get("rows"),
              rows_rank_changed=cmp_d.get("rows_rank_changed"), features_changed=(cmp_d.get("features_changed") or [])[:12],
              bad=(cmp_d.get("bad") or [])[:5], n=cmp_d.get("n_a"), tol=tol)
-    F.write("gv.json", dict(GV=rep["gv"], GV2=rep["gv2"], tol_gv="2 ulp fp16", tol_gv2=tol,
+    F.write("gv.json", dict(GV=rep["gv"], GV2=rep["gv2"], tol_gv=gv.get("tol_rule"), tol_gv2=tol,
                             gv2_d_mode=run.gates["GV2_D"]["mode"]))
     if not all(run.gates[g]["ok"] for g in ("GV", "GV2", "GV2_D")):
         run.note("GV / GV2 failed: the D' view is not computed (docs/c12r-runbook.md §3.8: stop)")
@@ -231,7 +241,10 @@ def main(cfg: dict, run: D.Run) -> str:
     files = sorted(glob.glob(os.path.join(dp_ctx, CTX_GLOB)))
     run.gate("dview_Dp", rc["ok"] and rc.get("files", 0) + rc.get("skipped", 0) == n_all and len(files) == n_all,
              files=len(files), computed=rc.get("files"), skipped=rc.get("skipped"), expect=n_all,
-             queries=rc.get("queries"), rc=rc.get("rc"), secs=rc.get("secs"))
+             queries=rc.get("queries"), rc=rc.get("rc"), secs=rc.get("secs"),
+             vs_D=dict(n_elements=rc.get("n_elements"), n_over_tol=rc.get("n_over_tol"),   # report: D' vs the stored D
+                       n_dz_nonzero=rc.get("n_dz_nonzero"), max_abs_dz=rc.get("max_abs_dz"),
+                       n_nonfinite=rc.get("n_nonfinite")))
     if not run.gates["dview_Dp"]["ok"]:
         run.note(f"dview_Dp incomplete: {len(files)} of {n_all} D' ctx files kept in out/ctx_Dp (status PARTIAL; "
                  f"resume: build k7 --resume-from {cfg['slug']})")

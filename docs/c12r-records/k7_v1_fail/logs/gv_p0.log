@@ -1,0 +1,9 @@
+[Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (13.2s)
+[Pool] 710,701 structures, nbits 10226, frag yes (12.3s)
+[dview] ctx_s0_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (207s)
+[dview] ctx_s1_c000.pkl: 199 queries, max|dz| 0, over 2ulp 0 (385s)
+[dview] ctx_s2_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (560s)
+[dview] ctx_s3_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (663s)
+[dview] ctx_s4_c000.pkl: 200 queries, max|dz| 4.578e-05, over 2ulp 205 (769s)
+[dview] ctx_s5_c000.pkl: 199 queries, max|dz| 6.104e-05, over 2ulp 367 (872s)
+[dview] done {"files": 6, "queries": 1198, "max_abs_dz": 6.103515625e-05, "max_abs_z": 221.0696258544922, "n_over_2ulp": 367, "n_dz_nonzero": 13414973, "max_abs_del": 2.6226043701171875e-06, "n_items_s": 3209, "n_items_m": 1621, "device": "cpu", "part": 0, "nparts": 2, "threads": 2, "file_names": ["ctx_s0_c000.pkl", "ctx_s1_c000.pkl", "ctx_s2_c000.pkl", "ctx_s3_c000.pkl", "ctx_s4_c000.pkl", "ctx_s5_c000.pkl"], "skipped": 0, "skipped_names": [], "mode": "check", "n_meta": 15701, "secs": 871.8, "ok": false}

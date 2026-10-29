@@ -1,0 +1,13 @@
+[dview] passthrough ctx_s0_c000.pkl: 200 queries (0s)
+[dview] passthrough ctx_s0_c001.pkl: 103 queries (1s)
+[dview] passthrough ctx_s1_c000.pkl: 199 queries (1s)
+[dview] passthrough ctx_s1_c001.pkl: 98 queries (1s)
+[dview] passthrough ctx_s2_c000.pkl: 200 queries (1s)
+[dview] passthrough ctx_s2_c001.pkl: 94 queries (1s)
+[dview] passthrough ctx_s3_c000.pkl: 200 queries (1s)
+[dview] passthrough ctx_s3_c001.pkl: 98 queries (2s)
+[dview] passthrough ctx_s4_c000.pkl: 200 queries (2s)
+[dview] passthrough ctx_s4_c001.pkl: 101 queries (2s)
+[dview] passthrough ctx_s5_c000.pkl: 199 queries (2s)
+[dview] passthrough ctx_s5_c001.pkl: 101 queries (3s)
+[dview] done {"files": 12, "queries": 1793, "mode": "passthrough", "part": 0, "nparts": 1, "secs": 2.6, "ok": true}

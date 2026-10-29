@@ -1,0 +1,59 @@
+{
+ "finished_utc": "2026-10-29 09:37:41",
+ "gates": {
+  "G2_sum": {
+   "has_truth": 11086,
+   "ok": true,
+   "queries": 15701,
+   "rows_truth_groups": 1204687
+  },
+  "GV": {
+   "files": 12,
+   "max_abs_del": 2.6226043701171875e-06,
+   "max_abs_dz": 6.103515625e-05,
+   "n_dz_nonzero": 20114850,
+   "n_over_2ulp": 528,
+   "ok": false,
+   "queries": 1793,
+   "rc": [
+    0,
+    0
+   ]
+  },
+  "GV2": {
+   "bad": [],
+   "max_abs": 0.0,
+   "n": 12,
+   "ok": true,
+   "queries": 1793,
+   "tol": 1e-06
+  },
+  "GV2_D": {
+   "bad": [],
+   "features_changed": [
+    "fzABD_gap",
+    "fzD_gap",
+    "fzD_z"
+   ],
+   "max_abs": 7.62939453125e-06,
+   "max_abs_other": 7.62939453125e-06,
+   "max_abs_rank": 0.0,
+   "mode": "report (GV within 2 ulp fp16, not bit-identical)",
+   "n": 12,
+   "ok": true,
+   "rows": 191525,
+   "rows_rank_changed": 0,
+   "tol": 1e-06
+  },
+  "assembly": {
+   "n_ctx": 138,
+   "n_ctx_pinned": 138,
+   "n_ctx_report": 138,
+   "ok": true
+  }
+ },
+ "kernel": "k7",
+ "run_id": "7b95aa30-aba9-48dc-8d51-e5b039b59021_20261029T091744Z",
+ "slug": "casmi-c12r-dview",
+ "status": "FAIL"
+}

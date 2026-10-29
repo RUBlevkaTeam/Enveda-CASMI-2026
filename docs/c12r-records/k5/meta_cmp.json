@@ -1,0 +1,156 @@
+{
+ "arch": {
+  "equal": true,
+  "ours": "dreams_fp",
+  "ref": "dreams_fp"
+ },
+ "args": {
+  "allowed": [
+   "attn_bf16",
+   "save_every"
+  ],
+  "diff": {
+   "attn_bf16": [
+    false,
+    true
+   ],
+   "save_every": [
+    2000,
+    4000
+   ]
+  },
+  "ok": true
+ },
+ "bcfg": {
+  "diff": [
+   "attn_fp32"
+  ],
+  "ok": true
+ },
+ "fcfg": {
+  "equal": true,
+  "ours": {
+   "cond_target": "prec",
+   "head_dropout": 0.1,
+   "head_hidden": 2048,
+   "n_adduct": 60,
+   "n_elem": 10,
+   "n_peaks": 60,
+   "nbits": 10226,
+   "neg_shift": true
+  },
+  "ref": {
+   "cond_target": "prec",
+   "head_dropout": 0.1,
+   "head_hidden": 2048,
+   "n_adduct": 60,
+   "n_elem": 10,
+   "n_peaks": 60,
+   "nbits": 10226,
+   "neg_shift": true
+  }
+ },
+ "nbits": {
+  "equal": true,
+  "ours": 10226,
+  "ref": 10226
+ },
+ "ok": true,
+ "per_tensor_rel_diff": {
+  "ad_emb.weight": 0.800127,
+  "backbone.ff_fourier.ff.0.bias": 0.025335,
+  "backbone.ff_fourier.ff.0.weight": 0.17868,
+  "backbone.ff_fourier.ff.12.bias": 0.046232,
+  "backbone.ff_fourier.ff.12.weight": 0.071934,
+  "backbone.ff_fourier.ff.3.bias": 0.034856,
+  "backbone.ff_fourier.ff.3.weight": 0.126091,
+  "backbone.ff_fourier.ff.6.bias": 0.03482,
+  "backbone.ff_fourier.ff.6.weight": 0.121469,
+  "backbone.ff_fourier.ff.9.bias": 0.032648,
+  "backbone.ff_fourier.ff.9.weight": 0.108476,
+  "backbone.ff_peak.ff.0.bias": 0.011271,
+  "backbone.ff_peak.ff.0.weight": 0.007345,
+  "backbone.fourier_enc.b": 0.0,
+  "backbone.transformer_encoder.atts.0.weights": 0.087721,
+  "backbone.transformer_encoder.atts.1.weights": 0.109754,
+  "backbone.transformer_encoder.atts.2.weights": 0.106901,
+  "backbone.transformer_encoder.atts.3.weights": 0.104864,
+  "backbone.transformer_encoder.atts.4.weights": 0.101134,
+  "backbone.transformer_encoder.atts.5.weights": 0.097544,
+  "backbone.transformer_encoder.atts.6.weights": 0.091174,
+  "backbone.transformer_encoder.ffs.0.in_proj.weight": 0.129623,
+  "backbone.transformer_encoder.ffs.0.out_proj.weight": 0.113681,
+  "backbone.transformer_encoder.ffs.1.in_proj.weight": 0.12263,
+  "backbone.transformer_encoder.ffs.1.out_proj.weight": 0.110565,
+  "backbone.transformer_encoder.ffs.2.in_proj.weight": 0.119841,
+  "backbone.transformer_encoder.ffs.2.out_proj.weight": 0.110886,
+  "backbone.transformer_encoder.ffs.3.in_proj.weight": 0.117019,
+  "backbone.transformer_encoder.ffs.3.out_proj.weight": 0.109672,
+  "backbone.transformer_encoder.ffs.4.in_proj.weight": 0.11522,
+  "backbone.transformer_encoder.ffs.4.out_proj.weight": 0.107844,
+  "backbone.transformer_encoder.ffs.5.in_proj.weight": 0.114625,
+  "backbone.transformer_encoder.ffs.5.out_proj.weight": 0.104492,
+  "backbone.transformer_encoder.ffs.6.in_proj.weight": 0.118896,
+  "backbone.transformer_encoder.ffs.6.out_proj.weight": 0.107371,
+  "backbone.transformer_encoder.scales.0.bias": 0.018074,
+  "backbone.transformer_encoder.scales.0.weight": 0.001442,
+  "backbone.transformer_encoder.scales.1.bias": 0.015389,
+  "backbone.transformer_encoder.scales.1.weight": 0.002317,
+  "backbone.transformer_encoder.scales.10.bias": 0.03615,
+  "backbone.transformer_encoder.scales.10.weight": 0.001557,
+  "backbone.transformer_encoder.scales.11.bias": 0.023628,
+  "backbone.transformer_encoder.scales.11.weight": 0.002353,
+  "backbone.transformer_encoder.scales.12.bias": 0.054984,
+  "backbone.transformer_encoder.scales.12.weight": 0.001384,
+  "backbone.transformer_encoder.scales.13.bias": 0.016564,
+  "backbone.transformer_encoder.scales.13.weight": 0.002479,
+  "backbone.transformer_encoder.scales.14.bias": 0.017725,
+  "backbone.transformer_encoder.scales.14.weight": 0.001408,
+  "backbone.transformer_encoder.scales.2.bias": 0.028352,
+  "backbone.transformer_encoder.scales.2.weight": 0.001917,
+  "backbone.transformer_encoder.scales.3.bias": 0.01539,
+  "backbone.transformer_encoder.scales.3.weight": 0.002424,
+  "backbone.transformer_encoder.scales.4.bias": 0.024505,
+  "backbone.transformer_encoder.scales.4.weight": 0.001951,
+  "backbone.transformer_encoder.scales.5.bias": 0.020725,
+  "backbone.transformer_encoder.scales.5.weight": 0.002412,
+  "backbone.transformer_encoder.scales.6.bias": 0.024084,
+  "backbone.transformer_encoder.scales.6.weight": 0.001782,
+  "backbone.transformer_encoder.scales.7.bias": 0.022484,
+  "backbone.transformer_encoder.scales.7.weight": 0.002397,
+  "backbone.transformer_encoder.scales.8.bias": 0.027554,
+  "backbone.transformer_encoder.scales.8.weight": 0.001674,
+  "backbone.transformer_encoder.scales.9.bias": 0.025118,
+  "backbone.transformer_encoder.scales.9.weight": 0.002381,
+  "ce_emb.inv": 0.0,
+  "cond_mlp.0.bias": 0.12986,
+  "cond_mlp.0.weight": 0.081518,
+  "cond_mlp.2.bias": 0.436839,
+  "cond_mlp.2.weight": 0.999643,
+  "elem_head.0.bias": 0.428591,
+  "elem_head.0.weight": 1.02103,
+  "elem_head.2.bias": 0.013836,
+  "elem_head.2.weight": 0.520032,
+  "head.0.bias": 0.259117,
+  "head.0.weight": 0.925392,
+  "head.3.bias": 0.089929,
+  "head.3.weight": 0.633019,
+  "pol_emb.weight": 0.64171
+ },
+ "rel_diff": {
+  "max": 1.02103,
+  "median": 0.054984,
+  "n": 79,
+  "shape_mismatch": []
+ },
+ "step": {
+  "equal": true,
+  "ours": 20000,
+  "ref": 20000
+ },
+ "tensor_names": {
+  "equal": true,
+  "n_ours": 79,
+  "n_ref": 79
+ }
+}

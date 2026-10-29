@@ -181,7 +181,8 @@ def main(cfg: dict, run: D.Run) -> str:
              expect=len(ctxs), self_test=n_bad, ms_per_q=ms)
     gvr = D.read_json(os.path.join(D.OUT, "gv_probe.json")) if os.path.isfile(os.path.join(D.OUT, "gv_probe.json")) else {}
     run.gate("GP2_d_gv", gv.rc == 0 and bool(gvr.get("ok")), rc=gv.rc,
-             **{k: gvr.get(k) for k in ("queries", "max_abs_dz", "max_abs_z", "n_over_2ulp", "max_abs_del")})
+             **{k: gvr.get(k) for k in ("queries", "max_abs_dz", "max_abs_z", "n_over_2ulp", "n_over_tol", "tol_rule",
+                                        "max_ratio_tol", "max_abs_del")})
     # ---- decisions (§3.5)
     sp1, sp2 = trainlog.median_speed(F["P1"]["parsed"]), trainlog.median_speed(F["P2"]["parsed"])
     mm2 = (F["P2"]["summary"] or {}).get("maxmem_gb")

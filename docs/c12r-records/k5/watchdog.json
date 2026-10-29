@@ -1,0 +1,61 @@
+{
+ "decisions": [
+  {
+   "elapsed_h": 0.383,
+   "end_h": 3.828,
+   "rate": 225.0,
+   "saved_step": 2000
+  },
+  {
+   "elapsed_h": 0.701,
+   "end_h": 3.83,
+   "rate": 225.0,
+   "saved_step": 4000
+  },
+  {
+   "elapsed_h": 1.019,
+   "end_h": 3.832,
+   "rate": 225.0,
+   "saved_step": 6000
+  },
+  {
+   "elapsed_h": 1.337,
+   "end_h": 3.833,
+   "rate": 225.0,
+   "saved_step": 8000
+  },
+  {
+   "elapsed_h": 1.655,
+   "end_h": 3.835,
+   "rate": 225.0,
+   "saved_step": 10000
+  },
+  {
+   "elapsed_h": 1.973,
+   "end_h": 3.837,
+   "rate": 225.0,
+   "saved_step": 12000
+  },
+  {
+   "elapsed_h": 2.29,
+   "end_h": 3.839,
+   "rate": 225.0,
+   "saved_step": 14000
+  },
+  {
+   "elapsed_h": 2.609,
+   "end_h": 3.841,
+   "rate": 225.0,
+   "saved_step": 16000
+  },
+  {
+   "elapsed_h": 2.926,
+   "end_h": 3.843,
+   "rate": 225.0,
+   "saved_step": 18000
+  }
+ ],
+ "rc": 0,
+ "stop_at": null,
+ "timed_out": false
+}

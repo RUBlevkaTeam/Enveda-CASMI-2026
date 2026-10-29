@@ -1,0 +1,1796 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [
+  4,
+  7,
+  9,
+  19,
+  20
+ ],
+ "devices": {
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "device": "cpu",
+  "dview_procs": 2,
+  "k6_devices": {
+   "casmi-c12r-sim-s01": "cpu",
+   "casmi-c12r-sim-s23": "cpu",
+   "casmi-c12r-sim-s45": "cpu"
+  }
+ },
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3256,
+   "sha256": "cceeebb30016b03ed5469d0cbeaf67bb5a5ba884b7ca1cc3356f43a6f1f51a27"
+  },
+  "out/dview_report.json": {
+   "bytes": 6624,
+   "sha256": "ea2775aac25ed8816dabd6371392a30486896a33845883df22e39c61487fb269"
+  },
+  "out/gates.json": {
+   "bytes": 1091,
+   "sha256": "f5eea2146646c4cb367c6295c6531cd7a6a498c39b3ecc7556975612783d312b"
+  },
+  "out/gv.json": {
+   "bytes": 4057,
+   "sha256": "3d2a8576a3ab917d604bd8da942e60bcd2ece0566dbeebb91459d0d6f041febd"
+  },
+  "out/gv_p0.json": {
+   "bytes": 805,
+   "sha256": "68edbb8e402f6e594db4c09b9f212825bc9c4fee47e2f6a4956203643328c9d6"
+  },
+  "out/gv_p1.json": {
+   "bytes": 804,
+   "sha256": "7445358981377d983767ef367453a8dffba71412aa066df31414f30af31730c7"
+  },
+  "out/gv_pass_p0.json": {
+   "bytes": 383,
+   "sha256": "22b62f6db843797d3e3f36de5edc1bf06f3c76775c0930df55f8b8a3e120fe51"
+  },
+  "out/logs/gv2_feats_D.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv2_feats_D.log": {
+   "bytes": 597,
+   "sha256": "c417746e87cdebdc117a76c8c01e580a28d8a0dfdc0d4b96209f74a169ef3896"
+  },
+  "out/logs/gv2_feats_orig.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv2_feats_orig.log": {
+   "bytes": 600,
+   "sha256": "8c28ce92f124eee820e8dee28268f084fa594a60b3c3568b0439020b4c7c7bce"
+  },
+  "out/logs/gv2_feats_pass.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv2_feats_pass.log": {
+   "bytes": 598,
+   "sha256": "825e7ab16c1270233cf784f9e7f54ccfaaf2ae1fff91d3e3af3e7a950dcb85aa"
+  },
+  "out/logs/gv_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv_p0.log": {
+   "bytes": 1071,
+   "sha256": "e0597f66abba1ea9cb279fa4f805e18299f1c9423b2de2555e16bb0307b4ea2f"
+  },
+  "out/logs/gv_p1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv_p1.log": {
+   "bytes": 1066,
+   "sha256": "8bf8349da0d58fe28df4bce5badaca09bc0366c0d5f17fa1045c2e1d2b74275d"
+  },
+  "out/logs/gv_pass_p0.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/gv_pass_p0.log": {
+   "bytes": 761,
+   "sha256": "04d57be41db6999f1650ff93c54faed7a9581e291993090aa0e5078ba0cd192a"
+  }
+ },
+ "finished_utc": "2026-10-29 09:37:41",
+ "inputs": {
+  "K0": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-snap",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap"
+  },
+  "K2": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-speccache"
+  },
+  "K5": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-fed",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-fed"
+  },
+  "K6S01": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s01",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01"
+  },
+  "K6S23": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s23",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23"
+  },
+  "K6S45": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s45",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45"
+  },
+  "RDK": {
+   "kind": "dataset",
+   "ref": "metric/rdkit-2026-3-3-wheel",
+   "root": "/kaggle/input/datasets/metric/rdkit-2026-3-3-wheel"
+  }
+ },
+ "kernel": "k7",
+ "layout": [
+  {
+   "dst": "src/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/casmi"
+   ]
+  },
+  {
+   "dst": "scripts",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/scripts"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft/review_fixes/train_dreams_fp.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fpnet_v2"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/ranker_v4b.json",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/ranker_v4b.json"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/fams",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/fams"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors_build.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors_build.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/engine_v6/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/engine_v6_casmi"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/v1fe_code_casmi"
+   ]
+  },
+  {
+   "dst": "work/spec_off.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_off.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_mz.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_mz.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_it.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_it.npy"
+   ]
+  },
+  {
+   "dst": "work/spec_meta.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/spec_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/split.parquet"
+   ]
+  },
+  {
+   "dst": "work/train_structs.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/train_structs.parquet"
+   ]
+  },
+  {
+   "dst": "work/fp_bits.npy",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/fp_bits.npy"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/np_split.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/np_split.parquet"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2/evalq.parquet",
+   "op": "link",
+   "src": [
+    "K2",
+    "out/data/evalq.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_meta.parquet",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/pool_fp.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_fp.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_off.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_off.npy"
+   ]
+  },
+  {
+   "dst": "work/pool_frag_mass.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_frag_mass.npy"
+   ]
+  },
+  {
+   "dst": "work/train_fp_sel.npy",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/train_fp_sel.npy"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_0.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_0.npz",
+   "what": "K6S01 shard 0"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_0_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_0_meta.parquet",
+   "what": "K6S01 shard 0"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c000.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c001.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c002.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c003.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c004.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c005.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c006.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c007.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c008.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c009.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c010.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c011.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c012.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c013.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c014.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c015.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c016.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c017.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c018.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c019.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c020.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c021.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s0_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s0_c022.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_1.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_1.npz",
+   "what": "K6S01 shard 1"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_1_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_1_meta.parquet",
+   "what": "K6S01 shard 1"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c000.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c001.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c002.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c003.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c004.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c005.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c006.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c007.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c008.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c009.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c010.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c011.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c012.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c013.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c014.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c015.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c016.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c017.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c018.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c019.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c020.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c021.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s1_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/ctx/ctx_s1_c022.pkl",
+   "what": "K6S01 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_2.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_2.npz",
+   "what": "K6S23 shard 2"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_2_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_2_meta.parquet",
+   "what": "K6S23 shard 2"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c000.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c001.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c002.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c003.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c004.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c005.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c006.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c007.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c008.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c009.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c010.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c011.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c012.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c013.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c014.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c015.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c016.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c017.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c018.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c019.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c020.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c021.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s2_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s2_c022.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_3.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_3.npz",
+   "what": "K6S23 shard 3"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_3_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_3_meta.parquet",
+   "what": "K6S23 shard 3"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c000.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c001.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c002.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c003.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c004.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c005.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c006.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c007.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c008.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c009.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c010.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c011.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c012.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c013.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c014.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c015.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c016.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c017.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c018.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c019.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c020.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c021.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s3_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/ctx/ctx_s3_c022.pkl",
+   "what": "K6S23 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_4.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_4.npz",
+   "what": "K6S45 shard 4"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_4_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_4_meta.parquet",
+   "what": "K6S45 shard 4"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c000.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c001.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c002.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c003.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c004.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c005.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c006.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c007.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c008.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c009.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c010.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c011.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c012.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c013.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c014.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c015.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c016.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c017.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c018.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c019.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c020.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c021.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s4_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s4_c022.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_5.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_5.npz",
+   "what": "K6S45 shard 5"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_5_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_5_meta.parquet",
+   "what": "K6S45 shard 5"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c000.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c000.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c001.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c001.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c002.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c002.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c003.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c003.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c004.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c004.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c005.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c005.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c006.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c006.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c007.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c007.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c008.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c008.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c009.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c009.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c010.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c010.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c011.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c011.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c012.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c012.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c013.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c013.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c014.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c014.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c015.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c015.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c016.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c016.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c017.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c017.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c018.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c018.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c019.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c019.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c020.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c020.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c021.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c021.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/ctx/ctx_s5_c022.pkl",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/ctx/ctx_s5_c022.pkl",
+   "what": "K6S45 ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s0_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s0_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s0_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s0_c001.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s1_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s1_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s1_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s1_c001.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s2_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s2_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s2_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s2_c001.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s3_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s3_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s3_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s3_c001.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s4_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s4_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s4_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s4_c001.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s5_c000.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s5_c000.pkl",
+   "what": "GV2 stored ctx"
+  },
+  {
+   "dst": "/tmp/c12r/k7/gv_ctx_orig/ctx_s5_c001.pkl",
+   "op": "link",
+   "src": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx/ctx_s5_c001.pkl",
+   "what": "GV2 stored ctx"
+  }
+ ],
+ "notes": [
+  "GV / GV2 failed: the D' view is not computed (docs/c12r-runbook.md \u00a73.8: stop)"
+ ],
+ "patches": [
+  {
+   "file": "casmi/traindata.py",
+   "lines": {
+    "P-FP16-W": 162
+   },
+   "patches": [
+    "P-FP16-W"
+   ],
+   "path": "/tmp/c12r/R/src/casmi/traindata.py",
+   "sha_after": "3f9d0009e3d709fa2230fbed1208d9e052f60eacffbdc79a6b14c0f2a4516c93",
+   "sha_before": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc",
+   "variant": "traindata"
+  },
+  {
+   "file": "dreams_ft/review_fixes/train_dreams_fp.py",
+   "lines": {
+    "P-FP16-T(a)": 152,
+    "P-FP16-T(b)": 157,
+    "P-FP16-T(c)": 221,
+    "P-FP16-T(d1)": 232,
+    "P-FP16-T(d2)": 235,
+    "P-FP16-T(d3)": 240,
+    "P-FP16-T(e)": 276,
+    "P-ROOT-T": 24
+   },
+   "patches": [
+    "P-ROOT-T",
+    "P-FP16-T(a)",
+    "P-FP16-T(b)",
+    "P-FP16-T(c)",
+    "P-FP16-T(d1)",
+    "P-FP16-T(d2)",
+    "P-FP16-T(d3)",
+    "P-FP16-T(e)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "sha_after": "14d9f081689fbc17243676450948fba4dd2994ecec0975031554d88ec49d7fbb",
+   "sha_before": "7b4c8573f45c1f3e785528de70bb7ac528b7a17a458af4ad735b6e949b67bcdf",
+   "variant": "trainer"
+  },
+  {
+   "file": "fpnet_v2/v2lib.py",
+   "lines": {
+    "P-FP16-E": 130,
+    "P-ROOT-V": 7
+   },
+   "patches": [
+    "P-ROOT-V",
+    "P-FP16-E"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/v2lib.py",
+   "sha_after": "9ab2e57e3c39fd3246d33644c5b7638e72a8bd2c45887cad2594da89763843f7",
+   "sha_before": "01fac520347fe6f9f141105c52628c7695e49d7f483f23120786e0a3b10ad3e5",
+   "variant": "v2lib"
+  },
+  {
+   "file": "fpnet_v2/np_split.py",
+   "lines": {
+    "P-ROOT-NS": 12
+   },
+   "patches": [
+    "P-ROOT-NS"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/np_split.py",
+   "sha_after": "47293f28999285051c3e3634527d9146815320c4fa61057be2d9b62b83059324",
+   "sha_before": "a32d130acb54f741beb38ea444f1e141732732ce55275d77d129f87a2cc51ea9",
+   "variant": "np_split"
+  },
+  {
+   "file": "fpnet_v2/evalsets.py",
+   "lines": {
+    "P-ROOT-ES": 15
+   },
+   "patches": [
+    "P-ROOT-ES"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/evalsets.py",
+   "sha_after": "f355f621a76fbacf2555728c818f94c44bcf00acbf872b7a6e24f76630ef2f58",
+   "sha_before": "77209e0b94c45f62330e364d2747cc71641a7760b6da913dd9016c0a5dd391ed",
+   "variant": "evalsets"
+  },
+  {
+   "file": "class3_v2/priors_build.py",
+   "lines": {
+    "P-ROOT-PB": 15
+   },
+   "patches": [
+    "P-ROOT-PB"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors_build.py",
+   "sha_after": "0cc994a04ac607f453646a06a0a42d9977bb40bcd25489c76fe63ac877cba796",
+   "sha_before": "1c9a4188a0cd988ae004108532d1e524830b95aaf3d9f8324a9e15539dbc7a9a",
+   "variant": "priors_build"
+  },
+  {
+   "file": "class3_v2/priors.py",
+   "lines": {
+    "P-ROOT-PR": 35
+   },
+   "patches": [
+    "P-ROOT-PR"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors.py",
+   "sha_after": "02695f9320dc5456bd41161be9ad514ed789f5c578bc26ea9059008852353689",
+   "sha_before": "32100de6406718491d58e8506b3d42a19775fe5c775edbd6f37f2b2d12641f36",
+   "variant": "priors"
+  },
+  {
+   "file": "v1fe_code_casmi/engine.py",
+   "lines": {
+    "P-E1DET": 356
+   },
+   "patches": [
+    "P-E1DET"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/v1fe/code/casmi/engine.py",
+   "sha_after": "e4943fb26a8141f47ea95e744910c2d0f4746e36e72ef43e3263e7f327cfc0b5",
+   "sha_before": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27",
+   "variant": "engine_e1det"
+  },
+  {
+   "file": "fe_v4/evalfe.py",
+   "lines": {
+    "P-EVALFE(1)": 157,
+    "P-EVALFE(2)": 158
+   },
+   "patches": [
+    "P-EVALFE(1)",
+    "P-EVALFE(2)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/evalfe.py",
+   "sha_after": "803b0e6a24477ad36d9253213e7ef65af0d7b7b2aa28efdc2950b8ad06d39db6",
+   "sha_before": "597e7cfc350d07535d6a5a27f45c3b8cdc389c407731a6dcb7c3a0012652b42b",
+   "variant": "evalfe"
+  },
+  {
+   "file": "fe_v4/simulate_v1ctx.py",
+   "lines": {
+    "P-CPU(1)": 132,
+    "P-CPU(2)": 139,
+    "P-CPU(3)": 140,
+    "P-CPU(4)": 142
+   },
+   "patches": [
+    "P-CPU(1)",
+    "P-CPU(2)",
+    "P-CPU(3)",
+    "P-CPU(4)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/simulate_v1ctx.py",
+   "sha_after": "a24d0b3227f15e10ddaf2b4d674cf7744ce466c3f37b79c39ca62438ca5c0fb0",
+   "sha_before": "11948e1145d8691abf04a20c48ca87defe30a1678e9db8e02f8c16a297dfb030",
+   "variant": "simulate_cpu"
+  }
+ ],
+ "run_id": "7b95aa30-aba9-48dc-8d51-e5b039b59021_20261029T091744Z",
+ "seconds": 1197.2,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-dview",
+ "started_utc": "2026-10-29 09:17:44",
+ "status": "FAIL",
+ "steps": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/dview.py",
+    "--mode",
+    "check",
+    "--rows",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "--ctx",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "--model",
+    "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt",
+    "--out_ctx",
+    "/tmp/c12r/k7/gv_ctx_D",
+    "--out",
+    "/kaggle/working/out/gv_p0.json",
+    "--device",
+    "cpu",
+    "--part",
+    "0",
+    "--nparts",
+    "2",
+    "--expect_meta",
+    "15701",
+    "--files_per_shard",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv_p0.log",
+   "name": "gv_p0",
+   "rc": 0,
+   "secs": 881.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/dview.py",
+    "--mode",
+    "check",
+    "--rows",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "--ctx",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "--model",
+    "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt",
+    "--out_ctx",
+    "/tmp/c12r/k7/gv_ctx_D",
+    "--out",
+    "/kaggle/working/out/gv_p1.json",
+    "--device",
+    "cpu",
+    "--part",
+    "1",
+    "--nparts",
+    "2",
+    "--expect_meta",
+    "15701",
+    "--files_per_shard",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv_p1.log",
+   "name": "gv_p1",
+   "rc": 0,
+   "secs": 876.8,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/dview.py",
+    "--mode",
+    "passthrough",
+    "--rows",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "--ctx",
+    "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "--out_ctx",
+    "/tmp/c12r/k7/gv_ctx_pass",
+    "--out",
+    "/kaggle/working/out/gv_pass_p0.json",
+    "--device",
+    "cpu",
+    "--part",
+    "0",
+    "--nparts",
+    "1",
+    "--expect_meta",
+    "15701",
+    "--files_per_shard",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "CUDA_VISIBLE_DEVICES": "",
+    "MKL_NUM_THREADS": "2",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv_pass_p0.log",
+   "name": "gv_pass_p0",
+   "rc": 0,
+   "secs": 5.0,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/build_feats.py",
+    "--fams",
+    "model_views",
+    "--procs",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/k7/gv_ctx_orig",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/k7/gv_feats_orig",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv2_feats_orig.log",
+   "name": "gv2_feats_orig",
+   "rc": 0,
+   "secs": 49.1,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/build_feats.py",
+    "--fams",
+    "model_views",
+    "--procs",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/k7/gv_ctx_pass",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/k7/gv_feats_pass",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv2_feats_pass.log",
+   "name": "gv2_feats_pass",
+   "rc": 0,
+   "secs": 41.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/build_feats.py",
+    "--fams",
+    "model_views",
+    "--procs",
+    "2"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/k7/gv_ctx_D",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/k7/gv_feats_D",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "NUMBA_NUM_THREADS": "2",
+    "OMP_NUM_THREADS": "2",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/gv2_feats_D.log",
+   "name": "gv2_feats_D",
+   "rc": 0,
+   "secs": 39.3,
+   "timed_out": false
+  }
+ ],
+ "upstream": {
+  "K0": {
+   "n_files": 371,
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K2": {
+   "n_files": 10,
+   "ref": "kratosyan/casmi-c12r-speccache",
+   "run_id": "be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K5": {
+   "n_files": 2,
+   "ref": "kratosyan/casmi-c12r-fed",
+   "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S01": {
+   "n_files": 51,
+   "ref": "kratosyan/casmi-c12r-sim-s01",
+   "run_id": "cfcea9b0-109d-4507-86d4-3abca4a25fcb_20261027T230616Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S23": {
+   "n_files": 51,
+   "ref": "kratosyan/casmi-c12r-sim-s23",
+   "run_id": "4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S45": {
+   "n_files": 51,
+   "ref": "kratosyan/casmi-c12r-sim-s45",
+   "run_id": "44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z",
+   "status": "PASS",
+   "version": 1
+  }
+ },
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cpu_flags": [
+   "avx",
+   "avx2",
+   "fma"
+  ],
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpu_vendor": "GenuineIntel",
+  "cuda": "12.8",
+  "cuda_available": false,
+  "gpus": [],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": "n/a (FileNotFoundError)",
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": [
+  "fpnet6.ModelBank (load_model of fe_D / fe_Dp) in dview",
+  "pickle of our own sim1x ctx files (dview, build_feats)",
+  "np.load(allow_pickle=True) of the rows npz in ctxlib.BaseRows (ahmed)"
+ ]
+}

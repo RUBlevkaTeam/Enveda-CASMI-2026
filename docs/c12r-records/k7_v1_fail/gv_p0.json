@@ -1,0 +1,41 @@
+{
+ "device": "cpu",
+ "file_names": [
+  "ctx_s0_c000.pkl",
+  "ctx_s1_c000.pkl",
+  "ctx_s2_c000.pkl",
+  "ctx_s3_c000.pkl",
+  "ctx_s4_c000.pkl",
+  "ctx_s5_c000.pkl"
+ ],
+ "files": 6,
+ "max_abs_del": 2.6226043701171875e-06,
+ "max_abs_dz": 6.103515625e-05,
+ "max_abs_z": 221.0696258544922,
+ "mode": "check",
+ "n_dz_nonzero": 13414973,
+ "n_items_m": 1621,
+ "n_items_s": 3209,
+ "n_meta": 15701,
+ "n_over_2ulp": 367,
+ "nparts": 2,
+ "ok": false,
+ "part": 0,
+ "queries": 1198,
+ "recipe": [
+  {
+   "arch": "dreams_fp",
+   "attn_fp32": true,
+   "attn_fp32_trained": false,
+   "autocast": "none",
+   "fourier_fp32": true,
+   "n_peaks": 60,
+   "nbits": 10226,
+   "path": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt"
+  }
+ ],
+ "secs": 871.8,
+ "skipped": 0,
+ "skipped_names": [],
+ "threads": 2
+}

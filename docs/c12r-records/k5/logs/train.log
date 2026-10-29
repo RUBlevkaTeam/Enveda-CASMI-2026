@@ -1,0 +1,128 @@
+[Data] train spectra 2,409,534 groups 364,451 pool 710,701 nbits 10226
+[dfp] negatives: v2lib.NegSampler(control); positives 268,839 train-fold structures, 2,409,534 spectra
+[dfp] val: np-dev 636 spectra, nplib 2000
+[dreams] loaded 64 tensors (95.55M params) from data/external/dreams/ssl_model.ckpt; missing 0, unexpected 0; ssl heads skipped (3 keys); step 71500
+[dfp] params 121.6M (backbone 95.5M); n_peaks 60; grad_ckpt True; attn fp32 True; fourier fp32 True
+step 200 bce 0.5484 ctr 3.9257 top1 0.082 el 0.540 gn 2.43 lr 6.0e-06/6.0e-05 111s 230 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 213, skipped (scale 6.55e+04)
+step 400 bce 0.3446 ctr 3.3209 top1 0.194 el 0.086 gn inf lr 1.2e-05/1.2e-04 225s 224 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 449, skipped (scale 3.28e+04)
+step 600 bce 0.3471 ctr 2.8582 top1 0.299 el 0.075 gn inf lr 1.8e-05/1.8e-04 339s 225 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 775, skipped (scale 1.64e+04)
+step 800 bce 0.3574 ctr 2.5898 top1 0.360 el 0.070 gn inf lr 2.4e-05/2.4e-04 453s 225 spec/s maxmem 4.50/5.36 GB
+step 1000 bce 0.3634 ctr 2.4157 top1 0.405 el 0.065 gn 8.82 lr 3.0e-05/3.0e-04 567s 225 spec/s maxmem 4.50/5.36 GB
+step 1200 bce 0.3663 ctr 2.2667 top1 0.438 el 0.062 gn 8.71 lr 3.0e-05/3.0e-04 680s 225 spec/s maxmem 4.50/5.36 GB
+step 1400 bce 0.3672 ctr 2.1152 top1 0.473 el 0.058 gn 8.36 lr 3.0e-05/3.0e-04 794s 225 spec/s maxmem 4.50/5.36 GB
+step 1600 bce 0.3674 ctr 2.0266 top1 0.498 el 0.057 gn 8.19 lr 3.0e-05/3.0e-04 908s 225 spec/s maxmem 4.50/5.36 GB
+step 1800 bce 0.3657 ctr 1.9406 top1 0.517 el 0.054 gn 7.87 lr 3.0e-05/3.0e-04 1022s 225 spec/s maxmem 4.50/5.36 GB
+step 2000 bce 0.3657 ctr 1.8481 top1 0.541 el 0.052 gn 7.64 lr 3.0e-05/3.0e-04 1136s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 2000: np-dev 0.4542 np-dev-merged 0.4783 nplib 0.5201 (4s) <- best
+step 2200 bce 0.3657 ctr 1.7985 top1 0.550 el 0.051 gn 7.65 lr 3.0e-05/3.0e-04 1255s 214 spec/s maxmem 4.50/5.36 GB
+step 2400 bce 0.3650 ctr 1.7283 top1 0.567 el 0.050 gn 7.48 lr 3.0e-05/3.0e-04 1369s 225 spec/s maxmem 4.50/5.36 GB
+step 2600 bce 0.3642 ctr 1.7048 top1 0.576 el 0.049 gn 7.30 lr 3.0e-05/3.0e-04 1483s 225 spec/s maxmem 4.50/5.36 GB
+step 2800 bce 0.3628 ctr 1.6464 top1 0.589 el 0.048 gn 7.19 lr 2.9e-05/2.9e-04 1597s 225 spec/s maxmem 4.50/5.36 GB
+step 3000 bce 0.3617 ctr 1.6408 top1 0.597 el 0.049 gn 7.15 lr 2.9e-05/2.9e-04 1710s 225 spec/s maxmem 4.50/5.36 GB
+step 3200 bce 0.3630 ctr 1.5679 top1 0.610 el 0.047 gn 7.05 lr 2.9e-05/2.9e-04 1824s 225 spec/s maxmem 4.50/5.36 GB
+step 3400 bce 0.3626 ctr 1.5403 top1 0.617 el 0.046 gn 6.94 lr 2.9e-05/2.9e-04 1938s 225 spec/s maxmem 4.50/5.36 GB
+step 3600 bce 0.3600 ctr 1.5332 top1 0.620 el 0.046 gn 6.90 lr 2.9e-05/2.9e-04 2052s 225 spec/s maxmem 4.50/5.36 GB
+step 3800 bce 0.3597 ctr 1.5054 top1 0.626 el 0.046 gn 6.78 lr 2.9e-05/2.9e-04 2165s 225 spec/s maxmem 4.50/5.36 GB
+step 4000 bce 0.3577 ctr 1.4739 top1 0.638 el 0.046 gn 6.74 lr 2.8e-05/2.8e-04 2279s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 4000: np-dev 0.5446 np-dev-merged 0.6154 nplib 0.5752 (4s) <- best
+step 4200 bce 0.3595 ctr 1.4336 top1 0.645 el 0.044 gn 6.57 lr 2.8e-05/2.8e-04 2400s 212 spec/s maxmem 4.50/5.36 GB
+step 4400 bce 0.3586 ctr 1.4145 top1 0.652 el 0.044 gn 6.60 lr 2.8e-05/2.8e-04 2514s 225 spec/s maxmem 4.50/5.36 GB
+step 4600 bce 0.3575 ctr 1.3898 top1 0.656 el 0.044 gn 6.56 lr 2.8e-05/2.8e-04 2627s 225 spec/s maxmem 4.50/5.36 GB
+step 4800 bce 0.3575 ctr 1.3892 top1 0.656 el 0.044 gn 6.57 lr 2.7e-05/2.7e-04 2741s 225 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 4863, skipped (scale 3.28e+04)
+step 5000 bce 0.3559 ctr 1.3511 top1 0.669 el 0.043 gn inf lr 2.7e-05/2.7e-04 2855s 225 spec/s maxmem 4.50/5.36 GB
+step 5200 bce 0.3542 ctr 1.3396 top1 0.669 el 0.042 gn 6.44 lr 2.7e-05/2.7e-04 2969s 225 spec/s maxmem 4.50/5.36 GB
+step 5400 bce 0.3540 ctr 1.3328 top1 0.674 el 0.042 gn 6.32 lr 2.6e-05/2.6e-04 3082s 225 spec/s maxmem 4.50/5.36 GB
+step 5600 bce 0.3527 ctr 1.3233 top1 0.676 el 0.041 gn 6.27 lr 2.6e-05/2.6e-04 3196s 225 spec/s maxmem 4.50/5.36 GB
+step 5800 bce 0.3532 ctr 1.2932 top1 0.681 el 0.042 gn 6.26 lr 2.6e-05/2.6e-04 3310s 225 spec/s maxmem 4.50/5.36 GB
+step 6000 bce 0.3530 ctr 1.2872 top1 0.684 el 0.042 gn 6.27 lr 2.5e-05/2.5e-04 3424s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 6000: np-dev 0.5720 np-dev-merged 0.6248 nplib 0.5908 (4s) <- best
+step 6200 bce 0.3520 ctr 1.2468 top1 0.694 el 0.041 gn 6.24 lr 2.5e-05/2.5e-04 3545s 211 spec/s maxmem 4.50/5.36 GB
+step 6400 bce 0.3510 ctr 1.2706 top1 0.689 el 0.041 gn 6.14 lr 2.5e-05/2.5e-04 3658s 225 spec/s maxmem 4.50/5.36 GB
+step 6600 bce 0.3519 ctr 1.2392 top1 0.694 el 0.041 gn 6.20 lr 2.4e-05/2.4e-04 3772s 225 spec/s maxmem 4.50/5.36 GB
+step 6800 bce 0.3509 ctr 1.2196 top1 0.703 el 0.040 gn 6.09 lr 2.4e-05/2.4e-04 3886s 225 spec/s maxmem 4.50/5.36 GB
+step 7000 bce 0.3508 ctr 1.1899 top1 0.710 el 0.041 gn 6.15 lr 2.4e-05/2.4e-04 4000s 225 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 7097, skipped (scale 3.28e+04)
+step 7200 bce 0.3485 ctr 1.2094 top1 0.698 el 0.040 gn inf lr 2.3e-05/2.3e-04 4113s 225 spec/s maxmem 4.50/5.36 GB
+step 7400 bce 0.3474 ctr 1.1959 top1 0.705 el 0.039 gn 6.02 lr 2.3e-05/2.3e-04 4227s 225 spec/s maxmem 4.50/5.36 GB
+step 7600 bce 0.3474 ctr 1.1642 top1 0.714 el 0.040 gn 6.01 lr 2.2e-05/2.2e-04 4341s 225 spec/s maxmem 4.50/5.36 GB
+step 7800 bce 0.3490 ctr 1.1666 top1 0.712 el 0.039 gn 6.06 lr 2.2e-05/2.2e-04 4454s 225 spec/s maxmem 4.50/5.36 GB
+step 8000 bce 0.3494 ctr 1.1475 top1 0.721 el 0.039 gn 5.96 lr 2.1e-05/2.1e-04 4568s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 8000: np-dev 0.5945 np-dev-merged 0.6500 nplib 0.5998 (4s) <- best
+step 8200 bce 0.3460 ctr 1.1323 top1 0.722 el 0.039 gn 5.99 lr 2.1e-05/2.1e-04 4689s 212 spec/s maxmem 4.50/5.36 GB
+step 8400 bce 0.3462 ctr 1.1246 top1 0.726 el 0.039 gn 5.97 lr 2.1e-05/2.1e-04 4803s 225 spec/s maxmem 4.50/5.36 GB
+step 8600 bce 0.3438 ctr 1.1260 top1 0.723 el 0.039 gn 5.91 lr 2.0e-05/2.0e-04 4916s 225 spec/s maxmem 4.50/5.36 GB
+step 8800 bce 0.3446 ctr 1.1022 top1 0.733 el 0.038 gn 5.91 lr 2.0e-05/2.0e-04 5030s 225 spec/s maxmem 4.50/5.36 GB
+step 9000 bce 0.3428 ctr 1.1202 top1 0.727 el 0.038 gn 5.88 lr 1.9e-05/1.9e-04 5144s 225 spec/s maxmem 4.50/5.36 GB
+step 9200 bce 0.3439 ctr 1.0900 top1 0.734 el 0.038 gn 5.92 lr 1.9e-05/1.9e-04 5258s 225 spec/s maxmem 4.50/5.36 GB
+step 9400 bce 0.3430 ctr 1.0880 top1 0.734 el 0.038 gn 5.76 lr 1.8e-05/1.8e-04 5371s 225 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 9469, skipped (scale 3.28e+04)
+step 9600 bce 0.3415 ctr 1.0805 top1 0.737 el 0.038 gn inf lr 1.8e-05/1.8e-04 5485s 225 spec/s maxmem 4.50/5.36 GB
+step 9800 bce 0.3403 ctr 1.0802 top1 0.738 el 0.037 gn 5.82 lr 1.7e-05/1.7e-04 5599s 225 spec/s maxmem 4.50/5.36 GB
+step 10000 bce 0.3430 ctr 1.0358 top1 0.747 el 0.037 gn 5.75 lr 1.7e-05/1.7e-04 5713s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 10000: np-dev 0.5954 np-dev-merged 0.6535 nplib 0.6082 (4s) <- best
+step 10200 bce 0.3423 ctr 1.0424 top1 0.744 el 0.037 gn 5.79 lr 1.6e-05/1.6e-04 5833s 212 spec/s maxmem 4.50/5.36 GB
+step 10400 bce 0.3406 ctr 1.0314 top1 0.748 el 0.037 gn 5.74 lr 1.6e-05/1.6e-04 5947s 225 spec/s maxmem 4.50/5.36 GB
+step 10600 bce 0.3408 ctr 1.0227 top1 0.749 el 0.037 gn 5.74 lr 1.6e-05/1.6e-04 6061s 225 spec/s maxmem 4.50/5.36 GB
+step 10800 bce 0.3400 ctr 1.0201 top1 0.751 el 0.036 gn 5.82 lr 1.5e-05/1.5e-04 6174s 225 spec/s maxmem 4.50/5.36 GB
+step 11000 bce 0.3376 ctr 1.0176 top1 0.752 el 0.036 gn 5.65 lr 1.5e-05/1.5e-04 6288s 225 spec/s maxmem 4.50/5.36 GB
+step 11200 bce 0.3366 ctr 1.0159 top1 0.753 el 0.036 gn 5.80 lr 1.4e-05/1.4e-04 6402s 225 spec/s maxmem 4.50/5.36 GB
+step 11400 bce 0.3362 ctr 1.0039 top1 0.755 el 0.036 gn 5.70 lr 1.4e-05/1.4e-04 6516s 225 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 11518, skipped (scale 3.28e+04)
+step 11600 bce 0.3342 ctr 1.0188 top1 0.753 el 0.036 gn inf lr 1.3e-05/1.3e-04 6629s 225 spec/s maxmem 4.50/5.36 GB
+step 11800 bce 0.3364 ctr 0.9901 top1 0.758 el 0.035 gn 5.76 lr 1.3e-05/1.3e-04 6743s 225 spec/s maxmem 4.50/5.36 GB
+step 12000 bce 0.3329 ctr 0.9820 top1 0.763 el 0.035 gn 5.67 lr 1.2e-05/1.2e-04 6857s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 12000: np-dev 0.6044 np-dev-merged 0.6575 nplib 0.6125 (4s) <- best
+step 12200 bce 0.3351 ctr 0.9837 top1 0.761 el 0.035 gn 5.71 lr 1.2e-05/1.2e-04 6978s 212 spec/s maxmem 4.50/5.36 GB
+step 12400 bce 0.3345 ctr 0.9710 top1 0.766 el 0.034 gn 5.66 lr 1.1e-05/1.1e-04 7092s 225 spec/s maxmem 4.50/5.36 GB
+step 12600 bce 0.3352 ctr 0.9518 top1 0.770 el 0.035 gn 5.69 lr 1.1e-05/1.1e-04 7205s 225 spec/s maxmem 4.50/5.36 GB
+step 12800 bce 0.3316 ctr 0.9580 top1 0.767 el 0.034 gn 5.55 lr 1.0e-05/1.0e-04 7319s 225 spec/s maxmem 4.50/5.36 GB
+step 13000 bce 0.3320 ctr 0.9541 top1 0.768 el 0.034 gn 5.62 lr 1.0e-05/1.0e-04 7433s 225 spec/s maxmem 4.50/5.36 GB
+step 13200 bce 0.3326 ctr 0.9374 top1 0.772 el 0.035 gn 5.57 lr 9.6e-06/9.6e-05 7547s 225 spec/s maxmem 4.50/5.36 GB
+step 13400 bce 0.3311 ctr 0.9451 top1 0.772 el 0.034 gn 5.63 lr 9.2e-06/9.2e-05 7660s 225 spec/s maxmem 4.50/5.36 GB
+step 13600 bce 0.3302 ctr 0.9384 top1 0.773 el 0.034 gn 5.61 lr 8.8e-06/8.8e-05 7774s 225 spec/s maxmem 4.50/5.36 GB
+step 13800 bce 0.3307 ctr 0.9305 top1 0.774 el 0.034 gn 5.70 lr 8.4e-06/8.4e-05 7888s 225 spec/s maxmem 4.50/5.36 GB
+step 14000 bce 0.3312 ctr 0.9235 top1 0.776 el 0.033 gn 5.61 lr 8.0e-06/8.0e-05 8001s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 14000: np-dev 0.5954 np-dev-merged 0.6604 nplib 0.6144 (4s)
+non-finite grad at step 14080, skipped (scale 3.28e+04)
+step 14200 bce 0.3300 ctr 0.9129 top1 0.779 el 0.033 gn inf lr 7.6e-06/7.6e-05 8121s 214 spec/s maxmem 4.50/5.36 GB
+step 14400 bce 0.3294 ctr 0.9084 top1 0.780 el 0.033 gn 5.56 lr 7.2e-06/7.2e-05 8235s 225 spec/s maxmem 4.50/5.36 GB
+step 14600 bce 0.3296 ctr 0.9038 top1 0.781 el 0.033 gn 5.55 lr 6.8e-06/6.8e-05 8348s 225 spec/s maxmem 4.50/5.36 GB
+step 14800 bce 0.3297 ctr 0.8961 top1 0.784 el 0.033 gn 5.63 lr 6.5e-06/6.5e-05 8462s 225 spec/s maxmem 4.50/5.36 GB
+step 15000 bce 0.3282 ctr 0.8912 top1 0.784 el 0.033 gn 5.54 lr 6.1e-06/6.1e-05 8576s 225 spec/s maxmem 4.50/5.36 GB
+step 15200 bce 0.3260 ctr 0.9041 top1 0.784 el 0.033 gn 5.60 lr 5.8e-06/5.8e-05 8690s 225 spec/s maxmem 4.50/5.36 GB
+step 15400 bce 0.3272 ctr 0.8880 top1 0.783 el 0.032 gn 5.52 lr 5.4e-06/5.4e-05 8803s 225 spec/s maxmem 4.50/5.36 GB
+step 15600 bce 0.3254 ctr 0.8972 top1 0.782 el 0.033 gn 5.56 lr 5.1e-06/5.1e-05 8917s 225 spec/s maxmem 4.50/5.36 GB
+step 15800 bce 0.3248 ctr 0.9021 top1 0.782 el 0.032 gn 5.57 lr 4.8e-06/4.8e-05 9031s 225 spec/s maxmem 4.50/5.36 GB
+step 16000 bce 0.3256 ctr 0.8788 top1 0.787 el 0.032 gn 5.52 lr 4.5e-06/4.5e-05 9145s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 16000: np-dev 0.6040 np-dev-merged 0.6751 nplib 0.6178 (4s) <- best
+step 16200 bce 0.3264 ctr 0.8868 top1 0.787 el 0.032 gn 5.58 lr 4.2e-06/4.2e-05 9266s 211 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 16205, skipped (scale 3.28e+04)
+step 16400 bce 0.3253 ctr 0.8882 top1 0.786 el 0.032 gn inf lr 4.0e-06/4.0e-05 9380s 225 spec/s maxmem 4.50/5.36 GB
+step 16600 bce 0.3222 ctr 0.8855 top1 0.785 el 0.032 gn 5.52 lr 3.7e-06/3.7e-05 9494s 225 spec/s maxmem 4.50/5.36 GB
+step 16800 bce 0.3244 ctr 0.8741 top1 0.787 el 0.032 gn 5.54 lr 3.4e-06/3.4e-05 9608s 225 spec/s maxmem 4.50/5.36 GB
+step 17000 bce 0.3240 ctr 0.8717 top1 0.789 el 0.032 gn 5.49 lr 3.2e-06/3.2e-05 9721s 225 spec/s maxmem 4.50/5.36 GB
+step 17200 bce 0.3249 ctr 0.8743 top1 0.787 el 0.033 gn 5.56 lr 3.0e-06/3.0e-05 9835s 225 spec/s maxmem 4.50/5.36 GB
+step 17400 bce 0.3246 ctr 0.8773 top1 0.788 el 0.032 gn 5.57 lr 2.8e-06/2.8e-05 9949s 225 spec/s maxmem 4.50/5.36 GB
+step 17600 bce 0.3240 ctr 0.8718 top1 0.794 el 0.032 gn 5.57 lr 2.6e-06/2.6e-05 10063s 225 spec/s maxmem 4.50/5.36 GB
+step 17800 bce 0.3240 ctr 0.8562 top1 0.793 el 0.032 gn 5.48 lr 2.4e-06/2.4e-05 10176s 225 spec/s maxmem 4.50/5.36 GB
+step 18000 bce 0.3238 ctr 0.8470 top1 0.794 el 0.032 gn 5.49 lr 2.3e-06/2.3e-05 10290s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 18000: np-dev 0.6125 np-dev-merged 0.6756 nplib 0.6191 (4s) <- best
+step 18200 bce 0.3238 ctr 0.8600 top1 0.794 el 0.032 gn 5.51 lr 2.1e-06/2.1e-05 10411s 212 spec/s maxmem 4.50/5.36 GB
+non-finite grad at step 18314, skipped (scale 3.28e+04)
+step 18400 bce 0.3224 ctr 0.8475 top1 0.796 el 0.032 gn inf lr 2.0e-06/2.0e-05 10524s 225 spec/s maxmem 4.50/5.36 GB
+step 18600 bce 0.3219 ctr 0.8610 top1 0.793 el 0.032 gn 5.50 lr 1.9e-06/1.9e-05 10638s 225 spec/s maxmem 4.50/5.36 GB
+step 18800 bce 0.3219 ctr 0.8488 top1 0.794 el 0.032 gn 5.39 lr 1.8e-06/1.8e-05 10752s 225 spec/s maxmem 4.50/5.36 GB
+step 19000 bce 0.3235 ctr 0.8424 top1 0.797 el 0.032 gn 5.45 lr 1.7e-06/1.7e-05 10866s 225 spec/s maxmem 4.50/5.36 GB
+step 19200 bce 0.3239 ctr 0.8554 top1 0.795 el 0.032 gn 5.55 lr 1.6e-06/1.6e-05 10980s 225 spec/s maxmem 4.50/5.36 GB
+step 19400 bce 0.3224 ctr 0.8449 top1 0.797 el 0.032 gn 5.48 lr 1.6e-06/1.6e-05 11093s 225 spec/s maxmem 4.50/5.36 GB
+step 19600 bce 0.3224 ctr 0.8347 top1 0.800 el 0.031 gn 5.50 lr 1.5e-06/1.5e-05 11207s 225 spec/s maxmem 4.50/5.36 GB
+step 19800 bce 0.3223 ctr 0.8450 top1 0.795 el 0.032 gn 5.45 lr 1.5e-06/1.5e-05 11321s 225 spec/s maxmem 4.50/5.36 GB
+step 20000 bce 0.3222 ctr 0.8505 top1 0.795 el 0.031 gn 5.53 lr 1.5e-06/1.5e-05 11435s 225 spec/s maxmem 4.50/5.36 GB
+  VAL step 20000: np-dev 0.6134 np-dev-merged 0.6717 nplib 0.6240 (4s) <- best
+[Evaluator] 15517 queries, 3247 windows, items 7s
+[Evaluator] pilot_d1 done 21s  np_merged=0.6483 np_molecule=0.6570 np_single=0.6068 nplib_merged=0.7106 nplib_molecule=0.7351 nplib_single=0.6783 npo_merged=0.5576 npo_molecule=0.6095 npo_single=0.5496
+[dfp] done {"steps_done": 20000, "train_secs": 11441.5, "spec_per_s": 223.7, "maxmem_gb": 4.5, "reserved_gb": 5.36, "stop_reason": "steps", "neg_stats": [96187861, 0, 65124395]}

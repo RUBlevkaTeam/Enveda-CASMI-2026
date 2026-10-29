@@ -1,0 +1,143 @@
+[{"stream_name":"stdout","time":1.266869658,"data":"C12R LIB c12r_driver f06a7cf0ed32 24879\n"}
+,{"stream_name":"stdout","time":1.266987682,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.267210586,"data":"C12R LIB dview 097e56d60194 10769\n"}
+,{"stream_name":"stdout","time":1.267724942,"data":"C12R LIB featlib 4a2e3e72e625 26662\n"}
+,{"stream_name":"stdout","time":1.267902396,"data":"C12R LIB k7_dview 1f2aeef24f18 16523\n"}
+,{"stream_name":"stdout","time":1.310919174,"data":"[c12r       0s] C12R kernel k7 (casmi-c12r-dview), run_id 7b95aa30-aba9-48dc-8d51-e5b039b59021_20261029T091744Z, draft False\n"}
+,{"stream_name":"stdout","time":25.189040941,"data":"[c12r      24s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9, \"cpu_model\": \"Intel(R) Xeon(R) CPU @ 2.20GHz\", \"cpu_vendor\": \"GenuineIntel\", \"cpu_flags\": [\"avx\", \"avx2\", \"fma\"]}\n"}
+,{"stream_name":"stdout","time":25.210445915,"data":"[c12r      24s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":25.212432527,"data":"[c12r      24s] input K2 kernel kratosyan/casmi-c12r-speccache -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-speccache\n"}
+,{"stream_name":"stdout","time":25.212485704,"data":"[c12r      24s] input K5 kernel kratosyan/casmi-c12r-fed -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-fed\n"}
+,{"stream_name":"stdout","time":25.213846131,"data":"[c12r      24s] input K6S01 kernel kratosyan/casmi-c12r-sim-s01 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01\n"}
+,{"stream_name":"stdout","time":25.215785855,"data":"[c12r      24s] input K6S23 kernel kratosyan/casmi-c12r-sim-s23 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23\n"}
+,{"stream_name":"stdout","time":25.217525267,"data":"[c12r      24s] input K6S45 kernel kratosyan/casmi-c12r-sim-s45 -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45\n"}
+,{"stream_name":"stdout","time":25.219223846,"data":"[c12r      24s] input RDK dataset metric/rdkit-2026-3-3-wheel -\u003e /kaggle/input/datasets/metric/rdkit-2026-3-3-wheel\n"}
+,{"stream_name":"stdout","time":55.952516381,"data":"[c12r      55s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 371 files, 31s\n"}
+,{"stream_name":"stdout","time":73.907036619,"data":"[c12r      73s] UPSTREAM OK K2 kratosyan/casmi-c12r-speccache v1 run_id be20df40-4e6c-483f-b035-a763b4153e26_20261027T213216Z: 10 files, 18s\n"}
+,{"stream_name":"stdout","time":79.81002655099999,"data":"[c12r      79s] UPSTREAM OK K5 kratosyan/casmi-c12r-fed v1 run_id fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z: 2 files, 6s\n"}
+,{"stream_name":"stdout","time":109.853732439,"data":"[c12r     109s] UPSTREAM OK K6S01 kratosyan/casmi-c12r-sim-s01 v1 run_id cfcea9b0-109d-4507-86d4-3abca4a25fcb_20261027T230616Z: 51 files, 30s\n"}
+,{"stream_name":"stdout","time":139.00823949,"data":"[c12r     138s] UPSTREAM OK K6S23 kratosyan/casmi-c12r-sim-s23 v1 run_id 4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z: 51 files, 29s\n"}
+,{"stream_name":"stdout","time":173.167403661,"data":"[c12r     172s] UPSTREAM OK K6S45 kratosyan/casmi-c12r-sim-s45 v1 run_id 44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z: 51 files, 34s\n"}
+,{"stream_name":"stdout","time":179.810639296,"data":"[c12r     179s] rdkit 2026.03.3\n"}
+,{"stream_name":"stdout","time":180.57072507,"data":"[c12r     179s] PATCH P-FP16-W casmi/traindata.py:162 (CRLF) cecb329d9636 -\u003e 3f9d0009e3d7\n"}
+,{"stream_name":"stdout","time":180.579730524,"data":"[c12r     179s] PATCH P-ROOT-T dreams_ft/review_fixes/train_dreams_fp.py:24 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579759115,"data":"[c12r     179s] PATCH P-FP16-T(a) dreams_ft/review_fixes/train_dreams_fp.py:152 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579763814,"data":"[c12r     179s] PATCH P-FP16-T(b) dreams_ft/review_fixes/train_dreams_fp.py:157 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579767786,"data":"[c12r     179s] PATCH P-FP16-T(c) dreams_ft/review_fixes/train_dreams_fp.py:221 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579771903,"data":"[c12r     179s] PATCH P-FP16-T(d1) dreams_ft/review_fixes/train_dreams_fp.py:232 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579775742,"data":"[c12r     179s] PATCH P-FP16-T(d2) dreams_ft/review_fixes/train_dreams_fp.py:235 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579779879,"data":"[c12r     179s] PATCH P-FP16-T(d3) dreams_ft/review_fixes/train_dreams_fp.py:240 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.579783621,"data":"[c12r     179s] PATCH P-FP16-T(e) dreams_ft/review_fixes/train_dreams_fp.py:276 (CRLF) 7b4c8573f45c -\u003e 14d9f081689f\n"}
+,{"stream_name":"stdout","time":180.587832227,"data":"[c12r     179s] PATCH P-ROOT-V fpnet_v2/v2lib.py:7 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":180.587858136,"data":"[c12r     179s] PATCH P-FP16-E fpnet_v2/v2lib.py:130 (CRLF) 01fac520347f -\u003e 9ab2e57e3c39\n"}
+,{"stream_name":"stdout","time":180.589840856,"data":"[c12r     179s] PATCH P-ROOT-NS fpnet_v2/np_split.py:12 (LF) a32d130acb54 -\u003e 47293f289992\n"}
+,{"stream_name":"stdout","time":180.591528132,"data":"[c12r     179s] PATCH P-ROOT-ES fpnet_v2/evalsets.py:15 (LF) 77209e0b94c4 -\u003e f355f621a76f\n"}
+,{"stream_name":"stdout","time":180.595726841,"data":"[c12r     179s] PATCH P-ROOT-PB class3_v2/priors_build.py:15 (LF) 1c9a4188a0cd -\u003e 0cc994a04ac6\n"}
+,{"stream_name":"stdout","time":180.599057956,"data":"[c12r     179s] PATCH P-ROOT-PR class3_v2/priors.py:35 (LF) 32100de64067 -\u003e 02695f9320dc\n"}
+,{"stream_name":"stdout","time":180.614579908,"data":"[c12r     179s] PATCH P-E1DET v1fe_code_casmi/engine.py:356 (CRLF) d914bf9d5eb5 -\u003e e4943fb26a81\n"}
+,{"stream_name":"stdout","time":180.620661287,"data":"[c12r     179s] PATCH P-EVALFE(1) fe_v4/evalfe.py:157 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":180.620688497,"data":"[c12r     179s] PATCH P-EVALFE(2) fe_v4/evalfe.py:158 (CRLF) 597e7cfc350d -\u003e 803b0e6a2447\n"}
+,{"stream_name":"stdout","time":180.626603346,"data":"[c12r     179s] PATCH P-CPU(1) fe_v4/simulate_v1ctx.py:132 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":180.626635885,"data":"[c12r     179s] PATCH P-CPU(2) fe_v4/simulate_v1ctx.py:139 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":180.626642331,"data":"[c12r     179s] PATCH P-CPU(3) fe_v4/simulate_v1ctx.py:140 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":180.626647475,"data":"[c12r     179s] PATCH P-CPU(4) fe_v4/simulate_v1ctx.py:142 (CRLF) 11948e1145d8 -\u003e a24d0b3227f1\n"}
+,{"stream_name":"stdout","time":180.654641867,"data":"[c12r     179s] layout: 41 ops under /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":180.747713025,"data":"[c12r     179s] GATE assembly: PASS {\"n_ctx\": 138, \"n_ctx_pinned\": 138, \"n_ctx_report\": 138}\n"}
+,{"stream_name":"stdout","time":180.937611507,"data":"[c12r     180s] GATE G2_sum: PASS {\"has_truth\": 11086, \"queries\": 15701, \"rows_truth_groups\": 1204687}\n"}
+,{"stream_name":"stdout","time":180.939399393,"data":"[c12r     180s] STEP gv_p0 start: /usr/bin/python3 /tmp/c12r/lib/dview.py --mode check --rows /tmp/c12r/R/work/analysis/v1fe/sim1x/rows --ctx /tmp/c12r/R/work/analysis/v1fe/sim1x/ctx --model /kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt --out_ctx /tmp/c12r/k7/gv_ctx_D --out /kaggle/working/out/gv_p0.json --device cpu --part 0 --nparts 2 --expect_meta 15701 --files_per_shard 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":185.942194209,"data":"[c12r     185s] STEP gv_p1 start: /usr/bin/python3 /tmp/c12r/lib/dview.py --mode check --rows /tmp/c12r/R/work/analysis/v1fe/sim1x/rows --ctx /tmp/c12r/R/work/analysis/v1fe/sim1x/ctx --model /kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt --out_ctx /tmp/c12r/k7/gv_ctx_D --out /kaggle/working/out/gv_p1.json --device cpu --part 1 --nparts 2 --expect_meta 15701 --files_per_shard 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":202.59223225,"data":"[gv_p1] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (12.7s)\n"}
+,{"stream_name":"stdout","time":202.60538865,"data":"[gv_p0] [Library] 2,539,608 spectra, 275,810 structures, 133,228,108 peaks (13.2s)\n"}
+,{"stream_name":"stdout","time":214.938592622,"data":"[gv_p0] [Pool] 710,701 structures, nbits 10226, frag yes (12.3s)\n"}
+,{"stream_name":"stdout","time":214.938911001,"data":"[gv_p1] [Pool] 710,701 structures, nbits 10226, frag yes (12.3s)\n"}
+,{"stream_name":"stdout","time":324.439591309,"data":"[gv_p1] [dview] ctx_s0_c001.pkl: 103 queries, max|dz| 0, over 2ulp 0 (135s)\n"}
+,{"stream_name":"stdout","time":396.813885472,"data":"[gv_p0] [dview] ctx_s0_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (207s)\n"}
+,{"stream_name":"stdout","time":403.202413521,"data":"[gv_p1] [dview] ctx_s1_c001.pkl: 98 queries, max|dz| 0, over 2ulp 0 (213s)\n"}
+,{"stream_name":"stdout","time":493.013824475,"data":"[gv_p1] [dview] ctx_s2_c001.pkl: 94 queries, max|dz| 0, over 2ulp 0 (303s)\n"}
+,{"stream_name":"stdout","time":574.100235323,"data":"[gv_p0] [dview] ctx_s1_c000.pkl: 199 queries, max|dz| 0, over 2ulp 0 (385s)\n"}
+,{"stream_name":"stdout","time":581.87965701,"data":"[gv_p1] [dview] ctx_s3_c001.pkl: 98 queries, max|dz| 0, over 2ulp 0 (392s)\n"}
+,{"stream_name":"stdout","time":667.175670684,"data":"[gv_p1] [dview] ctx_s4_c001.pkl: 101 queries, max|dz| 4.578e-05, over 2ulp 89 (477s)\n"}
+,{"stream_name":"stdout","time":749.61083553,"data":"[gv_p0] [dview] ctx_s2_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (560s)\n"}
+,{"stream_name":"stdout","time":762.857796508,"data":"[gv_p1] [dview] ctx_s5_c001.pkl: 101 queries, max|dz| 4.578e-05, over 2ulp 161 (573s)\n"}
+,{"stream_name":"stdout","time":762.858513064,"data":"[gv_p1] [dview] done {\"files\": 6, \"queries\": 595, \"max_abs_dz\": 4.57763671875e-05, \"max_abs_z\": 177.6083526611328, \"n_over_2ulp\": 161, \"n_dz_nonzero\": 6699877, \"max_abs_del\": 2.6226043701171875e-06, \"n_items_s\": 1771, \"n_items_m\": 763, \"device\": \"cpu\", \"part\": 1, \"nparts\": 2, \"threads\": 2, \"file_names\": [\"ctx_s0_c001.pkl\", \"ctx_s1_c001.pkl\", \"ctx_s2_c001.pkl\", \"ctx_s3_c001.pkl\", \"ctx_s4_c001.pkl\", \"ctx_s5_c001.pkl\"], \"skipped\": 0, \"skipped_names\": [], \"mode\": \"check\", \"n_meta\": 15701, \"secs\": 572.9, \"ok\": false}\n"}
+,{"stream_name":"stdout","time":852.742197215,"data":"[gv_p0] [dview] ctx_s3_c000.pkl: 200 queries, max|dz| 0, over 2ulp 0 (663s)\n"}
+,{"stream_name":"stdout","time":958.03600201,"data":"[gv_p0] [dview] ctx_s4_c000.pkl: 200 queries, max|dz| 4.578e-05, over 2ulp 205 (769s)\n"}
+,{"stream_name":"stdout","time":1061.275520798,"data":"[gv_p0] [dview] ctx_s5_c000.pkl: 199 queries, max|dz| 6.104e-05, over 2ulp 367 (872s)\n"}
+,{"stream_name":"stdout","time":1061.276175579,"data":"[gv_p0] [dview] done {\"files\": 6, \"queries\": 1198, \"max_abs_dz\": 6.103515625e-05, \"max_abs_z\": 221.0696258544922, \"n_over_2ulp\": 367, \"n_dz_nonzero\": 13414973, \"max_abs_del\": 2.6226043701171875e-06, \"n_items_s\": 3209, \"n_items_m\": 1621, \"device\": \"cpu\", \"part\": 0, \"nparts\": 2, \"threads\": 2, \"file_names\": [\"ctx_s0_c000.pkl\", \"ctx_s1_c000.pkl\", \"ctx_s2_c000.pkl\", \"ctx_s3_c000.pkl\", \"ctx_s4_c000.pkl\", \"ctx_s5_c000.pkl\"], \"skipped\": 0, \"skipped_names\": [], \"mode\": \"check\", \"n_meta\": 15701, \"secs\": 871.8, \"ok\": false}\n"}
+,{"stream_name":"stdout","time":1062.692266846,"data":"[c12r    1061s] STEP gv_p0 end: rc 0, 881.8s\n"}
+,{"stream_name":"stdout","time":1062.692318042,"data":"[c12r    1061s] STEP gv_p1 end: rc 0, 876.8s\n"}
+,{"stream_name":"stdout","time":1062.694278678,"data":"[c12r    1061s] GATE GV: FAIL {\"files\": 12, \"max_abs_del\": 2.6226043701171875e-06, \"max_abs_dz\": 6.103515625e-05, \"n_dz_nonzero\": 20114850, \"n_over_2ulp\": 528, \"queries\": 1793, \"rc\": [0, 0]}\n"}
+,{"stream_name":"stdout","time":1062.695119377,"data":"[c12r    1061s] STEP gv_pass_p0 start: /usr/bin/python3 /tmp/c12r/lib/dview.py --mode passthrough --rows /tmp/c12r/R/work/analysis/v1fe/sim1x/rows --ctx /tmp/c12r/R/work/analysis/v1fe/sim1x/ctx --out_ctx /tmp/c12r/k7/gv_ctx_pass --out /kaggle/working/out/gv_pass_p0.json --device cpu --part 0 --nparts 1 --expect_meta 15701 --files_per_shard 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'CUDA_VISIBLE_DEVICES': ''} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1063.190218559,"data":"[gv_pass_p0] [dview] passthrough ctx_s0_c000.pkl: 200 queries (0s)\n"}
+,{"stream_name":"stdout","time":1063.337375004,"data":"[gv_pass_p0] [dview] passthrough ctx_s0_c001.pkl: 103 queries (1s)\n"}
+,{"stream_name":"stdout","time":1063.528478506,"data":"[gv_pass_p0] [dview] passthrough ctx_s1_c000.pkl: 199 queries (1s)\n"}
+,{"stream_name":"stdout","time":1063.653410707,"data":"[gv_pass_p0] [dview] passthrough ctx_s1_c001.pkl: 98 queries (1s)\n"}
+,{"stream_name":"stdout","time":1063.910446272,"data":"[gv_pass_p0] [dview] passthrough ctx_s2_c000.pkl: 200 queries (1s)\n"}
+,{"stream_name":"stdout","time":1064.019388762,"data":"[gv_pass_p0] [dview] passthrough ctx_s2_c001.pkl: 94 queries (1s)\n"}
+,{"stream_name":"stdout","time":1064.267609053,"data":"[gv_pass_p0] [dview] passthrough ctx_s3_c000.pkl: 200 queries (1s)\n"}
+,{"stream_name":"stdout","time":1064.405435405,"data":"[gv_pass_p0] [dview] passthrough ctx_s3_c001.pkl: 98 queries (2s)\n"}
+,{"stream_name":"stdout","time":1064.790807934,"data":"[gv_pass_p0] [dview] passthrough ctx_s4_c000.pkl: 200 queries (2s)\n"}
+,{"stream_name":"stdout","time":1064.964706725,"data":"[gv_pass_p0] [dview] passthrough ctx_s4_c001.pkl: 101 queries (2s)\n"}
+,{"stream_name":"stdout","time":1065.300548793,"data":"[gv_pass_p0] [dview] passthrough ctx_s5_c000.pkl: 199 queries (2s)\n"}
+,{"stream_name":"stdout","time":1065.416570489,"data":"[gv_pass_p0] [dview] passthrough ctx_s5_c001.pkl: 101 queries (3s)\n"}
+,{"stream_name":"stdout","time":1065.417683533,"data":"[gv_pass_p0] [dview] done {\"files\": 12, \"queries\": 1793, \"mode\": \"passthrough\", \"part\": 0, \"nparts\": 1, \"secs\": 2.6, \"ok\": true}\n"}
+,{"stream_name":"stdout","time":1067.697599379,"data":"[c12r    1066s] STEP gv_pass_p0 end: rc 0, 5.0s\n"}
+,{"stream_name":"stdout","time":1067.702030735,"data":"[c12r    1066s] STEP gv2_feats_orig start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams model_views --procs 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/k7/gv_ctx_orig', 'FE_FEATS': '/tmp/c12r/k7/gv_feats_orig', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1067.866966757,"data":"[gv2_feats_orig] 12 ctx files, families ['model_views'], procs 2\n"}
+,{"stream_name":"stdout","time":1090.857805704,"data":"[gv2_feats_orig]   [p1] ctx_s0_c001 103 queries 14s (133 ms/q)\n"}
+,{"stream_name":"stdout","time":1091.949228691,"data":"[gv2_feats_orig]   [p0] ctx_s0_c000 200 queries 15s (74 ms/q)\n"}
+,{"stream_name":"stdout","time":1094.638205576,"data":"[gv2_feats_orig]   [p1] ctx_s1_c001 201 queries 17s (87 ms/q)\n"}
+,{"stream_name":"stdout","time":1098.078434054,"data":"[gv2_feats_orig]   [p1] ctx_s2_c001 295 queries 21s (71 ms/q)\n"}
+,{"stream_name":"stdout","time":1098.436804486,"data":"[gv2_feats_orig]   [p0] ctx_s1_c000 399 queries 21s (53 ms/q)\n"}
+,{"stream_name":"stdout","time":1102.012389725,"data":"[gv2_feats_orig]   [p1] ctx_s3_c001 393 queries 25s (63 ms/q)\n"}
+,{"stream_name":"stdout","time":1103.685669228,"data":"[gv2_feats_orig]   [p0] ctx_s2_c000 599 queries 27s (44 ms/q)\n"}
+,{"stream_name":"stdout","time":1106.397074713,"data":"[gv2_feats_orig]   [p1] ctx_s4_c001 494 queries 29s (59 ms/q)\n"}
+,{"stream_name":"stdout","time":1108.902622662,"data":"[gv2_feats_orig]   [p0] ctx_s3_c000 799 queries 32s (40 ms/q)\n"}
+,{"stream_name":"stdout","time":1110.124671888,"data":"[gv2_feats_orig]   [p1] ctx_s5_c001 595 queries 33s (55 ms/q)\n"}
+,{"stream_name":"stdout","time":1113.246777989,"data":"[gv2_feats_orig]   [p0] ctx_s4_c000 999 queries 36s (36 ms/q)\n"}
+,{"stream_name":"stdout","time":1116.487269564,"data":"[gv2_feats_orig]   [p0] ctx_s5_c000 1198 queries 39s (33 ms/q)\n"}
+,{"stream_name":"stdout","time":1116.611858166,"data":"[gv2_feats_orig] done 1793\n"}
+,{"stream_name":"stdout","time":1116.816907328,"data":"[c12r    1116s] STEP gv2_feats_orig end: rc 0, 49.1s\n"}
+,{"stream_name":"stdout","time":1116.876411938,"data":"[c12r    1116s] STEP gv2_feats_pass start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams model_views --procs 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/k7/gv_ctx_pass', 'FE_FEATS': '/tmp/c12r/k7/gv_feats_pass', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1117.045726283,"data":"[gv2_feats_pass] 12 ctx files, families ['model_views'], procs 2\n"}
+,{"stream_name":"stdout","time":1133.350733025,"data":"[gv2_feats_pass]   [p1] ctx_s0_c001 103 queries 9s (85 ms/q)\n"}
+,{"stream_name":"stdout","time":1134.373805171,"data":"[gv2_feats_pass]   [p0] ctx_s0_c000 200 queries 10s (49 ms/q)\n"}
+,{"stream_name":"stdout","time":1136.95090324,"data":"[gv2_feats_pass]   [p1] ctx_s1_c001 201 queries 12s (62 ms/q)\n"}
+,{"stream_name":"stdout","time":1140.211937095,"data":"[gv2_feats_pass]   [p1] ctx_s2_c001 295 queries 16s (53 ms/q)\n"}
+,{"stream_name":"stdout","time":1140.511270174,"data":"[gv2_feats_pass]   [p0] ctx_s1_c000 399 queries 16s (40 ms/q)\n"}
+,{"stream_name":"stdout","time":1144.01499939,"data":"[gv2_feats_pass]   [p1] ctx_s3_c001 393 queries 19s (49 ms/q)\n"}
+,{"stream_name":"stdout","time":1145.521751617,"data":"[gv2_feats_pass]   [p0] ctx_s2_c000 599 queries 21s (35 ms/q)\n"}
+,{"stream_name":"stdout","time":1148.242962605,"data":"[gv2_feats_pass]   [p1] ctx_s4_c001 494 queries 24s (48 ms/q)\n"}
+,{"stream_name":"stdout","time":1150.643550973,"data":"[gv2_feats_pass]   [p0] ctx_s3_c000 799 queries 26s (33 ms/q)\n"}
+,{"stream_name":"stdout","time":1151.927014253,"data":"[gv2_feats_pass]   [p1] ctx_s5_c001 595 queries 27s (46 ms/q)\n"}
+,{"stream_name":"stdout","time":1154.870084997,"data":"[gv2_feats_pass]   [p0] ctx_s4_c000 999 queries 30s (30 ms/q)\n"}
+,{"stream_name":"stdout","time":1157.968193751,"data":"[gv2_feats_pass]   [p0] ctx_s5_c000 1198 queries 33s (28 ms/q)\n"}
+,{"stream_name":"stdout","time":1158.104273083,"data":"[gv2_feats_pass] done 1793\n"}
+,{"stream_name":"stdout","time":1158.260234156,"data":"[c12r    1157s] STEP gv2_feats_pass end: rc 0, 41.4s\n"}
+,{"stream_name":"stdout","time":1158.311629079,"data":"[c12r    1157s] STEP gv2_feats_D start: /usr/bin/python3 work/analysis/fe_v4/build_feats.py --fams model_views --procs 2 | env {'PYTHONHASHSEED': '0', 'PYTHONIOENCODING': 'utf-8', 'C12R_ROOT': '/tmp/c12r/R', 'NUMBA_NUM_THREADS': '2', 'OMP_NUM_THREADS': '2', 'FE_SIM': '/tmp/c12r/R/work/analysis/v1fe/sim1x/rows', 'FE_CTX': '/tmp/c12r/k7/gv_ctx_D', 'FE_FEATS': '/tmp/c12r/k7/gv_feats_D', 'FE_EVAL': '/kaggle/working/out/eval'} | cwd /tmp/c12r/R\n"}
+,{"stream_name":"stdout","time":1158.475582791,"data":"[gv2_feats_D] 12 ctx files, families ['model_views'], procs 2\n"}
+,{"stream_name":"stdout","time":1174.692785553,"data":"[gv2_feats_D]   [p1] ctx_s0_c001 103 queries 9s (85 ms/q)\n"}
+,{"stream_name":"stdout","time":1175.404928293,"data":"[gv2_feats_D]   [p0] ctx_s0_c000 200 queries 9s (47 ms/q)\n"}
+,{"stream_name":"stdout","time":1177.997763322,"data":"[gv2_feats_D]   [p1] ctx_s1_c001 201 queries 12s (60 ms/q)\n"}
+,{"stream_name":"stdout","time":1180.738034875,"data":"[gv2_feats_D]   [p0] ctx_s1_c000 399 queries 15s (37 ms/q)\n"}
+,{"stream_name":"stdout","time":1180.893843898,"data":"[gv2_feats_D]   [p1] ctx_s2_c001 295 queries 15s (51 ms/q)\n"}
+,{"stream_name":"stdout","time":1184.36537493,"data":"[gv2_feats_D]   [p1] ctx_s3_c001 393 queries 18s (47 ms/q)\n"}
+,{"stream_name":"stdout","time":1184.999289293,"data":"[gv2_feats_D]   [p0] ctx_s2_c000 599 queries 19s (32 ms/q)\n"}
+,{"stream_name":"stdout","time":1188.241329765,"data":"[gv2_feats_D]   [p1] ctx_s4_c001 494 queries 22s (45 ms/q)\n"}
+,{"stream_name":"stdout","time":1189.336192617,"data":"[gv2_feats_D]   [p0] ctx_s3_c000 799 queries 23s (29 ms/q)\n"}
+,{"stream_name":"stdout","time":1191.539413281,"data":"[gv2_feats_D]   [p1] ctx_s5_c001 595 queries 26s (43 ms/q)\n"}
+,{"stream_name":"stdout","time":1194.015553372,"data":"[gv2_feats_D]   [p0] ctx_s4_c000 999 queries 28s (28 ms/q)\n"}
+,{"stream_name":"stdout","time":1197.333402503,"data":"[gv2_feats_D]   [p0] ctx_s5_c000 1198 queries 31s (26 ms/q)\n"}
+,{"stream_name":"stdout","time":1197.43294817,"data":"[gv2_feats_D] done 1793\n"}
+,{"stream_name":"stdout","time":1197.585738528,"data":"[c12r    1196s] STEP gv2_feats_D end: rc 0, 39.3s\n"}
+,{"stream_name":"stdout","time":1198.372746507,"data":"[c12r    1197s] GATE GV2: PASS {\"bad\": [], \"max_abs\": 0.0, \"n\": 12, \"queries\": 1793, \"tol\": 1e-06}\n"}
+,{"stream_name":"stdout","time":1198.372781283,"data":"[c12r    1197s] GATE GV2_D: PASS {\"bad\": [], \"features_changed\": [\"fzABD_gap\", \"fzD_gap\", \"fzD_z\"], \"max_abs\": 7.62939453125e-06, \"max_abs_other\": 7.62939453125e-06, \"max_abs_rank\": 0.0, \"mode\": \"report (GV within 2 ulp fp16, not bit-identical)\", \"n\": 12, \"rows\": 191525, \"rows_rank_changed\": 0, \"tol\": 1e-06}\n"}
+,{"stream_name":"stdout","time":1198.373623493,"data":"[c12r    1197s] NOTE GV / GV2 failed: the D' view is not computed (docs/c12r-runbook.md §3.8: stop)\n"}
+,{"stream_name":"stdout","time":1198.509545917,"data":"[c12r    1197s] C12R k7 casmi-c12r-dview: status FAIL; run_id 7b95aa30-aba9-48dc-8d51-e5b039b59021_20261029T091744Z; 19 output files; 1197s\n"}
+,{"stream_name":"stderr","time":1204.060238738,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":1204.060270579,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":1204.376550545,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":1204.376592034,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":1205.122404036,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":1207.168625771,"data":"[NbConvertApp] Writing 863606 bytes to __results__.html\n"}
+]
