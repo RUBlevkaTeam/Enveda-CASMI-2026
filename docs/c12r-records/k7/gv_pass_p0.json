@@ -1,0 +1,23 @@
+{
+ "file_names": [
+  "ctx_s0_c000.pkl",
+  "ctx_s0_c001.pkl",
+  "ctx_s1_c000.pkl",
+  "ctx_s1_c001.pkl",
+  "ctx_s2_c000.pkl",
+  "ctx_s2_c001.pkl",
+  "ctx_s3_c000.pkl",
+  "ctx_s3_c001.pkl",
+  "ctx_s4_c000.pkl",
+  "ctx_s4_c001.pkl",
+  "ctx_s5_c000.pkl",
+  "ctx_s5_c001.pkl"
+ ],
+ "files": 12,
+ "mode": "passthrough",
+ "nparts": 1,
+ "ok": true,
+ "part": 0,
+ "queries": 1793,
+ "secs": 2.7
+}

@@ -1,0 +1,134 @@
+{
+ "finished_utc": "2026-10-29 12:44:42",
+ "gates": {
+  "G2_sum": {
+   "has_truth": 11086,
+   "ok": true,
+   "queries": 15701,
+   "rows_truth_groups": 1204687
+  },
+  "GV": {
+   "files": 12,
+   "files_not_identical": [
+    "ctx_s4_c000.pkl",
+    "ctx_s4_c001.pkl",
+    "ctx_s5_c000.pkl",
+    "ctx_s5_c001.pkl"
+   ],
+   "max_abs_del": 2.6226043701171875e-06,
+   "max_abs_dz": 6.103515625e-05,
+   "max_abs_z_over_2ulp": 0.0013401508331298828,
+   "max_ratio_tol": 0.00531005859375,
+   "n_dz_nonzero": 20114850,
+   "n_elements": 75304264,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 528,
+   "n_over_tol": 0,
+   "ok": true,
+   "queries": 1793,
+   "rc": [
+    0,
+    0
+   ],
+   "tol_rule": "2 ulp fp16 at max(|z|, 1.0)",
+   "worst": [
+    [
+     135.89199829101562,
+     6.103515625e-05
+    ],
+    [
+     159.14247131347656,
+     6.103515625e-05
+    ],
+    [
+     135.89199829101562,
+     6.103515625e-05
+    ],
+    [
+     159.14247131347656,
+     6.103515625e-05
+    ],
+    [
+     67.61173248291016,
+     4.57763671875e-05
+    ],
+    [
+     67.61173248291016,
+     4.57763671875e-05
+    ],
+    [
+     67.61173248291016,
+     4.57763671875e-05
+    ],
+    [
+     81.37263488769531,
+     4.57763671875e-05
+    ]
+   ]
+  },
+  "GV2": {
+   "bad": [],
+   "max_abs": 0.0,
+   "n": 12,
+   "ok": true,
+   "queries": 1793,
+   "tol": 1e-06
+  },
+  "GV2_D": {
+   "bad": [],
+   "features_changed": [
+    "fzABD_gap",
+    "fzD_gap",
+    "fzD_z"
+   ],
+   "max_abs": 7.62939453125e-06,
+   "max_abs_other": 7.62939453125e-06,
+   "max_abs_rank": 0.0,
+   "mode": "report (GV within tolerance, not bit-identical)",
+   "n": 12,
+   "ok": true,
+   "rows": 191525,
+   "rows_rank_changed": 0,
+   "tol": 1e-06
+  },
+  "assembly": {
+   "n_ctx": 138,
+   "n_ctx_pinned": 138,
+   "n_ctx_report": 138,
+   "ok": true
+  },
+  "dview_Dp": {
+   "computed": 138,
+   "expect": 138,
+   "files": 138,
+   "ok": true,
+   "queries": 15701,
+   "rc": [
+    0,
+    0
+   ],
+   "secs": 7116.2,
+   "skipped": 0,
+   "vs_D": {
+    "max_abs_dz": 56.55841064453125,
+    "n_dz_nonzero": 596185940,
+    "n_elements": 596186026,
+    "n_nonfinite": 0,
+    "n_over_tol": 593322681
+   }
+  },
+  "feats_Dp": {
+   "expect": 138,
+   "n_ctx": 138,
+   "n_features": 36,
+   "npz": {
+    "model_views": 138
+   },
+   "ok": true
+  }
+ },
+ "kernel": "k7",
+ "run_id": "87daa729-f5e8-477a-ab82-70d820be0277_20261029T101403Z",
+ "slug": "casmi-c12r-dview",
+ "status": "PASS"
+}

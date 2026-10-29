@@ -1,0 +1,14 @@
+12 ctx files, families ['model_views'], procs 2
+  [p1] ctx_s0_c001 103 queries 9s (85 ms/q)
+  [p0] ctx_s0_c000 200 queries 10s (48 ms/q)
+  [p1] ctx_s1_c001 201 queries 12s (60 ms/q)
+  [p1] ctx_s2_c001 295 queries 15s (51 ms/q)
+  [p0] ctx_s1_c000 399 queries 15s (38 ms/q)
+  [p1] ctx_s3_c001 393 queries 19s (48 ms/q)
+  [p0] ctx_s2_c000 599 queries 20s (33 ms/q)
+  [p1] ctx_s4_c001 494 queries 23s (46 ms/q)
+  [p0] ctx_s3_c000 799 queries 25s (31 ms/q)
+  [p1] ctx_s5_c001 595 queries 26s (44 ms/q)
+  [p0] ctx_s4_c000 999 queries 29s (29 ms/q)
+  [p0] ctx_s5_c000 1198 queries 32s (26 ms/q)
+done 1793

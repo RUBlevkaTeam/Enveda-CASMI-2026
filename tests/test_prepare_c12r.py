@@ -329,14 +329,15 @@ def test_configs(built):
 
 def test_draft_without_pins(built, tmp_path, monkeypatch):
     """Без пинов upstream сборка — DRAFT (пин None, кернел остановится UPSTREAM FAIL); с пином — не DRAFT. Сейчас (29.10,
-    после k5 PASS): k8a и k7 собираются полностью (k0, k2, k2r, k5, k6 приняты), k8b ждёт k7, k9 — k8b."""
+    после k7 v2 PASS): k8a, k7 и k8b собираются полностью (k0, k2, k2r, k5, k6, k7 приняты), k9 ждёт k8b."""
     assert not _cfg(built["k8a"])[0]["draft"]
     assert not _cfg(built["k7"])[0]["draft"]
+    assert not _cfg(built["k8b"])[0]["draft"]
     assert _cfg(built["k7"])[0]["inputs"]["K5"]["ref"] == "kratosyan/casmi-c12r-fed"
-    assert _cfg(built["k8b"])[0]["draft_missing"] == ["K7"]
+    assert _cfg(built["k8b"])[0]["inputs"]["K7"]["ref"] == "kratosyan/casmi-c12r-dview"
     assert _cfg(built["k9"])[0]["draft_missing"] == ["K8B"]
     assert _cfg(built["k8b"])[0]["inputs"]["K8A"]["ref"] == "kratosyan/casmi-c12r-rank-a-r"
-    assert "DRAFT build: missing pins K7" in (built["k8b"] / "run.py").read_text()
+    assert "DRAFT build: missing pins K8B" in (built["k9"] / "run.py").read_text()
     monkeypatch.setattr(B, "PINS", tmp_path / "none.json")
     c = B.config("k2r")
     assert c["draft"] and c["inputs"]["K0"]["pin"] is None

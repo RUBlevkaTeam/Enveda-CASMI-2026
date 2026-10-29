@@ -1,0 +1,149 @@
+{
+ "device": "cpu",
+ "file_names": [
+  "ctx_s0_c000.pkl",
+  "ctx_s1_c000.pkl",
+  "ctx_s2_c000.pkl",
+  "ctx_s3_c000.pkl",
+  "ctx_s4_c000.pkl",
+  "ctx_s5_c000.pkl"
+ ],
+ "files": 6,
+ "max_abs_del": 2.6226043701171875e-06,
+ "max_abs_dz": 6.103515625e-05,
+ "max_abs_z": 221.0696258544922,
+ "max_abs_z_over_2ulp": 0.0013401508331298828,
+ "max_ratio_tol": 0.00531005859375,
+ "mode": "check",
+ "n_dz_nonzero": 13414973,
+ "n_elements": 49391580,
+ "n_items_m": 1621,
+ "n_items_s": 3209,
+ "n_meta": 15701,
+ "n_nonfinite": 0,
+ "n_over_2ulp": 367,
+ "n_over_tol": 0,
+ "nparts": 2,
+ "ok": true,
+ "part": 0,
+ "per_file": [
+  {
+   "file": "ctx_s0_c000.pkl",
+   "max_abs_dz": 0.0,
+   "max_abs_z": 160.09219360351562,
+   "n_dz_nonzero": 0,
+   "n_elements": 8006958,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 0,
+   "n_over_tol": 0,
+   "queries": 200
+  },
+  {
+   "file": "ctx_s1_c000.pkl",
+   "max_abs_dz": 0.0,
+   "max_abs_z": 151.2779083251953,
+   "n_dz_nonzero": 0,
+   "n_elements": 8006958,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 0,
+   "n_over_tol": 0,
+   "queries": 199
+  },
+  {
+   "file": "ctx_s2_c000.pkl",
+   "max_abs_dz": 0.0,
+   "max_abs_z": 167.3995361328125,
+   "n_dz_nonzero": 0,
+   "n_elements": 8344416,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 0,
+   "n_over_tol": 0,
+   "queries": 200
+  },
+  {
+   "file": "ctx_s3_c000.pkl",
+   "max_abs_dz": 0.0,
+   "max_abs_z": 182.90252685546875,
+   "n_dz_nonzero": 0,
+   "n_elements": 7802438,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 0,
+   "n_over_tol": 0,
+   "queries": 200
+  },
+  {
+   "file": "ctx_s4_c000.pkl",
+   "max_abs_dz": 4.57763671875e-05,
+   "max_abs_z": 145.091796875,
+   "n_dz_nonzero": 6688178,
+   "n_elements": 8600066,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 205,
+   "n_over_tol": 0,
+   "queries": 200
+  },
+  {
+   "file": "ctx_s5_c000.pkl",
+   "max_abs_dz": 6.103515625e-05,
+   "max_abs_z": 221.0696258544922,
+   "n_dz_nonzero": 6726795,
+   "n_elements": 8630744,
+   "n_nonfinite": 0,
+   "n_over_2ulp": 162,
+   "n_over_tol": 0,
+   "queries": 199
+  }
+ ],
+ "queries": 1198,
+ "recipe": [
+  {
+   "arch": "dreams_fp",
+   "attn_fp32": true,
+   "attn_fp32_trained": false,
+   "autocast": "none",
+   "fourier_fp32": true,
+   "n_peaks": 60,
+   "nbits": 10226,
+   "path": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/fe_D.pt"
+  }
+ ],
+ "secs": 1200.1,
+ "skipped": 0,
+ "skipped_names": [],
+ "threads": 2,
+ "tol_rule": "2 ulp fp16 at max(|z|, 1.0)",
+ "worst": [
+  [
+   135.89199829101562,
+   6.103515625e-05
+  ],
+  [
+   159.14247131347656,
+   6.103515625e-05
+  ],
+  [
+   135.89199829101562,
+   6.103515625e-05
+  ],
+  [
+   159.14247131347656,
+   6.103515625e-05
+  ],
+  [
+   67.61173248291016,
+   4.57763671875e-05
+  ],
+  [
+   67.61173248291016,
+   4.57763671875e-05
+  ],
+  [
+   67.61173248291016,
+   4.57763671875e-05
+  ],
+  [
+   81.37263488769531,
+   4.57763671875e-05
+  ]
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "kernel": "k7",
+ "slug": "casmi-c12r-dview",
+ "ref": "kratosyan/casmi-c12r-dview",
+ "version": 2,
+ "run_id": "87daa729-f5e8-477a-ab82-70d820be0277_20261029T101403Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-29 10:13",
+ "started_utc": "2026-10-29 10:14:03",
+ "finished_utc": "2026-10-29 12:44:42",
+ "device": "CPU (4 vCPU, Intel Xeon @ 2.20GHz, avx avx2 fma); torch 2.10.0+cu128 on CPU",
+ "session_h_approx": 2.51,
+ "build": "build k7 (GV amended 29.10, runbook 9.5); run.py 4bdc7d35",
+ "note": "GV PASS under the amended rule (2 ulp fp16 at max(|z|, 1); user decision F9 pending): 12 files, 1793 queries, 75304264 elements, n_over_tol 0, max_ratio_tol 0.0053, n_nonfinite 0. Same drift as v1 bit for bit: shards 0-3 bit-identical, files_not_identical = the 4 files of k6 sim-s45 (whole shards), max|dz| 6.1e-5 at max|z| 221 (scale ratio 2.3 <= 32), n_dz_nonzero 20114850, n_over_2ulp 528 (205+89+162+72), max_abs_z_over_2ulp 0.00134, max|del| 2.6e-6. GV2 PASS (max|dF| 0). GV2_D report: 191525 rows, rows_rank_changed 0, other max|dF| 7.6e-6 (fzABD_gap, fzD_gap, fzD_z). dview_Dp 138/138 ctx, 15701 queries, 7116 s; vs_D (power of GV): 596186026 elements, n_over_tol 593322681 (99.5%), max|dz| 56.6, n_nonfinite 0. feats_Dp 138 ctx x 36 features. Assembly 138/138, G2 sum 15701 / 11086 / 1204687. All 9.5 acceptance checks hold. The c21 commit/submit still waits for F9."
+}
