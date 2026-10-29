@@ -1,0 +1,26 @@
+[{"stream_name":"stdout","time":1.428677261,"data":"C12R LIB c12r_driver f06a7cf0ed32 24879\n"}
+,{"stream_name":"stdout","time":1.428761701,"data":"C12R LIB c12r_patch 8166f850600c 5087\n"}
+,{"stream_name":"stdout","time":1.428956176,"data":"C12R LIB k9_bundle dbb13a184c52 6652\n"}
+,{"stream_name":"stdout","time":1.473284595,"data":"[c12r       0s] C12R kernel k9 (casmi-c12r-v4b), run_id db00d425-b215-4667-b592-fd667be30879_20261029T135136Z, draft False\n"}
+,{"stream_name":"stdout","time":28.070254939,"data":"[c12r      27s] versions {\"python\": \"3.12.13\", \"platform\": \"Linux-6.18.55+-x86_64-with-glibc2.35\", \"cpu_count\": 4, \"numpy\": \"2.0.2\", \"pandas\": \"2.3.3\", \"pyarrow\": \"24.0.0\", \"numba\": \"0.60.0\", \"lightgbm\": \"4.6.0\", \"torch\": \"2.10.0+cu128\", \"rdkit\": \"n/a (ModuleNotFoundError)\", \"sklearn\": \"1.6.1\", \"cuda\": \"12.8\", \"cuda_available\": false, \"gpus\": [], \"nvidia_smi\": \"n/a (FileNotFoundError)\", \"mem_total_gb\": 32.9, \"cpu_model\": \"Intel(R) Xeon(R) CPU @ 2.20GHz\", \"cpu_vendor\": \"GenuineIntel\", \"cpu_flags\": [\"avx\", \"avx2\", \"fma\"]}\n"}
+,{"stream_name":"stdout","time":28.073124908,"data":"[c12r      27s] input K0 kernel kratosyan/casmi-c12r-snap -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-snap\n"}
+,{"stream_name":"stdout","time":28.073147796,"data":"[c12r      27s] input K1 kernel kratosyan/casmi-c12r-dreams-ckpt -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-dreams-ckpt\n"}
+,{"stream_name":"stdout","time":28.073153426,"data":"[c12r      27s] input K2R kernel kratosyan/casmi-c12r-res -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-res\n"}
+,{"stream_name":"stdout","time":28.07315801,"data":"[c12r      27s] input K5 kernel kratosyan/casmi-c12r-fed -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-fed\n"}
+,{"stream_name":"stdout","time":28.073177302,"data":"[c12r      27s] input K8A kernel kratosyan/casmi-c12r-rank-a-r -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-rank-a-r\n"}
+,{"stream_name":"stdout","time":28.073187688,"data":"[c12r      27s] input K8B kernel kratosyan/casmi-c12r-rank-b -\u003e /kaggle/input/notebooks/kratosyan/casmi-c12r-rank-b\n"}
+,{"stream_name":"stdout","time":28.722739087,"data":"[c12r      27s] UPSTREAM OK K0 kratosyan/casmi-c12r-snap v1 run_id bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z: 1 files, 0s\n"}
+,{"stream_name":"stdout","time":29.289801286,"data":"[c12r      28s] UPSTREAM OK K1 kratosyan/casmi-c12r-dreams-ckpt v1 run_id 922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z: 1 files, 0s\n"}
+,{"stream_name":"stdout","time":40.129005272,"data":"[c12r      39s] UPSTREAM OK K2R kratosyan/casmi-c12r-res v1 run_id ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z: 29 files, 10s\n"}
+,{"stream_name":"stdout","time":44.577162418,"data":"[c12r      43s] UPSTREAM OK K5 kratosyan/casmi-c12r-fed v1 run_id fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z: 1 files, 4s\n"}
+,{"stream_name":"stdout","time":45.080737708,"data":"[c12r      44s] UPSTREAM OK K8A kratosyan/casmi-c12r-rank-a-r v1 run_id e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z: 1 files, 0s\n"}
+,{"stream_name":"stdout","time":45.715673947,"data":"[c12r      44s] UPSTREAM OK K8B kratosyan/casmi-c12r-rank-b v1 run_id 6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z: 2 files, 0s\n"}
+,{"stream_name":"stdout","time":49.988333617,"data":"[c12r      49s] GATE bundle: PASS {\"families_R1\": [\"derivation\", \"frag2\", \"analog_struct\", \"model_views\", \"fragnet\"], \"families_equal\": true, \"families_v4b\": [\"derivation\", \"frag2\", \"analog_struct\", \"model_views\", \"fragnet\"], \"family_features_in_families\": true, \"fe_dp_sha_matches_pin\": true, \"fixture\": true, \"n_features\": 160, \"n_features_ok\": true, \"ranker_sha_matches_pin\": true, \"res_families\": [\"analog_struct\", \"derivation\", \"frag2\", \"fragnet\"], \"res_ok\": true}\n"}
+,{"stream_name":"stdout","time":49.992652711,"data":"[c12r      49s] C12R k9 casmi-c12r-v4b: status PASS; run_id db00d425-b215-4667-b592-fd667be30879_20261029T135136Z; 39 output files; 49s\n"}
+,{"stream_name":"stderr","time":58.845325604,"data":"/usr/local/lib/python3.12/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":58.845365918,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":59.211911776,"data":"/usr/local/lib/python3.12/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":59.211941275,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":60.004897373,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":62.027013018,"data":"[NbConvertApp] Writing 613940 bytes to __results__.html\n"}
+]

@@ -1,0 +1,13 @@
+{
+ "kernel": "k9",
+ "slug": "casmi-c12r-v4b",
+ "ref": "kratosyan/casmi-c12r-v4b",
+ "version": 1,
+ "run_id": "db00d425-b215-4667-b592-fd667be30879_20261029T135136Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-29 13:51",
+ "finished_utc": "2026-10-29 13:52:25",
+ "device": "CPU",
+ "build": "build k9 (inputs K0 snap, K1 dreams-ckpt, K2R res, K5 fed, K8A rank-a-r, K8B rank-b); run.py b8192534",
+ "note": "Bundle out/v4b_own: 35 files + MANIFEST.json (sha d393162f...). fe_models [A fe_A.pt v4b edccf479..., B fe_B.pt v4b 6f60a22b..., D' fe_Dp.pt bundle 15437b68... (k5 fcb9892d)], ranker_R1.pkl 6240e5c4... (k8b 6630bf91; 4 boosters, 160 features, 500 rounds, seeds 0-3), res from k2r + parity fixture k8a-r; families = v4b families; LICENSE (MIT ahmed, DreaMS port Bushuiev) and NOTICE (CC BY 4.0 DreaMS record, fine-tuned by kratosyan). Gates: bundle ok (fe_dp / ranker sha = pins, families equal, 160 features, res ok, fixture)."
+}

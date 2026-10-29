@@ -1,0 +1,67 @@
+{
+ "ccby": "Weights of pre-trained DreaMS models (Bushuiev, Roman), Zenodo record 10997887, https://zenodo.org/records/10997887, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); fine-tuned (modified) by kratosyan, 2026 (fe_Dp.pt = DreamsFP fine-tune of this checkpoint with the MIT code of Ahmed Berat \u00d6zer).",
+ "checks": {
+  "families_R1": [
+   "derivation",
+   "frag2",
+   "analog_struct",
+   "model_views",
+   "fragnet"
+  ],
+  "families_equal": true,
+  "families_v4b": [
+   "derivation",
+   "frag2",
+   "analog_struct",
+   "model_views",
+   "fragnet"
+  ],
+  "family_features_in_families": true,
+  "fe_dp_sha_matches_pin": true,
+  "fixture": true,
+  "n_features": 160,
+  "n_features_ok": true,
+  "ranker_sha_matches_pin": true,
+  "res_families": [
+   "analog_struct",
+   "derivation",
+   "frag2",
+   "fragnet"
+  ],
+  "res_ok": true
+ },
+ "files": 35,
+ "manifest_sha256": "d393162faa93457c5f728d870a862393de152f620341f484dcb8417aadba8dc8",
+ "sources": {
+  "K0": {
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "version": 1
+  },
+  "K1": {
+   "ref": "kratosyan/casmi-c12r-dreams-ckpt",
+   "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+   "version": 1
+  },
+  "K2R": {
+   "ref": "kratosyan/casmi-c12r-res",
+   "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+   "version": 1
+  },
+  "K5": {
+   "ref": "kratosyan/casmi-c12r-fed",
+   "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+   "version": 1
+  },
+  "K8A": {
+   "ref": "kratosyan/casmi-c12r-rank-a-r",
+   "run_id": "e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z",
+   "version": 1
+  },
+  "K8B": {
+   "ref": "kratosyan/casmi-c12r-rank-b",
+   "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+   "version": 1
+  }
+ }
+}

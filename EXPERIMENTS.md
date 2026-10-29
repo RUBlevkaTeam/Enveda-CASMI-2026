@@ -1857,3 +1857,8 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
   **R1:** 11 086 групп, 1 204 687 строк, 160 признаков (как R0), 882 с. **g4b** (in-sample, одни группы): MRR v4b 0.99789,
   R0 0.99795, R1 0.99815; согласие топ-1 R1 с v4b 0.99829 → офлайн f_top1 0.0017 (нижняя граница: обе модели видели эти
   группы). Принят (`release k8b`). **k9 casmi-c12r-v4b запушен 13:51 UTC** (CPU, run.py b8192534…).
+- **k9 casmi-c12r-v4b v1 — PASS** (13:51 → 13:52 UTC, CPU, run_id db00d425…; `docs/c12r-records/k9/`). Бандл `out/v4b_own`:
+  35 файлов + MANIFEST.json **d393162f…**; `fe_models` = [A `fe_A.pt` v4b edccf479…, B `fe_B.pt` v4b 6f60a22b…, D'
+  `fe_Dp.pt` bundle **15437b68…** (k5)], `ranker_R1.pkl` **6240e5c4…** (k8b; 4 бустера, 160 признаков); `res` — k2r + фикстура
+  k8a-r; LICENSE (MIT ahmed, порт DreaMS — Bushuiev), NOTICE (CC BY 4.0, «fine-tuned (modified) by kratosyan, 2026»).
+  Принят (`release k9`): пины V4B_OWN_PINS сборки c21 — из `scripts/c12r_pins.json`.

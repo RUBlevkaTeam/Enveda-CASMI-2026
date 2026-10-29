@@ -1,0 +1,40 @@
+{
+ "finished_utc": "2026-10-29 13:52:25",
+ "gates": {
+  "bundle": {
+   "families_R1": [
+    "derivation",
+    "frag2",
+    "analog_struct",
+    "model_views",
+    "fragnet"
+   ],
+   "families_equal": true,
+   "families_v4b": [
+    "derivation",
+    "frag2",
+    "analog_struct",
+    "model_views",
+    "fragnet"
+   ],
+   "family_features_in_families": true,
+   "fe_dp_sha_matches_pin": true,
+   "fixture": true,
+   "n_features": 160,
+   "n_features_ok": true,
+   "ok": true,
+   "ranker_sha_matches_pin": true,
+   "res_families": [
+    "analog_struct",
+    "derivation",
+    "frag2",
+    "fragnet"
+   ],
+   "res_ok": true
+  }
+ },
+ "kernel": "k9",
+ "run_id": "db00d425-b215-4667-b592-fd667be30879_20261029T135136Z",
+ "slug": "casmi-c12r-v4b",
+ "status": "PASS"
+}

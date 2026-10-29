@@ -1,0 +1,218 @@
+{
+ "c12r": {
+  "deviations": [
+   16,
+   20
+  ],
+  "license": "LICENSE (MIT: Ahmed Berat \u00d6zer; DreaMS port: Roman Bushuiev), NOTICE (CC BY 4.0)",
+  "runbook": "docs/c12r-runbook.md \u00a73.10"
+ },
+ "created": "2026-10-29 13:52:25",
+ "dataset": "kratosyan/casmi-c12r-v4b (kernel output out/v4b_own)",
+ "engine": "v1 (v3.6 backbone)",
+ "families": [
+  "derivation",
+  "frag2",
+  "analog_struct",
+  "model_views",
+  "fragnet"
+ ],
+ "family_features": [
+  "derivation__dg_min_steps",
+  "derivation__dg_n_combo",
+  "derivation__dg_n_sib",
+  "derivation__dg_rank_site",
+  "derivation__dg_rank_sup",
+  "derivation__dg_sib_rank",
+  "derivation__dg_site_logfr",
+  "derivation__dg_tf_logfr",
+  "derivation__dg_zd_only",
+  "derivation__dj_rank_sim",
+  "derivation__dj_rank_site_der",
+  "derivation__dp_best_sim",
+  "derivation__dp_best_sim_nz",
+  "derivation__dp_hit",
+  "derivation__dp_iso_n_hit",
+  "derivation__dp_iso_nz_gap",
+  "derivation__dp_rank_sim",
+  "derivation__dp_site_logfr",
+  "derivation__dp_zd_only",
+  "frag2__cov_grp_gap",
+  "frag2__cov_rank",
+  "frag2__cov_vs_lead",
+  "frag2__covw1",
+  "frag2__dl_sup_gap",
+  "frag2__excl_gain",
+  "frag2__excl_loss",
+  "frag2__grp_gap",
+  "frag2__grp_rank",
+  "frag2__llr_vs_lead",
+  "frag2__mix_grp_gap",
+  "frag2__mix_rank",
+  "frag2__mix_vs_lead",
+  "analog_struct__dr_ring_wabs",
+  "analog_struct__fd_wmean",
+  "analog_struct__fx_max",
+  "analog_struct__rs_jac_wmean",
+  "analog_struct__sc_gen_wsum",
+  "analog_struct__st_ap",
+  "analog_struct__st_fgap",
+  "analog_struct__st_gap",
+  "analog_struct__st_rank",
+  "analog_struct__sub_ac_max",
+  "analog_struct__sub_ca_max",
+  "analog_struct__subf_ac_max",
+  "analog_struct__subf_ca_max",
+  "model_views__fzABD_gap",
+  "model_views__fzABD_rank",
+  "model_views__fzD_gap",
+  "model_views__fzD_rank",
+  "model_views__fzD_z",
+  "model_views__rank_spread",
+  "model_views__rank_worst",
+  "fragnet__fn_fc_rank",
+  "fragnet__fn_gap",
+  "fragnet__fn_grp_gap",
+  "fragnet__fn_grp_rank",
+  "fragnet__fn_pk_rank",
+  "fragnet__fn_rank",
+  "fragnet__fn_raw_gap",
+  "fragnet__fn_raw_grp_gap",
+  "fragnet__fn_raw_rank",
+  "fragnet__fn_raw_vs_lead",
+  "fragnet__fn_score",
+  "fragnet__fn_score_max",
+  "fragnet__fn_sp_rank",
+  "fragnet__fn_vs_lead"
+ ],
+ "fe_models": [
+  {
+   "dataset": "ahmedberatozer/casmi26-v4b-models",
+   "file": "fe_A.pt",
+   "name": "A",
+   "sha256": "edccf479a2a2e53461a06bc5e1aee4341b22abb32302c4f6d2c45281000d742a",
+   "src": "v4b"
+  },
+  {
+   "dataset": "ahmedberatozer/casmi26-v4b-models",
+   "file": "fe_B.pt",
+   "name": "B",
+   "sha256": "6f60a22b3c3b21aa48d47328bb9523bdf07cc004bfb72966e0f9713507c24f2e",
+   "src": "v4b"
+  },
+  {
+   "file": "fe_Dp.pt",
+   "name": "D'",
+   "sha256": "15437b68a568b839186d8618e522ae3c04165b621b89f942eb113b9ba7970932",
+   "source": {
+    "ref": "kratosyan/casmi-c12r-fed",
+    "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+    "version": 1
+   },
+   "src": "bundle"
+  }
+ ],
+ "files": {
+  "LICENSE": "7b43abbb516a265d587e8f6e3c324fa2a0687a159bbc1fed8a5856154bf321c2",
+  "NOTICE": "27bc35e27fa52a41fe93a8fca7c7aa11ceb3140b5b0eb0f213c4eb3619b9baa7",
+  "fe_Dp.pt": "15437b68a568b839186d8618e522ae3c04165b621b89f942eb113b9ba7970932",
+  "ranker_R1.json": "d66ec4bea7249826929713965c9e248f6425abf9d7a95d9cb292b3b8c51a25e9",
+  "ranker_R1.pkl": "6240e5c4c0bf1711c1b40cc5c24c8ab147fa44297442cf949990ef9c5de1cd7a",
+  "res/analog_struct/pool_coresmi_buf.npy": "c0b2ce3ff292cae239fbb1f1670f345462dbab31e920b17d2e52bef9f9e5fc53",
+  "res/analog_struct/pool_coresmi_off.npy": "570664567fb313291f46e30aecfd9e82e8526eadde651cb2dbb98ead8d2220d5",
+  "res/analog_struct/pool_elsmi_buf.npy": "f54697041c9f384a617bbfaca0d5ad0ff68f48df7b472c38d62b44a44c15c6e9",
+  "res/analog_struct/pool_elsmi_off.npy": "4624def96688547f5edf7fa347cf9498ff0ac80a9fb669dd53d4bfc20212602e",
+  "res/analog_struct/pool_fvec.npy": "8eebe4be5c87aa87a498fb998ce013cdc0d0f9aa251d6184ec22f7aad755e07b",
+  "res/analog_struct/pool_hash.npy": "9835d50a54a5ac4b568d2fd5e1221455af86b12cd048df8eef27b6ae4848fa68",
+  "res/analog_struct/pool_num.npy": "08f8831f7abada09392570fc27af1fd625a23dd2391ddca65bcb88b3cb2c7430",
+  "res/analog_struct/train_coresmi_buf.npy": "5352fdcbea2bc09be258cb4047644491919dd289d28422eb51d8f3fdea3a864e",
+  "res/analog_struct/train_coresmi_off.npy": "7f72b42397cb1198521cf09caa72ac4c2788544ba2673e8447cc12fbd6d8aece",
+  "res/analog_struct/train_elsmi_buf.npy": "9f2b3d602cb5ada97d86a10790f30bb7c070b6c990dfe7c099551cd60ee79d87",
+  "res/analog_struct/train_elsmi_off.npy": "4d84e388a066c85d3496b16f670ed2b39e3a297c8490d2625dd80e0a0f547854",
+  "res/analog_struct/train_fvec.npy": "f30560e0d23e04a3d9e23828a49ef0b9f08977789e41fb00005835d3d970cca2",
+  "res/analog_struct/train_hash.npy": "cf5c28edcf09e0a7a76df1b44db6a4638a42ca826ddacd9b2f2f8429a6293dc7",
+  "res/analog_struct/train_num.npy": "7267bb0bdc9e4d698328c4430f1cac2afd6e37a549ef597ee2eafb922f16997b",
+  "res/derivation/parity_fixture.pkl": "e8db7271ee91d46508990177104304391a365a98982526b480b2563168612681",
+  "res/derivation/prior_tables.pkl": "93f8ccb141dcc80a2510a5d2d1910756b002cdbf73cd994035d7947afbaa323b",
+  "res/frag2/caps.txt": "4a7b1462ccec3e8c2ab1e0b26c8b8df197d08abe8ce082f9d5e553dd0be024e2",
+  "res/frag2/pool_cap.npy": "6be43a73f773e50decde505a10e23a3114f09bdc2005fe9c51cc87bf0d851dbe",
+  "res/frag2/pool_f1_mass.npy": "0fab0a2076b997dd7ff579f2d7e2e54baededb9025b7a1b9fb0bbc3cda4d3272",
+  "res/frag2/pool_f1_off.npy": "de25d731fd3fb09319538949e07c34135a3671ac7bd48dd2dbf9eece08a3121d",
+  "res/fragnet/countsA.npz": "7c65c6380bf69a8fb6ae53a9edcc9acbfece5d4d8ed84cbba82965e072364f3c",
+  "res/fragnet/featB.npz": "f7aba13d4cf0084848093c59626475c4508033d94de959d945d7a597313f737b",
+  "res/fragnet/rec_aoff.npy": "9aadeb10c9629498e20679aa24fc403b1e1e2b3b76dd9799ffc9c4c7d0c1187b",
+  "res/fragnet/rec_atom.npy": "4b33b9c3457cdacd0af9913e4bfbc82e30d5f6cddf7041012a81dd448b2b5ce1",
+  "res/fragnet/rec_boff.npy": "0d15c8c4072a3bdd23637edeb24843f6adbf9d9dd270adc8fdf82c00436d91da",
+  "res/fragnet/rec_bond.npy": "ca1caa5d1c8a2dc3dfcca0031cba402b99e9546c5fb85aaee21a6f7ea1eb901b",
+  "res/fragnet/rec_ok.npy": "efa48d27dbc1ee7b512b8b376076bd6a6c544c5b86013166e6a52c352b451c68",
+  "res/fragnet/sets.pkl": "80ebe9ec4b3fc66f2a277644c20995d6a8c630dd144865e874f1ff2de112a49a",
+  "res/fragnet/stageA.npz": "12bdb9961813b9029df4c53eab2ae9c81f261a7950db1690a0fbcc5dd9799207",
+  "res/fragnet/stageB.txt": "333ca46a3e507169341e06ff2e5d45b4c1e0d36a095445d75b6f5e66dec3e0db"
+ },
+ "ranker": {
+  "file": "ranker_R1.pkl",
+  "n_boosters": 4,
+  "n_features": 160,
+  "n_groups": 11086,
+  "n_rows": 1204687,
+  "rounds": 500,
+  "seeds": "0,1,2,3",
+  "sha256": "6240e5c4c0bf1711c1b40cc5c24c8ab147fa44297442cf949990ef9c5de1cd7a",
+  "source": {
+   "ref": "kratosyan/casmi-c12r-rank-b",
+   "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+   "version": 1
+  }
+ },
+ "res": {
+  "families": [
+   "analog_struct",
+   "derivation",
+   "frag2",
+   "fragnet"
+  ],
+  "parity_fixture": {
+   "ref": "kratosyan/casmi-c12r-rank-a-r",
+   "run_id": "e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z",
+   "version": 1
+  },
+  "source": {
+   "ref": "kratosyan/casmi-c12r-res",
+   "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+   "version": 1
+  }
+ },
+ "run_id": "db00d425-b215-4667-b592-fd667be30879_20261029T135136Z",
+ "sources": {
+  "K0": {
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "version": 1
+  },
+  "K1": {
+   "ref": "kratosyan/casmi-c12r-dreams-ckpt",
+   "run_id": "922e281e-8ec4-4e0a-9281-7edee4c72d4b_20261027T212659Z",
+   "version": 1
+  },
+  "K2R": {
+   "ref": "kratosyan/casmi-c12r-res",
+   "run_id": "ff9e746a-0c01-4750-a6d1-856300116739_20261027T222607Z",
+   "version": 1
+  },
+  "K5": {
+   "ref": "kratosyan/casmi-c12r-fed",
+   "run_id": "fcb9892d-1d8f-4f0c-aaee-9d1d32402128_20261029T055520Z",
+   "version": 1
+  },
+  "K8A": {
+   "ref": "kratosyan/casmi-c12r-rank-a-r",
+   "run_id": "e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z",
+   "version": 1
+  },
+  "K8B": {
+   "ref": "kratosyan/casmi-c12r-rank-b",
+   "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+   "version": 1
+  }
+ }
+}
