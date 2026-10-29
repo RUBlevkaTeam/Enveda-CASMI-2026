@@ -1,0 +1,3 @@
+groups 11086 of 15701 (coverage 15701), rows 1204687, features 160 (16s)
+saved /kaggle/working/out/ranker_R1.pkl 878s
+top gain: [('model_views__fzABD_gap', 794788), ('fz_softmax', 227216), ('derivation__dg_rank_site', 83270), ('fz_gap', 81279), ('el_rank', 39373), ('ap_rank', 39303), ('mass_ppm_rank', 37941), ('gen_rank_fz', 36886), ('best_tan', 35049), ('lib_max', 31279), ('fp_ll_gap', 30768), ('derivation__dg_rank_sup', 27755), ('fz_single_gap', 27676), ('analog_struct__st_rank', 24721), ('lib_same_adduct', 22593)]

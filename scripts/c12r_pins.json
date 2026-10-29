@@ -321,6 +321,29 @@
    "status": "PASS",
    "version": 1
   },
+  "kratosyan/casmi-c12r-rank-b": {
+   "files": {
+    "out/NOTICE": "cceeebb30016b03ed5469d0cbeaf67bb5a5ba884b7ca1cc3356f43a6f1f51a27",
+    "out/eval/base_200fe8c64450.npy": "29b359928e810ea23338c9c319b49f0fea0228e33bdf9883cccd1ef77087ffed",
+    "out/eval/v4b_OD.json": "f2718960d2c23feb9f73fa1176da923d0896d2341a76192dc61b2cc2d443e087",
+    "out/eval/v4b_OD_rr.parquet": "2dc2b9f96fb3e7d0763a8c5da34a631a8d2835a16e94e3148217d9a1a67fda5a",
+    "out/g3_od.json": "4cd8be0e8947c5b96f5c846039895cec4acab06cf7476a5dd2dbb74383a356bd",
+    "out/g4b.json": "986a4a2747045e2ccb0dcf810d2f10ec243d932ccad64b03e48de0a775fe03f0",
+    "out/gates.json": "f5be94049e483ce05640514ea36c44992f4ea0383547e7a22cfef51afef6d882",
+    "out/k8b_report.json": "196ab27273f971b2724eb49406a09295f545a4fc038acf25cead8c65535a565c",
+    "out/logs/evalfe_v4b_OD.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/evalfe_v4b_OD.log": "a06e30900e9b91a4f169711cd232241afac29b58053f268eb2b8dd2bbf83ba34",
+    "out/logs/g4b.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/g4b.log": "d35dcaf88f3edf985924a1488a450b7497186ea31588bdb9b43201c7112b768b",
+    "out/logs/ranker_R1.err.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "out/logs/ranker_R1.log": "4df16c39366a72da06b4e2f2ed4a02fb211d98e1d7711304e8db5a7824a8ca7d",
+    "out/ranker_R1.json": "d66ec4bea7249826929713965c9e248f6425abf9d7a95d9cb292b3b8c51a25e9",
+    "out/ranker_R1.pkl": "6240e5c4c0bf1711c1b40cc5c24c8ab147fa44297442cf949990ef9c5de1cd7a"
+   },
+   "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+   "status": "PASS",
+   "version": 1
+  },
   "kratosyan/casmi-c12r-res": {
    "files": {
     "out/NOTICE": "7469633b51a30251a01deea9dde7b012281323cff93a2757040d4fae1cbdf115",

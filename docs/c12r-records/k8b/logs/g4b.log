@@ -1,0 +1,6 @@
+[g4] /tmp/c12r/k8a/feats_A: groups 11086 rows 1204687 features 160 (14s)
+[g4] /tmp/c12r/fv_OD: groups 11086 rows 1204687 features 160 (22s)
+[g4] v4b: MRR 0.99789 (4 boosters, 160 features)
+[g4] R0: MRR 0.99795 (4 boosters, 160 features)
+[g4] R1: MRR 0.99815 (4 boosters, 160 features)
+[g4] done {"R0": {"vs": "v4b", "d_mrr": 6.013590715014949e-05, "top1_agree": 0.9985567382283962, "n_top1_differ": 16}, "R1": {"vs": "v4b", "d_mrr": 0.00025557760538819085, "top1_agree": 0.9982861266462204, "n_top1_differ": 19}}

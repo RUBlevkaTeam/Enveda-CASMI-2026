@@ -1,0 +1,15 @@
+{
+ "kernel": "k8b",
+ "slug": "casmi-c12r-rank-b",
+ "ref": "kratosyan/casmi-c12r-rank-b",
+ "version": 1,
+ "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+ "status": "PASS",
+ "pushed_utc": "2026-10-29 12:50",
+ "started_utc": "2026-10-29 12:50:34",
+ "finished_utc": "2026-10-29 13:39:24",
+ "device": "CPU (4 vCPU, Intel Xeon @ 2.20GHz)",
+ "session_h_approx": 0.81,
+ "build": "build k8b (inputs k7 v2 casmi-c12r-dview, k8a-r casmi-c12r-rank-a-r, k6 s01/s23/s45, K0 snap); run.py 0c062d2b",
+ "note": "G2 sum 15701 / 11086 / 1204687. feats_OD: 6 families x 138 npz, names equal, ug_mismatch none (derivation, fragnet rebuilt in k8a). G3 D': v4b_OD 0.91821 vs v4b_O 0.91732, paired d +0.00089 >= -0.003 (base equal; 703 groups changed; by regime c1 +0.0018, c2 +0.0008, c3 -0.0029 n 671; by fold np +0.0041, nplib +0.0003, plusk +0.0026, syn -0.00005); v4b_OD all base 0.90632 -> new 0.91821 (+0.0119, 90% CI 0.0096-0.0143). R1: 11086 groups, 1204687 rows, 160 features, 882 s. g4b (in-sample, same groups): MRR v4b 0.99789, R0 0.99795, R1 0.99815; top-1 agreement R1-v4b 0.99829 -> offline f_top1 0.0017 for the c21 card; regime c3 MRR R1 0.98870 vs v4b 0.99093 (n 671). Wall 2929 s."
+}

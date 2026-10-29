@@ -1,0 +1,66 @@
+{
+ "finished_utc": "2026-10-29 13:39:24",
+ "gates": {
+  "G2_sum": {
+   "has_truth": 11086,
+   "ok": true,
+   "queries": 15701,
+   "rows_truth_groups": 1204687
+  },
+  "G3_OD_minus_O": {
+   "base_equal": true,
+   "d": 0.0008943072114560263,
+   "min": -0.003,
+   "mrr_O": 0.9173195747317139,
+   "mrr_OD": 0.9182138819431699,
+   "n": 11086,
+   "ok": true
+  },
+  "R1": {
+   "features": 160,
+   "groups": 11086,
+   "ok": true,
+   "queries": 15701,
+   "rc": 0,
+   "rows": 1204687,
+   "secs": 882.4
+  },
+  "feats_OD_rows": {
+   "built_in_k8a": [
+    "derivation",
+    "fragnet"
+   ],
+   "n_A": {
+    "analog_struct": 138,
+    "derivation": 138,
+    "frag2": 138,
+    "fragnet": 138,
+    "ids": 138,
+    "model_views": 138
+   },
+   "n_OD": {
+    "analog_struct": 138,
+    "derivation": 138,
+    "frag2": 138,
+    "fragnet": 138,
+    "ids": 138,
+    "model_views": 138
+   },
+   "names_equal": true,
+   "ok": true,
+   "ug_mismatch": []
+  },
+  "g4b_report": {
+   "R1_d_mrr": 0.00025557760538819085,
+   "R1_top1_agree_v4b": 0.9982861266462204,
+   "R1_vs_R0": 0.9982861266462204,
+   "f_top1_R1_vs_v4b": 0.0017138733537795936,
+   "ok": true,
+   "rc": 0
+  }
+ },
+ "kernel": "k8b",
+ "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+ "slug": "casmi-c12r-rank-b",
+ "status": "PASS"
+}

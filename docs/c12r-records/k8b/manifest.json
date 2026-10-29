@@ -1,0 +1,713 @@
+{
+ "builder": {
+  "runbook": "docs/c12r-runbook.md",
+  "script": "scripts/prepare_kaggle_c12r.py"
+ },
+ "deviations": [
+  4,
+  5,
+  9,
+  10,
+  16,
+  18,
+  19,
+  20
+ ],
+ "devices": {},
+ "draft": false,
+ "files": {
+  "out/NOTICE": {
+   "bytes": 3256,
+   "sha256": "cceeebb30016b03ed5469d0cbeaf67bb5a5ba884b7ca1cc3356f43a6f1f51a27"
+  },
+  "out/eval/base_200fe8c64450.npy": {
+   "bytes": 9637624,
+   "sha256": "29b359928e810ea23338c9c319b49f0fea0228e33bdf9883cccd1ef77087ffed"
+  },
+  "out/eval/v4b_OD.json": {
+   "bytes": 8493,
+   "sha256": "f2718960d2c23feb9f73fa1176da923d0896d2341a76192dc61b2cc2d443e087"
+  },
+  "out/eval/v4b_OD_rr.parquet": {
+   "bytes": 120739,
+   "sha256": "2dc2b9f96fb3e7d0763a8c5da34a631a8d2835a16e94e3148217d9a1a67fda5a"
+  },
+  "out/g3_od.json": {
+   "bytes": 2144,
+   "sha256": "4cd8be0e8947c5b96f5c846039895cec4acab06cf7476a5dd2dbb74383a356bd"
+  },
+  "out/g4b.json": {
+   "bytes": 4975,
+   "sha256": "986a4a2747045e2ccb0dcf810d2f10ec243d932ccad64b03e48de0a775fe03f0"
+  },
+  "out/gates.json": {
+   "bytes": 1281,
+   "sha256": "f5be94049e483ce05640514ea36c44992f4ea0383547e7a22cfef51afef6d882"
+  },
+  "out/k8b_report.json": {
+   "bytes": 7571,
+   "sha256": "196ab27273f971b2724eb49406a09295f545a4fc038acf25cead8c65535a565c"
+  },
+  "out/logs/evalfe_v4b_OD.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/evalfe_v4b_OD.log": {
+   "bytes": 2217,
+   "sha256": "a06e30900e9b91a4f169711cd232241afac29b58053f268eb2b8dd2bbf83ba34"
+  },
+  "out/logs/g4b.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/g4b.log": {
+   "bytes": 513,
+   "sha256": "d35dcaf88f3edf985924a1488a450b7497186ea31588bdb9b43201c7112b768b"
+  },
+  "out/logs/ranker_R1.err.log": {
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "out/logs/ranker_R1.log": {
+   "bytes": 523,
+   "sha256": "4df16c39366a72da06b4e2f2ed4a02fb211d98e1d7711304e8db5a7824a8ca7d"
+  },
+  "out/ranker_R1.json": {
+   "bytes": 6605,
+   "sha256": "d66ec4bea7249826929713965c9e248f6425abf9d7a95d9cb292b3b8c51a25e9"
+  },
+  "out/ranker_R1.pkl": {
+   "bytes": 14301770,
+   "sha256": "6240e5c4c0bf1711c1b40cc5c24c8ab147fa44297442cf949990ef9c5de1cd7a"
+  }
+ },
+ "finished_utc": "2026-10-29 13:39:24",
+ "inputs": {
+  "K0": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-snap",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-snap"
+  },
+  "K6S01": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s01",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01"
+  },
+  "K6S23": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s23",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23"
+  },
+  "K6S45": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-sim-s45",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45"
+  },
+  "K7": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-dview",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-dview"
+  },
+  "K8A": {
+   "kind": "kernel",
+   "ref": "kratosyan/casmi-c12r-rank-a-r",
+   "root": "/kaggle/input/notebooks/kratosyan/casmi-c12r-rank-a-r"
+  },
+  "RDK": {
+   "kind": "dataset",
+   "ref": "metric/rdkit-2026-3-3-wheel",
+   "root": "/kaggle/input/datasets/metric/rdkit-2026-3-3-wheel"
+  }
+ },
+ "kernel": "k8b",
+ "layout": [
+  {
+   "dst": "src/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/casmi"
+   ]
+  },
+  {
+   "dst": "scripts",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/scripts"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft"
+   ]
+  },
+  {
+   "dst": "work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/dreams_ft/review_fixes/train_dreams_fp.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/fpnet_v2",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fpnet_v2"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4",
+   "op": "copyglob",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/ranker_v4b.json",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/ranker_v4b.json"
+   ]
+  },
+  {
+   "dst": "work/analysis/fe_v4/fams",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/fe_v4/fams"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors_build.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors_build.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/class3_v2/priors.py",
+   "op": "copy",
+   "src": [
+    "K0",
+    "out/snap/tc/class3_v2/priors.py"
+   ]
+  },
+  {
+   "dst": "work/analysis/engine_v6/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/engine_v6_casmi"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/code/casmi",
+   "op": "copytree",
+   "src": [
+    "K0",
+    "out/snap/tc/v1fe_code_casmi"
+   ]
+  },
+  {
+   "dst": "work/pool_meta.parquet",
+   "op": "link",
+   "src": [
+    "K0",
+    "out/snap/pool/pool_meta.parquet"
+   ]
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_0.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_0.npz",
+   "what": "K6S01 shard 0"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_0_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_0_meta.parquet",
+   "what": "K6S01 shard 0"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_1.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_1.npz",
+   "what": "K6S01 shard 1"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_1_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s01/out/sim1x/rows_1_meta.parquet",
+   "what": "K6S01 shard 1"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_2.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_2.npz",
+   "what": "K6S23 shard 2"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_2_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_2_meta.parquet",
+   "what": "K6S23 shard 2"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_3.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_3.npz",
+   "what": "K6S23 shard 3"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_3_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s23/out/sim1x/rows_3_meta.parquet",
+   "what": "K6S23 shard 3"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_4.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_4.npz",
+   "what": "K6S45 shard 4"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_4_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_4_meta.parquet",
+   "what": "K6S45 shard 4"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_5.npz",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_5.npz",
+   "what": "K6S45 shard 5"
+  },
+  {
+   "dst": "work/analysis/v1fe/sim1x/rows_5_meta.parquet",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-sim-s45/out/sim1x/rows_5_meta.parquet",
+   "what": "K6S45 shard 5"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/analog_struct",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/analog_struct",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/derivation",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_O/derivation",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/frag2",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/frag2",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/fragnet",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_O/fragnet",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/ids",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/ids",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_O/model_views",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/model_views",
+   "what": "view fv_O"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/analog_struct",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/analog_struct",
+   "what": "view fv_OD"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/derivation",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_O/derivation",
+   "what": "view fv_OD"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/frag2",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/frag2",
+   "what": "view fv_OD"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/fragnet",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_O/fragnet",
+   "what": "view fv_OD"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/ids",
+   "op": "link",
+   "src": "/tmp/c12r/k8a/feats_A/ids",
+   "what": "view fv_OD"
+  },
+  {
+   "dst": "/tmp/c12r/fv_OD/model_views",
+   "op": "link",
+   "src": "/kaggle/input/notebooks/kratosyan/casmi-c12r-dview/out/feats_Dp/model_views",
+   "what": "view fv_OD"
+  }
+ ],
+ "notes": [],
+ "patches": [
+  {
+   "file": "casmi/traindata.py",
+   "lines": {
+    "P-FP16-W": 162
+   },
+   "patches": [
+    "P-FP16-W"
+   ],
+   "path": "/tmp/c12r/R/src/casmi/traindata.py",
+   "sha_after": "3f9d0009e3d709fa2230fbed1208d9e052f60eacffbdc79a6b14c0f2a4516c93",
+   "sha_before": "cecb329d96362f11d16b40a26f1888f092610ff6202812408c13e2c293c6a2bc",
+   "variant": "traindata"
+  },
+  {
+   "file": "dreams_ft/review_fixes/train_dreams_fp.py",
+   "lines": {
+    "P-FP16-T(a)": 152,
+    "P-FP16-T(b)": 157,
+    "P-FP16-T(c)": 221,
+    "P-FP16-T(d1)": 232,
+    "P-FP16-T(d2)": 235,
+    "P-FP16-T(d3)": 240,
+    "P-FP16-T(e)": 276,
+    "P-ROOT-T": 24
+   },
+   "patches": [
+    "P-ROOT-T",
+    "P-FP16-T(a)",
+    "P-FP16-T(b)",
+    "P-FP16-T(c)",
+    "P-FP16-T(d1)",
+    "P-FP16-T(d2)",
+    "P-FP16-T(d3)",
+    "P-FP16-T(e)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/dreams_ft/review_fixes/train_dreams_fp.py",
+   "sha_after": "14d9f081689fbc17243676450948fba4dd2994ecec0975031554d88ec49d7fbb",
+   "sha_before": "7b4c8573f45c1f3e785528de70bb7ac528b7a17a458af4ad735b6e949b67bcdf",
+   "variant": "trainer"
+  },
+  {
+   "file": "fpnet_v2/v2lib.py",
+   "lines": {
+    "P-FP16-E": 130,
+    "P-ROOT-V": 7
+   },
+   "patches": [
+    "P-ROOT-V",
+    "P-FP16-E"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/v2lib.py",
+   "sha_after": "9ab2e57e3c39fd3246d33644c5b7638e72a8bd2c45887cad2594da89763843f7",
+   "sha_before": "01fac520347fe6f9f141105c52628c7695e49d7f483f23120786e0a3b10ad3e5",
+   "variant": "v2lib"
+  },
+  {
+   "file": "fpnet_v2/np_split.py",
+   "lines": {
+    "P-ROOT-NS": 12
+   },
+   "patches": [
+    "P-ROOT-NS"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/np_split.py",
+   "sha_after": "47293f28999285051c3e3634527d9146815320c4fa61057be2d9b62b83059324",
+   "sha_before": "a32d130acb54f741beb38ea444f1e141732732ce55275d77d129f87a2cc51ea9",
+   "variant": "np_split"
+  },
+  {
+   "file": "fpnet_v2/evalsets.py",
+   "lines": {
+    "P-ROOT-ES": 15
+   },
+   "patches": [
+    "P-ROOT-ES"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fpnet_v2/evalsets.py",
+   "sha_after": "f355f621a76fbacf2555728c818f94c44bcf00acbf872b7a6e24f76630ef2f58",
+   "sha_before": "77209e0b94c45f62330e364d2747cc71641a7760b6da913dd9016c0a5dd391ed",
+   "variant": "evalsets"
+  },
+  {
+   "file": "class3_v2/priors_build.py",
+   "lines": {
+    "P-ROOT-PB": 15
+   },
+   "patches": [
+    "P-ROOT-PB"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors_build.py",
+   "sha_after": "0cc994a04ac607f453646a06a0a42d9977bb40bcd25489c76fe63ac877cba796",
+   "sha_before": "1c9a4188a0cd988ae004108532d1e524830b95aaf3d9f8324a9e15539dbc7a9a",
+   "variant": "priors_build"
+  },
+  {
+   "file": "class3_v2/priors.py",
+   "lines": {
+    "P-ROOT-PR": 35
+   },
+   "patches": [
+    "P-ROOT-PR"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/class3_v2/priors.py",
+   "sha_after": "02695f9320dc5456bd41161be9ad514ed789f5c578bc26ea9059008852353689",
+   "sha_before": "32100de6406718491d58e8506b3d42a19775fe5c775edbd6f37f2b2d12641f36",
+   "variant": "priors"
+  },
+  {
+   "file": "v1fe_code_casmi/engine.py",
+   "lines": {
+    "P-E1DET": 356
+   },
+   "patches": [
+    "P-E1DET"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/v1fe/code/casmi/engine.py",
+   "sha_after": "e4943fb26a8141f47ea95e744910c2d0f4746e36e72ef43e3263e7f327cfc0b5",
+   "sha_before": "d914bf9d5eb56cfff434b5d53a4d55881b97697aa834a627d9932a4f8c650d27",
+   "variant": "engine_e1det"
+  },
+  {
+   "file": "fe_v4/evalfe.py",
+   "lines": {
+    "P-EVALFE(1)": 157,
+    "P-EVALFE(2)": 158
+   },
+   "patches": [
+    "P-EVALFE(1)",
+    "P-EVALFE(2)"
+   ],
+   "path": "/tmp/c12r/R/work/analysis/fe_v4/evalfe.py",
+   "sha_after": "803b0e6a24477ad36d9253213e7ef65af0d7b7b2aa28efdc2950b8ad06d39db6",
+   "sha_before": "597e7cfc350d07535d6a5a27f45c3b8cdc389c407731a6dcb7c3a0012652b42b",
+   "variant": "evalfe"
+  }
+ ],
+ "run_id": "6630bf91-ada1-42be-94db-3960e6717fe1_20261029T125034Z",
+ "seconds": 2929.2,
+ "seeds": {
+  "evalsets": 2027,
+  "fragnet_sets": "--nspec 32000 --seed 0",
+  "negsampler": 10011,
+  "priors_parents": "build 30000 (sample random_state 2026)",
+  "probe_sids": 20261027,
+  "python_hash": 0,
+  "ranker": "0,1,2,3",
+  "select_bits_04": 0,
+  "simulation": 21,
+  "split_04": 2026,
+  "trainer_fe_D": 11
+ },
+ "slug": "casmi-c12r-rank-b",
+ "started_utc": "2026-10-29 12:50:34",
+ "status": "PASS",
+ "steps": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/evalfe.py",
+    "--bag",
+    "3",
+    "--fams",
+    "derivation,frag2,analog_struct,model_views,fragnet",
+    "--only",
+    "derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead",
+    "--tag",
+    "v4b_OD",
+    "--threads",
+    "4"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/fv_OD",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/evalfe_v4b_OD.log",
+   "name": "evalfe_v4b_OD",
+   "rc": 0,
+   "secs": 1662.3,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "work/analysis/fe_v4/train_v4_ranker.py",
+    "--no_lock",
+    "--fams",
+    "derivation,frag2,analog_struct,model_views,fragnet",
+    "--only",
+    "derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead",
+    "--rounds",
+    "500",
+    "--lr",
+    "0.03",
+    "--seeds",
+    "0,1,2,3",
+    "--threads",
+    "4",
+    "--out",
+    "/kaggle/working/out/ranker_R1.pkl"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/fv_OD",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/ranker_R1.log",
+   "name": "ranker_R1",
+   "rc": 0,
+   "secs": 882.4,
+   "timed_out": false
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "/tmp/c12r/lib/g4.py",
+    "--model",
+    "v4b=/kaggle/input/notebooks/kratosyan/casmi-c12r-snap/out/snap/v4b/ranker_v4b.pkl@/tmp/c12r/k8a/feats_A",
+    "--model",
+    "R0=/kaggle/input/notebooks/kratosyan/casmi-c12r-rank-a-r/out/ranker_R0.pkl@/tmp/c12r/k8a/feats_A",
+    "--model",
+    "R1=/kaggle/working/out/ranker_R1.pkl@/tmp/c12r/fv_OD",
+    "--ref",
+    "v4b",
+    "--only",
+    "derivation:dp_hit,derivation:dp_best_sim,derivation:dp_best_sim_nz,derivation:dp_zd_only,derivation:dp_site_logfr,derivation:dp_rank_sim,derivation:dp_iso_n_hit,derivation:dp_iso_nz_gap,derivation:dg_min_steps,derivation:dg_n_combo,derivation:dg_tf_logfr,derivation:dg_site_logfr,derivation:dg_sib_rank,derivation:dg_n_sib,derivation:dg_zd_only,derivation:dg_rank_site,derivation:dg_rank_sup,derivation:dj_rank_site_der,derivation:dj_rank_sim,frag2:mix_rank,frag2:cov_rank,frag2:mix_vs_lead,frag2:cov_grp_gap,frag2:covw1,frag2:grp_gap,frag2:cov_vs_lead,frag2:excl_loss,frag2:grp_rank,frag2:mix_grp_gap,frag2:llr_vs_lead,frag2:excl_gain,frag2:dl_sup_gap,analog_struct:st_rank,analog_struct:st_ap,analog_struct:st_gap,analog_struct:st_fgap,analog_struct:subf_ac_max,analog_struct:subf_ca_max,analog_struct:sub_ca_max,analog_struct:sub_ac_max,analog_struct:rs_jac_wmean,analog_struct:sc_gen_wsum,analog_struct:fx_max,analog_struct:fd_wmean,analog_struct:dr_ring_wabs,model_views:fzD_gap,model_views:fzD_rank,model_views:fzD_z,model_views:fzABD_gap,model_views:fzABD_rank,model_views:rank_spread,model_views:rank_worst,fragnet:fn_fc_rank,fragnet:fn_gap,fragnet:fn_grp_gap,fragnet:fn_grp_rank,fragnet:fn_pk_rank,fragnet:fn_rank,fragnet:fn_raw_gap,fragnet:fn_raw_grp_gap,fragnet:fn_raw_rank,fragnet:fn_raw_vs_lead,fragnet:fn_score,fragnet:fn_score_max,fragnet:fn_sp_rank,fragnet:fn_vs_lead",
+    "--out",
+    "/kaggle/working/out/g4b.json"
+   ],
+   "cwd": "/tmp/c12r/R",
+   "env": {
+    "C12R_ROOT": "/tmp/c12r/R",
+    "FE_CTX": "/tmp/c12r/R/work/analysis/v1fe/sim1x/ctx",
+    "FE_EVAL": "/kaggle/working/out/eval",
+    "FE_FEATS": "/tmp/c12r/k8a/feats_A",
+    "FE_SIM": "/tmp/c12r/R/work/analysis/v1fe/sim1x/rows",
+    "PYTHONHASHSEED": "0",
+    "PYTHONIOENCODING": "utf-8"
+   },
+   "log": "logs/g4b.log",
+   "name": "g4b",
+   "rc": 0,
+   "secs": 324.2,
+   "timed_out": false
+  }
+ ],
+ "upstream": {
+  "K0": {
+   "n_files": 365,
+   "ref": "kratosyan/casmi-c12r-snap",
+   "run_id": "bba446bb-5bac-4c86-bb44-ee115937e744_20261027T212632Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S01": {
+   "n_files": 5,
+   "ref": "kratosyan/casmi-c12r-sim-s01",
+   "run_id": "cfcea9b0-109d-4507-86d4-3abca4a25fcb_20261027T230616Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S23": {
+   "n_files": 5,
+   "ref": "kratosyan/casmi-c12r-sim-s23",
+   "run_id": "4f9988de-d70e-4bc9-9589-b3504ba9ae06_20261027T230647Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K6S45": {
+   "n_files": 5,
+   "ref": "kratosyan/casmi-c12r-sim-s45",
+   "run_id": "44a37ae6-7c9f-45d4-b88b-2943ea969f1c_20261027T230829Z",
+   "status": "PASS",
+   "version": 1
+  },
+  "K7": {
+   "n_files": 139,
+   "ref": "kratosyan/casmi-c12r-dview",
+   "run_id": "87daa729-f5e8-477a-ab82-70d820be0277_20261029T101403Z",
+   "status": "PASS",
+   "version": 2
+  },
+  "K8A": {
+   "n_files": 20,
+   "ref": "kratosyan/casmi-c12r-rank-a-r",
+   "run_id": "e2df2262-f22c-4ab6-a81f-cd984949d9c3_20261028T182546Z",
+   "status": "PASS",
+   "version": 1
+  }
+ },
+ "user": "kratosyan",
+ "versions": {
+  "cpu_count": 4,
+  "cpu_flags": [
+   "avx",
+   "avx2",
+   "fma"
+  ],
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+  "cpu_vendor": "GenuineIntel",
+  "cuda": "12.8",
+  "cuda_available": false,
+  "gpus": [],
+  "lightgbm": "4.6.0",
+  "mem_total_gb": 32.9,
+  "numba": "0.60.0",
+  "numpy": "2.0.2",
+  "nvidia_smi": "n/a (FileNotFoundError)",
+  "pandas": "2.3.3",
+  "platform": "Linux-6.18.55+-x86_64-with-glibc2.35",
+  "pyarrow": "24.0.0",
+  "python": "3.12.13",
+  "rdkit": "n/a (ModuleNotFoundError)",
+  "sklearn": "1.6.1",
+  "torch": "2.10.0+cu128"
+ },
+ "weights_only_false": [
+  "RankerBag.load of ranker_v4b.pkl, R0 and R1 in g4.py",
+  "np.load(allow_pickle=True) of rows / feature npz in ctxlib / evalfe / train_v4_ranker (ahmed)"
+ ]
+}
