@@ -1,0 +1,24 @@
+molecules 138 | E006-mode top1 match control 138 | final top1 138 | final top10 list 138 | ident misses {}
+analysed 134 skipped(<2 E1 entries) 4
+branches {'glacier': 103, 'ours_gap': 30, 'no_engine': 1}
+e1_slot1: 56/134 = 0.418
+final_eq_e1: 107/134 = 0.799
+final_eq_pre: 53/134 = 0.396
+e1_eq_e2: 68/134 = 0.507
+swap12: 49/134 = 0.366
+to3: 64/134 = 0.478
+to5: 79/134 = 0.590
+drop1: 103/134 = 0.769
+swap23: 9/134 = 0.067
+prom3: 36/134 = 0.269
+prom4: 40/134 = 0.299
+prom5: 28/134 = 0.209
+shuf3 mean frac changed: 0.276
+shuf5 mean frac changed: 0.384
+glacier 103 {'final_eq_e1': 83, 'e1_eq_e2': 55, 'swap12': 42, 'to3': 57, 'drop1': 83}
+ours_gap 30 {'final_eq_e1': 23, 'e1_eq_e2': 13, 'swap12': 7, 'to3': 7, 'drop1': 20}
+no_engine 1 {'final_eq_e1': 1, 'e1_eq_e2': 0, 'swap12': 0, 'to3': 0, 'drop1': 0}
+given final==E1top1: 107 swap12 changes 46 drop1 changes 99
+given final!=E1top1: 27 swap12 changes 3 drop1 changes 4
+any of swap12/to3/swap23/prom3: 71 134 0.53
+insensitive to all tested E1 perturbations: 13 134 0.097
