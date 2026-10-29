@@ -426,6 +426,9 @@ K6_CONSUME = ["out/sim1x/rows_[0-9].npz", "out/sim1x/rows_[0-9]_meta.parquet", "
 K6_CONSUME_ROWS = ["out/sim1x/rows_[0-9].npz", "out/sim1x/rows_[0-9]_meta.parquet", "out/shard_report.json"]
 K6_DEFAULT = (("casmi-c12r-sim-s01", (0, 1)), ("casmi-c12r-sim-s23", (2, 3)), ("casmi-c12r-sim-s45", (4, 5)))
 # k8a saves feats_A / feats_O as one pack per family (featlib.pack_feats; review 28.10: <= 500 output files)
+# k5 watchdog: stop at a saved checkpoint when the projected end passes this (session h); --stop-h lowers it so that a
+# run started before the weekly reset ends as PARTIAL (resumable) rather than being cut by the quota (29.10)
+K5_STOP_H = 11.4
 K8A_PACKS = ["out/feats_A/*.c12rpack", "out/feats_O/*.c12rpack"]
 # k8a v1 (28.10): at --procs 3 build_feats peaked at 32.2 of 32.9 GB, one pool worker was OOM-killed and Pool.map hung
 # until the step timeout (featlib.build_feats: stall watchdog, restart with --procs 1); k7 (model_views) the same, 29.10
@@ -510,7 +513,8 @@ def k5_source(user: str, pins: dict, override: str | None = None) -> str:
 
 def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", grad_ckpt: bool = True,
            resume_from: str | None = None, slug: str | None = None, g1_gates: dict | None = None,
-           k5_slug: str | None = None, k7_slug: str | None = None, k8a_slug: str | None = None) -> dict:
+           k5_slug: str | None = None, k7_slug: str | None = None, k8a_slug: str | None = None,
+           stop_h: float | None = None) -> dict:
     pins = kernel_pins()
     k0 = lambda consume: _kern(user, SLUGS["k0"], consume, pins)
     k2 = lambda: _kern(user, SLUGS["k2"], ["out/data/*"], pins)
@@ -585,7 +589,8 @@ def config(kernel: str, user: str = USER, *, shards=(0,), device: str = "gpu", g
         # a resumed run gets <previous slug>-r (fed -> fed-r -> fed-r-r): never the slug of the kernel it mounts
         cfg.update(slug=slug or (resume_from + "-r" if resume_from else SLUGS["k5"]), inputs=inputs, resume_from=resume_from,
                    layout=code_layout() + data_layout() + models_layout(with_d=False) + SSL, ssl_sha256=SSL_SHA256,
-                   train_args=args, steps=20000, bs=128, log_every=200, stop_h=11.4, hard_timeout_h=11.6,
+                   train_args=args, steps=20000, bs=128, log_every=200, stop_h=stop_h or K5_STOP_H,
+                   hard_timeout_h=(stop_h or K5_STOP_H) + 0.2,
                    meta_allowed_args=allowed, g1_gates=dict(g1_gates or G1_GATES),
                    timeouts=T(extract=20, meta_cmp=20, g1=45))
     elif kernel == "k6":
@@ -833,6 +838,8 @@ def main(argv=None):
                    help="k5 / k6 / k7: slug of the interrupted kernel (PARTIAL); k8a: of a FAIL / ERROR / PARTIAL one")
     b.add_argument("--slug", default=None)
     b.add_argument("--g1-gates", default=None, help="k5: JSON overriding the G1 thresholds (relative G1, §3.5)")
+    b.add_argument("--stop-h", type=float, default=None,
+                   help=f"k5: watchdog stop (h of session) instead of {K5_STOP_H}, to fit the remaining GPU quota")
     b.add_argument("--k5-slug", default=None, help="k7 / k9: the accepted fe_D' kernel if not unique in the pins")
     b.add_argument("--k7-slug", default=None, help="k8b: the accepted k7 kernel if not unique in the pins")
     b.add_argument("--k8a-slug", default=None, help="k8b / k9: the accepted k8a kernel if not unique in the pins")
@@ -857,7 +864,8 @@ def main(argv=None):
         if a.kernel in ("k5", "k6", "k7", "k8a"):
             kw.update(resume_from=a.resume_from, slug=a.slug)
         if a.kernel == "k5":
-            kw.update(grad_ckpt=not a.no_grad_ckpt, g1_gates=json.loads(a.g1_gates) if a.g1_gates else None)
+            kw.update(grad_ckpt=not a.no_grad_ckpt, g1_gates=json.loads(a.g1_gates) if a.g1_gates else None,
+                      stop_h=a.stop_h)
         if a.kernel in ("k7", "k9"):
             kw.update(k5_slug=a.k5_slug)
         if a.kernel in ("k8b", "k9"):

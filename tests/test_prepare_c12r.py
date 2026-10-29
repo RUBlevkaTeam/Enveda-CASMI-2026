@@ -661,6 +661,16 @@ def test_watchdog_stops_after_save(monkeypatch):
     assert w.saved == 2000 and w.stop_at is None
 
 
+def test_k5_stop_h_option():
+    """29.10: k5 pushed before the weekly reset gets a lower watchdog stop (--stop-h) so that a slow run ends PARTIAL at a
+    saved checkpoint instead of being cut by the GPU quota; the default stays 11.4 / 11.6 h."""
+    c = B.config("k5")
+    assert (c["stop_h"], c["hard_timeout_h"]) == (B.K5_STOP_H, B.K5_STOP_H + 0.2) == (11.4, 11.4 + 0.2)
+    c = B.config("k5", stop_h=7.5)
+    assert (c["stop_h"], round(c["hard_timeout_h"], 6)) == (7.5, 7.7)
+    assert B.run_source(c) != B.run_source(B.config("k5"))
+
+
 def test_k1_helpers():
     import k1_ckpt
     rec = {"files": [{"key": "ssl_model.ckpt", "size": 1392710212, "checksum": "md5:abc",
