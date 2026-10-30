@@ -1,0 +1,10 @@
+PASS ahmed_sha_95 | AHMED-SHA OK: 95 files, 11191964072 bytes, 138.7 s (pins fc6fd76abdc7)
+PASS e1_det | E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; file sha d914bf9d5eb5)
+PASS mix_setup | E1-MIX: {'res': 'A', 'd': 'D', 'ranker': 'R0'} | fe ['fe_A.pt', 'fe_B.pt', 'fe_D.pt'] | ranker /kaggle/input/notebooks/kratosyan/casmi-c12r-rank-a-r/out/ranker_R0.pkl | res /kaggle/input/datasets/ahmedberatozer/casmi26-v4b-models/code/fe_v4/res | pins {'ranker_R0.pkl': 'd17431451848'}
+PASS mix_engine | E1-MIX: Engine 1 on ['fe_A.pt', 'fe_B.pt', 'fe_D.pt'] + ranker_R0.pkl | res /kaggle/input/datasets/ahmedberatozer/casmi26-v4b-models/code/fe_v4/res
+PASS derivation_self_test_0 | derivation prior self-test mismatches: 0
+PASS no_v4b_own_lines | None
+PASS no_errors | []
+vs c19: f12 0 []; smoke lists changed 12; non-smoke rows changed 0
+vs c21: f12 0 []; smoke lists changed 12; non-smoke rows changed 0
+G: PASS

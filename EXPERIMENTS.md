@@ -1989,3 +1989,11 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
   SAME-CONTENT: pc_lists. f₁₂ — в отчёт.
 - **Цена:** 3 коммита по ≈ 0.35 ч сессии T4 (c21 — 1 165 с) + 3 сабмита (30.10). Слоты (ранбук §5.2): c21r0 и c21o сразу,
   c21od — когда освободится слот.
+- **Коммиты c21r0 / c21o v1 (30.10 08:01 → ≈ 08:30 UTC; 1 648 / 1 218 с; записи `docs/c12r-records/c21r0`, `c21o`):** оба PASS
+  (`e1mix_check.py`): `AHMED-SHA OK: 95 files`, E1-DET d914bf9d5eb5, строка `E1-MIX: {…}` с ожидаемыми fe / ранкером / res
+  (c21r0: `…/casmi-c12r-rank-a-r/out/ranker_R0.pkl`, res V4B; c21o: `ranker_v4b.pkl`, res `…/casmi-c12r-v4b/out/v4b_own/res`),
+  `E1-MIX: Engine 1 on […]`, `derivation prior self-test mismatches: 0`, ошибок нет. Против c19 v2 DIFF — тот же набор, что
+  у c21 (e004_candidate_inputs, gl / ice / n1, аудиты, производные хеши и тайминги); SAME eng_lists / ours_lists* /
+  probe_applied, SAME-CONTENT pc_lists. f₁₂ = 0 и против c19, и против c21 у обоих; списки сменились у 12 / 12 (c21r0) и
+  10 / 12 (c21o) смоук-молекул, остальные 388 строк — без изменений.
+- **Сабмиты 30.10 08:35 UTC (`-v 1`): c21r0, c21o** — ждут скор. c21od v1 — push 08:34 (освободился слот c21r0).

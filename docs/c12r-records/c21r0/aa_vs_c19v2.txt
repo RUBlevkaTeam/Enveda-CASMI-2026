@@ -1,0 +1,114 @@
+only in ref: []
+only in new: []
+DIFF candidate_audit.json 
+    /baseline_sha256 'f7eae408288e377f6e3514e0086a9c8e27bd7acd256963519c84f020db84f705' -> '9b812d339d17e5933f7b6a3b0dea1bb94f664ab2fb8d184211b2217b2c1d3860'
+    /runtime_seconds 1768.2 -> 1658.8
+    /stages/glacier/log_tail[1] "[glr     6.2s] stubbed (absent) modules: []; own replacements: ['dgl', 'pygmtools', 'pyto -> "[glr     6.7s] stubbed (absent) modules: []; own replacements: ['dgl', 'p
+    /stages/glacier/log_tail[2] '[glr    11.7s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha256 83356654a301' -> '[glr    11.6s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha2
+    /stages/glacier/log_tail[3] '[glr    11.7s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, thr -> '[glr    11.6s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128,
+    /stages/glacier/log_tail[4] '[glr    37.1s] chunk: 11 mols 1507 jobs 19.2s (11/11 covered mols scored)' -> '[glr    34.5s] chunk: 11 mols 1505 jobs 17.2s (11/11 covered mols scored)'
+    /stages/glacier/n_cands 748 -> 747
+    /stages/glacier/n_pred 1507 -> 1505
+    /stages/glacier/n_scored 748 -> 747
+    /stages/glacier/pred_per_s 80.3 -> 89.41
+    /stages/glacier/seconds 37.08 -> 34.46
+    /stages/glacier/t_load 11.68 -> 11.61
+    ... 26 leaves differ
+DIFF e004_candidate_inputs.json (MUST BE EQUAL)
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF e004_verification.json 
+    /elapsed_seconds 1782.32 -> 1671.7
+    /hashes/baseline_submission.csv 'f7eae408288e377f6e3514e0086a9c8e27bd7acd256963519c84f020db84f705' -> '9b812d339d17e5933f7b6a3b0dea1bb94f664ab2fb8d184211b2217b2c1d3860'
+    /hashes/candidate_audit.json '1814bdac29b38c60c325c6b0a58113380594a08fce97348f236fd78221cb7ce5' -> 'de4a6b2bddfd98106386570701ebddc2e495dae8c9be208f8fed7fec7e6086e5'
+    /hashes/e004_candidate_inputs.json '261bc28d6a3acae601e76637a6966f8c4f5151da5a2e359265755c9c490b5e00' -> '18f8e749beb84741800fccf7c4812a3ce6cdef42fa543686ad5fed0600213c20'
+    /hashes/experiment_audit.json 'a34ebb7635a219f44d795ba37ab060a856fc64499bbb5d6f2645d5a4f3f168ac' -> '506f4dbe46f4c044ff2aa4cd7391361e88146116c55a5304fa1994d405aabbea'
+    /hashes/submission.csv '8acecc6cb83e2653c367aa842a21cb38979fcb0104040486abcecfea1948abb0' -> '80b0c936b0d131ce0ef3064775a98526afcaf594859cc92a4c6bdd4afbfb3632'
+    /hashes/submission_reference.csv 'c3a8e2df71ada01ac9d722122d9c4618902c36857d05b3a1889c4d0153e36d2b' -> 'a53177698ca58d5e2a50d330561db4537a42f6b28482f7a540a11e8932d556f5'
+    /stages/gl/log_tail[1] "[glr     6.2s] stubbed (absent) modules: []; own replacements: ['dgl', 'pygmtools', 'pyto -> "[glr     6.7s] stubbed (absent) modules: []; own replacements: ['dgl', 'pygmto
+    /stages/gl/log_tail[2] '[glr    11.7s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha256 83356654a301' -> '[glr    11.6s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha256 83
+    /stages/gl/log_tail[3] '[glr    11.7s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, thr -> '[glr    11.6s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numb
+    /stages/gl/log_tail[4] '[glr    37.1s] chunk: 11 mols 1507 jobs 19.2s (11/11 covered mols scored)' -> '[glr    34.5s] chunk: 11 mols 1505 jobs 17.2s (11/11 covered mols scored)'
+    /stages/gl/n_cands 748 -> 747
+    ... 30 leaves differ
+SAME eng_lists.json
+DIFF experiment_audit.json 
+    /changed_molecules 5 -> 4
+    /reference_sha256 'c3a8e2df71ada01ac9d722122d9c4618902c36857d05b3a1889c4d0153e36d2b' -> 'a53177698ca58d5e2a50d330561db4537a42f6b28482f7a540a11e8932d556f5'
+    /submission_sha256 '8acecc6cb83e2653c367aa842a21cb38979fcb0104040486abcecfea1948abb0' -> '80b0c936b0d131ce0ef3064775a98526afcaf594859cc92a4c6bdd4afbfb3632'
+DIFF experiment_audit_factorial.json (MUST BE EQUAL)
+    /control_sha256 '8acecc6cb83e2653c367aa842a21cb38979fcb0104040486abcecfea1948abb0' -> '80b0c936b0d131ce0ef3064775a98526afcaf594859cc92a4c6bdd4afbfb3632'
+    /rows[0]/gl_finite_count 36 -> 35
+    /rows[0]/ice_finite_count 36 -> 35
+    /rows[1]/gl_finite_count 38 -> 39
+    /rows[1]/ice_finite_count 38 -> 39
+    /rows[5]/gl_finite_count 38 -> 37
+    /rows[5]/ice_finite_count 38 -> 37
+    /rows[6]/gl_finite_count 33 -> 32
+    /rows[6]/ice_finite_count 33 -> 32
+    /submission_sha256 'd3a8b890f09660ef148f0ebb21c67466c90b0ce1cf7fe14b4d7b40c08829608a' -> 'a6ef0a9f982c227916fb8bc18e4d367956a1f5b467f0b0fab61f80b56a3b2273'
+DIFF experiment_verification.json 
+    /control_sha256 '8acecc6cb83e2653c367aa842a21cb38979fcb0104040486abcecfea1948abb0' -> '80b0c936b0d131ce0ef3064775a98526afcaf594859cc92a4c6bdd4afbfb3632'
+    /submission_sha256 'd3a8b890f09660ef148f0ebb21c67466c90b0ce1cf7fe14b4d7b40c08829608a' -> 'a6ef0a9f982c227916fb8bc18e4d367956a1f5b467f0b0fab61f80b56a3b2273'
+DIFF gl_work/gl_in.json (MUST BE EQUAL)
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF gl_work/gl_out.json (MUST BE EQUAL)
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF gl_work/gl_out.json.meta.json 
+    /log_tail[1] "[glr     6.2s] stubbed (absent) modules: []; own replacements: ['dgl', 'pygmtools', 'pyto -> "[glr     6.7s] stubbed (absent) modules: []; own replacements: ['dgl', 'pygmtools', 'pyt
+    /log_tail[2] '[glr    11.7s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha256 83356654a301' -> '[glr    11.6s] GLACIER loaded: 15,108,154 params, linsat=paper, ckpt sha256 83356654a301
+    /log_tail[3] '[glr    11.7s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, thr -> '[glr    11.6s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, th
+    /log_tail[4] '[glr    37.1s] chunk: 11 mols 1507 jobs 19.2s (11/11 covered mols scored)' -> '[glr    34.5s] chunk: 11 mols 1505 jobs 17.2s (11/11 covered mols scored)'
+    /n_cands 748 -> 747
+    /n_pred 1507 -> 1505
+    /n_scored 748 -> 747
+    /pred_per_s 80.3 -> 89.41
+    /seconds 37.08 -> 34.46
+    /t_load 11.68 -> 11.61
+    /t_pred 18.77 -> 16.83
+DIFF ice_work/ice_in.json 
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF ice_work/ice_out.json 
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF ice_work/ice_out.json.meta.json 
+    /log_tail[1] "[icr    26.8s] stubbed (absent) modules: ['pygmtools']" -> "[icr    29.2s] stubbed (absent) modules: ['pygmtools']"
+    /log_tail[2] '[icr    26.8s] tautomer rules cache dir: /tmp/icr_ms_pred_cache_336_ljpynqtj' -> '[icr    29.2s] tautomer rules cache dir: /tmp/icr_ms_pred_cache_333_358v3ps7'
+    /log_tail[3] '[icr    28.1s] ICEBERG loaded: gen 3,637,718 / inten 3,427,745 params, ggc=icr, sha256 ge -> '[icr    30.3s] ICEBERG loaded: gen 3,637,718 / inten 3,427,745 params, ggc=icr, sha256 g
+    /log_tail[4] '[icr    28.1s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, thr -> '[icr    30.3s] model loaded on cuda (rdkit 2025.03.6, torch 2.10.0+cu128, numba True, th
+    /log_tail[5] '[icr    75.0s] chunk: 11 mols 1507 jobs 39.5s (11/11 covered mols scored)' -> '[icr    74.2s] chunk: 11 mols 1505 jobs 37.0s (11/11 covered mols scored)'
+    /n_cands 766 -> 765
+    /n_pred 1507 -> 1505
+    /n_scored 748 -> 747
+    /pred_per_s 38.59 -> 41.03
+    /seconds 74.99 -> 74.17
+    /t_load 28.08 -> 30.34
+    /t_pred 39.05 -> 36.68
+DIFF n1_work/n1_in.json (MUST BE EQUAL)
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF n1_work/n1_out.json (MUST BE EQUAL)
+    (leaf diffs omitted: test candidate SMILES / scores)
+DIFF n1_work/n1_out.json.meta.json 
+    /pred_per_s 91.16 -> 101.37
+    /seconds 34.37 -> 31.05
+    /t_load 7.88 -> 7.22
+    /t_pred 19.93 -> 17.93
+SAME ours_lists.json
+SAME ours_lists_conf.json
+SAME-CONTENT pc_lists.json (key order differs: worker completion order)
+SAME probe_applied.txt
+DIFF run_manifest.json 
+    /gl_runner/loads[0]/pid 353 -> 350
+    /gl_runner/loads[1]/pid 370 -> 367
+    /ice_runner/loads[0]/pid 336 -> 333
+    /n1/driver/seconds 34.37 -> 31.05
+    /secs 1755 -> 1648
+LOG E004_PREFLIGHT {\"runtime_input_path\": \"/kaggle/input/competitions/enveda-CASMI26-molecule-id-mass-spectra\", \"python\": \"3.12.13\", \"rdkit\": \"2026.03.3\", \"gpu\": \"Tesla T4\ | Tesla T4\"
+LOG OWN-GL casmi-glr /kaggle/input/datasets/kratosyan/casmi-glr {'kind': 'own', 'manifest_sha256': '4e0199a82f6e3f83c4661ef9493d53be14f2041d88218a230898a235bbd83bd5', 'facade_sha256': 'd1167690c457aa2
+LOG [N1] code: glb_core f7a3b8cd8802 glb_driver e919a154b57b (= kdev_glbench_n1) | gl_runner.py d1167690c457 matches the B1/bench MANIFEST: True | arm N1A_D (tags, mode) (('NH4p', 'WLp'), 'merged') | 
+LOG N1A: blind molecules 1 (with NH4/WL spectra 0) | proxies built 0 for 0 molecules (NH4p 0, WLp 0, empty after the cut 0) | driver ok done 11/11 in 31.05s | GL-scored 0 of 0 (complement dropped 0, g
+LOG GL rerank stats {'molecules': 0, 'changed_vs_ice_top25': 0, 'changed_vs_ice_top1': 0} 1648s | 
+LOG CLAW STAGE SCORED | ice=11 gl=11 | 
+LOG   \"submission_sha256\": \"a53177698ca58d5e2a50d330561db4537a42f6b28482f7a540a11e8932d556f5\", | 
+LOG {'experiment': 'metric_identity_fusion', 'changed_molecules': 4, 'changed_top1': 0, 'reference_sha256': 'a53177698ca58d5e2a50d330561db4537a42f6b28482f7a540a11e8932d556f5', 'submission_sha256': '80
+LOG E004_VERIFICATION {\"experiment\": \"E004\", \"source_version_id\": 356740494, \"source_version\": 80, \"source_code_sha256\": \"eee496a371fce179b4aeda1c5082a58212c724eaf1ca4ba0c943bbe8d7196ef2\",
+LOG FACTORIAL_VERIFICATION {\"experiment\": \"E006\", \"window\": 40, \"ice_fallback\": true, \"source_experiment\": \"E004\", \"base_report_file\": \"e004_verification.json\", \"control_file\": \"sub
+MUST-EQUAL violations: ['e004_candidate_inputs.json', 'experiment_audit_factorial.json', 'gl_work/gl_in.json', 'gl_work/gl_out.json', 'n1_work/n1_in.json', 'n1_work/n1_out.json']
