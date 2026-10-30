@@ -1997,3 +1997,6 @@ docs/c12r-records/<k>/, пины — scripts/c12r_pins.json):**
   probe_applied, SAME-CONTENT pc_lists. f₁₂ = 0 и против c19, и против c21 у обоих; списки сменились у 12 / 12 (c21r0) и
   10 / 12 (c21o) смоук-молекул, остальные 388 строк — без изменений.
 - **Сабмиты 30.10 08:35 UTC (`-v 1`): c21r0, c21o** — ждут скор. c21od v1 — push 08:34 (освободился слот c21r0).
+- **Коммит c21od v1 (30.10 08:34 → ≈ 09:05 UTC; записи `docs/c12r-records/c21od`): PASS** — те же маркеры (`E1-MIX: {'res': 'O',
+  'd': 'Dp', 'ranker': 'v4b'}`, fe […, fe_Dp.pt], `ranker_v4b.pkl`, res бандла, AHMED-SHA 95, E1-DET, self-test 0, ошибок нет);
+  DIFF против c19 v2 — набор c21; f₁₂ = 0 против c19 и c21. **Сабмит 09:09 UTC (`-v 1`)** — ждёт скор.
