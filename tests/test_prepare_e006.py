@@ -5700,6 +5700,12 @@ E006_LINE["c20"] = (E006_LINE["c19"][0] + ["--ours-model", "A4R", "--ours-kernel
 # открываются. Папка e006_c21_kernel не собирается до карточки c21 (сверка с собранной — пропуск). Отличия от c19 —
 # test_c21_diff_vs_c19
 E006_LINE["c21"] = (E006_LINE["c19"][0] + ["--v4b-own"], "e006_c21_kernel", "casmi26-e006-c21")
+# c21r0 / c21o / c21od — диагностика c21 (EXPERIMENTS §52, --e1-mix; не финалы): c19 с заменой части артефактов Engine 1
+# на c12-R. LB-разности: c21r0 − c19 — ранкер R0 на тех же входах (D, ресурсы ahmed); c21o − c19 — свои ресурсы семейств;
+# c21od − c21o — D'; c21 − c21od — R1 против v4b (на O, D'). Отличия от c19 — test_e1_mix_diff_vs_c19
+E1MIX_LINE = {"c21r0": "ranker=R0", "c21o": "res=O", "c21od": "res=O,d=Dp"}
+for _k, _s in E1MIX_LINE.items():
+    E006_LINE[_k] = (E006_LINE["c19"][0] + ["--e1-mix", _s], f"e006_{_k}_kernel", f"casmi26-e006-{_k}")
 
 
 @needs_src
@@ -6980,6 +6986,217 @@ def test_c21_diff_vs_c19(tmp_path, monkeypatch):
     assert all(b["cells"][i]["outputs"] == [] for i in (i_set, i_e1))
     args = _args(c21)
     assert args.v4b_own and args.pin_ahmed_sha and args.e1_det
+
+
+def _e1mix_pins_file(tmp_path, user="kratosyan", files=None):
+    """Подложные пины k9 и k8a-r (release) в отдельном файле; files — {путь вывода: sha256} вместо подложных."""
+    k9 = {f"out/v4b_own/{f}": hashlib.sha256(f.encode()).hexdigest() for f in pk.V4B_OWN_FILES}
+    r0 = {pk.E1MIX_R0_FILE: hashlib.sha256(b"R0").hexdigest()}
+    for k, v in (files or {}).items():
+        (k9 if k.startswith("out/v4b_own/") else r0)[k] = v
+    pins = {"format": 1, "kernels": {
+        f"{user}/{pk.V4B_OWN_KERNEL}": dict(version=1, run_id="rid-k9", status="PASS", files=k9),
+        f"{user}/{pk.E1MIX_R0_KERNEL}": dict(version=1, run_id="rid-k8a-r", status="PASS", files=r0)}}
+    p = tmp_path / "c12r_pins.json"
+    p.write_text(json.dumps(pins))
+    return p
+
+
+@pytest.mark.parametrize("name", sorted(E1MIX_LINE))
+def test_e1_mix_diff_vs_c19(name, tmp_path, monkeypatch):
+    """c21r0 / c21o / c21od против c19: ячеек столько же; отличаются только ячейка 0 (заметка E1-MIX после E1-DET; для d=Dp —
+    строка CC BY DreaMS), ячейка настройки (блок E1-MIX сразу после сверки MANIFEST V4B; пины AHMED-SHA — все, как в c19) и
+    ячейка Engine 1 (V1FE на E1MIX_FE, ранкер из E1MIX_RANKER, строка E1-MIX после «engine ready»). Датасеты те же; кернелы —
+    c19 + выходы c12-R варианта; проверки сборки проходят."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    monkeypatch.setattr(pk, "C12R_PINS", _e1mix_pins_file(tmp_path))
+    c19, cx = E006_LINE["c19"][0], E006_LINE[name][0]
+    spec = pk.parse_e1_mix(E1MIX_LINE[name])
+    assert cx == c19 + ["--e1-mix", E1MIX_LINE[name]]
+    (a, ma), (b, mb) = _build(c19), _build(cx)
+    sa, sb = _srcs(a), _srcs(b)
+    assert len(sa) == len(sb) and [c["cell_type"] for c in a["cells"]] == [c["cell_type"] for c in b["cells"]]
+    diff = [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y]
+    i_set = next(i for i, s in enumerate(sa) if pk.AHMED_SHA_MARK in s)
+    i_e1 = next(i for i, s in enumerate(sa) if pk.E1MIX_V1FE[0] in s)
+    assert diff == [0, i_set, i_e1] and (i_set, i_e1) == (8, 21)
+    blk = pk.e1_mix_block(spec, "kratosyan")
+    assert sb[i_set] == sa[i_set].replace(pk.C7_MAN_OLD, pk.C7_MAN_OLD + blk, 1) and sa[i_set].count(pk.C7_MAN_OLD) == 1
+    assert sb[i_e1] == (sa[i_e1].replace(*pk.E1MIX_V1FE).replace(*pk.E1MIX_RK)
+                        .replace(pk.V4B_OWN_READY_AT, pk.V4B_OWN_READY_AT + pk.E1MIX_READY))
+    note = pk.e1_mix_note(spec, "kratosyan")
+    assert sb[0] == sa[0].replace(pk.E1DET_NOTE, pk.E1DET_NOTE + "; " + note, 1)
+    assert ('"Weights of pre-trained DreaMS models" (Bushuiev, Roman), Zenodo record 10997887' in sb[0]) == (spec["d"] == "Dp")
+    # пины ahmed — все (как c19); литералы варианта; пины c12-R — из файла пинов, без None
+    assert _assign_literal(sb[i_set], "AHMED_SHA_PINS") == _assign_literal(sa[i_set], "AHMED_SHA_PINS")
+    assert _assign_literal(sb[i_set], "E1MIX") == spec
+    pins = _assign_literal(sb[i_set], "E1MIX_PINS")
+    assert pins == pk.e1_mix_pins(spec, "kratosyan")[0] and None not in pins.values()
+    want = {"ranker=R0": {"ranker_R0.pkl"}, "res=O": {"MANIFEST.json"}, "res=O,d=Dp": {"MANIFEST.json", "fe_Dp.pt"}}
+    assert set(pins) == want[E1MIX_LINE[name]]
+    # метаданные
+    ks = pk.e1_mix_kernels(spec, "kratosyan")
+    assert ks == (["kratosyan/casmi-c12r-rank-a-r"] if name == "c21r0" else ["kratosyan/casmi-c12r-v4b"])
+    assert mb["dataset_sources"] == ma["dataset_sources"]
+    assert mb["kernel_sources"] == ma["kernel_sources"] + ks
+    assert {k: v for k, v in mb.items() if k != "kernel_sources"} == {k: v for k, v in ma.items() if k != "kernel_sources"}
+    for chk in (lambda: pk.check_e1_det(b), lambda: pk.check_pin_ahmed_sha(b, mb), lambda: pk.check_own_ice(b, mb),
+                lambda: pk.check_own_gl(b), lambda: pk.check_e1_mix(b, mb, spec, "kratosyan")):
+        chk()
+    assert all(b["cells"][i]["outputs"] == [] for i in (i_set, i_e1))
+    args = _args(cx)
+    assert args.e1_mix == spec and args.pin_ahmed_sha and args.e1_det and not args.v4b_own
+
+
+def _e1mix_fake_inputs(tmp_path):
+    """Подложный /kaggle/input: V4B (код с fe_v4/res, fe_A / fe_B / fe_D, ranker_v4b), бандл k9 (MANIFEST, fe_Dp, R1,
+    res), выход k8a-r (R0). → (корень, MAN V4B, V4MOD, V4CODE, {файл: sha256})."""
+    import glob as _glob
+    root = tmp_path / "input"
+    v4mod = root / "datasets" / "ahmedberatozer" / "casmi26-v4b-models"
+    code = v4mod / "code"
+    for rel, txt in (("casmi/engine.py", "E"), ("fe_v4/fams/derivation.py", "F"), ("fe_v4/res/fragnet/stageA.npz", "A-res"),
+                     ("fe_v4/res/derivation/prior_tables.pkl", "A-prior")):
+        (code / rel).parent.mkdir(parents=True, exist_ok=True)
+        (code / rel).write_text(txt)
+    for f in ("fe_A.pt", "fe_B.pt", "fe_D.pt", "ranker_v4b.pkl"):
+        (v4mod / f).write_text(f)
+    fams = ["derivation", "frag2", "analog_struct", "model_views", "fragnet"]
+    man = dict(families=fams, fe_models=[dict(file=f) for f in ("fe_A.pt", "fe_B.pt", "fe_D.pt")],
+               ranker=dict(file="ranker_v4b.pkl"))
+    bundle = root / "notebooks" / "kratosyan" / pk.V4B_OWN_KERNEL / "out" / "v4b_own"
+    files = {}
+    for rel, txt in (("fe_Dp.pt", "Dp"), ("ranker_R1.pkl", "R1"), ("res/fragnet/stageA.npz", "O-res"),
+                     ("res/derivation/prior_tables.pkl", "O-prior")):
+        (bundle / rel).parent.mkdir(parents=True, exist_ok=True)
+        (bundle / rel).write_text(txt)
+        files[rel] = hashlib.sha256(txt.encode()).hexdigest()
+    (bundle / "MANIFEST.json").write_text(json.dumps(dict(families=fams, files=files)))
+    r0 = root / "notebooks" / "kratosyan" / pk.E1MIX_R0_KERNEL / "out" / "ranker_R0.pkl"
+    r0.parent.mkdir(parents=True)
+    r0.write_text("R0")
+    sha = {"out/v4b_own/MANIFEST.json": hashlib.sha256((bundle / "MANIFEST.json").read_bytes()).hexdigest(),
+           "out/v4b_own/fe_Dp.pt": files["fe_Dp.pt"], "out/v4b_own/ranker_R1.pkl": files["ranker_R1.pkl"],
+           pk.E1MIX_R0_FILE: hashlib.sha256(b"R0").hexdigest()}
+
+    def find(pattern):
+        hits = sorted(_glob.glob(f"{root}/**/{pattern}", recursive=True), key=len)
+        if not hits:
+            raise FileNotFoundError(pattern)
+        return hits[0]
+
+    def sha256(path):
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+    ns = dict(os=os, json=json, MAN=man, V4MOD=str(v4mod), V4CODE=str(code), find=find, sha256=sha256)
+    return root, ns, sha, bundle
+
+
+@pytest.mark.parametrize("s", ["ranker=R0", "res=O", "res=O,d=Dp", "res=O,d=Dp,ranker=R1", "d=Dp"])
+def test_e1_mix_block_runtime(s, tmp_path, monkeypatch):
+    """Блок E1-MIX на подложном /kaggle/input: fe и ранкер варианта, sha256 по пинам, дерево кода с ресурсами бандла
+    (res=O: остальной код — ссылки на V4B, fe_v4/res — бандл); res=A — V4CODE не меняется."""
+    root, ns, sha, bundle = _e1mix_fake_inputs(tmp_path)
+    monkeypatch.setattr(pk, "C12R_PINS", _e1mix_pins_file(tmp_path, files=sha))
+    spec = pk.parse_e1_mix(s)
+    code_dir = tmp_path / "e1mix_code"
+    blk = pk.e1_mix_block(spec, "kratosyan").replace("'/tmp/e1mix_code'", repr(str(code_dir)))
+    v4code0 = ns["V4CODE"]
+    exec(compile(blk, "<e1mix>", "exec"), ns)
+    fe = [os.path.basename(p) for p in ns["E1MIX_FE"]]
+    assert fe == ["fe_A.pt", "fe_B.pt", "fe_Dp.pt" if spec["d"] == "Dp" else "fe_D.pt"]
+    assert ns["E1MIX_FE"][:2] == [os.path.join(ns["V4MOD"], f) for f in ("fe_A.pt", "fe_B.pt")]
+    rk = {"v4b": os.path.join(ns["V4MOD"], "ranker_v4b.pkl"), "R1": str(bundle / "ranker_R1.pkl"),
+          "R0": str(root / "notebooks" / "kratosyan" / pk.E1MIX_R0_KERNEL / "out" / "ranker_R0.pkl")}[spec["ranker"]]
+    assert ns["E1MIX_RANKER"] == rk
+    if spec["res"] == "O":
+        assert ns["V4CODE"] == str(code_dir)
+        assert (code_dir / "fe_v4" / "res" / "fragnet" / "stageA.npz").read_text() == "O-res"
+        assert (code_dir / "fe_v4" / "res" / "derivation" / "prior_tables.pkl").read_text() == "O-prior"
+        assert (code_dir / "casmi" / "engine.py").read_text() == "E" and (code_dir / "fe_v4" / "fams" / "derivation.py").is_symlink()
+        assert ns["E1MIX_RES"] == str(bundle / "res")
+    else:
+        assert ns["V4CODE"] == v4code0 and not code_dir.exists()
+        assert ns["E1MIX_RES"] == os.path.join(v4code0, "fe_v4", "res")
+
+
+def test_e1_mix_block_runtime_rejects(tmp_path, monkeypatch):
+    """Блок E1-MIX останавливается: без пинов (DRAFT), на чужом файле бандла, на подменённом R0, на fe_models V4B не в
+    порядке [A, B, D]."""
+    root, ns0, sha, bundle = _e1mix_fake_inputs(tmp_path)
+    code_dir = tmp_path / "e1mix_code"
+
+    def run(s, ns=None):
+        blk = pk.e1_mix_block(pk.parse_e1_mix(s), "kratosyan").replace("'/tmp/e1mix_code'", repr(str(code_dir)))
+        exec(compile(blk, "<e1mix>", "exec"), dict(ns or ns0))
+    monkeypatch.setattr(pk, "C12R_PINS", tmp_path / "absent.json")
+    with pytest.raises(AssertionError, match="draft build"):
+        run("ranker=R0")
+    monkeypatch.setattr(pk, "C12R_PINS", _e1mix_pins_file(tmp_path, files=sha))
+    run("res=O,d=Dp")
+    (bundle / "res" / "fragnet" / "stageA.npz").write_text("tampered")
+    with pytest.raises(AssertionError, match="bundle files differ"):
+        run("res=O")
+    r0 = root / "notebooks" / "kratosyan" / pk.E1MIX_R0_KERNEL / "out" / "ranker_R0.pkl"
+    r0.write_text("R0x")
+    with pytest.raises(AssertionError, match="ranker sha256"):
+        run("ranker=R0")
+    r0.write_text("R0")
+    run("ranker=R0")
+    swapped = dict(ns0, MAN=dict(ns0["MAN"], fe_models=list(reversed(ns0["MAN"]["fe_models"]))))
+    with pytest.raises(AssertionError, match="fe_models of V4B"):
+        run("ranker=R0", swapped)
+
+
+def test_e1_mix_parse_and_args():
+    """parse_e1_mix: значения из E1MIX_KEYS, ключ — один раз, хотя бы одна замена; --e1-mix несовместим с --v4b-own и
+    требует --pin-ahmed-sha."""
+    assert pk.parse_e1_mix("res=O, d=Dp") == {"res": "O", "d": "Dp", "ranker": "v4b"}
+    for bad in ("res=X", "res=O,res=O", "", "res=A", "ranker=v4b,d=D", "foo=1"):
+        with pytest.raises(ValueError):
+            pk.parse_e1_mix(bad)
+    if SRC is None:
+        return
+    c19 = E006_LINE["c19"][0]
+    for flags in (c19 + ["--e1-mix", "res=O", "--v4b-own"], c19 + ["--e1-mix", "res=Q"],
+                  [f for f in c19 if f not in ("--pin-ahmed-sha", "--e1-det")] + ["--e1-mix", "res=O"]):
+        with pytest.raises(SystemExit):
+            _args(flags)
+
+
+def test_e1_mix_checks_reject(tmp_path, monkeypatch):
+    """check_e1_mix падает: блок до AHMED-SHA, осталась строка V1FE V4B, E1MIX не тот, кернела нет в kernel_sources, нет
+    заметки в ячейке 0."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    monkeypatch.setattr(pk, "C12R_PINS", _e1mix_pins_file(tmp_path))
+    spec = pk.parse_e1_mix("res=O,d=Dp")
+    b, mb = _build(E006_LINE["c21od"][0])
+    sb = _srcs(b)
+    i_set = next(i for i, s in enumerate(sb) if pk.AHMED_SHA_MARK in s)
+    i_e1 = next(i for i, s in enumerate(sb) if pk.E1MIX_V1FE[1] in s)
+    blk = pk.e1_mix_block(spec, "kratosyan")
+
+    def with_cell(nb, i, text):
+        nb = copy.deepcopy(nb)
+        nb["cells"][i]["source"] = text.splitlines(keepends=True)
+        return nb
+    pk.check_e1_mix(b, mb, spec, "kratosyan")
+    moved = sb[i_set].replace(blk, "", 1)
+    moved = blk + moved
+    with pytest.raises(ValueError, match="E1-MIX"):
+        pk.check_e1_mix(with_cell(b, i_set, moved), mb, spec, "kratosyan")
+    back = sb[i_e1].replace(pk.E1MIX_V1FE[1], pk.E1MIX_V1FE[0] + pk.E1MIX_V1FE[1], 1)
+    with pytest.raises(ValueError, match="V1FE на fe_models V4B"):
+        pk.check_e1_mix(with_cell(b, i_e1, back), mb, spec, "kratosyan")
+    with pytest.raises(ValueError, match="нет \\(или не один\\) блок"):
+        pk.check_e1_mix(b, mb, dict(spec, ranker="R1"), "kratosyan")
+    with pytest.raises(ValueError, match="kernel_sources"):
+        pk.check_e1_mix(b, dict(mb, kernel_sources=mb["kernel_sources"][:-1]), spec, "kratosyan")
+    head = copy.deepcopy(b)
+    head["cells"][0]["source"] = [s.replace("E1-MIX diagnostic build", "E1-MIX build") for s in head["cells"][0]["source"]]
+    with pytest.raises(ValueError, match="заметки E1-MIX"):
+        pk.check_e1_mix(head, mb, spec, "kratosyan")
 
 
 def test_v4b_own_checks_reject(tmp_path, monkeypatch):

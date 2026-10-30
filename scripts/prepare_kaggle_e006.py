@@ -4867,6 +4867,201 @@ def check_v4b_own(nb: dict, meta: dict, user: str) -> None:
         raise ValueError(f"--v4b-own: {bad}")
 
 
+# --e1-mix (диагностика c21, EXPERIMENTS §52; kratosyan): Engine 1 ahmed, в котором его «условные» артефакты заменены
+# артефактами c12-R по одному — чтобы разложить Δ c21 − c19 на LB по заменам (сборки — не финалы). Спецификация
+# «res=A|O,d=D|Dp,ranker=v4b|R0|R1» (по умолчанию A, D, v4b — это c19):
+#   res=O       — ресурсы семейств бандла k9 (дерево кода /tmp/e1mix_code, как у --v4b-own);
+#   d=Dp        — fe_Dp.pt бандла вместо fe_D.pt на третьем месте V1FE;
+#   ranker=R0   — ranker_R0.pkl выхода k8a-r (наш ранкер на виде D и ресурсах ahmed), R1 — ranker_R1.pkl бандла.
+# Файлы ahmed — под всеми пинами AHMED-SHA, MANIFEST V4B сверяется как в c19 (сторожа нет: его файлы, которые не
+# используются, только хешируются); файлы c12-R — по sha256 пинов scripts/c12r_pins.json (без пинов — DRAFT, assert).
+E1MIX_KEYS = {"res": ("A", "O"), "d": ("D", "Dp"), "ranker": ("v4b", "R0", "R1")}
+E1MIX_R0_KERNEL = "casmi-c12r-rank-a-r"
+E1MIX_R0_FILE = "out/ranker_R0.pkl"
+E1MIX_BLOCK = """\
+# E1-MIX (kratosyan, --e1-mix; диагностика c21, не финал — EXPERIMENTS §52): Engine 1 ahmed, в котором часть его
+# артефактов заменена артефактами c12-R (res=O — ресурсы семейств бандла __K9__, d=Dp — его fe_Dp.pt, ranker=R1 —
+# его ranker_R1.pkl, ranker=R0 — ranker_R0.pkl выхода __R0K__); остальное — как в c19.
+E1MIX = __SPEC__
+E1MIX_PINS = __PINS__   # sha256: __PINSRC__
+assert all(isinstance(_h, str) and len(_h) == 64 for _h in E1MIX_PINS.values()), ('E1-MIX: draft build without the pins', E1MIX_PINS)
+assert [m['file'] for m in MAN['fe_models']] == ['fe_A.pt', 'fe_B.pt', 'fe_D.pt'], ('E1-MIX: fe_models of V4B', MAN['fe_models'])
+E1MIX_FE = [os.path.join(V4MOD, m['file']) for m in MAN['fe_models']]
+E1MIX_RANKER = os.path.join(V4MOD, MAN['ranker']['file'])
+E1MIX_RES = os.path.join(V4CODE, 'fe_v4', 'res')
+if 'MANIFEST.json' in E1MIX_PINS:
+    _e1m_man = find('__K9SLUG__/**/v4b_own/MANIFEST.json')
+    assert sha256(_e1m_man) == E1MIX_PINS['MANIFEST.json'], ('E1-MIX: __K9SLUG__ is not the pinned version', _e1m_man)
+    E1MIX_BUNDLE = os.path.dirname(_e1m_man)
+    _e1m_bman = json.load(open(_e1m_man))
+    _e1m_bad = [rel for rel, h in sorted(_e1m_bman['files'].items())
+                if not os.path.isfile(os.path.join(E1MIX_BUNDLE, rel)) or sha256(os.path.join(E1MIX_BUNDLE, rel)) != h]
+    assert not _e1m_bad, f'E1-MIX: bundle files differ from its MANIFEST.json: {_e1m_bad}'
+    assert _e1m_bman['families'] == MAN['families'], ('E1-MIX: families', _e1m_bman['families'], MAN['families'])
+if E1MIX['d'] == 'Dp':
+    E1MIX_FE[2] = os.path.join(E1MIX_BUNDLE, 'fe_Dp.pt')
+    assert sha256(E1MIX_FE[2]) == E1MIX_PINS['fe_Dp.pt'] == _e1m_bman['files']['fe_Dp.pt'], ('E1-MIX: fe_Dp sha256', E1MIX_FE[2])
+if E1MIX['ranker'] == 'R1':
+    E1MIX_RANKER = os.path.join(E1MIX_BUNDLE, 'ranker_R1.pkl')
+elif E1MIX['ranker'] == 'R0':
+    E1MIX_RANKER = find('__R0SLUG__/**/ranker_R0.pkl')
+if E1MIX['ranker'] != 'v4b':
+    assert sha256(E1MIX_RANKER) == E1MIX_PINS[os.path.basename(E1MIX_RANKER)], ('E1-MIX: ranker sha256', E1MIX_RANKER)
+if E1MIX['res'] == 'O':
+    import shutil as _e1m_shutil
+    _e1m_code, _e1m_res = '/tmp/e1mix_code', os.path.join('fe_v4', 'res')
+    _e1m_shutil.rmtree(_e1m_code, ignore_errors=True)
+    for _dp, _dn, _fn in os.walk(V4CODE):
+        _rel = os.path.relpath(_dp, V4CODE)
+        if _rel == _e1m_res or _rel.startswith(_e1m_res + os.sep):
+            _dn[:] = []
+            continue
+        os.makedirs(os.path.join(_e1m_code, _rel), exist_ok=True)
+        for _f in _fn:
+            os.symlink(os.path.join(_dp, _f), os.path.join(_e1m_code, _rel, _f))
+    E1MIX_RES = os.path.join(E1MIX_BUNDLE, 'res')
+    os.symlink(E1MIX_RES, os.path.join(_e1m_code, _e1m_res))
+    V4CODE = _e1m_code
+print('E1-MIX:', E1MIX, '| fe', [os.path.basename(_p) for _p in E1MIX_FE], '| ranker', E1MIX_RANKER, '| res', E1MIX_RES,
+      '| pins', {k: v[:12] for k, v in E1MIX_PINS.items()}, flush=True)
+"""
+E1MIX_V1FE = (V4B_OWN_V1FE[0], "V = v1engine.V1FE(E, E1MIX_FE, MAN['families'], device=dev)   # E1-MIX\n")
+E1MIX_RK = (V4B_OWN_RK[0], "RK = pickle.load(open(E1MIX_RANKER, 'rb'))   # E1-MIX (sha256 сверен в ячейке настройки)\n")
+E1MIX_READY = ("print('E1-MIX: Engine 1 on', [os.path.basename(_p) for _p in E1MIX_FE], '+', os.path.basename(E1MIX_RANKER), "
+               "'| res', E1MIX_RES, flush=True)\n")
+E1MIX_DESC = {"res": {"O": "the family resources (fragnet stage A/B, prior tables, analog / fragment tables) rebuilt by "
+                           "our notebook __USER__/casmi-c12r-res"},
+              "d": {"Dp": "the DreamsFP view D' instead of his fe_D (output of __USER__/casmi-c12r-fed: fine-tuned "
+                          "(modified) by kratosyan, 2026 from the DreaMS checkpoint \"__TITLE__\" (__CREATORS__), "
+                          "Zenodo record 10997887, https://zenodo.org/records/10997887, licensed under CC BY 4.0 "
+                          "(https://creativecommons.org/licenses/by/4.0/))"},
+              "ranker": {"R0": "the ranker R0 that we retrained on his D view and his family resources (output of "
+                                "__USER__/casmi-c12r-rank-a-r)",
+                         "R1": "the ranker R1 that we retrained on D' and our family resources"}}
+
+
+def parse_e1_mix(s: str) -> dict:
+    """«res=O,d=Dp» → {'res': 'O', 'd': 'Dp', 'ranker': 'v4b'}; ключи и значения — E1MIX_KEYS, хотя бы одна замена."""
+    spec = {k: v[0] for k, v in E1MIX_KEYS.items()}
+    seen = set()
+    for tok in s.split(","):
+        k, _, v = tok.strip().partition("=")
+        if k not in E1MIX_KEYS or v not in E1MIX_KEYS[k] or k in seen:
+            raise ValueError(f"--e1-mix: {tok!r} (ключи и значения: {E1MIX_KEYS}, каждый ключ — один раз)")
+        seen.add(k)
+        spec[k] = v
+    if spec == {k: v[0] for k, v in E1MIX_KEYS.items()}:
+        raise ValueError("--e1-mix без замен (это c19)")
+    return spec
+
+
+def e1_mix_pins(spec: dict, user: str) -> tuple[dict, list[str]]:
+    """({файл: sha256 | None} файлов c12-R, которые читает вариант, [источники пинов]): MANIFEST.json бандла k9 — если нужен
+    бандл (res=O, d=Dp или R1), fe_Dp.pt, ranker_R1.pkl (пины k9), ranker_R0.pkl (пин k8a-r)."""
+    k9, e9 = v4b_own_pins(user)
+    pins, src = {}, []
+    if spec["res"] == "O" or spec["d"] == "Dp" or spec["ranker"] == "R1":
+        pins["MANIFEST.json"] = k9["MANIFEST.json"]
+        src.append(f"{user}/{V4B_OWN_KERNEL} v{e9['version']}, run_id {e9['run_id']}" if e9 else
+                   f"DRAFT: no pin of {user}/{V4B_OWN_KERNEL}")
+    if spec["d"] == "Dp":
+        pins["fe_Dp.pt"] = k9["fe_Dp.pt"]
+    if spec["ranker"] == "R1":
+        pins["ranker_R1.pkl"] = k9["ranker_R1.pkl"]
+    if spec["ranker"] == "R0":
+        allk = json.loads(C12R_PINS.read_text()).get("kernels", {}) if C12R_PINS.is_file() else {}
+        e0 = allk.get(f"{user}/{E1MIX_R0_KERNEL}")
+        ok = bool(e0) and e0.get("status") == "PASS"
+        pins["ranker_R0.pkl"] = e0["files"].get(E1MIX_R0_FILE) if ok else None
+        src.append(f"{user}/{E1MIX_R0_KERNEL} v{e0['version']}, run_id {e0['run_id']}" if ok else
+                   f"DRAFT: no pin of {user}/{E1MIX_R0_KERNEL}")
+    return pins, src
+
+
+def e1_mix_kernels(spec: dict, user: str) -> list[str]:
+    pins, _ = e1_mix_pins(spec, user)
+    return ([f"{user}/{V4B_OWN_KERNEL}"] if "MANIFEST.json" in pins else []) + (
+        [f"{user}/{E1MIX_R0_KERNEL}"] if "ranker_R0.pkl" in pins else [])
+
+
+def e1_mix_block(spec: dict, user: str) -> str:
+    pins, src = e1_mix_pins(spec, user)
+    return fill(E1MIX_BLOCK, {"__SPEC__": repr(spec), "__PINS__": repr(pins), "__PINSRC__": "; ".join(src)}).replace(
+        "__K9SLUG__", V4B_OWN_KERNEL).replace("__R0SLUG__", E1MIX_R0_KERNEL).replace(
+        "__K9__", f"{user}/{V4B_OWN_KERNEL}").replace("__R0K__", f"{user}/{E1MIX_R0_KERNEL}")
+
+
+def e1_mix_note(spec: dict, user: str) -> str:
+    parts = [E1MIX_DESC[k][v] for k, v in spec.items() if v != E1MIX_KEYS[k][0]]
+    txt = ("E1-MIX diagnostic build (not a final; splits the leaderboard change of the c12-R build c21 by "
+           "replacement): engine 1 of Ahmed Berat Özer runs with " + "; ".join(parts).replace("__USER__", user)
+           + ", all retrained or rebuilt with his MIT training code on Kaggle; everything else as in c19")
+    if spec["d"] == "Dp":
+        title, creators = v4b_own_ccby()
+        txt = txt.replace("__TITLE__", title).replace("__CREATORS__", creators)
+    return txt
+
+
+def patch_e1_mix(nb: dict, spec: dict, user: str) -> str:
+    """--e1-mix: ячейка настройки — блок E1-MIX сразу после сверки MANIFEST V4B; ячейка Engine 1 — V1FE на E1MIX_FE,
+    ранкер из E1MIX_RANKER, строка E1-MIX после «engine ready». → заметка первой ячейки."""
+    patch_cell(nb, AHMED_SHA_MARK, [(C7_MAN_OLD, C7_MAN_OLD + e1_mix_block(spec, user))])
+    patch_cell(nb, E1MIX_V1FE[0], [E1MIX_V1FE, E1MIX_RK, (V4B_OWN_READY_AT, V4B_OWN_READY_AT + E1MIX_READY)])
+    return e1_mix_note(spec, user)
+
+
+def check_e1_mix(nb: dict, meta: dict, spec: dict, user: str) -> None:
+    """--e1-mix: блок E1-MIX ровно один и сразу после сверки MANIFEST V4B (в той же ячейке, что AHMED-SHA, после вызова
+    _ahmed_sha_check); литерал E1MIX = spec, E1MIX_PINS = пинам scripts/c12r_pins.json; V1FE — на E1MIX_FE, RK — из
+    E1MIX_RANKER (старых строк нет), строка E1-MIX после «engine ready»; кернелы c12-R — в kernel_sources. Иначе ValueError."""
+    bad = []
+    texts = ["".join(c["source"]) for c in nb["cells"]]
+    code = [t for t, c in zip(texts, nb["cells"]) if c["cell_type"] == "code"]
+    joined = "\n".join(code)
+    blk = e1_mix_block(spec, user)
+    if joined.count(blk) != 1:
+        bad.append("нет (или не один) блок E1-MIX")
+    else:
+        t = next(t for t in code if blk in t)
+        if C7_MAN_OLD + blk not in t:
+            bad.append("блок E1-MIX не сразу после сверки MANIFEST V4B")
+        if AHMED_SHA_MARK not in t or "_ahmed_sha_check(AHMED_SHA_PINS)" not in t or \
+                t.index("_ahmed_sha_check(AHMED_SHA_PINS)") > t.index(blk):
+            bad.append("блок E1-MIX не после AHMED-SHA своей ячейки")
+        try:
+            if _assign_value(t, "E1MIX") != spec:
+                bad.append("E1MIX ≠ спецификации")
+            if _assign_value(t, "E1MIX_PINS") != e1_mix_pins(spec, user)[0]:
+                bad.append("E1MIX_PINS ≠ scripts/c12r_pins.json")
+        except (KeyError, ValueError) as e:
+            bad.append(f"литералы E1-MIX: {e}")
+    for s, what in ((E1MIX_V1FE[0], "V1FE на fe_models V4B"), (E1MIX_RK[0], "ранкер из V4MOD")):
+        if s in joined:
+            bad.append(f"осталась строка «{what}»")
+    for s, what in ((E1MIX_V1FE[1], "V1FE на E1MIX_FE"), (E1MIX_RK[1], "ранкер из E1MIX_RANKER"),
+                    (V4B_OWN_READY_AT + E1MIX_READY, "строка E1-MIX после «engine ready»")):
+        if joined.count(s) != 1:
+            bad.append(f"нет (или не одна) {what}")
+    for k in e1_mix_kernels(spec, user):
+        if k not in meta["kernel_sources"]:
+            bad.append(f"{k} нет в kernel_sources")
+    if V4B_OWN_DS not in meta["dataset_sources"]:
+        bad.append(f"{V4B_OWN_DS} нет в dataset_sources")
+    head = texts[0] if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
+    if e1_mix_note(spec, user) not in head:
+        bad.append("в ячейке 0 нет заметки E1-MIX")
+    if bad:
+        raise ValueError(f"--e1-mix: {bad}")
+
+
+def _assign_value(src: str, name: str):
+    """Литерал верхнего уровня `name = …` в тексте ячейки (KeyError — нет, ValueError — не литерал)."""
+    for n in ast.parse(src).body:
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
+            return ast.literal_eval(n.value)
+    raise KeyError(name)
+
+
 def patch_l0(nb: dict, args) -> list[str]:
     """Шаг 0 комбинатора изомеров (docs/isomer-combiner-plan.md §8): --gl-covered-only final и --fill-empty-ours.
     Каждая замена — ровно одно вхождение (patch_cell). → заметки для первой ячейки."""
@@ -5441,6 +5636,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="c12-R шаг 5 (docs/c12r-runbook.md §3.10): Engine 1 на D' и R1 (и своих ресурсах семейств) из "
                          "выхода нашего кернела <user>/casmi-c12r-v4b вместо fe_D и ranker_v4b ahmed; их файлы не "
                          "открываются (сторож addaudithook) и удалены из пинов AHMED-SHA; требует --pin-ahmed-sha")
+    ap.add_argument("--e1-mix", default=None, metavar="SPEC",
+                    help="диагностика c21 (EXPERIMENTS §52): Engine 1 ahmed с заменой части его артефактов на c12-R — "
+                         "«res=A|O,d=D|Dp,ranker=v4b|R0|R1» (по умолчанию A, D, v4b = c19): ресурсы семейств и fe_Dp.pt / "
+                         "ranker_R1.pkl — из <user>/casmi-c12r-v4b (k9), ranker_R0.pkl — из <user>/casmi-c12r-rank-a-r "
+                         "(k8a-r); требует --pin-ahmed-sha, несовместим с --v4b-own")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -5715,6 +5915,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error("--v4b-own — только с Engine 1 ahmed (V1FE v4b): без --no-e1, --e1-own, --clean")
         if args.pseudo or args.bench:
             ap.error("--v4b-own с --pseudo / --bench: не проверялось")
+    if args.e1_mix is not None:
+        try:
+            args.e1_mix = parse_e1_mix(args.e1_mix)
+        except ValueError as e:
+            ap.error(str(e))
+        if args.v4b_own:
+            ap.error("--e1-mix с --v4b-own: c21 уже собран флагом --v4b-own (сторож), --e1-mix — только диагностика")
+        if not args.pin_ahmed_sha:
+            ap.error("--e1-mix требует --pin-ahmed-sha: файлы ahmed (и MANIFEST V4B) сверяются как в c19")
+        if args.no_e1 or args.e1_own is not None or args.clean:
+            ap.error("--e1-mix — только с Engine 1 ahmed (V1FE v4b): без --no-e1, --e1-own, --clean")
+        if args.pseudo or args.bench:
+            ap.error("--e1-mix с --pseudo / --bench: не проверялось")
     if args.n1a and not Path(args.n1a).is_file():
         ap.error(f"--n1a: нет скачанного ноутбука {args.n1a} (ahmedberatozer/casmi26-v15-n1a или seyitkaangunes "
                  "…-lb-0-452; kaggle kernels pull … -m -p artifacts/kaggle/n1_src/v15)")
@@ -5893,6 +6106,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         notes.append(patch_e1_det(nb))
     if args.v4b_own:                            # V4B-OWN: MANIFEST бандла k9, V1FE на [A, B, D'], R1 (сторож — выше)
         notes.append(patch_v4b_own(nb, args.user))
+    if args.e1_mix:                             # E1-MIX: блок после сверки MANIFEST V4B, V1FE / ранкер варианта
+        notes.append(patch_e1_mix(nb, args.e1_mix, args.user))
     if args.pc_rel is not None and not args.pc_ours:   # с --pc-ours порог продвижения — в ячейке канала
         patch_cell(nb, PC_REL_OLD, [(PC_REL_OLD, PC_REL_NEW.format(rel=args.pc_rel))])
         notes.append(f"the PubChem promote-to-rank-1 structure-margin threshold rel > {args.pc_rel:g} instead of 250 "
@@ -6088,6 +6303,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
             (OWN_ICE_WHEELS_KERNEL,) if args.ice_wheels == "simwheels" else ()) if f"{args.user}/{k}" not in kernels]
     if args.v4b_own:                            # V4B-OWN: бандл k9 (D', R1, ресурсы семейств) — последним
         kernels.append(f"{args.user}/{V4B_OWN_KERNEL}")
+    if args.e1_mix:                             # E1-MIX: бандл k9 и / или выход k8a-r (R0) — последними
+        kernels += [k for k in e1_mix_kernels(args.e1_mix, args.user) if k not in kernels]
     meta = {
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": f"{args.slug}.ipynb", "language": "python",
         "kernel_type": "notebook", "is_private": True, "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
@@ -6117,6 +6334,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_e1_det(nb)
     if args.v4b_own:                            # сторож до AHMED-SHA, ни одного пути к fe_D.pt / ranker_v4b.pkl, MAN бандла
         check_v4b_own(nb, meta, args.user)
+    if args.e1_mix:                             # блок после MANIFEST V4B и AHMED-SHA, пины c12-R, V1FE / ранкер варианта
+        check_e1_mix(nb, meta, args.e1_mix, args.user)
     if args.clean:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
@@ -6163,6 +6382,8 @@ def main(argv: list[str] | None = None) -> None:
           + ("; E1-DET: аддукт объединённого спектра E1 — первый максимум" if args.e1_det else "")
           + (f"; V4B-OWN: D' и R1 из {args.user}/{V4B_OWN_KERNEL}"
              + ("" if v4b_own_pins(args.user)[1] else " (DRAFT: нет пина k9)") if args.v4b_own else "")
+          + (f"; E1-MIX {args.e1_mix}" + (" (DRAFT: нет пинов c12-R)" if None in e1_mix_pins(args.e1_mix, args.user)[0]
+                                          .values() else "") if args.e1_mix else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 
