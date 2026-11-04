@@ -1,0 +1,357 @@
+{
+ "prereg_sha256": "872eedc3637d8734d012b4e3e9234d5f5c960d4902feec68bc38571c933bd5f9",
+ "inputs": {
+  "dump": "e6843c4029bcf0f8",
+  "final": null,
+  "answers": "475530c4c7419400"
+ },
+ "sources": {
+  "gl_fuse": {
+   "dump_sha256": "ea390f5f29705c01",
+   "ours_sha256": "f99e5a726262430c",
+   "text_equal": false
+  },
+  "ice_fuse": {
+   "dump_sha256": "6d1bdf0c63ff8844",
+   "ours_sha256": "3cf4982e7573db24",
+   "text_equal": false
+  },
+  "gl_covered_cell": "absent in dump (Replay uses the builder constant)",
+  "e2rank2_cell": "absent in dump (Replay uses the builder constant)"
+ },
+ "supports": {
+  "gate": false,
+  "gate_base_keys": false,
+  "pc_reorder": false,
+  "reference": true,
+  "final": false,
+  "lib_tau": false
+ },
+ "verify": {
+  "submission_e004_control.csv": 141,
+  "submission.csv": 141,
+  "submission_reference.csv": 141,
+  "fusion_overflow": 135,
+  "rank2_stats": {
+   "rows": 141,
+   "x1_missing": 0,
+   "x1_invalid": 0,
+   "same_as_r1": 0,
+   "guess": 0
+  },
+  "covered_identity": [
+   208,
+   2533
+  ],
+  "branches": {
+   "gap": 31,
+   "glacier": 104,
+   "no_engine": 6
+  },
+  "lib_tau_exact": [
+   0.8935426473617554,
+   0.9053057432174683
+  ],
+  "skipped": [
+   "pubchem",
+   "prefusion",
+   "lists.final",
+   "rank2 (\u044f\u0447\u0435\u0439\u043a\u0430 \u0432 \u043f\u0435\u0441\u043e\u0447\u043d\u0438\u0446\u0435)"
+  ]
+ },
+ "n": 140,
+ "L0": {
+  "mrr": 0.6962585034013605,
+  "wmrr": 0.6962585034013605,
+  "mrr_pre_rank2": 0.6962585034013605,
+  "top1": 84,
+  "iso_mrr": 0.6786247614242078
+ },
+ "ice_population": {
+  "mols_with_ice": 136,
+  "answer_bearing_groups": 59,
+  "mols_with_answer_scored_group": 59,
+  "mols_with_answer_entry_unscored": 14
+ },
+ "populations": {
+  "pc_eligible": 132,
+  "promoted": 0,
+  "ice_fallback": 0
+ },
+ "levels": {
+  "N_null": {
+   "iso": 0.2397704889203605,
+   "mrr": 0.6962585034013605,
+   "d_mrr": 0.0,
+   "d_wmrr": 0.0,
+   "d_mrr_pre_rank2": 0.0,
+   "sum_drr_molecules": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "f_top1_changed": 0.0,
+   "n_top1_changed": 0,
+   "fix": 0,
+   "brk": 0,
+   "rr_better": 0,
+   "rr_worse": 0,
+   "lists_changed": 0,
+   "pc_leader_changed": 0,
+   "by_cls": {
+    "EAWAG": {
+     "n": 84,
+     "d_mrr": 0.0
+    },
+    "MLU": {
+     "n": 35,
+     "d_mrr": 0.0
+    },
+    "Qingdao_University": {
+     "n": 13,
+     "d_mrr": 0.0
+    },
+    "RIKEN": {
+     "n": 1,
+     "d_mrr": 0.0
+    },
+    "mFam": {
+     "n": 7,
+     "d_mrr": 0.0
+    }
+   },
+   "populations": {
+    "pc_eligible": {
+     "n": 132,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "promoted": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "ice_fallback": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    }
+   }
+  },
+  "A_iso+0.05": {
+   "delta_sigma": 0.1994872524358909,
+   "iso": 0.7290428635019988,
+   "skipped_groups": 0,
+   "mrr": 0.6962585034013605,
+   "d_mrr": 0.0,
+   "d_wmrr": 0.0,
+   "d_mrr_pre_rank2": 0.0,
+   "sum_drr_molecules": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "f_top1_changed": 0.0,
+   "n_top1_changed": 0,
+   "fix": 0,
+   "brk": 0,
+   "rr_better": 0,
+   "rr_worse": 0,
+   "lists_changed": 0,
+   "pc_leader_changed": 0,
+   "by_cls": {
+    "EAWAG": {
+     "n": 84,
+     "d_mrr": 0.0
+    },
+    "MLU": {
+     "n": 35,
+     "d_mrr": 0.0
+    },
+    "Qingdao_University": {
+     "n": 13,
+     "d_mrr": 0.0
+    },
+    "RIKEN": {
+     "n": 1,
+     "d_mrr": 0.0
+    },
+    "mFam": {
+     "n": 7,
+     "d_mrr": 0.0
+    }
+   },
+   "populations": {
+    "pc_eligible": {
+     "n": 132,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "promoted": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "ice_fallback": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    }
+   }
+  },
+  "B_iso+0.10": {
+   "delta_sigma": 0.38255259252786766,
+   "iso": 0.7786672026301821,
+   "skipped_groups": 0,
+   "mrr": 0.6962585034013605,
+   "d_mrr": 0.0,
+   "d_wmrr": 0.0,
+   "d_mrr_pre_rank2": 0.0,
+   "sum_drr_molecules": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "f_top1_changed": 0.0,
+   "n_top1_changed": 0,
+   "fix": 0,
+   "brk": 0,
+   "rr_better": 0,
+   "rr_worse": 0,
+   "lists_changed": 0,
+   "pc_leader_changed": 0,
+   "by_cls": {
+    "EAWAG": {
+     "n": 84,
+     "d_mrr": 0.0
+    },
+    "MLU": {
+     "n": 35,
+     "d_mrr": 0.0
+    },
+    "Qingdao_University": {
+     "n": 13,
+     "d_mrr": 0.0
+    },
+    "RIKEN": {
+     "n": 1,
+     "d_mrr": 0.0
+    },
+    "mFam": {
+     "n": 7,
+     "d_mrr": 0.0
+    }
+   },
+   "populations": {
+    "pc_eligible": {
+     "n": 132,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "promoted": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "ice_fallback": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    }
+   }
+  },
+  "O_ceiling": {
+   "iso": 1.0,
+   "mrr": 0.6962585034013605,
+   "d_mrr": 0.0,
+   "d_wmrr": 0.0,
+   "d_mrr_pre_rank2": 0.0,
+   "sum_drr_molecules": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "f_top1_changed": 0.0,
+   "n_top1_changed": 0,
+   "fix": 0,
+   "brk": 0,
+   "rr_better": 0,
+   "rr_worse": 0,
+   "lists_changed": 0,
+   "pc_leader_changed": 0,
+   "by_cls": {
+    "EAWAG": {
+     "n": 84,
+     "d_mrr": 0.0
+    },
+    "MLU": {
+     "n": 35,
+     "d_mrr": 0.0
+    },
+    "Qingdao_University": {
+     "n": 13,
+     "d_mrr": 0.0
+    },
+    "RIKEN": {
+     "n": 1,
+     "d_mrr": 0.0
+    },
+    "mFam": {
+     "n": 7,
+     "d_mrr": 0.0
+    }
+   },
+   "populations": {
+    "pc_eligible": {
+     "n": 132,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "promoted": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    },
+    "ice_fallback": {
+     "n": 0,
+     "sum_drr": 0.0,
+     "top1_changed": 0,
+     "fix": 0,
+     "brk": 0
+    }
+   }
+  }
+ },
+ "verdict": {
+  "triggers": {
+   "(1) B fix-brk < 3": true,
+   "(2) B f < 2%": true,
+   "(3) A dMRR < +0.004": true,
+   "(4) O dMRR < +0.010": true
+  },
+  "no_go": true
+ },
+ "seconds": 5.7
+}
