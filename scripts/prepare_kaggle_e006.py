@@ -491,6 +491,23 @@ print('PSEUDO: Engine 2 без списка:', len(_miss), _miss[:10], flush=Tru
 """
 PSEUDO_PRE_OLD = "    assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}\n"
 PSEUDO_PRE_NEW = "    assert comp == '/kaggle/working/pseudo_comp', comp   # PSEUDO: псевдотест\n"
+# PSEUDO-E1 (только --pseudo): снимок Engine 1 для дампа (X1, правило лидера «проверка фрагментов», вариант e1 —
+# casmi.fragleader / scripts/x1_gate.py). Ячейка ICE переставляет BASE и обрезает его до (smis[:25], keys[:25], lib_max),
+# так что к ячейке дампа скоров ранкера E1 уже нет; снимок — отдельной ячейкой сразу после ячейки BASE.
+PSEUDO_E1_AT = "BASE_TAIL_CANDIDATES = {str(k): list(v[0]) for k, v in BASE.items()}\n"
+PSEUDO_E1_TAG = "# PSEUDO-E1 (kratosyan)"
+PSEUDO_E1_CELL = r"""# PSEUDO-E1 (kratosyan): снимок Engine 1 для офлайн-гейта X1 (scripts/x1_gate.py, вариант e1 правила «проверка
+# фрагментов»): скоры ранкера E1 после поправки популярности (BASE[m][3]) и формулы (BASE[m][4]) в порядке хвоста BASE
+# (= lists.base_tail дампа), до перестановки и обрезки BASE ячейкой ICE. Только запись: списки не меняются; сбой снимка
+# прогон не роняет — тогда в дампе нет base_e1 (x1_gate.py откажет варианту e1).
+try:
+    PSEUDO_E1 = {str(_m): dict(keys=list(_v[1]), scores=[float(_x) for _x in _v[3]], forms=[str(_f) for _f in _v[4]])
+                 for _m, _v in BASE.items()}
+    print('PSEUDO-E1: Engine 1 scores snapshot for', len(PSEUDO_E1), 'molecules', flush=True)
+except Exception as _e:
+    PSEUDO_E1 = None
+    print('PSEUDO-E1 FAILED -> no base_e1 in the dump:', repr(_e), flush=True)
+"""
 PSEUDO_DUMP = r'''# PSEUDO-DUMP (kratosyan): всё для офлайн-оценки вариантов финального слияния (scripts/pseudo_eval.py; формат — K3 в
 # docs/benchmark-plan.md): списки до rank2, список PubChem до перестановки ICE / GL (pc_raw), ключи Engine 2 и BASE (на
 # бенчмарке — и хвоста BASE со сгенерированными Engine 1: base_tail_keys / base_gen), OURS_CONF, покрытие ICE / GL,
@@ -598,6 +615,9 @@ _dump.update(
 _btk = globals().get('BASE_TAIL_KEYS')          # бенчмарк: снимок ячейки контроля — до обрезки BASE ячейкой ICE до 25
 if _btk is not None:                            # ключи хвоста BASE и сгенерированные Engine 1
     _dump.update(base_tail_keys=_btk, base_gen=globals().get('BASE_GEN'))
+_pe1 = globals().get('PSEUDO_E1')               # X1 (только --pseudo): скоры E1 в порядке base_tail — ячейка PSEUDO-E1
+if _pe1 is not None:
+    _dump.update(base_e1=_pe1)
 def _jd(o):
     try:
         return float(o)
@@ -6278,6 +6298,12 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                                          "source": PSEUDO_IDENT_CELL.splitlines(keepends=True)})
         nb["cells"].append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                             "source": dump.splitlines(keepends=True)})
+        if args.pseudo:                         # X1: скоры E1 до обрезки BASE ячейкой ICE (ячейка — сразу после BASE)
+            i_b = [i for i, c in enumerate(nb["cells"])
+                   if c["cell_type"] == "code" and PSEUDO_E1_AT in "".join(c["source"])]
+            assert len(i_b) == 1, ("PSEUDO-E1: ячейка BASE", i_b)
+            nb["cells"].insert(i_b[0] + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                                            "source": PSEUDO_E1_CELL.splitlines(keepends=True)})
         i_eng = next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "code" and "ENG_FILES = {" in "".join(c["source"]))
         nb["cells"].insert(i_eng + 1, {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                                        "source": PSEUDO_ENG_FILL.splitlines(keepends=True)})

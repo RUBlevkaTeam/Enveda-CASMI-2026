@@ -225,15 +225,16 @@ GOLDEN = {
     # (test_pseudo_changes_only_listed), kernel-metadata.json — прежний. Было: c10p 1c9185a2…, pseudo 93f6b8cb…, noglp
     # 377b9ff1…. T14 (2026-10-26): дамп --pseudo несёт исходник GL_COVERED_CELL (sources.gl_covered_cell) — эталоны
     # пересчитаны с новой ячейкой; с прежним текстом ячейки (sha256 GLC_CELL_OLD_SHA256) сборка давала ровно прежние
-    # c10p c9804a5b…, pseudo 2ac27e1b…, noglp 8249ac85…, kernel-metadata.json не менялся.
+    # c10p c9804a5b…, pseudo 2ac27e1b…, noglp 8249ac85…, kernel-metadata.json не менялся. X1 (2026-11-04): ячейка снимка
+    # PSEUDO-E1 после ячейки BASE (скоры E1 для base_e1 дампа) — было c10p 27f543b0…, pseudo 8dc33d37…, noglp f962c853….
     "c10p": (C10 + ["--pseudo", "kratosyan/casmi-pseudo"],
-             "27f543b0345a0f7be45cca1af67ce780afe58e7524362f86998263788f911875",
+             "b4ea21b8435f6413272710d20efa4f212683e36afd7c4389e60df7bc36638093",
              "32ae4866d0136bf36cabd163e2c0d05d2b76a746b3cb7e03ecf0f7b78436b655"),
     "pseudo": (["--ours-gap-beta", "1.0", "--pseudo", "kratosyan/casmi-pseudo"],
-               "8dc33d37c50b88759c4ba4830cabb51860aca05ebe19e655f69d2baed1f4fc26",
+               "d7f06a34162f34f7c93c5086e717dbb01df6bd1515c4e7b39c2cce54e9155a2b",
                "0f3d23e00cb9fd86d0220f0ec171cae6797fabaa209bae0a8f7a34d73ddc609c"),
     "noglp": (["--ours-nogl-beta", "1.0", "--pc-rel", "200", "--pseudo", "kratosyan/casmi-pseudo", "--e2rank2"],
-              "f962c85323baf7503e90da37e9d746df4d1b14c411bd6155cfb257d9ef30f155",
+              "3c9b29b1fd0864e72bbe1ff5671442a46493fda3adec0982b130a8cce708fe8b",
               "be0fe7e62d54888983048e8b2ede16f8acc3c5145dea146456ec1570200434aa"),
     "a4g3": (["--pairtail", "--ours-all-beta", "0.5", "--ours-model", "A4G3", "--ours-kernel", "casmi-train-a4g3",
               "--msnet-lam", "0.5"], "abd2ec206967e2087596cb63f3384d0fbcd8394e6cbdc9f4e994cad96f9522c3",
@@ -250,8 +251,8 @@ DUMP_TAGS = ("# PSEUDO-DUMP (kratosyan)", "# PSEUDO-IDENT (kratosyan)", "# PSEUD
 
 
 def _without_dump(nb):
-    """Ячейки ноутбука без ячеек дампа."""
-    return [c for c in nb["cells"] if not "".join(c["source"]).startswith(DUMP_TAGS)]
+    """Ячейки ноутбука без ячеек дампа (и без снимка PSEUDO-E1 сборок --pseudo, X1)."""
+    return [c for c in nb["cells"] if not "".join(c["source"]).startswith(DUMP_TAGS + (pk.PSEUDO_E1_TAG,))]
 
 
 def _glc_t14_normalized(raw: bytes) -> bytes:
@@ -3624,6 +3625,9 @@ def test_pseudo_changes_only_listed(flags):
     i_id = _code_ix(nb1, DUMP_TAGS[1])
     assert len(i_id) == 1 and _prev_code(nb1, i_id[0]) == _code_ix(nb1, pk.PSEUDO_IDENT_AT)[0]
     assert "".join(nb1["cells"][-1]["source"]) == pk.PSEUDO_DUMP_FINAL
+    i_e1 = _code_ix(nb1, pk.PSEUDO_E1_TAG)
+    assert len(i_e1) == 1 and _prev_code(nb1, i_e1[0]) == _code_ix(nb1, pk.PSEUDO_E1_AT)[0]
+    assert "".join(nb1["cells"][i_e1[0]]["source"]) == pk.PSEUDO_E1_CELL and not _code_ix(nb0, pk.PSEUDO_E1_TAG)
     dump = _cell(nb1, DUMP_TAGS[0])
     assert "PSEUDO_KEYS_MODE = 'offline'" in dump and "chem.score_key(s), formula" not in dump
     if "--e2rank2" in flags:
@@ -4632,6 +4636,34 @@ def test_dump_cells_run_on_toy_scope(keys_mode, tmp_path, monkeypatch):
     d = json.load(open(work / "pseudo_dump.json"))
     assert d["base_tail_keys"] == {"m1": ["KA", "KB", "KC"], "m2": ["KX"]} and d["base_gen"] == {"m1": ["KC"], "m2": []}
     assert d["base_keys"] == {"m1": ["KA", "KB"], "m2": ["KX"]}
+
+
+@needs_src
+def test_pseudo_e1_snapshot_to_dump(tmp_path, monkeypatch):
+    """X1: ячейка PSEUDO-E1 (только --pseudo, сразу после ячейки BASE) снимает скоры и формулы E1 из 5-местного BASE
+    до обрезки ячейкой ICE; дамп пишет их полем base_e1 в порядке base_tail. Сбой снимка не роняет прогон (PSEUDO_E1 None
+    → поля нет); у --bench и без --pseudo ячейки нет."""
+    nb, _ = _build(M4 + PSEUDO)
+    g, work, _ = _toy_dump_scope(tmp_path)
+    g["BASE"] = {"m1": (["a", "b@", "c"], ["KA", "KB", "KC"], 0.95, [2.5, 1.0, -0.5], ["F1", "F1", "F2|gen"]),
+                 "m2": (["x"], ["KX"], 0.2, [np.float32(0.25)], ["F3"])}
+    exec(compile(_cell(nb, pk.PSEUDO_E1_TAG), "e1", "exec"), g)
+    want = {"m1": dict(keys=["KA", "KB", "KC"], scores=[2.5, 1.0, -0.5], forms=["F1", "F1", "F2|gen"]),
+            "m2": dict(keys=["KX"], scores=[0.25], forms=["F3"])}
+    assert g["PSEUDO_E1"] == want and type(g["PSEUDO_E1"]["m2"]["scores"][0]) is float
+    g["BASE"] = {"m1": (["a", "b@"], ["KA", "KB"], 0.95), "m2": (["x"], ["KX"], 0.2)}          # ячейка ICE обрезала BASE
+    monkeypatch.chdir(work)
+    exec(compile(_cell(nb, DUMP_TAGS[0]).replace("/kaggle/working", str(work)), "dump", "exec"), g)
+    d = json.load(open(work / "pseudo_dump.json"))
+    assert d["base_e1"] == want and d["lists"]["base_tail"] == {"m1": ["a", "b@", "c"], "m2": ["x"]}
+    g["BASE"] = {"m1": (["a"], ["KA"], 0.95)}                                  # не тот BASE — снимок не роняет прогон
+    exec(compile(_cell(nb, pk.PSEUDO_E1_TAG), "e1", "exec"), g)
+    assert g["PSEUDO_E1"] is None
+    g["BASE"] = {"m1": (["a", "b@"], ["KA", "KB"], 0.95), "m2": (["x"], ["KX"], 0.2)}
+    exec(compile(_cell(nb, DUMP_TAGS[0]).replace("/kaggle/working", str(work)), "dump", "exec"), g)
+    assert "base_e1" not in json.load(open(work / "pseudo_dump.json"))
+    nb_b, _ = _build(M7 + BENCH)
+    assert not _code_ix(nb_b, pk.PSEUDO_E1_TAG) and pk.PSEUDO_E1_TAG not in "".join(_code(_build(M4)[0]))
 
 
 def test_pseudo_ident_cell_records():
