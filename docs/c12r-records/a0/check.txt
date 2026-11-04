@@ -1,0 +1,12 @@
+PASS ahmed_sha_95 | AHMED-SHA OK: 95 files, 11191964072 bytes, 75.9 s (pins fc6fd76abdc7)
+PASS e1_det | E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; file sha d914bf9d5eb5)
+PASS ours_input_a4ptrain | ours input: ['casmi-artifacts', 'casmi-code', 'casmi-static', 'casmi-train-a4ptrain', 'rdkit-wheel']
+PASS model_a4r | BaselineParams(ppm=5.0, max_ppm=200.0, bin_width=0.01, top_peaks=60, precursor_margin=0.5, top_k=25, ppm_penalty=0.001, adducts='parsed', pool_key='metric_key', pool_mass='formula', tie_order='hash') | external: ['coconut'] | model: A4R
+PASS own_ice | OWN-ICE casmi-icr /kaggle/input/datasets/kratosyan/casmi-icr {'kind': 'own', 'manifest_sha256': 'c3474e9c079be665a1721c812f9e36e7ea553169c9ff96f641d211c2f3b9e351', 'facade_sha256': '6b0b1631f5814764d01f1aa9aac867d573308c36da834da0e1162d21f0bc9d35', 'wheels_manifest_sha256': 'a55d36bb2db4c7c332eeb98cd658bcbbb0dde6a8a499905243548c90c77723a7'}
+PASS own_gl | OWN-GL casmi-glr /kaggle/input/datasets/kratosyan/casmi-glr {'kind': 'own', 'manifest_sha256': '4e0199a82f6e3f83c4661ef9493d53be14f2041d88218a230898a235bbd83bd5', 'facade_sha256': 'd1167690c457aa2d24bd0fbb0ff556b29145ba66cbbafd4084793bd6d2df2cde'}
+PASS no_v4b_own_lines | None
+PASS no_e1_mix_lines | None
+PASS no_errors | []
+vs c19: f12 0 []; smoke lists changed 1; non-smoke rows changed 0
+vs c20: f12 0 []; smoke lists changed 0; non-smoke rows changed 0
+A0: PASS

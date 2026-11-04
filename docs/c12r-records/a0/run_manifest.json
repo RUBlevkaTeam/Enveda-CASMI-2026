@@ -1,0 +1,164 @@
+{
+ "secs": 1481,
+ "merge": {
+  "untouched": 12,
+  "gentle": 0,
+  "aggressive": 0,
+  "no_pc": 0,
+  "promoted": 0
+ },
+ "n_errors": 0,
+ "ice_health": "ICE NOT RUN",
+ "gl_health": "GL NOT RUN",
+ "ice_n_scored": 11,
+ "gl_n_scored": 11,
+ "pc_cand_gate": {
+  "rel_promo": 150.0,
+  "lists": 12,
+  "lists_evidence": 12,
+  "eligible": 0,
+  "evidence": 0,
+  "fallback": {},
+  "leader_moved": 0,
+  "old_promoted": 0,
+  "new_promoted": 0,
+  "changed": 0,
+  "true_to_false": 0,
+  "false_to_true": 0
+ },
+ "gl_runner": {
+  "kind": "own",
+  "manifest_sha256": "4e0199a82f6e3f83c4661ef9493d53be14f2041d88218a230898a235bbd83bd5",
+  "facade_sha256": "d1167690c457aa2d24bd0fbb0ff556b29145ba66cbbafd4084793bd6d2df2cde",
+  "loads": [
+   {
+    "pid": 350,
+    "linsat": "paper",
+    "ckpt_sha256": "83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a",
+    "numba": "0.60.0",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz"
+   },
+   {
+    "pid": 367,
+    "linsat": "paper",
+    "ckpt_sha256": "83356654a3018da8e5b000d88dc15fefb46dd71e49bf27bc705e2508e7311c1a",
+    "numba": "0.60.0",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz"
+   }
+  ]
+ },
+ "ice_runner": {
+  "kind": "own",
+  "manifest_sha256": "c3474e9c079be665a1721c812f9e36e7ea553169c9ff96f641d211c2f3b9e351",
+  "facade_sha256": "6b0b1631f5814764d01f1aa9aac867d573308c36da834da0e1162d21f0bc9d35",
+  "wheels_manifest_sha256": "a55d36bb2db4c7c332eeb98cd658bcbbb0dde6a8a499905243548c90c77723a7",
+  "loads": [
+   {
+    "pid": 333,
+    "gen_sha256": "96aa974b6521e759863e134fa515197788ceed4fdce32c1c6c65f23c4b55c823",
+    "inten_sha256": "a9bd8c8905b2857dd6f64a9918b70698ba36cdc871b4a71f63977869fbdba838",
+    "ggc": "icr",
+    "pl": "2.6.6",
+    "numba": "0.60.0",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz"
+   }
+  ]
+ },
+ "n1": {
+  "verdict": "OK",
+  "driver_ok": true,
+  "gap_guard_exercise": {
+   "synthetic": 11,
+   "source_ice_dicts": 11,
+   "kept": 11,
+   "left": 0
+  },
+  "gap_guard_exercise_ok": true,
+  "health": "N1 OK: 0 of 0 N1 molecules GL-scored (0 candidates), driver ok, clashes dropped 0",
+  "complement": false,
+  "gap_guard": true,
+  "budget": 600.0,
+  "stats": {
+   "molecules": 12,
+   "with_H": 11,
+   "blind": 1,
+   "blind_nh4_wl": 0,
+   "n1": 0,
+   "proxies": 0,
+   "NH4p": 0,
+   "WLp": 0,
+   "proxy_empty": 0
+  },
+  "eligible": 0,
+  "gl_scored": 0,
+  "complement_dropped": 0,
+  "gap_left": 0,
+  "driver": {
+   "status": "ok",
+   "n_mols": 11,
+   "n_mols_done": 11,
+   "n_spec": 39,
+   "n_spec_covered": 39,
+   "n_spec_merged": 8,
+   "n_pred": 1817,
+   "n_pred_fail": 0,
+   "seconds": 30.18
+  }
+ },
+ "e2_banks": {
+  "kernel": "kratosyan/casmi-e2banks",
+  "dir": "/kaggle/input/notebooks/kratosyan/casmi-e2banks",
+  "banks_key": "8ac41b195d09d6404645c4ceff5ff4aed32ef368e003fc0c1afa2436222f9dcf",
+  "manifest_sha256": "e58da1e20eda57578614ec5ccac2f7974f306121a128ec4b29f20c486ce4680b",
+  "sha256": {
+   "coco_fp.npy": "96d28d547a770ddf07d5f1a1480d1c14b93253b9bd0a3c78fdba31eb4c408b79",
+   "coco_mass.npy": "1b05000ddeb5925e41c5740222b2e96c21c048f203cc7db6724163d1ac82e081",
+   "coco_meta.pkl": "23d385c97937b539a6d30809089354c62d858ddb1e01ab9b67a38444381066a5",
+   "fp_bits.npy": "a61e372fc41091bf5c7467e08134081266262665077cb9e2c56d73e4887f3013",
+   "bio_fp.npy": "6fc5c08e974c08470d08f870a0829889641063e692d96c15d45d9abbe9a75269",
+   "bio_mass.npy": "c7395cc7d66a5b5e5c4f222bcca86a306b2ca1517450a1d7aca1e8bdd1080a33",
+   "bio_meta.pkl": "5a2a660c237a5caaeaa1ced324dc4cbc500f174fe4cf93a8a4e3500a3d278a68"
+  },
+  "rows": {
+   "coco": 436389,
+   "bio": 76405
+  },
+  "nbits": 6930,
+  "fp_bits_rule": "legacy",
+  "sources": {
+   "coconut": {
+    "release": "COCONUT 2026-09 (full CSV)",
+    "url": "https://coconut.s3.uni-jena.de/prod/downloads/2026-09/coconut_csv-09-2026.zip",
+    "sha256": "38b8a3a73a40c90239ff4d5b0caf832981fd3029f4c8fc0f43c5011b39461800"
+   },
+   "chebi": {
+    "release": "ChEBI rel255 (2026-09-09)",
+    "url": "https://ftp.ebi.ac.uk/pub/databases/chebi/archive/rel255/SDF/chebi.sdf.gz",
+    "sha256": "9e180253b1d6b57c197a06e5ea97c500488935c85a2df9ffcea6339e56ab3451"
+   },
+   "lmsd": {
+    "release": "LIPID MAPS LMSD (live, no archive: date and sha256 recorded)",
+    "url": "https://www.lipidmaps.org/files/?file=LMSD&ext=sdf.zip",
+    "sha256": "ab23fc71533bf5f5f3d121b87a428039f4a3db2a3c3f865327495e101f662270"
+   }
+  }
+ },
+ "e2_nofp_ours": {
+  "kernel": "kratosyan/casmi-e2rows-ob",
+  "file": "sim_rank_rows_nofp_ours.npz",
+  "path": "/kaggle/input/notebooks/kratosyan/casmi-e2rows-ob/sim_rank_rows_nofp_ours.npz",
+  "sha256": "61f00ca5ce175ee577eb395449f1a60be28644a7d08586d2a7fed35f889798d3",
+  "shape": [
+   327056,
+   51
+  ]
+ },
+ "families": [
+  "derivation",
+  "frag2",
+  "analog_struct",
+  "model_views",
+  "fragnet"
+ ],
+ "gpu": "Tesla T4"
+}

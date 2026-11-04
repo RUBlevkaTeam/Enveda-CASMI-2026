@@ -1,0 +1,15 @@
+PASS guard_armed | V4B-OWN GUARD armed: ('fe_D.pt', 'ranker_v4b.pkl')
+PASS ahmed_sha_93 | AHMED-SHA OK: 93 files, 10691383797 bytes, 71.2 s (pins fc6fd76abdc7)
+PASS guard_before_ahmed_sha | 9 < 10
+PASS e1_det | E1-DET: adduct tie-break = first max in row order (casmi.engine patched in memory; file sha d914bf9d5eb5)
+PASS bundle | V4B-OWN: bundle /kaggle/input/notebooks/kratosyan/casmi-c12r-v4b/out/v4b_own (MANIFEST d393162faa93, run_id db00d425-b215-4667-b592-fd667be30879_20261029T135136Z); fe_models ['fe_A.pt', 'fe_B.pt', 'fe_Dp.pt'] | ranker ranker_R1.pkl | res ['analog_struct', 'derivation', 'frag2', 'fragnet']
+PASS engine1 | V4B-OWN: Engine 1 on ['fe_A.pt', 'fe_B.pt', 'fe_Dp.pt'] + ranker_R1.pkl | guard violations 0
+PASS no_guard_violation_lines | None
+PASS ours_input_a4ptrain | ours input: ['casmi-artifacts', 'casmi-code', 'casmi-static', 'casmi-train-a4ptrain', 'rdkit-wheel']
+PASS model_a4r | BaselineParams(ppm=5.0, max_ppm=200.0, bin_width=0.01, top_peaks=60, precursor_margin=0.5, top_k=25, ppm_penalty=0.001, adducts='parsed', pool_key='metric_key', pool_mass='formula', tie_order='hash') | external: ['coconut'] | model: A4R
+PASS own_ice | OWN-ICE casmi-icr /kaggle/input/datasets/kratosyan/casmi-icr {'kind': 'own', 'manifest_sha256': 'c3474e9c079be665a1721c812f9e36e7ea553169c9ff96f641d211c2f3b9e351', 'facade_sha256': '6b0b1631f5814764d01f1aa9aac867d573308c36da834da0e1162d21f0bc9d35', 'wheels_manifest_sha256': 'a55d36bb2db4c7c332eeb98cd658bcbbb0dde6a8a499905243548c90c77723a7'}
+PASS own_gl | OWN-GL casmi-glr /kaggle/input/datasets/kratosyan/casmi-glr {'kind': 'own', 'manifest_sha256': '4e0199a82f6e3f83c4661ef9493d53be14f2041d88218a230898a235bbd83bd5', 'facade_sha256': 'd1167690c457aa2d24bd0fbb0ff556b29145ba66cbbafd4084793bd6d2df2cde'}
+PASS no_e1_mix_lines | None
+PASS no_errors | []
+vs c21: f12 0 []; smoke lists changed 1; non-smoke rows changed 0
+B0: PASS
