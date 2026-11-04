@@ -3,14 +3,19 @@
 120 s; the terminal state is only the regex KernelWorkerStatus.(COMPLETE|ERROR|CANCEL…) (never a bare "ERROR").
 
   python scripts/kg_wait.py add-kernel kratosyan/casmi-c12r-snap --out <new dir>    # queue a kernel
+  python scripts/kg_wait.py add-kernel kratosyan/casmi26-e006-a0 --out artifacts/aa_refs/a0_v1 --cline   # c-line commit
   python scripts/kg_wait.py add-submission "c20 " --out <new dir>                   # queue a submission score
   python scripts/kg_wait.py call -- kernels push -p <folder>                        # one serialized kaggle call
   python scripts/kg_wait.py run          # (run_in_background) poll until the queue is empty, one summary line per ref
-State (queue.json, kaggle.lock) in --state / $KG_WAIT_DIR (the session uses $S/c12r), default artifacts/kg_wait.
+State (queue.json, kaggle.lock) in --state / $KG_WAIT_DIR, default artifacts/kg_wait (gitignored, survives reboots;
+one shared state dir for all agents of a session, so the >= 30 s rule holds across them).
 
 After COMPLETE: `kernels output <ref> -p <out> --file-pattern SMALL` with up to 5 attempts until manifest.json and
-gates.json are there (errors are printed, never swallowed); after ERROR / CANCEL only the log. The listing is paged
-(page size 20): CLI 2.2.4 follows next_page_token itself when no --page-token is given (kaggle_api_extended.py
+gates.json are there (errors are printed, never swallowed); after ERROR / CANCEL only the log. c-line (e006) commits
+write neither: `--cline` = `--pattern CLINE --require submission.csv,run_manifest.json` (top-level json / csv / txt and
+gl|ice|n1_work/*.json — the A/A set of scripts/compare_aa.py, not the ice_site wheels). The listing is paged with
+--page-size 200 (the CLI default 20 took > 500 s for the c19 listing, 200 took 24 s, 04.11); CLI 2.2.4 follows
+next_page_token itself when no --page-token is given (kaggle_api_extended.py
 kernels_output: `while token and page_token is None`); should a CLI print "Next page token: …" instead, the token is
 followed here (output_pages), so manifest / gates are found however long the listing is. The access token is never
 read or printed here (the kaggle CLI reads it itself).
@@ -47,6 +52,10 @@ SMALL = (r"^(?!(?:out/)?snap/)(?:.*/)?(?:manifest|MANIFEST|gates|[^/]*_summary|[
          r"g2|gr_d|g3|g3_od|g4|g4b|feats_O_links|ranker_R\d|dview_Dp_p\d)\.json$"
          r"|^(?:out/)?eval/[^/]+\.json$"
          r"|^(?!(?:out/)?(?:snap|res|v4b_own/res)/)(?:.*/)?[^/]+\.(?:log|txt)$")
+# c-line commit outputs (scripts/compare_aa.py, scripts/commit_check.py); the kernel log is written by the CLI itself
+CLINE = r"^(?:[^/]+\.(?:json|csv|txt)|(?:gl|ice|n1)_work/[^/]+\.json)$"
+CLINE_REQUIRE = ("submission.csv", "run_manifest.json")
+PAGE_SIZE = 200                                   # the API maximum
 MIN_GAP, POLL_GAP = 30.0, 120.0
 NEXT_PAGE = re.compile(r"Next page token: (\S+)")
 MAX_PAGES = 100
@@ -144,7 +153,7 @@ def output_pages(ref: str, d: Path, pat: str, state: Path = STATE, call=None) ->
     call = call or kaggle
     tok, n = None, 0
     while n < MAX_PAGES:
-        r = call(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat]
+        r = call(["kernels", "output", ref, "-p", str(d), "--file-pattern", pat, "--page-size", str(PAGE_SIZE)]
                  + (["--page-token", tok] if tok else []), state)
         n += 1
         if r.returncode != 0:
@@ -209,7 +218,9 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     k = sub.add_parser("add-kernel"); k.add_argument("ref"); k.add_argument("--out", required=True)
     k.add_argument("--pattern", default=None, help="kernels output --file-pattern (default: SMALL records)")
-    k.add_argument("--require", default="manifest.json,gates.json", help="files that end the output retries")
+    k.add_argument("--require", default=None, help="files that end the output retries (default manifest.json,gates.json)")
+    k.add_argument("--cline", action="store_true",
+                   help=f"c-line commit: --pattern CLINE --require {','.join(CLINE_REQUIRE)}")
     s = sub.add_parser("add-submission"); s.add_argument("prefix"); s.add_argument("--out", required=True)
     s.add_argument("--competition", default=COMPETITION)
     c = sub.add_parser("call"); c.add_argument("args", nargs=argparse.REMAINDER)
@@ -217,10 +228,14 @@ def main(argv=None):
     a = ap.parse_args(argv)
     st = Path(a.state)
     if a.cmd == "add-kernel":
+        if a.cline and (a.pattern or a.require):
+            ap.error("--cline sets --pattern and --require itself")
         item = dict(kind="kernel", ref=a.ref, out=a.out)
-        if a.pattern:
-            item["pattern"] = a.pattern
-        item["require"] = [x for x in a.require.split(",") if x]
+        pattern = CLINE if a.cline else a.pattern
+        if pattern:
+            item["pattern"] = pattern
+        req = ",".join(CLINE_REQUIRE) if a.cline else (a.require or "manifest.json,gates.json")
+        item["require"] = [x for x in req.split(",") if x]
         add(item, st)
     elif a.cmd == "add-submission":
         add(dict(kind="submission", prefix=a.prefix, out=a.out, competition=a.competition), st)
