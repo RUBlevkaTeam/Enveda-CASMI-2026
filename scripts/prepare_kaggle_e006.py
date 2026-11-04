@@ -738,7 +738,8 @@ GAP_BRANCH_ZOLI = '''        elif (ice_fallback and not gl and not _finite_cover
 # casmi-code-gnn, модель — casmi-msnet-models) для кандидатов финального слияния (списки движков 1 и 2); слагаемое
 # MS_LAM · z(MSNet) рядом с GLACIER в перестановке групп одной формулы. Псевдотест (MLU, растительные NP): 0.836 → 0.850.
 # E2RANK2 (antriksharya/casmi26-e006-e2rank2, LB 0.442 на E006; ячейка дословно из seyitkaangunes/casmi26-e006-pubchem-
-# promo-rel-150-lb-0-446): если топ-1 Engine 2 (ENG) по ключу метрики не совпадает с итоговым первым — он вставляется вторым.
+# promo-rel-150-lb-0-446): если топ-1 Engine 2 (ENG) по score_key не совпадает с итоговым первым — он вставляется вторым. Это не
+# ключ метрики (X7, docs/gpt-audit-2026-11-04.md §2): ячейка ниже говорит иначе, но её текст менять нельзя, он в сборках A0 / B0.
 # Последней ячейкой, после _factorial_entry; с --pairtail топ-1 Engine 2 тот же (PairTail его закрепляет).
 E2RANK2_CELL = '''# E2RANK2 (kratosyan fork): ячейка antriksharya/casmi26-e006-e2rank2 (через seyitkaangunes LB 0.446) без изменений
 # ---- E006 + engine-2 cell, MODE = 'rank2' ----

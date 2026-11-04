@@ -493,7 +493,7 @@ LOO-наборы из scripts/calibrate_lb.py:101-105,127 исследуют д�
 - Класс 3 скрытого теста похож на EnvedaDark: 226 «известных NP вне публичных баз», 3 CE, 7 аддуктов. Датасет, судя по всему, не опубликован (LinkedIn: «in-house library … not found in any public DB»).
 - Скрытый тест содержит серии аналогов одного NP («natural molecules and their analogs») — на этом держатся трансдуктивные идеи.
 - «Аналоги» Enveda (withaferin A, isoandrographolide, nootkatone, GPCR) могут быть в PubChem через патентные депозиты. В PubChem есть запись патента WO-2024239001-A2 с правообладателем ENVEDA THERAPEUTICS, но число связанных CID не проверено.
-- Приросты из литературы (FLARE 22.7% против MIST 9.6% по формуле; SpecBridge +20–25% отн.; FIORA 0.81 против 0.72 у ICEBERG) переносятся на timsTOF-спектры NP. Бенчмарки — Orbitrap/QTOF, MassSpecGym/NIST.
+- Приросты из литературы (FLARE 22.7% против MIST 9.6% по формуле; SpecBridge +20–25% отн. (препринт отозван авторами 03.03.2026, цифре не верить; заметка 04.11); FIORA 0.81 против 0.72 у ICEBERG) переносятся на timsTOF-спектры NP. Бенчмарки — Orbitrap/QTOF, MassSpecGym/NIST.
 - Описание «plants, mammals, or microbes» означает заметную долю эндогенных метаболитов и липидов, где ChEBI/LIPID MAPS дают покрытие.
 
 ## Идеи аудитора

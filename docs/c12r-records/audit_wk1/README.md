@@ -25,7 +25,7 @@
   переключателя smoke, отсеяны по `processed_ids` (в G4 они не входят: `format.placeholder_rows` = 388, все 'CCO').
   Выход скрытого прогона скачать нельзя.
 - **e006-pseudo** (`kratosyan/casmi26-e006-pseudo`, 14.10): 141 молекула MassBank, сборка без rank2 / N1 / pc465;
-  ответы — `artifacts/pseudo/answers.csv` (1 неразбираемый ответ остаётся в знаменателе MRR как 0, как у метрики).
+  ответы — `artifacts/pseudo/answers.csv` (1 неразбираемый ответ считаем 0 и оставляем в знаменателе; настоящая `score()` на таком ответе падает с HostVisibleError).
   rank2 здесь — симуляция своим портом на поданном списке.
 - **bench-m7h** (`kratosyan/casmi26-bench-m7h`, 22.10): 300 молекул, линия m7-H с rank2 и covered-only; ответы —
   `kratosyan/casmi-bench` (bench_answers.csv). Ячейку covered-only T14 переписал 27.10 после bench-m7h; поведение

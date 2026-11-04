@@ -97,7 +97,7 @@ HARD ADMISSIBILITY RULES
 - NIST spectral libraries, and anything trained on them, mean disqualification. The only exception is GNPS-NIST14-MATCHES.
 - SIRIUS and CSI:FingerID are forbidden. Proprietary data is forbidden; open non-commercial licences are fine.
 - Pretrained weights are allowed only if their training code AND permitted training data are public. A link to the weights is not enough.
-- Host-approved: official MassSpecGym checkpoints of ICEBERG/GLACIER, DreaMS (Zenodo 10997887), MS2DeepScore, FIORA-OS, FRIGID (official release), DiffMS, DualLGD, and chemical LMs pretrained on PubChem. MIST: no host answer.
+- Host-approved: official MassSpecGym checkpoints of ICEBERG/GLACIER, DreaMS (Zenodo 10997887), MS2DeepScore, FIORA-OS, FRIGID (official release), DiffMS, DualLGD, and chemical LMs pretrained on PubChem. MIST: allowed by the host on 26.10 (docs/public-notebooks-2026-10-31.md:464).
 - We treat METLIN-trained models as inadmissible (our conservative policy).
 - We may train our own model from public code on permitted data:
   - public GNPS/MassBank/MoNA/MSnLib without NIST parts;
@@ -193,12 +193,12 @@ Rules:
 
 **Как проверим и превратим в сабмит.** После сброса квоты 31.10:
 1. Пишем clean-room инференс по спецификации.
-2. Конвертируем веса только в изолированном Kaggle-кернеле (opcode scan). Паритет с ms2deepscore 2.11.0: cos ≥ 0.9999.
+2. Конвертируем веса только в изолированном Kaggle-кернеле (opcode scan). Паритет с ms2deepscore 2.5.x (препринт: 2.5.3; поправка 04.11): cos ≥ 0.9999.
 3. Эмбеддинги библиотеки считаем в логируемом кернеле, который публикуется к 30.11.
 4. Прогоняем M1/M2 (≈0.3 + 1 T4-ч) на стратах enveda_bb и MS2DS-OUT, не больше 4 конфигураций.
 5. При GO собираем c19 + `--ms2ds-iso` (plug-in 1, бюджет ≤1800 с, fallback), A/A и один сабмит как вето.
 
-Избегаем Zenodo 17826815 (docs/isomer-signal-plan.md:333).
+Избегаем Zenodo 17826815: сплит и seed не опубликованы (docs/isomer-signal-plan.md:333).
 
 **Риски:**
 - утечка: NP-OUT и pseudotest видны MS2DS, чистые только enveda_bb и MS2DS-OUT;
@@ -422,7 +422,7 @@ PUBLIC CONTEXT
 - A team is ranked by the better of its two finals on the private part. Other teams' public scores are maxima over many submissions (winner's curse).
 
 NOISE MODEL (check it)
-- Two builds differ in top-1 for a fraction f of molecules. SD of their public-score difference ≈ 0.043·sqrt(f) (0.006/0.0095/0.0135 at f = 2/5/10%). MDE ≈ 2.49·SD. Private SD ≈ 1.21 × public SD.
+- Two builds differ in top-1 for a fraction f of molecules. SD of their public-score difference ≈ 0.043·sqrt(f) (0.006/0.0095/0.0135 at f = 2/5/10%). MDE ≈ 2.49·SD. Private SD ≈ 0.68 × public SD; SD(private − public) ≈ 1.21 × public SD (corrected 04.11).
 - Single edits to our mature pipeline: public Δ SD ≈0.007 (0.0083), mean −0.0037, 28 of 41 non-zero edits negative.
 - A forum estimate: SE of the difference of two submissions ≈0.016.
 
