@@ -5706,6 +5706,11 @@ E006_LINE["c21"] = (E006_LINE["c19"][0] + ["--v4b-own"], "e006_c21_kernel", "cas
 E1MIX_LINE = {"c21r0": "ranker=R0", "c21o": "res=O", "c21od": "res=O,d=Dp"}
 for _k, _s in E1MIX_LINE.items():
     E006_LINE[_k] = (E006_LINE["c19"][0] + ["--e1-mix", _s], f"e006_{_k}_kernel", f"casmi26-e006-{_k}")
+# a0 / b0 — гигиенические базы (EXPERIMENTS §54): a0 = c20, b0 = c21 + A4R, обе с --provenance (только ячейка 0). Папки
+# собираются после карточки; отличия — test_a0_diff_vs_c20, test_b0_diff_vs_c21
+E006_LINE["a0"] = (E006_LINE["c20"][0] + ["--provenance"], "e006_a0_kernel", "casmi26-e006-a0")
+E006_LINE["b0"] = (E006_LINE["c21"][0] + ["--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain", "--provenance"],
+                   "e006_b0_kernel", "casmi26-e006-b0")
 
 
 @needs_src
@@ -6986,6 +6991,153 @@ def test_c21_diff_vs_c19(tmp_path, monkeypatch):
     assert all(b["cells"][i]["outputs"] == [] for i in (i_set, i_e1))
     args = _args(c21)
     assert args.v4b_own and args.pin_ahmed_sha and args.e1_det
+
+
+@pytest.mark.parametrize("name", ["c19", "c20", "c21"])
+def test_provenance_only_cell0(name):
+    """--provenance: ячейки 1… (текст, выходы, метаданные) и kernel-metadata побайтно те же; ячейка 0 = прежняя с PROV_FIXES
+    плюс раздел входов. Устаревших фраз нет, а в сборке без флага они есть (иначе PROV_FIXES не нужны)."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    flags = E006_LINE[name][0]
+    (a, ma), (b, mb) = _build(flags), _build(flags + ["--provenance"])
+    assert a["cells"][1:] == b["cells"][1:] and ma == mb
+    assert {k: v for k, v in a.items() if k != "cells"} == {k: v for k, v in b.items() if k != "cells"}
+    assert {k: v for k, v in a["cells"][0].items() if k != "source"} == {k: v for k, v in b["cells"][0].items() if k != "source"}
+    h0, h1 = "".join(a["cells"][0]["source"]), "".join(b["cells"][0]["source"])
+    assert h1 == pk._subst(h0, pk.PROV_FIXES) + pk.provenance_md(mb, pk.provenance_inputs(), name == "c21")
+    for x in ("not yet confirmed", "mounted without versions", "declare no licence"):
+        assert x in h0 and x not in h1
+
+
+def test_a0_diff_vs_c20():
+    """a0 = c20 + --provenance: отличается только ячейка 0, метаданные — только именем кернела."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    c20, a0 = E006_LINE["c20"][0], E006_LINE["a0"][0]
+    assert a0 == c20 + ["--provenance"]
+    (a, ma), (b, mb) = pk.build(_args(c20, slug="casmi26-e006-c20")), pk.build(_args(a0, slug="casmi26-e006-a0"))
+    assert a["cells"][1:] == b["cells"][1:]
+    names = {"id": "kratosyan/casmi26-e006-a0", "title": "casmi26-e006-a0", "code_file": "casmi26-e006-a0.ipynb"}
+    assert mb == dict(ma, **names)
+    sec = "".join(b["cells"][0]["source"]).split(pk.PROV_HEAD)[1]
+    assert "fe_D (8ae5bee2..." in sec and "casmi-c12r-v4b" not in sec and sec.count("\n- `") == 20
+
+
+def test_b0_diff_vs_c21(tmp_path, monkeypatch):
+    """b0 против c21 (как test_c20_diff_vs_c19): ячеек столько же; отличаются ячейка 0, OURS и отчёт финала. Ячейки OURS и
+    отчёта — те же, что у a0; настройка и Engine 1 — те же, что у c21; прочие кодовые ячейки равны у всех трёх. Датасеты те
+    же, кернелы — casmi-train-a4ptrain первым плюс кернелы c21; проверки сборки проходят."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    monkeypatch.setattr(pk, "C12R_PINS", _v4b_pins_file(tmp_path))
+    c21, b0, a0 = E006_LINE["c21"][0], E006_LINE["b0"][0], E006_LINE["a0"][0]
+    assert b0 == c21 + ["--ours-model", "A4R", "--ours-kernel", "casmi-train-a4ptrain", "--provenance"]
+    (a, ma), (b, mb), (c, _) = _build(c21), _build(b0), _build(a0)
+    sa, sb, sc = _srcs(a), _srcs(b), _srcs(c)
+    assert len(sa) == len(sb) == len(sc) and [x["cell_type"] for x in a["cells"]] == [x["cell_type"] for x in b["cells"]]
+    i_ours = next(i for i, s in enumerate(sa) if pk.OURS_KERNEL_AT in s)
+    i_rep = next(i for i, s in enumerate(sa) if i not in (0, i_ours) and "A4P gap vote" in s)
+    assert [i for i, (x, y) in enumerate(zip(sa, sb)) if x != y] == [0, i_ours, i_rep] and (i_ours, i_rep) == (16, 24)
+    assert [i for i, (x, y) in enumerate(zip(sc, sb)) if x != y] == [0, 8, 21]              # настройка и Engine 1 — как у c21
+    link = pk.OURS_KERNEL_LINK.format(kernel="casmi-train-a4ptrain", model="A4R", model_json="A4R.json")
+    m_old, m_new = "MODEL = \\'A4P\\'", "MODEL = \\'A4R\\'"
+    assert sb[i_ours] == sa[i_ours].replace(m_old, m_new).replace(pk.OURS_KERNEL_AT, link + pk.OURS_KERNEL_AT, 1)
+    assert sb[i_rep] == sa[i_rep].replace("A4P gap vote", "A4R gap vote") and sa[i_rep].count("A4P gap vote") == 1
+    assert mb["dataset_sources"] == ma["dataset_sources"]
+    assert mb["kernel_sources"] == ["kratosyan/casmi-train-a4ptrain"] + ma["kernel_sources"]
+    assert {k: v for k, v in mb.items() if k != "kernel_sources"} == {k: v for k, v in ma.items() if k != "kernel_sources"}
+    assert all(b["cells"][i]["outputs"] == [] for i in (i_ours, i_rep))
+    sec = sb[0].split(pk.PROV_HEAD)[1]
+    assert "fe_D (8ae5bee2" not in sec and "his fe_D.pt, ranker_v4b.pkl and family resources are not used" in sec
+    assert "`kratosyan/casmi-c12r-v4b` (kernel" in sec and sec.count("\n- `") == 21
+    for chk in (lambda: pk.check_e1_det(b), lambda: pk.check_pin_ahmed_sha(b, mb), lambda: pk.check_own_ice(b, mb),
+                lambda: pk.check_own_gl(b), lambda: pk.check_v4b_own(b, mb, "kratosyan"),
+                lambda: pk.check_provenance(b, mb, pk.provenance_inputs())):
+        chk()
+
+
+def test_provenance_missing_input(tmp_path, monkeypatch):
+    """Вход метаданных без записи в JSON: сборка падает и называет его."""
+    if SRC is None or N1_SRC is None:
+        pytest.skip("нет скачанного E006 или ahmedberatozer v15")
+    prov = pk.provenance_inputs()
+    del prov["inputs"]["kratosyan/casmi-e2banks"]
+    p = tmp_path / "prov.json"
+    p.write_text(json.dumps(prov))
+    monkeypatch.setattr(pk, "PROVENANCE_JSON", p)
+    with pytest.raises(ValueError, match="kratosyan/casmi-e2banks"):
+        _build(E006_LINE["a0"][0])
+
+
+def test_provenance_json_schema():
+    """scripts/inputs_provenance.json: поля записей, даты, нет незаполненного; sha-префиксы — из наших пинов; даты файлов
+    соревнования есть в тексте (ворота kg_provenance сверяют files, ячейка 0 показывает text)."""
+    prov = pk.provenance_inputs()
+    assert prov["format"] == 1 and re.fullmatch(r"\d{4}-\d\d-\d\d", prov["snapshot_utc"])
+    minute = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
+    ahmed = (config.PROJECT_ROOT / "scripts" / "ahmed_sha.json").read_text()
+    for ref, e in prov["inputs"].items():
+        assert set(e) <= {"kind", "version", "date_utc", "text", "text_v4b_own", "files"}, ref
+        for t in filter(None, (e["text"], e.get("text_v4b_own"))):
+            assert t == t.strip() and not t.endswith(".") and "\n" not in t, ref
+            assert not [x for x in pk.PROV_FORBIDDEN if x in t] and not re.search(r"\bpublic\b|__", t, re.I), ref
+            if ref.startswith("ahmedberatozer/"):
+                assert all(h in ahmed for h in re.findall(r"\b([0-9a-f]{8})\.\.\.", t)), ref
+        if e["kind"] == "competition":
+            assert e["version"] is None and e["date_utc"] is None and e["files"]
+            assert all(minute.fullmatch(d) and f"{f} ({d} UTC)" in e["text"] for f, d in e["files"].items()
+                       if f.endswith(".parquet"))
+        else:
+            assert e["kind"] in ("dataset", "kernel") and type(e["version"]) is int and e["version"] >= 1, ref
+            assert minute.fullmatch(e["date_utc"]), ref
+    assert [r for r, e in prov["inputs"].items() if "text_v4b_own" in e] == [pk.V4B_OWN_DS]
+    assert prov["inputs"]["dmitriigluzdov/casmi26-pubchem-popularity-prior"]["version"] == 13
+    k9 = pk.v4b_own_pins("kratosyan")[0]
+    assert all(k9[f][:8] in prov["inputs"]["kratosyan/casmi-c12r-v4b"]["text"] for f in pk.V4B_OWN_FILES)
+
+
+def _prov_nb(prov, meta, extra=""):
+    return {"cells": [{"cell_type": "markdown", "metadata": {}, "source": [extra + pk.provenance_md(meta, prov)]}]}
+
+
+def test_check_provenance_refuses():
+    """check_provenance: оставшаяся фраза, чужая или лишняя строка раздела, слово public про наш код, код без оговорки."""
+    meta = {"id": "kratosyan/x", "competition_sources": ["c"], "dataset_sources": ["kratosyan/d", "o/e"], "kernel_sources": []}
+    ok = {"snapshot_utc": "2026-11-04", "inputs": {
+        "c": dict(kind="competition", version=None, date_utc=None, text="data"),
+        "kratosyan/d": dict(kind="dataset", version=1, date_utc="2026-10-01 00:00", text=f"{pk.PROV_OUR_CODE}: scripts/x.py"),
+        "o/e": dict(kind="dataset", version=2, date_utc="2026-10-02 00:00", text="their weights")}}
+    pk.check_provenance(_prov_nb(ok, meta), meta, ok)
+    assert "`o/e` (dataset, version 2, 2026-10-02 00:00 UTC): their weights.\n" in _prov_nb(ok, meta)["cells"][0]["source"][0]
+    with pytest.raises(ValueError, match="not yet confirmed"):
+        pk.check_provenance(_prov_nb(ok, meta, "x (not yet confirmed)\n"), meta, ok)
+    with pytest.raises(ValueError, match="наш код назван public"):
+        pk.check_provenance(_prov_nb(ok, meta, "our public code\n"), meta, ok)
+    pk.check_provenance(_prov_nb(ok, meta, "the public notebooks of others\n"), meta, ok)
+    for ref, text, err in (("o/e", "a public table", "слово public"), ("kratosyan/d", "made by scripts/x.py", "код назван не как")):
+        bad = copy.deepcopy(ok)
+        bad["inputs"][ref]["text"] = text
+        with pytest.raises(ValueError, match=err):
+            pk.check_provenance(_prov_nb(bad, meta), meta, bad)
+    nb = _prov_nb(ok, meta)
+    nb["cells"][0]["source"][0] += "- `extra` (dataset): x.\n"
+    with pytest.raises(ValueError, match="строк раздела"):
+        pk.check_provenance(nb, meta, ok)
+    nb = _prov_nb(ok, meta)
+    with pytest.raises(ValueError, match="строк входа new"):
+        pk.check_provenance(nb, dict(meta, kernel_sources=["new"]), dict(ok, inputs=dict(ok["inputs"], new=ok["inputs"]["o/e"])))
+
+
+@needs_src
+def test_provenance_flag_refusals(capsys):
+    """--provenance: только с флагами, чьи тексты правит PROV_FIXES; с диагностикой --e1-mix нельзя (текст v4b-models неверен)."""
+    with pytest.raises(SystemExit):
+        _args(C12A + ["--provenance"])
+    assert "только c-линия" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _args(E006_LINE["c19"][0] + ["--e1-mix", "res=O", "--provenance"])
+    assert "--provenance с --e1-mix" in capsys.readouterr().err
 
 
 def _e1mix_pins_file(tmp_path, user="kratosyan", files=None):

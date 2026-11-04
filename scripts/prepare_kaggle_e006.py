@@ -253,6 +253,10 @@ N кандидатов PubChem-канала (структуры вне пула)
   python scripts/prepare_kaggle_e006.py ... <флаги c19> --v4b-own --slug casmi26-e006-c21 --out e006_c21_kernel
                                                                         # c19 + D' и R1 нашего кернела casmi-c12r-v4b
                                                                         # (c12-R, docs/c12r-runbook.md §3.10; после k9)
+  python scripts/prepare_kaggle_e006.py ... <флаги c20> --provenance --slug casmi26-e006-a0 --out e006_a0_kernel
+                                                                        # A0 = c20, ячейка 0 с версиями входов (§54)
+  python scripts/prepare_kaggle_e006.py ... <флаги c21> --ours-model A4R --ours-kernel casmi-train-a4ptrain --provenance \\
+      --slug casmi26-e006-b0 --out e006_b0_kernel                       # B0 = c21 + A4R, та же ячейка 0
 """
 from __future__ import annotations
 
@@ -5558,6 +5562,94 @@ def check_e2_banks(nb: dict, meta: dict, ref: str) -> None:
         raise ValueError(f"--e2-banks: кернела банков {ref} нет в kernel_sources {meta['kernel_sources']}")
 
 
+# --provenance (PROVENANCE, kratosyan; база A0 / B0, EXPERIMENTS §54): меняется только markdown-ячейка 0. Три устаревшие фразы
+# заменяются (лицензии N1 и pc465 сверены на страницах ноутбуков 25.10, EXPERIMENTS.md:1252; версии входов), в конец
+# добавляется раздел со всеми входами kernel-metadata из scripts/inputs_provenance.json. Версии и даты в JSON —
+# scripts/kg_provenance.py (снимок и ворота перед push): Kaggle монтирует входы без версии. Код нашей команды приватен, поэтому
+# в разделе нет слова public (compliance-2026-10-23.md:84; хост 748882/3545819 Q3: приложить код изменений таблиц кандидатов).
+PROVENANCE_JSON = config.PROJECT_ROOT / "scripts" / "inputs_provenance.json"
+PROV_HEAD = "## Inputs: versions, dates and provenance"
+PROV_OUR_CODE = "our code (private; publication planned by 30.11)"
+PROV_INTRO = """Every input attached to this notebook, with its version and date as read from Kaggle on __DATE__ (Kaggle mounts
+datasets and notebook outputs without a version, so the check before the push requires exactly these versions; for a
+notebook output the date is its run). ahmedberatozer's files are also sha256-pinned, see above. Where a candidate table
+differs from its original download, the code that made it is named;
+"__OUR__" is code of this team that is not published yet.
+
+"""
+PROV_FIXES = (
+    ("; mounted without versions)", "; versions in the inputs list below)"),
+    ("""- Licences of the N1 sources: seyitkaangunes, ahmedberatozer (v15, v22) and flexonafft declare no licence for their
+  own additions (seyitkaangunes and flexonafft: upstream code and datasets keep their own licences). Their inherited E006
+  credits cell says that the source notebook declares Apache-2.0; public Kaggle notebooks default to Apache-2.0 (not yet
+  confirmed on the notebook pages).""",
+     """- Licences of the N1 sources: the notebook pages of seyitkaangunes, ahmedberatozer (v15, v22) and flexonafft (v47)
+  state "released under the Apache 2.0 open source license" (checked 2026-10-25); upstream code and datasets keep their
+  own licences."""),
+    ("""They
+  declare no licence for these additions; public Kaggle notebooks default to Apache-2.0 (not yet confirmed on the
+  notebook pages).""",
+     """Their
+  notebook pages state "released under the Apache 2.0 open source license" (checked 2026-10-25)."""))
+PROV_FORBIDDEN = ("not yet confirmed", "mounted without versions", "declare no licence", "[?]", "[to fill]")
+
+
+def provenance_inputs() -> dict:
+    return json.loads(PROVENANCE_JSON.read_text(encoding="utf-8"))
+
+
+def prov_refs(meta: dict) -> list[str]:
+    return meta["competition_sources"] + meta["dataset_sources"] + meta["kernel_sources"]
+
+
+def _prov_missing(meta: dict, prov: dict) -> list[str]:
+    return [r for r in prov_refs(meta) if r not in prov["inputs"]]
+
+
+def provenance_md(meta: dict, prov: dict, v4b_own: bool = False) -> str:
+    """Раздел ячейки 0: по строке на каждый вход метаданных, в их порядке; вариант текста text_v4b_own — для --v4b-own."""
+    miss = _prov_missing(meta, prov)
+    if miss:
+        raise ValueError(f"--provenance: нет в {PROVENANCE_JSON.name}: {miss}")
+    out = [f"\n{PROV_HEAD}\n\n", PROV_INTRO.replace("__DATE__", prov["snapshot_utc"]).replace("__OUR__", PROV_OUR_CODE)]
+    for r in prov_refs(meta):
+        e = prov["inputs"][r]
+        text = e.get("text_v4b_own", e["text"]) if v4b_own else e["text"]
+        when = "" if e["version"] is None else (f", version {e['version']}, " + ("run " if e["kind"] == "kernel" else "")
+                                                + f"{e['date_utc']} UTC")
+        out.append(f"- `{r}` ({e['kind']}{when}): {text}.\n")
+    return "".join(out)
+
+
+def check_provenance(nb: dict, meta: dict, prov: dict) -> None:
+    """--provenance: у каждого входа метаданных — запись в JSON и ровно одна строка раздела, других строк нет; в ячейке 0 нет
+    PROV_FORBIDDEN; наш код не назван public: слова public нет во всём разделе и рядом с «our» в остальном тексте; запись
+    нашего входа, упоминающая код, называет его PROV_OUR_CODE. Иначе ValueError."""
+    head = "".join(nb["cells"][0]["source"]) if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
+    miss = _prov_missing(meta, prov)
+    bad = [f"нет в {PROVENANCE_JSON.name}: {miss}"] if miss else []
+    bad += [f"в ячейке 0 осталось {x!r}" for x in PROV_FORBIDDEN if x in head]
+    if head.count(PROV_HEAD) != 1:
+        bad.append(f"раздел {PROV_HEAD!r} в ячейке 0 не один")
+    body, sec = (head.split(PROV_HEAD, 1) + [""])[:2]
+    refs, user = prov_refs(meta), meta["id"].split("/")[0]
+    bad += [f"строк входа {r} ≠ 1" for r in refs if sec.count(f"\n- `{r}` (") != 1]
+    if sec.count("\n- `") != len(refs):
+        bad.append(f"строк раздела {sec.count(chr(10) + '- `')} ≠ {len(refs)} входов")
+    if re.search(r"\bpublic\b", sec, re.I):
+        bad.append("в разделе входов есть слово public")
+    if re.search(r"\bour\b[^.;\n]{0,80}\bpublic\b", body, re.I):
+        bad.append("наш код назван public")
+    if PROV_OUR_CODE not in sec:
+        bad.append(f"в разделе нет {PROV_OUR_CODE!r}")
+    for r in refs:
+        line = next((x for x in sec.split("\n") if x.startswith(f"- `{r}` (")), "")
+        if r.startswith(f"{user}/") and re.search(r"\bcode\b|scripts/", line) and PROV_OUR_CODE not in line:
+            bad.append(f"{r}: код назван не как {PROV_OUR_CODE!r}")
+    if bad:
+        raise ValueError(f"--provenance: {bad}")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
@@ -5641,6 +5733,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "«res=A|O,d=D|Dp,ranker=v4b|R0|R1» (по умолчанию A, D, v4b = c19): ресурсы семейств и fe_Dp.pt / "
                          "ranker_R1.pkl — из <user>/casmi-c12r-v4b (k9), ranker_R0.pkl — из <user>/casmi-c12r-rank-a-r "
                          "(k8a-r); требует --pin-ahmed-sha, несовместим с --v4b-own")
+    ap.add_argument("--provenance", action="store_true",
+                    help="база A0 / B0 (EXPERIMENTS §54): только ячейка 0 — лицензии N1 и pc465 по страницам ноутбуков, раздел "
+                         "с версией, датой и происхождением каждого входа из scripts/inputs_provenance.json; кодовые ячейки "
+                         "и метаданные те же; требует --pin-ahmed-sha --n1a --n1-joint --pc-cand-gate, несовместим с --e1-mix")
     ap.add_argument("--fill-empty-ours", action="store_true",
                     help="шаг 0: молекула без Engine 2 и без настоящих кандидатов (только 'CCO') получает OURS[:25]")
     ap.add_argument("--pc-e1", nargs="*", default=None, metavar="KERNEL",
@@ -5905,6 +6001,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.e1_det and not args.pin_ahmed_sha:
         ap.error("--e1-det требует --pin-ahmed-sha: блок E1-DET сверяет sha256 пересобираемого casmi.engine с пином "
                  "AHMED_SHA_PINS (патч — только к закреплённому engine.py d914bf9d…)")
+    if args.provenance and not (args.pin_ahmed_sha and args.n1a and args.n1_joint and args.pc_cand_gate):
+        ap.error("--provenance — только c-линия с --pin-ahmed-sha --n1a --n1-joint --pc-cand-gate: "
+                 "PROV_FIXES правят тексты этих флагов")
+    if args.provenance and args.e1_mix:
+        ap.error("--provenance с --e1-mix: диагностика, не финал; текст casmi26-v4b-models в JSON для неё неверен")
     if args.e1_det and (args.pseudo or args.bench):
         ap.error("--e1-det с --pseudo / --bench: не проверялось (бенчмарк правит ячейку Engine 1)")
     if args.v4b_own:
@@ -6340,6 +6441,16 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
         check_clean(nb, meta, args.user, args.pc_ours, pc_e1=bool(args.pc_e1), bio_src=args.bio_src,
                     e1_own=bool(args.e1_own), e2_own_fp=tuple(e2_ks) or None, e2_nofp_ours=nofp_ref, bench=bref,
                     e2_banks=banks_ref)
+    if args.provenance:                         # только ячейка 0; проверки текста ячейки — заново, на окончательном
+        prov = provenance_inputs()
+        nb["cells"][0]["source"] = (_subst("".join(nb["cells"][0]["source"]), PROV_FIXES)
+                                    + provenance_md(meta, prov, args.v4b_own)).splitlines(keepends=True)
+        check_provenance(nb, meta, prov)
+        check_pin_ahmed_sha(nb, meta)
+        if args.e1_det:
+            check_e1_det(nb)
+        if args.v4b_own:
+            check_v4b_own(nb, meta, args.user)
     return nb, meta
 
 
@@ -6384,6 +6495,7 @@ def main(argv: list[str] | None = None) -> None:
              + ("" if v4b_own_pins(args.user)[1] else " (DRAFT: нет пина k9)") if args.v4b_own else "")
           + (f"; E1-MIX {args.e1_mix}" + (" (DRAFT: нет пинов c12-R)" if None in e1_mix_pins(args.e1_mix, args.user)[0]
                                           .values() else "") if args.e1_mix else "")
+          + (f"; PROVENANCE: {len(prov_refs(meta))} inputs" if args.provenance else "")
           + (f"; ключи дампа: {args.dump_keys}" if args.dump_keys else ""))
 
 

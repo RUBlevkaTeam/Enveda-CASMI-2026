@@ -1,0 +1,138 @@
+{
+ "format": 1,
+ "snapshot_utc": "2026-11-04",
+ "inputs": {
+  "enveda-CASMI26-molecule-id-mass-spectra": {
+   "kind": "competition",
+   "version": null,
+   "date_utc": null,
+   "text": "competition data, read as mounted: train.parquet (2026-09-15 14:33 UTC) and test.parquet (2026-09-15 14:32 UTC), file dates as listed by Kaggle",
+   "files": {
+    "sample_submission.csv": "2026-09-15 14:32",
+    "test.parquet": "2026-09-15 14:32",
+    "train.parquet": "2026-09-15 14:33"
+   }
+  },
+  "dmitriigluzdov/casmi26-pubchem-popularity-prior": {
+   "kind": "dataset",
+   "version": 13,
+   "date_utc": "2026-10-27 17:07",
+   "text": "this build reads pc_lsid.npy / pc_lpmid.npy (PubChem channel popularity, in the row order of ahmedberatozer's PubChem store) and pool_lsid.npy / pool_lpmid.npy (pool popularity re-rank); built by `build_pop.py` inside the dataset from PubChem FTP; PubChem download date of these arrays not recorded by the author; dataset version date 2026-10-27 (its version notes mention PubChem tier updates of 2026-09-27 and 2026-10-19); this input has no sha256 pin"
+  },
+  "ahmedberatozer/casmi26-fpnet-full1": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-29 10:10",
+   "text": "fpnet_full1.pt (sha256 d13a3611...): trained by `ahmedberatozer/casmi26-training-code` v2, `scripts/06_train_fpnet.py` (training loop; the full1 command was reconstructed by the author, no seed recorded) on train.parquet with the pool train + COCONUT"
+  },
+  "ahmedberatozer/casmi26-pubchem-tier": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-23 11:12",
+   "text": "PubChem structure store pc_mass / pc_off / pc_smiles, used unchanged: written by `ahmedberatozer/casmi26-training-code` v2, `02c_build_pubchem.py`, from PubChem FTP CID-SMILES and CID-Mass; PubChem download date not recorded by the author; dataset version date 2026-09-23"
+  },
+  "ahmedberatozer/casmi26-v2-pool": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-21 08:18",
+   "text": "engine-1 candidate pool, used unchanged: `ahmedberatozer/casmi26-training-code` v2, `01`, `02`, `02b`, `04`, `05`, `05b`, `09_predict.py`, from train.parquet, COCONUT lite 09-2026 and PubChemLite; download dates not recorded by the author; dataset version date 2026-09-21"
+  },
+  "ahmedberatozer/casmi26-v3-models": {
+   "kind": "dataset",
+   "version": 4,
+   "date_utc": "2026-09-23 10:45",
+   "text": "PubChem channel: his code snapshot (`casmi`, MIT) and FPNet A / B (fpnet_0.pt edccf479..., fpnet_1.pt 6f60a22b...), trained by `ahmedberatozer/casmi26-training-code` v2, `scripts/06_train_fpnet.py`"
+  },
+  "ahmedberatozer/casmi26-v4b-models": {
+   "kind": "dataset",
+   "version": 4,
+   "date_utc": "2026-09-26 12:21",
+   "text": "engine 1: his code (`casmi` and `fe_v4`, MIT; casmi.engine d914bf9d...), fe_A / fe_B (= FPNet A / B), fe_D (8ae5bee2...), ranker_v4b (6172e926...), fragnet stage A / B and prior tables, from `ahmedberatozer/casmi26-training-code` v2, `dreams_ft`, `fe_v4` and `class3_v2` scripts",
+   "text_v4b_own": "engine 1: only his code (`casmi` and `fe_v4`, MIT; casmi.engine d914bf9d...) and fe_A / fe_B (= FPNet A / B); his fe_D.pt, ranker_v4b.pkl and family resources are not used in this build"
+  },
+  "metric/rdkit-2026-3-3-wheel": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-08 22:23",
+   "text": "official RDKit 2026.3.3 wheel of the competition metric"
+  },
+  "kratosyan/casmi-code": {
+   "kind": "dataset",
+   "version": 22,
+   "date_utc": "2026-10-15 10:04",
+   "text": "our code (private; publication planned by 30.11): the `casmi` package that computes the OURS list"
+  },
+  "kratosyan/casmi-artifacts": {
+   "kind": "dataset",
+   "version": 8,
+   "date_utc": "2026-10-02 21:35",
+   "text": "models and tables of the OURS list (FPNet fpnet_f0..f3, base ranker A3, COCONUT NP priors), made by our code (private; publication planned by 30.11): scripts/train_fpnet.py, scripts/ltr.py, scripts/build_external.py --priors"
+  },
+  "kratosyan/casmi-static": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-30 17:48",
+   "text": "pool and features of the OURS list, made by our code (private; publication planned by 30.11): coconut.parquet (official COCONUT lite 09-2026 CSV, coconut_csv_lite-09-2026.zip; download date not recorded by the author; dataset version date 2026-09-30; one-fragment and element filters and dedup by metric key in scripts/build_external.py), structures.parquet (train metric keys, scripts/build_structures.py), lit.parquet / pmid_by_ik14.parquet (NCBI FTP PubChem Extras, snapshot 2026-09-27, scripts/build_pubchem.py), Morgan fingerprints (scripts/build_fingerprints.py)"
+  },
+  "kratosyan/rdkit-wheel": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-09-30 13:39",
+   "text": "RDKit 2026.3.3 wheel for the OURS list"
+  },
+  "kratosyan/casmi-glr": {
+   "kind": "dataset",
+   "version": 2,
+   "date_utc": "2026-10-25 16:29",
+   "text": "our code (private; publication planned by 30.11): our GLACIER runner (MIT; manifest 4e0199a8..., checked at run time)"
+  },
+  "kratosyan/casmi-icr": {
+   "kind": "dataset",
+   "version": 1,
+   "date_utc": "2026-10-26 04:14",
+   "text": "our code (private; publication planned by 30.11): our ICEBERG runner (MIT; manifest c3474e9c..., checked at run time)"
+  },
+  "kratosyan/casmi-train-a4ptrain": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-15 10:42",
+   "text": "OURS model A4R (models/A4R.json sha256 64514817...): trained on Kaggle by our code (private; publication planned by 30.11), scripts/ltr.py; the log is in the output of that notebook"
+  },
+  "kratosyan/casmi-e2rows-ob": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-23 16:35",
+   "text": "engine-2 nofp ranker rows sim_rank_rows_nofp_ours.npz (sha256 61f00ca5..., 327,056 rows x 51 columns), merged from our shard kernels casmi-e2rows-ob-s0..s2 on the banks of casmi-e2banks; our code (private; publication planned by 30.11), scripts/e2_rows.py"
+  },
+  "kratosyan/casmi-e2banks": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-23 13:10",
+   "text": "engine-2 candidate banks, made by our code (private; publication planned by 30.11), scripts/build_e2_banks.py (embedded in that kernel's run.py): COCONUT 2026-09 full CSV (coconut_csv-09-2026.zip sha256 38b8a3a7..., member coconut_csv-09-2026.csv sha256 1360a7f3..., Last-Modified 2026-09-01, downloaded 2026-10-23 13:10:34 UTC), ChEBI rel255 of 2026-09-09 (chebi.sdf.gz sha256 9e180253..., downloaded 2026-10-23 13:14:05 UTC), LIPID MAPS LMSD (live file without a release number, LMSD.sdf.zip sha256 ab23fc71..., 21,932,721 bytes, downloaded 2026-10-23 13:14:09 UTC); the banks differ from these downloads only by that code (normalisation, dedup, removal of structures in train and, for ChEBI / LMSD, in COCONUT, fingerprint bits)"
+  },
+  "kratosyan/casmi-glacier-ckpt": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-25 16:21",
+   "text": "GLACIER checkpoint: official ms-pred GLACIER_checkpoint (README Dropbox link, downloaded in that run; best.ckpt sha256 5a47cecc...) re-saved as ckpt/glacier.pt 83356654..., tensors unchanged"
+  },
+  "kratosyan/casmi-iceberg-ckpt": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-25 18:23",
+   "text": "ICEBERG msg_all checkpoints: official ms-pred msg_all (README Dropbox link, downloaded in that run; gen 77d78adf..., inten d2785ff3...) re-saved as ckpt/gen.pt 96aa974b... / ckpt/inten.pt a9bd8c89..., tensors unchanged"
+  },
+  "kratosyan/casmi-sim-wheels": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-25 21:14",
+   "text": "simulator site wheels taken from PyPI in that run, sha256-pinned"
+  },
+  "kratosyan/casmi-c12r-v4b": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-10-29 13:51",
+   "text": "engine-1 D', R1 and family resources that we retrained with Ahmed Berat Özer's MIT training code (c12-R; MANIFEST sha256 d393162f..., fe_Dp.pt 15437b68..., ranker_R1.pkl 6240e5c4...); patches and drivers are our code (private; publication planned by 30.11)"
+  }
+ }
+}
