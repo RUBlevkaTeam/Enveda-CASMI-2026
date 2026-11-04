@@ -167,7 +167,9 @@ def output_pages(ref: str, d: Path, pat: str, state: Path = STATE, call=None) ->
 
 
 def submission_row(text: str, prefix: str):
-    rows = list(csv.DictReader(io.StringIO(text)))
+    lines = text.splitlines(keepends=True)          # CLI-предупреждения («outdated kaggle version») идут до заголовка CSV
+    head = next((i for i, ln in enumerate(lines) if ln.startswith("ref,")), 0)
+    rows = list(csv.DictReader(io.StringIO("".join(lines[head:]))))
     hits = [r for r in rows if (r.get("description") or "").startswith(prefix)]
     return hits[0] if hits else None
 

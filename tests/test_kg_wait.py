@@ -122,3 +122,11 @@ def test_submission_prefix_must_be_unique():
     assert KW.submission_row(text, "c21 ")["publicScore"] == "0.427"
     assert KW.submission_row(text, "c21")["publicScore"] == "0.430"
     assert json.dumps(KW.submission_row(text, "B0 = ")) == "null"
+
+
+def test_submission_row_skips_cli_warning_before_header():
+    """Kaggle CLI 2.2.4 prints an 'outdated kaggle version' line before the CSV; the waiter then never saw a finished row."""
+    text = ("Warning: Looks like you're using an outdated `kaggle` version (installed: 2.2.4), please upgrade\n"
+            "ref,fileName,date,description,status,publicScore,privateScore\n"
+            "1,submission.csv,2026-11-04,B0 = c21 + A4R,SubmissionStatus.COMPLETE,0.427,\n")
+    assert KW.submission_row(text, "B0 ")["publicScore"] == "0.427"
