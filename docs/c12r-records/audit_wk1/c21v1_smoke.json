@@ -1,0 +1,109 @@
+{
+ "tool": "scripts/audit_submission.py",
+ "schema": 1,
+ "tag": "c21v1_smoke",
+ "rdkit": "2026.03.3",
+ "ids": "sha256(molecule_id)[:10]",
+ "inputs": {
+  "submission": {
+   "name": "submission.csv",
+   "sha256": "e81af6cbb6f18ea3bd309449e1b602e238484ad06772611a9d71549a3cc3e842"
+  },
+  "processed": {
+   "name": "experiment_verification.json",
+   "sha256": "1a25d9529cae0a6abda8c580c29b3355b603fe8d392a7980b6df69a1e4b58fbc"
+  },
+  "pre": {
+   "name": "submission_e006.csv",
+   "sha256": "e81af6cbb6f18ea3bd309449e1b602e238484ad06772611a9d71549a3cc3e842"
+  },
+  "kernel_out": [
+   "baseline_submission.csv",
+   "candidate_audit.csv",
+   "candidate_audit.json",
+   "e004_candidate_inputs.json",
+   "e004_verification.json",
+   "experiment_audit.csv",
+   "experiment_audit.json",
+   "experiment_audit_factorial.csv",
+   "experiment_audit_factorial.json",
+   "experiment_verification.json",
+   "pubchem_promotion_audit.csv",
+   "run_manifest.json",
+   "submission.csv",
+   "submission_e004_control.csv",
+   "submission_e006.csv",
+   "submission_reference.csv"
+  ]
+ },
+ "keys_computed": 664,
+ "format": {
+  "rows": 400,
+  "molecule_id_dup": 0,
+  "placeholder_rows": 388,
+  "placeholder_eq_CCO": 388,
+  "processed_ids": 12,
+  "processed_missing": 0,
+  "active_rows": 12,
+  "empty_rows": 0,
+  "empty_tokens": 0,
+  "len_gt25": 0,
+  "len_lt25": 0,
+  "invalid_tokens": 0,
+  "invalid_rank1": 0
+ },
+ "X7": {
+  "rows": 0,
+  "dup_pairs": 0,
+  "dup_rank_hist": {},
+  "ids": [],
+  "fires": false
+ },
+ "G4": {
+  "rows": 0,
+  "only_cco": 0,
+  "cco_rank1_then_real": 0,
+  "cco_inside": 0,
+  "ids": [],
+  "fires": false
+ },
+ "X6": {
+  "groups": 0,
+  "molecules": 0,
+  "frac": 0.0,
+  "group_sizes": [],
+  "groups_ids": [],
+  "cco_rank1_rows": 0,
+  "groups_incl_cco": 0,
+  "fires": false
+ },
+ "score_key_vs_metric_key": {
+  "tokens": 300,
+  "stereo_tokens": 3,
+  "tokens_differ": 0,
+  "rows_differ": 0
+ },
+ "rank2": {
+  "mode": "applied",
+  "rows": 400,
+  "port_eq_submission": 400,
+  "status_score_key": {
+   "same_as_r1": 11,
+   "guess": 1,
+   "x1_missing": 388
+  },
+  "status_metric_key": {
+   "same_as_r1": 11,
+   "guess": 1,
+   "x1_missing": 388
+  },
+  "x7_rows_created_by_rank2": 0,
+  "x7_rows_rank2_score_key": 0,
+  "x7_rows_rank2_metric_key": 0
+ },
+ "fires": {
+  "X7": false,
+  "G4": false,
+  "X6": false
+ }
+}

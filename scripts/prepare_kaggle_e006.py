@@ -4367,7 +4367,7 @@ def _ahmed_lit_hit(v: str, names: tuple[str, ...], base: tuple[str, ...]) -> boo
             and any(fnmatch.fnmatchcase(b, last) for b in base))
 
 
-def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
+def check_pin_ahmed_sha(nb: dict, meta: dict, fixes: tuple = ()) -> None:
     """--pin-ahmed-sha по AST и метаданным: AHMED_SHA_PINS присваивается ровно раз, его литерал = пинам снимка
     scripts/ahmed_sha.json, AHMED_SHA_PINS_SHA256 = source_sha256 снимка; _ahmed_sha_check определяется и вызывается
     (с AHMED_SHA_PINS, на верхнем уровне) ровно по разу, в ячейке с def sha256 и после неё; вызов — раньше любого вызова,
@@ -4433,7 +4433,7 @@ def check_pin_ahmed_sha(nb: dict, meta: dict) -> None:
     if miss:
         bad.append(f"датасетов ahmed нет в dataset_sources: {miss}")
     head = "".join(nb["cells"][0]["source"]) if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
-    if not v4b_own and AHMED_SHA_ATTR[1] not in head:
+    if not v4b_own and _fixed(AHMED_SHA_ATTR[1], fixes) not in head:
         bad.append("в ячейке 0 нет атрибуции AHMED-SHA (casmi26-training-code, пины)")
     if v4b_own and not ("His fe_D, ranker_v4b and family resources (fragnet stage" in head
                         and "kernel `casmi-ahmed-sha` before use, except `fe_D.pt` and" in head):
@@ -4784,7 +4784,7 @@ def _v4b_own_lit(v: str) -> bool:
     return any(x in v for x in V4B_OWN_UNREAD) or "fe_D." in v or "ranker_v4b" in v
 
 
-def check_v4b_own(nb: dict, meta: dict, user: str) -> None:
+def check_v4b_own(nb: dict, meta: dict, user: str, fixes: tuple = ()) -> None:
     """--v4b-own по AST всех ячеек и метаданным: сторож (def _v4b_own_guard и sys.addaudithook(_v4b_own_guard) — по разу,
     на верхнем уровне ячейки настройки, раньше вызова _ahmed_sha_check и любого вызова со строкой — именем файла ahmed);
     V4B_OWN_FORBIDDEN = V4B_OWN_UNREAD, AHMED_SHA_UNREAD = {V4B: V4B_OWN_UNREAD}, строка «not pinned» с AHMED_SHA_UNREAD;
@@ -4865,7 +4865,7 @@ def check_v4b_own(nb: dict, meta: dict, user: str) -> None:
     if V4B_OWN_DS not in meta["dataset_sources"]:
         bad.append(f"{V4B_OWN_DS} нет в dataset_sources (код и FPNet A / B)")
     head = texts[0] if nb["cells"] and nb["cells"][0]["cell_type"] == "markdown" else ""
-    if V4B_OWN_NOTE.replace("__USER__", user) not in head or v4b_own_attr(user)[1] not in head:
+    if V4B_OWN_NOTE.replace("__USER__", user) not in head or _fixed(v4b_own_attr(user)[1], fixes) not in head:
         bad.append("в ячейке 0 нет заметки / атрибуции V4B-OWN")
     if bad:
         raise ValueError(f"--v4b-own: {bad}")
@@ -5575,6 +5575,8 @@ datasets and notebook outputs without a version, so the check before the push re
 notebook output the date is its run). ahmedberatozer's files are also sha256-pinned, see above. Where a candidate table
 differs from its original download, the code that made it is named;
 "__OUR__" is code of this team that is not published yet.
+The markdown cells headed E004 and E006 below are inherited verbatim and describe the source notebook, not this fork,
+whose code and inputs differ as listed above.
 
 """
 PROV_FIXES = (
@@ -5590,8 +5592,33 @@ PROV_FIXES = (
   declare no licence for these additions; public Kaggle notebooks default to Apache-2.0 (not yet confirmed on the
   notebook pages).""",
      """Their
-  notebook pages state "released under the Apache 2.0 open source license" (checked 2026-10-25)."""))
-PROV_FORBIDDEN = ("not yet confirmed", "mounted without versions", "declare no licence", "[?]", "[to fill]")
+  notebook pages state "released under the Apache 2.0 open source license" (checked 2026-10-25)."""),
+    ("""(code under
+  Apache-2.0; their credit cells are kept below)""",
+     """(the pages of their notebooks state "released under the Apache 2.0 open source license", checked 2026-10-25
+  for seyitkaangunes and 2026-11-04 for the others and for canqiang; the credit cell kept below names only some of them)"""),
+    ("published 2026-10-19", "version 2 of 2026-10-19"),
+    ("build_coconut.py (Apache-2.0)", "build_coconut.py (Apache-2.0 by the NOTICE there, checked 2026-11-04)"),
+    ("LIPID MAPS (CC BY 4.0), PubChem;",
+     "LIPID MAPS (CC BY 4.0), PubChem, PubChemLite (annotation columns of `casmi26-v2-pool`; CC BY 4.0 on its Zenodo "
+     "record, checked 2026-11-04);"))
+PROV_FIXES_HIS = (("""We have not re-run
+  that code.""", """The files used here are his; we re-ran part of
+  that code separately (c12-R, output of our notebook `casmi-c12r-v4b`), and this build does not use that output."""),)
+PROV_FIXES_OWN = (("patched only for paths", "patched for paths"),)
+PROV_FORBIDDEN = ("not yet confirmed", "mounted without versions", "declare no licence", "[?]", "[to fill]",
+                  "We have not re-run", "their credit cells are kept", "patched only for paths")
+
+
+def prov_fixes(v4b_own: bool) -> tuple:
+    return PROV_FIXES + (PROV_FIXES_OWN if v4b_own else PROV_FIXES_HIS)
+
+
+def _fixed(s: str, pairs) -> str:
+    """s после замен pairs, которые в нём есть: проверки текста ячейки 0 сверяют его таким, каким он стал после PROV_FIXES."""
+    for old, new in pairs:
+        s = s.replace(old, new)
+    return s
 
 
 def provenance_inputs() -> dict:
@@ -6443,14 +6470,15 @@ def build(args: argparse.Namespace) -> tuple[dict, dict]:
                     e2_banks=banks_ref)
     if args.provenance:                         # только ячейка 0; проверки текста ячейки — заново, на окончательном
         prov = provenance_inputs()
-        nb["cells"][0]["source"] = (_subst("".join(nb["cells"][0]["source"]), PROV_FIXES)
+        fixes = prov_fixes(args.v4b_own)
+        nb["cells"][0]["source"] = (_subst("".join(nb["cells"][0]["source"]), fixes)
                                     + provenance_md(meta, prov, args.v4b_own)).splitlines(keepends=True)
         check_provenance(nb, meta, prov)
-        check_pin_ahmed_sha(nb, meta)
+        check_pin_ahmed_sha(nb, meta, fixes)
         if args.e1_det:
             check_e1_det(nb)
         if args.v4b_own:
-            check_v4b_own(nb, meta, args.user)
+            check_v4b_own(nb, meta, args.user, fixes)
     return nb, meta
 
 

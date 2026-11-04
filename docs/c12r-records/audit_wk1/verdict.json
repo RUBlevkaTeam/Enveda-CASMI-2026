@@ -1,0 +1,144 @@
+{
+ "sets": [
+  "c19v2_smoke",
+  "c21v1_smoke",
+  "e006_pseudo",
+  "bench_m7h"
+ ],
+ "rule": "fires and sum(fix - brk) >= 3 over labeled sets",
+ "X7": {
+  "fires_in": [
+   "bench_m7h"
+  ],
+  "candidates": {
+   "x7_dedup": {
+    "per_set": {
+     "e006_pseudo": "0/0",
+     "bench_m7h": "1/0"
+    },
+    "fix": 1,
+    "brk": 0,
+    "net": 1,
+    "top1_net": 0,
+    "fix_ge_2brk": true,
+    "buildable": true
+   },
+   "rank2_ident_vs_rank2": {
+    "per_set": {
+     "e006_pseudo": "0/0",
+     "bench_m7h": "1/0"
+    },
+    "fix": 1,
+    "brk": 0,
+    "net": 1,
+    "top1_net": 0,
+    "fix_ge_2brk": true,
+    "buildable": true
+   }
+  },
+  "best_net": 1,
+  "decision": "no build"
+ },
+ "G4": {
+  "fires_in": [
+   "e006_pseudo"
+  ],
+  "candidates": {
+   "g4_fill_ours": {
+    "per_set": {
+     "e006_pseudo": "1/0",
+     "bench_m7h": "0/0"
+    },
+    "fix": 1,
+    "brk": 0,
+    "net": 1,
+    "top1_net": 1,
+    "fix_ge_2brk": true,
+    "buildable": true
+   },
+   "g4_drop_cco": {
+    "per_set": {
+     "e006_pseudo": "0/0",
+     "bench_m7h": "0/0"
+    },
+    "fix": 0,
+    "brk": 0,
+    "net": 0,
+    "top1_net": 0,
+    "fix_ge_2brk": true,
+    "buildable": true
+   }
+  },
+  "best_net": 1,
+  "decision": "no build"
+ },
+ "X6": {
+  "fires_in": [
+   "e006_pseudo",
+   "bench_m7h"
+  ],
+  "candidates": {
+   "x6_lib_max": {
+    "per_set": {
+     "e006_pseudo": "3/3",
+     "bench_m7h": "1/0"
+    },
+    "fix": 4,
+    "brk": 3,
+    "net": 1,
+    "top1_net": 1,
+    "fix_ge_2brk": false,
+    "buildable": true
+   },
+   "x6_first_id": {
+    "per_set": {
+     "e006_pseudo": "1/6",
+     "bench_m7h": "0/1"
+    },
+    "fix": 1,
+    "brk": 7,
+    "net": -6,
+    "top1_net": -6,
+    "fix_ge_2brk": false,
+    "buildable": true
+   },
+   "x6_oracle": {
+    "per_set": {
+     "e006_pseudo": "3/0",
+     "bench_m7h": "1/0"
+    },
+    "fix": 4,
+    "brk": 0,
+    "net": 4,
+    "top1_net": 4,
+    "fix_ge_2brk": true,
+    "buildable": false
+   }
+  },
+  "best_net": 1,
+  "decision": "no build"
+ },
+ "D1L1": {
+  "fires_in": [
+   "c19v2_smoke",
+   "e006_pseudo",
+   "bench_m7h"
+  ],
+  "candidates": {
+   "ident_vs_shipped": {
+    "per_set": {
+     "e006_pseudo": "0/0",
+     "bench_m7h": "8/5"
+    },
+    "fix": 8,
+    "brk": 5,
+    "net": 3,
+    "top1_net": 0,
+    "fix_ge_2brk": false,
+    "buildable": true
+   }
+  },
+  "best_net": 3,
+  "decision": "no build"
+ }
+}

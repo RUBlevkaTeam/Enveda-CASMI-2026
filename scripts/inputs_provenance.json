@@ -17,7 +17,7 @@
    "kind": "dataset",
    "version": 13,
    "date_utc": "2026-10-27 17:07",
-   "text": "this build reads pc_lsid.npy / pc_lpmid.npy (PubChem channel popularity, in the row order of ahmedberatozer's PubChem store) and pool_lsid.npy / pool_lpmid.npy (pool popularity re-rank); built by `build_pop.py` inside the dataset from PubChem FTP; PubChem download date of these arrays not recorded by the author; dataset version date 2026-10-27 (its version notes mention PubChem tier updates of 2026-09-27 and 2026-10-19); this input has no sha256 pin"
+   "text": "this build reads pc_lsid.npy / pc_lpmid.npy (PubChem channel popularity, in the row order of ahmedberatozer's PubChem store) and pool_lsid.npy / pool_lpmid.npy (pool popularity re-rank); built by `build_pop.py` inside the dataset from PubChem FTP; no PubChem download date for these arrays in its version notes; dataset version date 2026-10-27 (its version notes mention PubChem tier updates of 2026-09-27 and 2026-10-19); this input has no sha256 pin"
   },
   "ahmedberatozer/casmi26-fpnet-full1": {
    "kind": "dataset",
@@ -35,7 +35,7 @@
    "kind": "dataset",
    "version": 1,
    "date_utc": "2026-09-21 08:18",
-   "text": "engine-1 candidate pool, used unchanged: `ahmedberatozer/casmi26-training-code` v2, `01`, `02`, `02b`, `04`, `05`, `05b`, `09_predict.py`, from train.parquet, COCONUT lite 09-2026 and PubChemLite; download dates not recorded by the author; dataset version date 2026-09-21"
+   "text": "engine-1 candidate pool, used unchanged: `ahmedberatozer/casmi26-training-code` v2, `01`, `02`, `02b`, `04`, `05`, `05b`, `09_predict.py`, pool rows from train.parquet and COCONUT lite 09-2026, annotation columns from PubChemLite (`02b_build_pubchemlite.py` reads PubChemLite_CCSbase_20260828.csv); download dates not recorded by the author; dataset version date 2026-09-21"
   },
   "ahmedberatozer/casmi26-v3-models": {
    "kind": "dataset",
@@ -72,7 +72,7 @@
    "kind": "dataset",
    "version": 1,
    "date_utc": "2026-09-30 17:48",
-   "text": "pool and features of the OURS list, made by our code (private; publication planned by 30.11): coconut.parquet (official COCONUT lite 09-2026 CSV, coconut_csv_lite-09-2026.zip; download date not recorded by the author; dataset version date 2026-09-30; one-fragment and element filters and dedup by metric key in scripts/build_external.py), structures.parquet (train metric keys, scripts/build_structures.py), lit.parquet / pmid_by_ik14.parquet (NCBI FTP PubChem Extras, snapshot 2026-09-27, scripts/build_pubchem.py), Morgan fingerprints (scripts/build_fingerprints.py)"
+   "text": "pool and features of the OURS list, made by our code (private; publication planned by 30.11): coconut.parquet (official COCONUT lite 09-2026 CSV, coconut_csv_lite-09-2026.zip; download date not recorded; dataset version date 2026-09-30; one-fragment and element filters and dedup by metric key in scripts/build_external.py), structures.parquet (train metric keys, scripts/build_structures.py), lit.parquet / pmid_by_ik14.parquet (NCBI FTP PubChem Extras, snapshot 2026-09-27, scripts/build_pubchem.py), Morgan fingerprints (scripts/build_fingerprints.py)"
   },
   "kratosyan/rdkit-wheel": {
    "kind": "dataset",

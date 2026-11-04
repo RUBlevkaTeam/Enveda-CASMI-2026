@@ -7005,8 +7005,9 @@ def test_provenance_only_cell0(name):
     assert {k: v for k, v in a.items() if k != "cells"} == {k: v for k, v in b.items() if k != "cells"}
     assert {k: v for k, v in a["cells"][0].items() if k != "source"} == {k: v for k, v in b["cells"][0].items() if k != "source"}
     h0, h1 = "".join(a["cells"][0]["source"]), "".join(b["cells"][0]["source"])
-    assert h1 == pk._subst(h0, pk.PROV_FIXES) + pk.provenance_md(mb, pk.provenance_inputs(), name == "c21")
-    for x in ("not yet confirmed", "mounted without versions", "declare no licence"):
+    assert h1 == pk._subst(h0, pk.prov_fixes(name == "c21")) + pk.provenance_md(mb, pk.provenance_inputs(), name == "c21")
+    for x in ("not yet confirmed", "mounted without versions", "declare no licence", "their credit cells are kept",
+              "We have not re-run" if name != "c21" else "patched only for paths"):
         assert x in h0 and x not in h1
 
 
@@ -7051,8 +7052,9 @@ def test_b0_diff_vs_c21(tmp_path, monkeypatch):
     sec = sb[0].split(pk.PROV_HEAD)[1]
     assert "fe_D (8ae5bee2" not in sec and "his fe_D.pt, ranker_v4b.pkl and family resources are not used" in sec
     assert "`kratosyan/casmi-c12r-v4b` (kernel" in sec and sec.count("\n- `") == 21
-    for chk in (lambda: pk.check_e1_det(b), lambda: pk.check_pin_ahmed_sha(b, mb), lambda: pk.check_own_ice(b, mb),
-                lambda: pk.check_own_gl(b), lambda: pk.check_v4b_own(b, mb, "kratosyan"),
+    for chk in (lambda: pk.check_e1_det(b), lambda: pk.check_pin_ahmed_sha(b, mb, pk.prov_fixes(True)),
+                lambda: pk.check_own_ice(b, mb), lambda: pk.check_own_gl(b),
+                lambda: pk.check_v4b_own(b, mb, "kratosyan", pk.prov_fixes(True)),
                 lambda: pk.check_provenance(b, mb, pk.provenance_inputs())):
         chk()
 

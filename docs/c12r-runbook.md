@@ -47,7 +47,7 @@
 3. **Что нашлось при чтении кода.** Это меняет детали плана, но не его суть.
    - **`kaggle kernels push` загружает только `code_file`** (CLI 2.2.4, `kaggle_api_extended.py:6413–6433`: `request.text = script_body`). Наши вспомогательные модули встраиваются в `run.py` (§3.0).
    - **Часть файлов ahmed — CRLF**: тренер, `simulate_v1ctx.py`, `evalfe.py`, `traindata.py`, `engine.py`, `ctxlib.py`, `build_feats.py`, `train_v4_ranker.py`, `res_fragnet.py`, `res_derivation.py`; `v2lib.py` смешанный (строки 1–253 CRLF, дальше LF); LF — `04_make_split.py`, `np_split.py`, `evalsets.py`, `extract_step20k_ema.py`, `v1engine.py`, `priors_build.py`, `priors.py`. Патчи — по байтам, однострочными якорями (§2.1).
-   - **f для c20 считается офлайн по смене топ-1**, а 12 смоук-молекул коммита — только проверка здравого смысла: голос OURS там работает у одной (`ours_gap_rows: 1`, `$S/c19_out_v2/experiment_audit_factorial.json`; в c19 `SMOKE_N = 12`, `$S/e2r/c19cells/cell11_code.txt:6–15`).
+   - **f для c20 считается офлайн по смене топ-1**, а 12 смоук-молекул коммита — только проверка здравого смысла: голос OURS там работает у одной (`ours_gap_rows: 1`, `artifacts/aa_refs/c19_v2/experiment_audit_factorial.json`; в c19 `SMOKE_N = 12`, `$S/e2r/c19cells/cell11_code.txt:6–15`).
    - **Признаки семейств в симуляции не считаются** (`simulate_v1ctx.py:142` передаёт в V1FE пустой список семейств; считаются в `build_feats.py`). Поэтому свои ресурсы семейств (k2r) нужны к k8, а не к симуляции.
    - **`train_structs.parquet` и `train_fp_raw.npy` строит публичный `scripts/01_build_train_structs.py`** (`01:37–38`). Значит, k2 воспроизводит и корень цепочки данных, а `04_make_split.py` идёт без патча (`:46` читает `work/train_fp_raw.npy`; `split.parquet` пишется раньше, на `:44`; `select_bits` с сидом 0, `casmi/structs.py:56–60`).
    - **Кэш спектров c19 собирает сам** функцией ahmed (`cell20_code.txt:9–10`, `rg 0…20` ≈ 82 с). SC нужен только для сверки (k2).
@@ -602,7 +602,7 @@
    ```
    В git — только тесты, изменения сборщика и карточка. `artifacts/` в `.gitignore` (строка 8), собранная папка не коммитится; sha собранного ноутбука записывается в EXPERIMENTS, как у c19 (ноутбук afc8bbb8…). Затем push кернела (GPU, ≈ 0.5 ч: c19 шёл 1 768 с) по протоколу слотов §5.2, ref — в очередь ожидателя.
 7. **Проверка коммит-прогона:**
-   - `.venv/bin/python -I $S/aa_tools/compare_aa.py $S/c19_out_v2 <выход c20>`. Ожидаются DIFF в `ours_lists*.json` (в MUST-EQUAL они стоят для A/A, здесь это и есть правка). Всё прочее в MUST-EQUAL (`gl_*`, `n1_*`, `eng_lists.json`, `pc_lists.json`) — SAME;
+   - `.venv/bin/python -I scripts/compare_aa.py artifacts/aa_refs/c19_v2 <выход c20>`. Ожидаются DIFF в `ours_lists*.json` (в MUST-EQUAL они стоят для A/A, здесь это и есть правка). Всё прочее в MUST-EQUAL (`gl_*`, `n1_*`, `eng_lists.json`, `pc_lists.json`) — SAME;
    - положительная проверка лога: строка `ours input:` содержит `casmi-train-a4ptrain`; строка `ours model: A4R sha …` = пину;
    - `submission.csv` обоих (≈ 0.5 МБ) — каждый в новую папку через ожидатель (`kernels output … --file-pattern 'submission\.csv$'`);
    - f₁₂-top1 (смена первого из 12 `processed_ids`) и `ours_gap_rows` — **только проверка здравого смысла**, в карточку.
@@ -652,8 +652,8 @@
 ### 5.3 Один ожидатель на сессию
 
 `scripts/kg_wait.py` (новый, наш) — единственный фоновый процесс, который ходит в Kaggle (`run_in_background`):
-- очередь ref’ов в файле `$S/c12r/queue.json` (push добавляет ref; сам push и проверка слотов берут ту же блокировку);
-- каждый вызов `kaggle` — под `flock` на `$S/c12r/kaggle.lock`, между вызовами ≥ 30 с; опрос каждого ref не чаще раза в 120 с;
+- очередь ref’ов в файле `artifacts/kg_wait/queue.json` (push добавляет ref; сам push и проверка слотов берут ту же блокировку);
+- каждый вызов `kaggle` — под `flock` на `artifacts/kg_wait/kaggle.lock`, между вызовами ≥ 30 с; опрос каждого ref не чаще раза в 120 с;
 - при 429 / `Too Many Requests` в stderr — пауза 60–120 с (случайная) и повтор;
 - терминальный статус — только регулярка `KernelWorkerStatus\.(COMPLETE|ERROR|CANCEL)` (CLAUDE.md), а не слово `ERROR`;
 - после терминального статуса — `kernels output <ref> -p <новая папка> --file-pattern <SMALL>` (листинг постраничный, по 20; CLI 2.2.4 сам проходит все страницы, если `--page-token` не задан, `kaggle_api_extended.py` `kernels_output`: `while token and page_token is None`; если CLI напечатает `Next page token`, `kg_wait.output_pages` пойдёт по нему) (`scripts/kg_wait.py`: `manifest`, `gates`, `*_summary`, `*_report`, `*_sha` (`tc_sha`, `sc_sha`, `a4r_sha` — для `release k0`), `probe_sim*`, `interference`, `g1*`, `meta_cmp`, `gv_probe`, `sim_plan`, `watchdog`, `zenodo_record` `.json` и `.log` / `.txt`, кроме снимка `out/snap/**`) с повтором (до 5 раз, ошибки не глотаются), пока в папке нет `manifest.json` и `gates.json`; для ERROR / CANCEL — только лог;
@@ -894,5 +894,5 @@
   - `scripts/prepare_kaggle_ahmedsha.py` и `scripts/ahmed_sha.json`; `scripts/prepare_kaggle_train.py` (`STAGES`, `a4ptrain`);
   - `scripts/prepare_kaggle_e2rows.py:104–114` (RDKit); `scripts/prepare_kaggle.py:15–16` (сабмит);
   - `tests/test_prepare_e006.py` (`E006_LINE`, `test_c19_diff_vs_c18`);
-  - ячейки c19 `$S/e2r/c19cells/cell{08,11,20,21}_code.txt`; выход коммита c19 v2 `$S/c19_out_v2`;
-  - `$S/aa_tools/compare_aa.py`, `$S/build_line.py`; `.venv/lib/python3.12/site-packages/kaggle/api/kaggle_api_extended.py:6413–6433` (push).
+  - ячейки c19 `$S/e2r/c19cells/cell{08,11,20,21}_code.txt`; выход коммита c19 v2 `artifacts/aa_refs/c19_v2`;
+  - `scripts/compare_aa.py`, `$S/build_line.py`; `.venv/lib/python3.12/site-packages/kaggle/api/kaggle_api_extended.py:6413–6433` (push).

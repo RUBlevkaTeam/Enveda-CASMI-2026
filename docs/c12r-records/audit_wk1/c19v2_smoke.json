@@ -1,0 +1,149 @@
+{
+ "tool": "scripts/audit_submission.py",
+ "schema": 1,
+ "tag": "c19v2_smoke",
+ "rdkit": "2026.03.3",
+ "ids": "sha256(molecule_id)[:10]",
+ "inputs": {
+  "submission": {
+   "name": "submission.csv",
+   "sha256": "d3a8b890f09660ef148f0ebb21c67466c90b0ce1cf7fe14b4d7b40c08829608a"
+  },
+  "processed": {
+   "name": "experiment_verification.json",
+   "sha256": "53e8fc59f6b1c1c1285b10b94fbf7ab12950fe844ee50792e3c48c4151287883"
+  },
+  "pre": {
+   "name": "submission_e006.csv",
+   "sha256": "d3a8b890f09660ef148f0ebb21c67466c90b0ce1cf7fe14b4d7b40c08829608a"
+  },
+  "d1l1_ref": {
+   "name": "submission_e006.csv",
+   "sha256": "d3a8b890f09660ef148f0ebb21c67466c90b0ce1cf7fe14b4d7b40c08829608a"
+  },
+  "kernel_out": [
+   "baseline_submission.csv",
+   "candidate_audit.csv",
+   "candidate_audit.json",
+   "e004_candidate_inputs.json",
+   "e004_verification.json",
+   "experiment_audit.csv",
+   "experiment_audit.json",
+   "experiment_audit_factorial.csv",
+   "experiment_audit_factorial.json",
+   "experiment_verification.json",
+   "ours_lists.json",
+   "pubchem_promotion_audit.csv",
+   "run_manifest.json",
+   "submission.csv",
+   "submission_e004_control.csv",
+   "submission_e006.csv",
+   "submission_reference.csv"
+  ]
+ },
+ "keys_computed": 1280,
+ "format": {
+  "rows": 400,
+  "molecule_id_dup": 0,
+  "placeholder_rows": 388,
+  "placeholder_eq_CCO": 388,
+  "processed_ids": 12,
+  "processed_missing": 0,
+  "active_rows": 12,
+  "empty_rows": 0,
+  "empty_tokens": 0,
+  "len_gt25": 0,
+  "len_lt25": 0,
+  "invalid_tokens": 0,
+  "invalid_rank1": 0
+ },
+ "X7": {
+  "rows": 0,
+  "dup_pairs": 0,
+  "dup_rank_hist": {},
+  "ids": [],
+  "fires": false
+ },
+ "G4": {
+  "rows": 0,
+  "only_cco": 0,
+  "cco_rank1_then_real": 0,
+  "cco_inside": 0,
+  "ids": [],
+  "fires": false
+ },
+ "X6": {
+  "groups": 0,
+  "molecules": 0,
+  "frac": 0.0,
+  "group_sizes": [],
+  "groups_ids": [],
+  "cco_rank1_rows": 0,
+  "groups_incl_cco": 0,
+  "fires": false
+ },
+ "score_key_vs_metric_key": {
+  "tokens": 300,
+  "stereo_tokens": 2,
+  "tokens_differ": 0,
+  "rows_differ": 0
+ },
+ "rank2": {
+  "mode": "applied",
+  "rows": 400,
+  "port_eq_submission": 400,
+  "status_score_key": {
+   "same_as_r1": 11,
+   "guess": 1,
+   "x1_missing": 388
+  },
+  "status_metric_key": {
+   "same_as_r1": 11,
+   "guess": 1,
+   "x1_missing": 388
+  },
+  "x7_rows_created_by_rank2": 0,
+  "x7_rows_rank2_score_key": 0,
+  "x7_rows_rank2_metric_key": 0
+ },
+ "d1l1": {
+  "rows": 12,
+  "verified": true,
+  "replay_eq_kernel": 12,
+  "branches": {
+   "shipped": {
+    "glacier": 11,
+    "ours_gap": 1
+   },
+   "ident": {
+    "glacier": 11,
+    "ours_gap": 1
+   }
+  },
+  "alt_key_hits_shipped": 0,
+  "lists_changed": 4,
+  "top1_changed": 0,
+  "window": {
+   "gl_rows": 11,
+   "gl_window_members": 440,
+   "gl_scored_by_smiles": 412,
+   "gl_unscored": 16,
+   "gl_spelling_miss": 12,
+   "gl_rows_with_spelling_miss": 6,
+   "ice_rows": 12,
+   "ice_window_members": 463,
+   "ice_scored_by_smiles": 412,
+   "ice_unscored": 39,
+   "ice_spelling_miss": 12,
+   "ice_rows_with_spelling_miss": 6,
+   "gl_nonempty_ice_empty": 0,
+   "gl_rows_empty": 1
+  }
+ },
+ "fires": {
+  "X7": false,
+  "G4": false,
+  "X6": false,
+  "D1L1": true
+ }
+}
