@@ -12,8 +12,8 @@
            - MRR@25 до и после и ΔMRR (как метрика соревнования: ключ метрики, первые 25), с бутстрепом по молекулам;
            - доля молекул, где сигнал ставит ответ первым среди финальных 25 (EXPERIMENTS §53; порог — --share-min на
              шаге decide, то есть до меток);
-           - вердикт по набору (month-plan п. 8): F ≥ 3, fix ≥ 2·brk, fix − brk ≥ 3. Полный GO требует этого на всех
-             размеченных наборах, плюс enveda_bb ≥ −0.002, и только для C1/C2: проход одной C0 — NO-GO.
+           - verdict — счёт по ключу победителя, справочно. GO (§60) — поле amendment: F ≥ 3, fix ≥ 2·brk, fix − brk ≥ 3
+             по рангам ответа и Σd ≥ 0 точно (total_exact). GO даёт только C2 (поле go); проход одной C0 — NO-GO.
            Отчёт сверх этого, на вердикт не влияет:
            - per_mol — строка на каждую молекулу с ответом: хэш id, кластер, источник, старый и новый ранг ответа, RR,
              d_i, событие (leader_fix, leader_break, intermediate, no_effect). Вне гейта и без срабатывания d_i = 0;
@@ -24,14 +24,13 @@
              победитель; official — база и списки конфигураций через _official_metric.score против MRR харнесса;
            - control — контроль K той же формы: те же гейт и окно претендентов, скор — только позиция. Сравнение на тех
              же срабатываниях и с F случайными молекулами области (K — 4-я, последняя конфигурация сигнала, GO не даёт);
-           - amendment — вердикт с предложенной поправкой к GO. Действует, только если записана в карточку до меток.
+           - amendment — вердикт GO §60: поправка §59 записана до меток и действует.
   verify-replay — по желанию: переигровка цепочки pseudo_eval.Replay с побайтной сверкой. Встроенные в дамп gl_fuse /
            ice_fuse НЕ исполняются: вместо них подставляются src/casmi/glr/fuse.py и src/casmi/icr/fuse.py, вместо ячеек
            covered-only и rank2 — текст текущего сборщика. Нужно byte-equal.
 
-Ключи SMILES: ident[0] (ключ метрики) из таблицы smiles дампа, затем key (score_key), затем сама строка SMILES. Если у
-дампа keys_mode 'offline' и он не дозаполнен (scripts/pseudo_keys.py), ранги каналов сопоставляются по меньшему
-числу ключей — шаг decide об этом предупреждает. Ответы: колонка metric_key (сверка RDKit на --spot строках),
+Ключи SMILES: ident[0] (ключ метрики) из таблицы smiles дампа, затем key (score_key), затем сама строка SMILES. Дамп с keys_mode
+'offline' без дозаполнения (scripts/pseudo_keys.py) шаг decide не принимает: ранги каналов теряют ключи. Ответы: колонка metric_key (сверка RDKit на --spot строках),
 иначе RDKit.
 
   python scripts/x1_gate.py decide --dump R1N/pseudo_dump.json --spectra pseudo_test.parquet --configs C0,C2 \\
@@ -64,6 +63,7 @@ from casmi import fragleader as fl  # noqa: E402
 CHANNELS = {"e1": "base_tail", "e2": "engine", "pubchem": "pubchem"}   # канал поддержки → список дампа
 SIGNALS = ("frag_default", "frag_baseline", "e1", "ice", "gl", "neural")
 GO_F, GO_RATIO, GO_NET = 3, 2, 3                                       # month-plan п. 8
+GO_CONFIG = "C2"                                                       # §60: живая конфигурация одна
 TOP = 25
 CONTROL = "K"                  # контроль той же формы: считается конфигурацией, как C0 (§58: «3 из ≤ 4»)
 MAX_CONFIGS = 4                # month-plan §53: не больше 4 конфигураций на сигнал
@@ -421,7 +421,7 @@ def contract_meta(dump_meta: dict, res: dict) -> dict:
                         keys_filled=dump_meta.get("keys_filled"), rdkit=rdkit.__version__),
         support=dict(top=TOP, n_lists=len(lens), n_short=sum(n < TOP for n in lens), n_empty=sum(n == 0 for n in lens),
                      contenders_upto=fl.CONFIGS["C0"].contenders_upto),
-        go=dict(F=GO_F, ratio=GO_RATIO, net=GO_NET, enveda_bb=-0.002),
+        go=dict(F=GO_F, ratio=GO_RATIO, net=GO_NET, sum_d_min=0, by_rank=True, config=GO_CONFIG),
         fallback="gate_closed, no_contender, unscored, not_fired — база без изменений",
         configs=dict(rule=sorted(fl.CONFIGS), control=CONTROL, n=len(fl.CONFIGS) + 1, limit=MAX_CONFIGS),
         checks=contract_check(res))
@@ -646,14 +646,14 @@ def control_compare(rule: list, ctrl: list) -> dict:
 
 
 def amended_verdict(F: int, paired: dict, gate: str) -> dict:
-    """Предложенная поправка к GO: fix и brk по рангам ответа плюс Σd ≥ 0 на наборе. Только условие И к действующим;
-    пока не записана в карточку до меток, не действует. verdict() не меняется."""
+    """GO §60: fix и brk по рангам ответа плюс Σd ≥ 0 на наборе (поправка §59, записана до меток). Только условие И
+    к порогам verdict(); сам verdict() не меняется."""
     ev = paired["events"]
     v = verdict(F, ev["leader_fix"], ev["leader_break"], gate)
     total_ok = Fraction(paired["total_exact"]) >= 0
     if v.startswith("проходит") and not total_ok:
         v = "NO-GO (Σd < 0)"
-    return dict(verdict=v, total_ge_0=total_ok, recorded=False)
+    return dict(verdict=v, total_ge_0=total_ok, recorded=True)
 
 
 def truth_sources(answers: pd.DataFrame, col: str = "auto") -> tuple:
@@ -709,6 +709,16 @@ def provenance_check(res: dict) -> dict:
     code = {p.name: sha256_file(p) for p in (Path(fl.__file__), Path(__file__))}
     return dict(code_same=meta.get("code_sha256") == code, final_source=meta.get("final_source"),
                 final_ok=meta.get("final_source") == "final", contract_recorded="contract" in meta)
+
+
+def score_ready(res: dict, expect_sha: str | None) -> dict:
+    """До чтения ответов: метки открываются один раз, поэтому не тот код, не та база или нарушенный контракт — отказ, а
+    не предупреждение после отчёта. → provenance_check."""
+    prov, chk = provenance_check(res), contract_check(res)
+    if not (expect_sha and prov["code_same"] and prov["final_ok"] and prov["contract_recorded"] and chk["ok"]):
+        raise SystemExit(f"ответы не открываю: --expect-sha {bool(expect_sha)}, provenance {prov}, "
+                         f"проверки {chk['errors']}")
+    return prov
 
 
 def verdict(F: int, fix: int, brk: int, gate: str) -> str:
@@ -816,6 +826,8 @@ def run_score(res: dict, truth: dict, share_min=None, sources: dict | None = Non
             fix_not_by_rank=fix - paired["events"]["leader_fix"],     # fix по ключу победителя, а RR не изменился
             d_matches_diff=bool(np.array_equal(diff, [r["d"] for r in table])),
             outside_nonzero=sum(r["d"] != 0 for r in table if r["status"] != "fired"))
+    go = rep["configs"].get(GO_CONFIG)
+    rep["go"] = dict(config=GO_CONFIG, passed=bool(go and go["amendment"]["verdict"] == "проходит на этом наборе"))
     return rep
 
 
@@ -848,7 +860,7 @@ def print_paired(r: dict) -> None:
               f"(тот же победитель {k['same_winner']}/{k['F']}) | F случайных из области {k['region_n']}: "
               + (f"{k['expect_F']:+.3f} ± {k['expect_F_sd'] if k['expect_F_sd'] is not None else float('nan'):.3f}"
                  if k["region_n"] else "—"))
-    print(f"   с поправкой (не записана, не действует): {r['amendment']['verdict']}")
+    print(f"   GO §60 (по рангам, Σd ≥ 0): {r['amendment']['verdict']}")
     for s, q in (r["by_source"] or {}).items():
         print(f"   источник {s}: N {q['n']}, F {q['fired']} | {_events_line(q)}")
 
@@ -871,10 +883,11 @@ def print_score(rep: dict) -> None:
               f"смен 1-го места {r['top1_changes']} | MRR {r['mrr_before']:.4f} → {r['mrr_after']:.4f} "
               f"(Δ {r['dmrr']:+.4f} = {r['dmrr_mol']:+.2f} мол., "
               f"90% [{r['dmrr_ci90'][0]:+.4f}, {r['dmrr_ci90'][1]:+.4f}]) "
-              f"| {r['verdict']}")
+              f"| по ключу, справочно: {r['verdict']}")
         for x in r["firings"]:
             print("   ", json.dumps(x, default=lambda o: round(o, 4) if isinstance(o, float) else str(o)))
         print_paired(r)
+    print(f"GO X1 (только {rep['go']['config']}): {'да' if rep['go']['passed'] else 'нет'}")
     if rep.get("control"):
         print(f"контроль {rep['control']['name']} ({rep['control']['score']}; {rep['control']['verdict']}):")
         for n, k in rep["control"]["regions"].items():
@@ -965,11 +978,12 @@ def main(argv=None) -> None:
                                  if Path(a.dump).with_name("pseudo_dump_final.json").is_file() else None)
         final_dump = json.load(open(fpath)) if fpath else None
         if "C2" in configs and not dump.get("base_e1"):
-            ap.error("C2 требует base_e1 в дампе (ячейка PSEUDO-E1 сборщика, /dev/shm/wk1/x1/builder_patch.diff)")
+            ap.error("C2 требует base_e1 в дампе (ячейка PSEUDO-E1 сборщика)")
         meta = dump.get("meta") or {}
         if meta.get("keys_mode") == "offline" and not meta.get("keys_filled"):
-            print("ВНИМАНИЕ: дамп с keys_mode offline не дозаполнен (scripts/pseudo_keys.py) — ранги каналов "
-                  "сопоставляются только по имеющимся ключам и строкам SMILES", flush=True)
+            ap.error("дамп с keys_mode offline не дозаполнен: сначала scripts/pseudo_keys.py")
+        if (final_dump or {}).get("rank2_applied") is False:
+            ap.error("rank2_applied False: ячейка rank2 упала, финал без rank2 (D6)")
         final, fsrc = final_lists(dump, final_dump)
         if fsrc != "final":
             print(f"ВНИМАНИЕ: нет pseudo_dump_final.json — финал = {fsrc}", flush=True)
@@ -1004,15 +1018,14 @@ def main(argv=None) -> None:
         got = sha256_file(a.decisions)
         if a.expect_sha and got != a.expect_sha:
             raise SystemExit(f"sha256 файла решений {got} != записанного в карточке {a.expect_sha}")
-        if not a.expect_sha:
-            print(f"ВНИМАНИЕ: sha256 решений {got} не сверен с карточкой (--expect-sha): это не предрегистрация")
         res = json.load(open(a.decisions))
+        prov = score_ready(res, a.expect_sha)
         answers = pd.read_csv(a.answers, dtype={"molecule_id": str})
         truth = truth_keys(answers, spot=a.spot)
         src_col, sources = truth_sources(answers, a.source_col)
         rep = run_score(res, truth, share_min=(res.get("meta") or {}).get("share_min"), sources=sources)
         rep.update(decisions_sha256=got, source_col=src_col, answer_weights=answer_weights(answers),
-                   provenance=provenance_check(res))
+                   provenance=prov)
         if not a.no_official:
             rep["official"] = official_check(res, answers, rep)
         print_score(rep)

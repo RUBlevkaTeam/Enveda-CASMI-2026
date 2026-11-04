@@ -159,7 +159,7 @@ def test_counterexample_passes_current_rule_with_negative_total():
     assert Fraction(p["total_exact"]) == Fraction(-1, 6)
     assert p["rr"]["fix_gain"] == pytest.approx(10 / 3) and p["rr"]["brk_loss"] == pytest.approx(-1)
     assert p["rr"]["int_loss"] == pytest.approx(-5 / 2) and r["dmrr_mol"] == pytest.approx(-1 / 6)
-    assert r["amendment"] == dict(verdict="NO-GO (Σd < 0)", total_ge_0=False, recorded=False)
+    assert r["amendment"] == dict(verdict="NO-GO (Σd < 0)", total_ge_0=False, recorded=True)
 
 
 def test_amendment_compares_exact_zero():
@@ -414,7 +414,7 @@ def test_print_score_reports_everything(capsys):
     xg.print_score(rep)
     out = capsys.readouterr().out
     for s in ("промежуточные 15", "Σd -1/6", "A/A: ok", "бутстреп", "источник A", "контроль K",
-              "с поправкой (не записана, не действует): NO-GO"):
+              "GO §60 (по рангам, Σd ≥ 0): NO-GO", "GO X1 (только C2): нет"):
         assert s in out
 
 
@@ -460,3 +460,46 @@ def test_cli_report_end_to_end(tmp_path):
     xg.main(sc + ["--source-col", "none", "--no-official", "--json", str(tmp_path / "rep2.json")])
     rep2 = json.load(open(tmp_path / "rep2.json"))
     assert "official" not in rep2 and rep2["source_col"] is None and rep2["configs"]["C0"]["by_source"] is None
+
+
+def _cli_dump(tmp_path, meta, final_extra):
+    """Минимальный дамп для отказов decide: до фрагментов дело не доходит."""
+    smis = ["CCOC(=O)c1ccccc1", "CC(=O)OCc1ccccc1"]
+    tab = {s: dict(key="K" + s, formula="C9H10O2", ident=[s, [["C", 9]]]) for s in smis}
+    pd.DataFrame([dict(molecule_id="p1", ms2_mzs=np.array([50.0]), ms2_normalized_intensities=np.array([1.0]),
+                       adduct="[M+H]+", precursor_mz=151.075, collision_energy_ev=np.array([10.0]))]
+                 ).to_parquet(tmp_path / "pt.parquet", index=False)
+    json.dump(dict(lists={"base_tail": {"p1": smis}, "engine": {"p1": []}, "pubchem": {"p1": []},
+                          "submission.csv": {"p1": smis}}, smiles=tab, ice={}, gl={}, lib_max={"p1": 0.2},
+                   base_e1={"p1": dict(keys=list(smis), scores=[2.0, 1.5], forms=["C9H10O2"] * 2)}, meta=meta),
+              open(tmp_path / "pseudo_dump.json", "w"))
+    json.dump(dict(lists=dict(final={"p1": smis}), **final_extra), open(tmp_path / "pseudo_dump_final.json", "w"))
+    return ["decide", "--dump", str(tmp_path / "pseudo_dump.json"), "--spectra", str(tmp_path / "pt.parquet"),
+            "--configs", "C0,C2", "--out", str(tmp_path / "dec.json")]
+
+
+@pytest.mark.parametrize("meta, final_extra, text", [
+    (dict(keys_mode="offline"), dict(rank2_applied=True), "не дозаполнен"),
+    (dict(keys_mode="offline", keys_filled=True), dict(rank2_applied=False), "rank2_applied"),
+])
+def test_decide_refuses(tmp_path, capsys, meta, final_extra, text):
+    with pytest.raises(SystemExit):
+        xg.main(_cli_dump(tmp_path, meta, final_extra))
+    assert text in capsys.readouterr().err and not (tmp_path / "dec.json").exists()
+
+
+def test_score_ready_refuses_before_answers():
+    """Отказ — до чтения ответов, поэтому проверяется сам сторож, без шага score."""
+    code = {p.name: xg.sha256_file(p) for p in (pathlib.Path(fl.__file__), pathlib.Path(xg.__file__))}
+    good = dict(meta=dict(code_sha256=code, final_source="final", contract={}), decisions={}, mols={})
+    assert xg.score_ready(good, "s")["code_same"] is True
+    bad = [(good, None), (dict(good, meta=dict(good["meta"], code_sha256={})), "s"),
+           (dict(good, meta=dict(good["meta"], final_source="submission.csv (до rank2)")), "s"),
+           (dict(good, meta={k: v for k, v in good["meta"].items() if k != "contract"}), "s")]
+    for res, sha in bad:
+        with pytest.raises(SystemExit, match="не открываю"):
+            xg.score_ready(res, sha)
+    broken = dict(good, mols={"m": dict(final=["a", "b"], mkeys=["x", "y"], gate=dict(open=False))},
+                  decisions={"C0": {"m": dict(status="fired", winner=1, contenders=[dict(pos=1, ok=True)])}})
+    with pytest.raises(SystemExit, match="не открываю"):
+        xg.score_ready(broken, "s")

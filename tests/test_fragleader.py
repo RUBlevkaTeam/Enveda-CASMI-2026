@@ -515,3 +515,32 @@ def test_truth_keys_spot_check():
     assert xg.truth_keys(a, spot=1) == {"p1": {"LFQSCWFLJHTTHZ"}}            # R-группа — прочь, сверка RDKit
     with pytest.raises(ValueError, match="не совпал"):
         xg.truth_keys(a.assign(metric_key=["WRONGKEYXXXXXX", "x"]), spot=1)
+
+
+def test_real_c2_chain_own_k_and_contract():
+    """Настоящий fl.decide: авто-τ, срабатывание C2, свой K, контракт, JSON. 2-е место закрыто гейтом E1, 3-е открыто."""
+    dump, final, spectra, frags = synth_dump()
+    for m in ("m1", "m2", "m3"):
+        dump["base_e1"][m]["scores"] = [1.0, 0.5, 0.95, 0.4, 0.3, 0.2]
+    mols, extra = xg.build_inputs(dump, final, spectra)
+    res = json.loads(json.dumps(xg.run_decide(mols, extra, ["C0", "C2"], store_of(frags), log=lambda *a, **k: None)))
+    assert res["tau_e1"]["tau"] == pytest.approx(0.05) and res["tau_e1"]["n"] == 3
+    assert res["decisions"]["C2"]["m1"]["winner"] == 2 and res["control"]["m1"]["winner"] == 1
+    assert res["control_by_config"]["C2"]["m1"] == dict(status="fired", winner=2)
+    assert next(a for a in res["decisions"]["C2"]["m1"]["contenders"] if a["pos"] == 1)["fail"].count("e1_gap") == 1
+    chk = xg.contract_check(res)
+    assert chk["ok"] and chk["fired"]["C2"] == 3 and chk["regions"]["K:C2"] == 3
+    r = xg.run_score(res, {m: {f"MK_{m}_S2"} for m in ("m1", "m2", "m3")})
+    assert r["configs"]["C2"]["paired"]["events"]["leader_fix"] == 3 and r["go"] == dict(config="C2", passed=True)
+    assert r["configs"]["C2"]["control"]["same_winner"] == 3
+
+
+def test_real_c2_leader_absent_from_e1_skips_gap_check():
+    """D13: лидера нет в списке E1 — проверка отрыва не действует (τ = 0), остаётся только топ-5 E1."""
+    dump, final, spectra, frags = synth_dump()
+    for m in ("m1", "m2", "m3"):
+        dump["lists"]["base_tail"][m] = dump["lists"]["base_tail"][m][1:]
+        dump["base_e1"][m]["scores"] = dump["base_e1"][m]["scores"][1:]
+    mols, extra = xg.build_inputs(dump, final, spectra)
+    res = xg.run_decide(mols, extra, ["C2"], store_of(frags), tau_e1=0.0, log=lambda *a, **k: None)
+    assert mols["m1"].final[0].e1 is None and res["decisions"]["C2"]["m1"]["status"] == "fired"

@@ -227,9 +227,10 @@ def fill(dump: dict, *, jobs: int = 1, cache_path=None, nb_path=None, strict: bo
     cache_path — постоянный кэш (save=False — только читать; strict — без кэша: в нём key = ident[0] без пересчёта)."""
     rdkit_v = check_rdkit()
     chem_sha = sha256(CHEM_PY)
+    chem_up = hashlib.sha256(b"\n".join(CHEM_PY.read_bytes().split(b"\n")[3:])).hexdigest()   # файл ahmed: порт без шапки
     meta = dump.setdefault("meta", {})
     want = meta.get("chem_sha256") or ((dump.get("consts") or {}).get("PC_E1") or {}).get("code_sha256", {}).get("chem.py")
-    if want and want != chem_sha:
+    if want and want not in (chem_sha, chem_up):
         raise RuntimeError(f"chem.py дампа (sha {want[:12]}) ≠ {CHEM_PY} (sha {chem_sha[:12]}): ключи будут не те")
     if meta.get("rdkit") and meta["rdkit"] != rdkit_v:
         log(f"ВНИМАНИЕ. ключи кернела посчитаны RDKit {meta['rdkit']}, здесь {rdkit_v}: в кэш не идут", flush=True)

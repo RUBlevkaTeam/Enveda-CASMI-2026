@@ -201,6 +201,15 @@ def test_fill_guards(nb, monkeypatch):
         pk.fill(mk_dump(), jobs=1, nb_path=nb, log=lambda *a, **k: None)
 
 
+def test_fill_accepts_upstream_chem(nb):
+    """Кернел без --e1-own: chem.py — файл ahmed (пин ahmed_sha.json); порт — тот же код с шапкой в 3 строки."""
+    pins = json.load(open(ROOT / "scripts" / "ahmed_sha.json"))["datasets"]
+    d = mk_dump()
+    d["meta"]["chem_sha256"] = pins["ahmedberatozer/casmi26-v4b-models"]["files"]["code/casmi/chem.py"]["sha256"]
+    pk.fill(d, jobs=1, nb_path=nb, log=lambda *a, **k: None)
+    assert d["meta"]["keys_filled"] and d["smiles"]["O=c1cccc[nH]1"]["ident"]
+
+
 def test_fill_pool_spawn(nb):
     """Пул spawn (initializer грузит chem.py и ячейки) — то же, что в одном процессе; --check сверяет полные."""
     d1, d2 = mk_dump(), mk_dump()
