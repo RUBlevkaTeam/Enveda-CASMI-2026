@@ -53,6 +53,17 @@ def report(rr: dict, base: dict | None, w: dict) -> dict:
     return r
 
 
+def light_report(rr: dict, ev: dict, limit: float = 500.0) -> dict:
+    """MRR сценариев по молекулам массой ≤ limit и выше (масса — q_mass кадра; docs/error-review-2026-11-05.md)."""
+    out = {}
+    for s, (f, _) in ev.items():
+        m = f.drop_duplicates("molecule_id").set_index("molecule_id")["q_mass"]
+        v = rr[s]
+        lo = v[v.index.map(lambda x: m.get(x, 0.0) <= limit)]
+        out[s] = [round(float(lo.mean()), 4), round(float(v.drop(lo.index).mean()), 4), len(lo)]
+    return out
+
+
 def boosters(paths) -> list:
     return [lgb.Booster(model_file=str(p)) for p in paths]
 
@@ -98,11 +109,13 @@ def load_train(feats: list) -> pd.DataFrame:
 
 def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, base_rr: dict | None) -> tuple:
     """cfg: name; drop — группы признаков; drop_cols, drop_prefix — отдельные признаки; pops; class_mult {класс: множитель};
-    mix False — без весов смеси, mix_pow — вес смеси в степени; frac — доля запросов (равные доли в каждом _pop); seed."""
+    mix False — без весов смеси, mix_pow — вес смеси в степени; frac — доля запросов (равные доли в каждом _pop); modes — режимы запросов; seed."""
     t0 = time.time()
     feats = [c for c in all_feats if group_of(c) not in cfg.get("drop", ()) and c not in cfg.get("drop_cols", ())
              and not c.startswith(tuple(cfg.get("drop_prefix", ())) or ("\0",))]
     d = df[df["_pop"].isin(cfg["pops"])] if cfg.get("pops") else df
+    if cfg.get("modes"):                        # только запросы этих режимов (a — ответ в библиотеке, c — нет)
+        d = d[d["_mode"].isin(cfg["modes"])]
     if cfg.get("frac"):
         q = d.groupby("_pop")["_qid"].unique()
         rng = np.random.default_rng(cfg.get("seed", 0))
@@ -121,6 +134,7 @@ def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, 
     models = ltr.train_ensemble(d, feats, params, weight, seeds=(cfg.get("seed", 0),), verbose=False)
     rr = rr_all(lambda f: ltr.predict_ensemble(models, f, feats), ev)
     r = report(rr, base_rr, w)
+    r["light"] = light_report(rr, ev)
     r.update(name=cfg["name"], n_feats=len(feats), n_queries=int(d["_qid"].nunique()), seconds=round(time.time() - t0),
              iterations=[m.best_iteration for m in models])
     return r, rr
@@ -145,6 +159,7 @@ def cmd_batch(a):
             base_rr = rr
             (out / "base.rr.json").write_text(json.dumps({k: v.to_dict() for k, v in rr.items()}))
         (out / f"{cfg['name']}.json").write_text(json.dumps(r))
+        (out / f"{cfg['name']}.rr.json").write_text(json.dumps({k: v.to_dict() for k, v in rr.items()}))
         print(json.dumps(r, ensure_ascii=False), flush=True)
 
 
