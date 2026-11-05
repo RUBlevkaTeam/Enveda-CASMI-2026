@@ -1,7 +1,7 @@
 """Локальная лаборатория ранкера OURS на готовых таблицах признаков (EXPERIMENTS §61): абляции без пересборки признаков.
 
 Вход: выход кернелов casmi-train-a4pfeat (train и 4 сценария CALIB) и casmi-train-a4ptrain (A4R: бустеры, results) в data/ltr.
-Сценарии, веса и молекулы — из results A4R; rr считает ltr.evaluate_scores, как ltr.py evaluate. Потоков ≤ 8 (лимит машины).
+Сценарии, веса и молекулы — из results A4R; rr считает ltr.evaluate_scores, как ltr.py evaluate. Потоков по умолчанию 5: система не выше 70% (другие процессы занимают 10+ ядер).
 
   python scripts/ltr_lab.py repro                                  # A4R заново: CALIB против results/A4R.json, разброс сидов
   python scripts/ltr_lab.py batch --configs cfg.json               # список конфигураций: один сид × 4 фолда, Δ к конфигурации base
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -23,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FEAT = ROOT / "data/ltr/art/ltr/rec2fpFP"
 A4R = ROOT / "data/ltr/a4ptrain/art"
 SCEN = ("npx_a", "pcl_a", "nph_c", "npo_c")
-THREADS = 8
+THREADS = int(os.environ.get("LAB_THREADS", 5))
 
 
 def a4r_meta() -> dict:
