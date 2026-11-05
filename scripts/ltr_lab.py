@@ -97,10 +97,11 @@ def load_train(feats: list) -> pd.DataFrame:
 
 
 def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, base_rr: dict | None) -> tuple:
-    """cfg: name; drop — группы признаков; pops; class_mult {класс: множитель}; mix False — без весов смеси;
-    frac — доля запросов (с равными долями в каждом _pop); seed."""
+    """cfg: name; drop — группы признаков; drop_cols, drop_prefix — отдельные признаки; pops; class_mult {класс: множитель};
+    mix False — без весов смеси, mix_pow — вес смеси в степени; frac — доля запросов (равные доли в каждом _pop); seed."""
     t0 = time.time()
-    feats = [c for c in all_feats if group_of(c) not in cfg.get("drop", ())]
+    feats = [c for c in all_feats if group_of(c) not in cfg.get("drop", ()) and c not in cfg.get("drop_cols", ())
+             and not c.startswith(tuple(cfg.get("drop_prefix", ())) or ("\0",))]
     d = df[df["_pop"].isin(cfg["pops"])] if cfg.get("pops") else df
     if cfg.get("frac"):
         q = d.groupby("_pop")["_qid"].unique()
@@ -109,6 +110,9 @@ def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, 
         d = d[d["_qid"].isin(keep)]
     d = d.reset_index(drop=True)
     weight = ltr.mixture_weights(d) if cfg.get("mix", True) else None
+    if cfg.get("mix_pow") is not None:          # смесь наполовину: вес^p, средний вес запроса снова 1
+        weight = weight ** cfg["mix_pow"]
+        weight = weight / pd.Series(weight).groupby(d["_qid"].to_numpy()).first().mean()
     if cfg.get("class_mult"):
         cls = ltr.query_classes(d)
         weight = (weight if weight is not None else np.ones(len(d))) * cls.map(lambda c: cfg["class_mult"].get(c, 1.0)).to_numpy()
