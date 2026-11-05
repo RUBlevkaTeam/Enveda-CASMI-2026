@@ -109,7 +109,7 @@ def load_train(feats: list) -> pd.DataFrame:
 
 def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, base_rr: dict | None) -> tuple:
     """cfg: name; drop — группы признаков; drop_cols, drop_prefix — отдельные признаки; pops; class_mult {класс: множитель};
-    mix False — без весов смеси, mix_pow — вес смеси в степени; frac — доля запросов (равные доли в каждом _pop); modes — режимы запросов; seed."""
+    mix False — без весов смеси, mix_pow — вес смеси в степени; frac — доля запросов (равные доли в каждом _pop); modes — режимы запросов; params — параметры LightGBM; clip — верхние границы признаков; seed."""
     t0 = time.time()
     feats = [c for c in all_feats if group_of(c) not in cfg.get("drop", ()) and c not in cfg.get("drop_cols", ())
              and not c.startswith(tuple(cfg.get("drop_prefix", ())) or ("\0",))]
@@ -130,9 +130,12 @@ def run_config(cfg: dict, df: pd.DataFrame, all_feats: list, ev: dict, w: dict, 
         cls = ltr.query_classes(d)
         weight = (weight if weight is not None else np.ones(len(d))) * cls.map(lambda c: cfg["class_mult"].get(c, 1.0)).to_numpy()
         weight = weight / pd.Series(weight).groupby(d["_qid"].to_numpy()).first().mean()
-    params = {**ltr.REC_PARAMS, "num_threads": THREADS}
+    clip = cfg.get("clip") or {}                # верхняя граница счётчика и на обучении, и на оценке
+    if clip:
+        d = d.assign(**{c: d[c].clip(upper=v) for c, v in clip.items()})
+    params = {**ltr.REC_PARAMS, "num_threads": THREADS, **cfg.get("params", {})}
     models = ltr.train_ensemble(d, feats, params, weight, seeds=(cfg.get("seed", 0),), verbose=False)
-    rr = rr_all(lambda f: ltr.predict_ensemble(models, f, feats), ev)
+    rr = rr_all(lambda f: ltr.predict_ensemble(models, f.assign(**{c: f[c].clip(upper=v) for c, v in clip.items()}), feats), ev)
     r = report(rr, base_rr, w)
     r["light"] = light_report(rr, ev)
     r.update(name=cfg["name"], n_feats=len(feats), n_queries=int(d["_qid"].nunique()), seconds=round(time.time() - t0),
