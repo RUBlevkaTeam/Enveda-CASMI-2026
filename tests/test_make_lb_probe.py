@@ -1,0 +1,47 @@
+"""LB probe cell: one guess per molecule, the second place skips a repeat of the first key."""
+import json
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import make_lb_probe as P
+
+
+def run_cell(tmp_path, monkeypatch, mode, rows):
+    monkeypatch.chdir(tmp_path)
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("submission.csv", index=False)
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("sample_submission.csv", index=False)
+    chem = SimpleNamespace(score_key=lambda s: s.lower())
+    exec(P.CELL.format(mode=mode), dict(pd=pd, os=os, json=json, chem=chem, COMP="."))
+    return pd.read_csv("submission.csv").smiles.tolist(), json.load(open("lb_probe.json"))
+
+
+ROWS = [("m1", "A;B;C"), ("m2", "D;d;E"), ("m3", "F"), ("m4", "CCO")]
+
+
+def test_top1(tmp_path, monkeypatch):
+    got, st = run_cell(tmp_path, monkeypatch, "top1", ROWS)
+    assert got == ["A", "D", "F", "CCO"] and st == dict(mode="top1", rows=4, no_guess=1)
+
+
+def test_top2_skips_same_key_and_marks_short_lists(tmp_path, monkeypatch):
+    got, st = run_cell(tmp_path, monkeypatch, "top2", ROWS[:3])
+    assert got == ["B", "E", "CCO"] and st["no_guess"] == 1
+
+
+def test_top2_empty_list_stops_nothing(tmp_path, monkeypatch):
+    got, _ = run_cell(tmp_path, monkeypatch, "top2", ROWS[3:])
+    assert got == ["CCO"]
+
+
+def test_full_list_kept_beside_probe(tmp_path, monkeypatch):
+    run_cell(tmp_path, monkeypatch, "top1", ROWS)
+    assert pd.read_csv("submission_full.csv").smiles.tolist()[0] == "A;B;C"
+
+
+def test_cell_has_no_fallback():
+    assert "except Exception as" not in P.CELL
