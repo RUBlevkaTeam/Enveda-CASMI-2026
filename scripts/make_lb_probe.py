@@ -2,6 +2,7 @@
 
   python scripts/make_lb_probe.py top1      # one guess per molecule: the first place of A0
   python scripts/make_lb_probe.py top2      # one guess per molecule: the second place of A0
+  python scripts/make_lb_probe.py e1|e2|ours|pc   # the list of one channel alone, first 25, no fusion (EXPERIMENTS §68)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
 No fallback on purpose: a failed cut stops the kernel, a full list must never score under a probe's name.
@@ -46,13 +47,43 @@ print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
 
+CHANNELS = dict(e1="BASE_TAIL_CANDIDATES", e2="{str(k): v['smiles'] for k, v in ENG.items()}", ours="OURS",
+                pc="{str(k): list(v.get('pc', [])) for k, v in PC.items()}")
+
+CHANNEL_CELL = '''# LB-PROBE (kratosyan, EXPERIMENTS §68): channel {mode!r} alone, its first 25; every cell above is A0 unchanged.
+import shutil as _shq
+_shq.copyfile('submission.csv', 'submission_full.csv')
+_full = pd.read_csv('submission_full.csv')
+_ch = {source}
+_st = dict(mode={mode!r}, rows=0, no_list=0, short=0)
+_rows = []
+for m in _full.molecule_id:
+    _st['rows'] += 1
+    toks = [t for t in (_ch.get(str(m)) or []) if t and t != 'CCO'][:25]
+    _st['no_list'] += not toks
+    _st['short'] += 0 < len(toks) < 25
+    _rows.append((m, ';'.join(toks) if toks else 'CCO'))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
+'''
+
+
+def cell(mode: str) -> str:
+    return CHANNEL_CELL.format(mode=mode, source=CHANNELS[mode]) if mode in CHANNELS else CELL.format(mode=mode)
+
+
 def build(mode: str) -> Path:
     slug = f"casmi26-e006-a0{mode}"
     out = ROOT / "artifacts" / "kaggle" / f"e006_a0{mode}_kernel"
     nb = json.loads((SRC / f"{SRC_SLUG}.ipynb").read_text())
     meta = json.loads((SRC / "kernel-metadata.json").read_text())
     nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
-                            source=CELL.format(mode=mode).splitlines(keepends=True)))
+                            source=cell(mode).splitlines(keepends=True)))
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
@@ -62,5 +93,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2"))
+    ap.add_argument("mode", choices=("top1", "top2", *CHANNELS))
     print(build(ap.parse_args().mode))

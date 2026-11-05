@@ -45,3 +45,21 @@ def test_full_list_kept_beside_probe(tmp_path, monkeypatch):
 
 def test_cell_has_no_fallback():
     assert "except Exception as" not in P.CELL
+
+
+def test_channel_cell_takes_first_25_and_marks_missing(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = [("m1", "X;Y"), ("m2", "X")]
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("submission.csv", index=False)
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("sample_submission.csv", index=False)
+    lists = {"m1": [f"c{i}" for i in range(30)] + ["CCO"]}
+    exec(P.cell("ours"), dict(pd=pd, os=os, json=json, OURS=lists, COMP="."))
+    got = pd.read_csv("submission.csv").smiles.tolist()
+    assert got[0].split(";") == lists["m1"][:25] and got[1] == "CCO"
+    assert json.load(open("lb_probe.json")) == dict(mode="ours", rows=2, no_list=1, short=0)
+
+
+def test_channel_sources_compile():
+    for m in P.CHANNELS:
+        compile(P.cell(m), m, "exec")
+
