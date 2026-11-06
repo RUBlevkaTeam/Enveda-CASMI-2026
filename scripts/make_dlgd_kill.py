@@ -34,8 +34,9 @@ def sh(*a, check=True, **k):
     return r
 sh('git', 'clone', 'https://github.com/du-lab-data-science/DualLGD.git', R)
 sh('git', '-C', R, 'checkout', COMMIT)
-sh(sys.executable, '-m', 'venv', V)
-sh(V + '/bin/pip', 'install', '-q', *PIP)
+sh(sys.executable, '-m', 'pip', 'install', '-q', 'uv')
+sh(sys.executable, '-m', 'uv', 'venv', '--python', '3.10', V)
+sh(sys.executable, '-m', 'uv', 'pip', 'install', '-q', '--python', V + '/bin/python', *PIP)
 print(sh(V + '/bin/python', '-c', 'import torch, torch_geometric, rdkit; print(torch.__version__, torch.cuda.is_available(), rdkit.__version__)').stdout, flush=True)
 tars = glob.glob('/kaggle/input/**/checkpoints_duallgd.tar.gz', recursive=True)
 assert len(tars) == 1, tars
