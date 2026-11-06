@@ -133,6 +133,12 @@
    "version": 1,
    "date_utc": "2026-10-29 13:51",
    "text": "engine-1 D', R1 and family resources that we retrained with Ahmed Berat Özer's MIT training code (c12-R; MANIFEST sha256 d393162f..., fe_Dp.pt 15437b68..., ranker_R1.pkl 6240e5c4...); patches and drivers are our code (private; publication planned by 30.11)"
+  },
+  "kratosyan/casmi-e2rows-np": {
+   "kind": "kernel",
+   "version": 1,
+   "date_utc": "2026-11-06 14:20",
+   "text": "engine-2 nofp ranker rows sim_rank_rows_nofp_ours.npz (350,181 rows), merged from our shard kernels casmi-e2rows-ob-s0..s2 and casmi-e2rows-np-s3 (queries of enveda-np-examples from train.parquet, class 2) on the banks of casmi-e2banks; our code (private; publication planned by 30.11), scripts/e2_rows.py, scripts/e2_rows_npex.py"
   }
  }
 }
