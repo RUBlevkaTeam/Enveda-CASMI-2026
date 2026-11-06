@@ -19,7 +19,7 @@ PIP = ["torch==2.10.0", "torch-geometric==2.7.0", "pytorch-lightning==2.6.1", "t
 CELL = r'''import glob, json, os, random, shutil, subprocess, sys, tarfile, time
 import pandas as pd
 N_OURS, N_MSG, SAMPLES, STEPS, LIMIT_S = {n_ours}, {n_msg}, {samples}, {steps}, {limit}
-COMMIT, PIP = {commit!r}, {pip!r}
+COMMIT, PIP, DONE, CTRL = {commit!r}, {pip!r}, {done!r}, {ctrl!r}
 W, T = '/kaggle/working', '/kaggle/temp'
 R, V = T + '/repo', T + '/venv'
 os.makedirs(T, exist_ok=True)
@@ -53,8 +53,11 @@ lab['fold'] = lab.spec.map(sp)
 rng = random.Random(0)
 inp = os.path.dirname(glob.glob('/kaggle/input/**/labels_ours.tsv', recursive=True)[0])
 ours = pd.read_csv(inp + '/labels_ours.tsv', sep='\t').astype(str).head(N_OURS)
+ours = ours[~ours.spec.isin(DONE)]
+lab[lab.spec.isin(CTRL)][['spec', 'formula', 'smiles', 'inchikey', 'fold']].to_csv(W + '/ctrl_labels.tsv', sep='\t', index=False)
+lab[['inchikey', 'fold']].drop_duplicates().to_csv(W + '/msg_keys_folds.tsv', sep='\t', index=False)
 test = lab[(lab.fold == 'test') & (lab.ionization == '[M+H]+')].drop_duplicates('inchikey')
-ctrl = test.sample(N_MSG, random_state=0)
+ctrl = test.sample(N_MSG, random_state=0) if N_MSG else test.head(0)
 tr = lab[lab.fold == 'train'].sample(64, random_state=0)
 va = lab[lab.fold == 'val'].sample(64, random_state=0)
 D = R + '/data/msg'
@@ -125,9 +128,15 @@ print('DLGD-KILL DONE', round(time.time() - t0), flush=True)
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--rest-of", type=Path, help="dlgd_kill_preds.json of a run stopped by the limit: only the molecules it did not reach, no new controls")
     a = ap.parse_args()
     v = dict(n_ours=4, n_msg=4, samples=8, steps=None, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=60, samples=100, steps=None, limit=30000)
-    src = CELL.format(commit=COMMIT, pip=PIP, **v)
+    done, ctrl = [], []
+    if a.rest_of:
+        specs = list(json.loads(a.rest_of.read_text())["preds"])
+        done, ctrl = [x for x in specs if x.startswith("CASMI")], [x for x in specs if not x.startswith("CASMI")]
+        v["n_msg"] = 0
+    src = CELL.format(commit=COMMIT, pip=PIP, done=done, ctrl=ctrl, **v)
     slug = "casmi26-dlgd-kill"
     d = ROOT / "artifacts" / "kaggle" / "dlgd_kill_kernel"
     d.mkdir(exist_ok=True)
