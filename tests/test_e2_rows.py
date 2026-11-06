@@ -1092,3 +1092,15 @@ def test_kernel_folders_fresh(tmp_path):
         K.main([*argv, "--root", str(fresh)])
         for f in ("run.py", "kernel-metadata.json"):
             assert (fresh / d.name / f).read_bytes() == (d / f).read_bytes(), f"{d.name}/{f} устарел: пересобери"
+
+
+def test_npex_query_comes_from_npex_and_class2_hides_all():
+    import importlib.util
+    from types import SimpleNamespace
+    spec = importlib.util.spec_from_file_location("e2_rows_npex", pathlib.Path(__file__).resolve().parents[1] / "scripts" / "e2_rows_npex.py")
+    N = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(N)
+    lib = np.array([0, 1, 1, 0])
+    W = SimpleNamespace(lib=lib, lib_code={N.NPEX: 1}, group_rows=lambda g: np.array([0, 1, 2, 3]), eligible=lambda r, c: np.ones(len(r), bool))
+    t = N.make_task(W, dict(mk="K"), np.random.default_rng(0), SimpleNamespace(max_q_np=6, classes=(2,)))
+    assert set(t["rows"]) == {1, 2} and t["classes"] == [2] and list(t["hide"][2]) == [0, 1, 2, 3] and list(t["hide"][1]) == [1, 2]

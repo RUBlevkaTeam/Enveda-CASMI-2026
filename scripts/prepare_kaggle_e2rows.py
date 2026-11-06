@@ -371,6 +371,8 @@ def main(argv=None) -> None:
     ap.add_argument("--p-enveda", type=float, default=0.5)
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--extra", default="", help="доп. аргументы e2_rows.py run (строкой)")
+    ap.add_argument("--npex-base", default=None, metavar="PREFIX",
+                    help="c23: только последний шард, запросы enveda-np-examples (scripts/e2_rows_npex.py); сборка берёт ещё шарды PREFIX")
     ap.add_argument("--gpu", action="store_true", help="шарды на T4 (FPNet на cuda); по умолчанию CPU")
     ap.add_argument("--dev", action="store_true", help=f"один кернел <prefix>-dev: {DEV_QUERIES} запросов, {DEV_HOURS} ч")
     ap.add_argument("--answers", default=None, help="answers.csv псевдотеста (metric_key)")
@@ -408,6 +410,10 @@ def main(argv=None) -> None:
     src = sources(e006)
     u = args.user
     shard_slugs = [f"{args.prefix}-s{k}" for k in range(args.shards)]
+    merge_slugs = shard_slugs
+    if args.npex_base:                          # части шардов PREFIX + один шард enveda-np-examples под следующим номером
+        src["e2_rows_npex.py"] = (config.PROJECT_ROOT / "scripts" / "e2_rows_npex.py").read_text()
+        merge_slugs = [f"{args.npex_base}-s{k}" for k in range(args.shards - 1)] + shard_slugs[-1:]
     if not args.merge_only:
         n_q, hours, n_sh = ((DEV_QUERIES, min(args.hours, DEV_HOURS), 1) if args.dev
                             else (args.n_queries, args.hours, args.shards))
@@ -427,6 +433,8 @@ def main(argv=None) -> None:
             kernels = [f"{u}/{args.data_kernel}"] + ([] if args.no_fp else [args.hold_kernel])
         slugs = [f"{args.prefix}-dev"] if args.dev else shard_slugs
         for k, slug in enumerate(slugs):
+            if args.npex_base and k < args.shards - 1:
+                continue
             doc = (f"Строки ранкеров Engine 2 (WP8b), шард {k} из {n_sh}: e2_rows.py run (casmi.e2rows, встроен) поверх "
                    "движка Engine 2 из ноутбука E006 (casmi_engine / pv / pv_fp — код prvsiyan и megayak, Apache-2.0, "
                    "без изменений) на holdout-FPNet "
@@ -435,7 +443,7 @@ def main(argv=None) -> None:
                    + ". Собран scripts/prepare_kaggle_e2rows.py.")
             run = head(doc, dict(BUILD_ARGV=build_argv, SOURCES=src, SHARD=k, N_SHARDS=n_sh, RUN_ARGS=ra, CFG=cfg,
                                  EXCL_KEYS=excl, MAX_ERR_FRAC=0.02)) + COMMON + (BANKS_BODY if banks_ref else "") \
-                + SHARD_BODY
+                + (SHARD_BODY.replace('"e2_rows.py"), "run"', '"e2_rows_npex.py"), "run"') if args.npex_base else SHARD_BODY)
             d = write(root, slug, run, kernel_meta(u, slug, datasets, kernels, image, args.gpu))
             print(f"шард {k}/{n_sh}: {d}  →  kaggle kernels push -p {d}")
         print(f"запросов {n_q} × {len(slugs)}, бюджет {hours} ч, {'GPU' if args.gpu else 'CPU'}; FP: "
@@ -451,7 +459,7 @@ def main(argv=None) -> None:
         if banks_ref:                           # E2-BANKS: справки шардов о банках → e2rows_banks.json
             consts["BANKS"] = banks_ref
         run = head(doc, consts) + COMMON + (BANKS_MERGE_BODY if banks_ref else "") + MERGE_BODY
-        meta = kernel_meta(u, args.prefix, [], [f"{u}/{s}" for s in shard_slugs], image, False, competition=False)
+        meta = kernel_meta(u, args.prefix, [], [f"{u}/{s}" for s in merge_slugs], image, False, competition=False)
         d = write(root, args.prefix, run, meta)
         print(f"сборка: {d}  →  kaggle kernels push -p {d}  (после {shard_slugs[0]}…{shard_slugs[-1]})")
 
