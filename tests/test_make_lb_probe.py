@@ -83,3 +83,19 @@ def test_disagree_cell_keeps_only_differing_leaders(tmp_path, monkeypatch):
     assert pd.read_csv("submission.csv").smiles.tolist() == ["CCO", "Z", "CCO"]
     assert json.load(open("lb_probe.json")) == dict(mode="ours", rows=3, no_list=1, same=1, differ=1)
 
+
+def run_slice(tmp_path, monkeypatch, mode):
+    monkeypatch.chdir(tmp_path)
+    rows = [("m1", "A;B;C"), ("m2", "D;E")]
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("submission.csv", index=False)
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("sample_submission.csv", index=False)
+    pd.DataFrame(dict(molecule_id=["m1", "m2"], ionization_mode=["positive", "negative"])).to_parquet("test.parquet")
+    exec(P.cell(mode), dict(pd=pd, os=os, json=json, COMP="."))
+    return pd.read_csv("submission.csv").smiles.tolist()
+
+
+def test_reverse_and_polarity_slices(tmp_path, monkeypatch):
+    assert run_slice(tmp_path, monkeypatch, "rev") == ["C;B;A", "E;D"]
+    assert run_slice(tmp_path, monkeypatch, "pos") == ["A;B;C", "CCO"]
+    assert run_slice(tmp_path, monkeypatch, "neg") == ["CCO", "D;E"]
+
