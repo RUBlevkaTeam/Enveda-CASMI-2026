@@ -3,7 +3,7 @@
   python scripts/make_lb_probe.py top1      # one guess per molecule: the first place of A0
   python scripts/make_lb_probe.py top2      # one guess per molecule: the second place of A0
   python scripts/make_lb_probe.py e1|e2|ours|pc   # the list of one channel alone, first 25, no fusion (EXPERIMENTS §68)
-  python scripts/make_lb_probe.py de1|de2|dours   # the leader of a channel where it differs from A0's, else CCO: the score counts its wins (§72)
+  python scripts/make_lb_probe.py de1|de2|dours|dpc   # the leader of a channel where it differs from A0's, else CCO: the score counts its wins (§72)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
@@ -167,5 +167,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", *CHANNELS))
     print(build(ap.parse_args().mode))
