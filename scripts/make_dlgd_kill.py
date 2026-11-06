@@ -82,7 +82,7 @@ pd.concat([tr, va, ctrl, ours])[cols].to_csv(D + '/labels.tsv', sep='\t', index=
 fold = [(s, 'train') for s in tr.spec] + [(s, 'val') for s in va.spec] + [(s, 'test') for s in pd.concat([ctrl, ours]).spec]
 pd.DataFrame(fold, columns=['name', 'split']).to_csv(D + '/split.tsv', sep='\t', index=False)
 json.dump(dict(ours=len(ours), ctrl=len(ctrl)), open(W + '/dlgd_kill_sets.json', 'w'))
-args = ['dataset=msg', 'general.test_only=' + CK, 'general.name=kill', 'general.wandb=disabled', 'general.gpus=1', f'general.test_samples_to_generate={{SAMPLES}}',
+args = ['dataset=msg', 'model.encoder_hidden_dim=512', 'model.encoder_magma_modulo=2048', 'general.test_only=' + CK, 'general.name=kill', 'general.wandb=disabled', 'general.gpus=1', f'general.test_samples_to_generate={{SAMPLES}}',
         *([] if STEPS is None else ['general.inference_sampling_method=exact_long_range', 'general.inference_sampling_schedule=num_steps', f'general.inference_sampling_num_steps={{STEPS}}']),
         'hydra.job.chdir=False', 'hydra.run.dir=.', 'hydra.output_subdir=null']
 p = subprocess.run(['timeout', str(LIMIT_S), V + '/bin/python', R + '/src/spec2mol_main.py', *args], capture_output=True, text=True, cwd=R, env=env)
