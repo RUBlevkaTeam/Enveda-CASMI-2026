@@ -68,7 +68,7 @@ ms = {{os.path.basename(p): p for p in glob.glob('/kaggle/input/**/*.ms', recurs
 for s in ours.spec:
     shutil.copy(ms[s + '.ms'], D + '/spec_files')
 ours.to_csv(T + '/ours_labels.tsv', sep='\t', index=False)
-env = dict(os.environ, PYTHONPATH=R, WANDB_MODE='disabled', HYDRA_FULL_ERROR='1')
+env = dict(os.environ, PYTHONPATH=R, WANDB_MODE='disabled', HYDRA_FULL_ERROR='1', MPLBACKEND='Agg')
 sh(V + '/bin/python', R + '/src/mist/subformulae/assign_subformulae.py', '--spec-files', D + '/spec_files', '--labels-file', T + '/ours_labels.tsv',
    '--output-dir', T + '/ours_sub', '--num-workers', '4', cwd=R, env=env)
 got = glob.glob(T + '/ours_sub/**/*.json', recursive=True)
