@@ -14,7 +14,7 @@ COMMIT = "6caa282d743fd593b651ea8564388c49b656e886"
 PIP = ["torch==2.10.0", "torch-geometric==2.7.0", "pytorch-lightning==2.6.1", "torchmetrics==1.8.2", "rdkit==2024.9.4", "hydra-core==1.3.2",
        "omegaconf==2.3.0", "numpy==1.26.4", "pandas==2.3.3", "scipy==1.15.3", "scikit-learn==1.7.2", "matplotlib==3.10.6", "h5py==3.15.1",
        "joblib==1.5.3", "tqdm==4.67.1", "tqdm-joblib==0.0.5", "wandb==0.24.2", "pathos==0.3.5", "highspy==1.13.1", "pulp==2.8.0",
-       "myopic-mces==1.0.1", "requests==2.32.5"]
+       "myopic-mces==1.0.1", "requests==2.32.5", "setuptools"]
 
 CELL = r'''import glob, json, os, random, shutil, subprocess, sys, tarfile, time
 import pandas as pd
@@ -68,7 +68,7 @@ ms = {{os.path.basename(p): p for p in glob.glob('/kaggle/input/**/*.ms', recurs
 for s in ours.spec:
     shutil.copy(ms[s + '.ms'], D + '/spec_files')
 ours.to_csv(T + '/ours_labels.tsv', sep='\t', index=False)
-env = dict(os.environ, PYTHONPATH=R, WANDB_MODE='disabled', HYDRA_FULL_ERROR='1', MPLBACKEND='Agg')
+env = dict(os.environ, PYTHONPATH=R, WANDB_MODE='disabled', HYDRA_FULL_ERROR='1', MPLBACKEND='Agg', TORCHDYNAMO_DISABLE='1')
 sh(V + '/bin/python', R + '/src/mist/subformulae/assign_subformulae.py', '--spec-files', D + '/spec_files', '--labels-file', T + '/ours_labels.tsv',
    '--output-dir', T + '/ours_sub', '--num-workers', '4', cwd=R, env=env)
 got = glob.glob(T + '/ours_sub/**/*.json', recursive=True)
