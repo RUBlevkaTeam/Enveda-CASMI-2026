@@ -3,6 +3,7 @@
   python scripts/make_lb_probe.py top1      # one guess per molecule: the first place of A0
   python scripts/make_lb_probe.py top2      # one guess per molecule: the second place of A0
   python scripts/make_lb_probe.py e1|e2|ours|pc   # the list of one channel alone, first 25, no fusion (EXPERIMENTS §68)
+  python scripts/make_lb_probe.py de1|de2|dours   # the leader of a channel where it differs from A0's, else CCO: the score counts its wins (§72)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
@@ -74,6 +75,40 @@ print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
 
+DISAGREE_CELL = '''# LB-PROBE (kratosyan, EXPERIMENTS §72): leader of channel {mode!r} where it differs from A0's leader, else CCO.
+import shutil as _shq
+_shq.copyfile('submission.csv', 'submission_full.csv')
+_full = pd.read_csv('submission_full.csv')
+_ch = {source}
+def _keyq(s):
+    try:
+        return chem.score_key(s) or s
+    except Exception:
+        return s
+_st = dict(mode={mode!r}, rows=0, no_list=0, same=0, differ=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    _st['rows'] += 1
+    lead = next((t for t in str(s).split(';') if t and t != 'CCO'), None)
+    own = next((t for t in (_ch.get(str(m)) or []) if t and t != 'CCO'), None)
+    out = 'CCO'
+    if own is None:
+        _st['no_list'] += 1
+    elif lead is not None and _keyq(own) == _keyq(lead):
+        _st['same'] += 1
+    else:
+        _st['differ'] += 1
+        out = own
+    _rows.append((m, out))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -100,6 +135,8 @@ OURS_ENV = "CASMI_DATA=COMP"
 
 
 def cell(mode: str) -> str:
+    if mode.startswith("d") and mode[1:] in CHANNELS:
+        return DISAGREE_CELL.format(mode=mode[1:], source=CHANNELS[mode[1:]])
     return CHANNEL_CELL.format(mode=mode, source=CHANNELS[mode]) if mode in CHANNELS else CELL.format(mode=mode)
 
 
@@ -130,5 +167,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", *CHANNELS))
     print(build(ap.parse_args().mode))

@@ -72,3 +72,14 @@ def test_electron_shift_only_positive_and_keeps_types():
     assert n == 1 and json.loads(out.ms2_mzs[0]) == [100.000548, 200.000548] and out.ms2_mzs[1] == "[100.0]"
     assert out.precursor_mz[0] == "300.000548" and out.precursor_mz[1] == "300.0"
 
+
+def test_disagree_cell_keeps_only_differing_leaders(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = [("m1", "A;B"), ("m2", "C;D"), ("m3", "E")]
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("submission.csv", index=False)
+    pd.DataFrame(rows, columns=["molecule_id", "smiles"]).to_csv("sample_submission.csv", index=False)
+    chem = SimpleNamespace(score_key=lambda s: s.lower())
+    exec(P.cell("dours"), dict(pd=pd, os=os, json=json, chem=chem, OURS={"m1": ["a", "X"], "m2": ["Z", "C"]}, COMP="."))
+    assert pd.read_csv("submission.csv").smiles.tolist() == ["CCO", "Z", "CCO"]
+    assert json.load(open("lb_probe.json")) == dict(mode="ours", rows=3, no_list=1, same=1, differ=1)
+
