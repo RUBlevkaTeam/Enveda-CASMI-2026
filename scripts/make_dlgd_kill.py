@@ -63,8 +63,9 @@ for f in ('atom_types.txt', 'edge_types.txt', 'n_counts.txt', 'valencies.txt'):
 for s in pd.concat([ctrl, tr, va]).spec:
     shutil.copy(f'{{M}}/spec_files/{{s}}.ms', D + '/spec_files')
     shutil.copy(f'{{M}}/subformulae/default_subformulae/{{s}}.json', D + '/subformulae/default_subformulae')
+ms = {{os.path.basename(p): p for p in glob.glob('/kaggle/input/**/*.ms', recursive=True)}}
 for s in ours.spec:
-    shutil.copy(f'{{inp}}/ms/{{s}}.ms', D + '/spec_files')
+    shutil.copy(ms[s + '.ms'], D + '/spec_files')
 ours.to_csv(T + '/ours_labels.tsv', sep='\t', index=False)
 env = dict(os.environ, PYTHONPATH=R, WANDB_MODE='disabled', HYDRA_FULL_ERROR='1')
 sh(V + '/bin/python', R + '/src/mist/subformulae/assign_subformulae.py', '--spec-files', D + '/spec_files', '--labels-file', T + '/ours_labels.tsv',
