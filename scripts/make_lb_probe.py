@@ -3,6 +3,7 @@
   python scripts/make_lb_probe.py top1      # one guess per molecule: the first place of A0
   python scripts/make_lb_probe.py top2      # one guess per molecule: the second place of A0
   python scripts/make_lb_probe.py e1|e2|ours|pc   # the list of one channel alone, first 25, no fusion (EXPERIMENTS §68)
+  python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
 No fallback on purpose: a failed cut stops the kernel, a full list must never score under a probe's name.
@@ -73,8 +74,42 @@ print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
 
+SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
+import json as _je, os as _oe
+def electron_shift(df, d=0.000548):
+    def up(v):
+        if isinstance(v, str):
+            return _je.dumps([round(x + d, 6) for x in _je.loads(v)])
+        return [x + d for x in v]
+    pos = df.ionization_mode.astype(str).str.lower().str.startswith('pos')
+    out = df.copy()
+    out['ms2_mzs'] = [up(v) if p else v for v, p in zip(df.ms2_mzs, pos)]
+    out['precursor_mz'] = [type(v)(float(v) + d) if p else v for v, p in zip(df.precursor_mz, pos)]
+    return out, int(pos.sum())
+def electron_comp(comp, dst='/kaggle/working/ours_comp'):
+    _oe.makedirs(dst, exist_ok=True)
+    for f in _oe.listdir(comp):
+        if f != 'test.parquet' and not _oe.path.exists(_oe.path.join(dst, f)):
+            _oe.symlink(_oe.path.join(comp, f), _oe.path.join(dst, f))
+    t, n = electron_shift(pd.read_parquet(_oe.path.join(comp, 'test.parquet')))
+    t.to_parquet(_oe.path.join(dst, 'test.parquet'))
+    print('ELECTRON-SHIFT rows', n, 'of', len(t), flush=True)
+    return dst
+'''
+OURS_ENV = "CASMI_DATA=COMP"
+
+
 def cell(mode: str) -> str:
     return CHANNEL_CELL.format(mode=mode, source=CHANNELS[mode]) if mode in CHANNELS else CELL.format(mode=mode)
+
+
+def patch_ours(nb: dict) -> None:
+    """The OURS stage reads the shifted copy; every other stage keeps COMP."""
+    hits = [c for c in nb["cells"] if OURS_ENV in "".join(c["source"])]
+    assert len(hits) == 1
+    src = "".join(hits[0]["source"])
+    assert src.count(OURS_ENV) == 1
+    hits[0]["source"] = (SHIFT + src.replace(OURS_ENV, "CASMI_DATA=electron_comp(COMP)")).splitlines(keepends=True)
 
 
 def build(mode: str) -> Path:
@@ -82,8 +117,10 @@ def build(mode: str) -> Path:
     out = ROOT / "artifacts" / "kaggle" / f"e006_a0{mode}_kernel"
     nb = json.loads((SRC / f"{SRC_SLUG}.ipynb").read_text())
     meta = json.loads((SRC / "kernel-metadata.json").read_text())
+    if mode == "ourse":
+        patch_ours(nb)
     nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
-                            source=cell(mode).splitlines(keepends=True)))
+                            source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
@@ -93,5 +130,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", *CHANNELS))
     print(build(ap.parse_args().mode))

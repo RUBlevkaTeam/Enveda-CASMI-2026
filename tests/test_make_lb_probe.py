@@ -63,3 +63,12 @@ def test_channel_sources_compile():
     for m in P.CHANNELS:
         compile(P.cell(m), m, "exec")
 
+
+def test_electron_shift_only_positive_and_keeps_types():
+    ns = dict(pd=pd)
+    exec(P.SHIFT, ns)
+    t = pd.DataFrame(dict(ionization_mode=["positive", "negative"], ms2_mzs=["[100.0, 200.0]", "[100.0]"], precursor_mz=["300.0", "300.0"]))
+    out, n = ns["electron_shift"](t)
+    assert n == 1 and json.loads(out.ms2_mzs[0]) == [100.000548, 200.000548] and out.ms2_mzs[1] == "[100.0]"
+    assert out.precursor_mz[0] == "300.000548" and out.precursor_mz[1] == "300.0"
+
