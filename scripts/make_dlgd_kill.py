@@ -1,7 +1,7 @@
 """DualLGD kill test kernel (EXPERIMENTS §69). Code and weights run only inside this private Kaggle kernel.
 
-  python scripts/make_dlgd_kill.py --smoke     # 4 + 4 molecules, 4 samples, 10 steps: the environment works
-  python scripts/make_dlgd_kill.py             # all of ours + 60 MassSpecGym test molecules (positive control), 100 samples, 100 steps
+  python scripts/make_dlgd_kill.py --smoke     # 4 + 4 molecules, 8 samples: the environment works, speed on T4
+  python scripts/make_dlgd_kill.py             # all of ours + 60 MassSpecGym test molecules (positive control), 100 samples, 500 steps as in the paper
 """
 from __future__ import annotations
 
@@ -83,7 +83,8 @@ fold = [(s, 'train') for s in tr.spec] + [(s, 'val') for s in va.spec] + [(s, 't
 pd.DataFrame(fold, columns=['name', 'split']).to_csv(D + '/split.tsv', sep='\t', index=False)
 json.dump(dict(ours=len(ours), ctrl=len(ctrl)), open(W + '/dlgd_kill_sets.json', 'w'))
 args = ['dataset=msg', 'general.test_only=' + CK, 'general.name=kill', 'general.wandb=disabled', 'general.gpus=1', f'general.test_samples_to_generate={{SAMPLES}}',
-        'general.inference_sampling_schedule=num_steps', f'general.inference_sampling_num_steps={{STEPS}}', 'hydra.job.chdir=False', 'hydra.run.dir=.', 'hydra.output_subdir=null']
+        *([] if STEPS is None else ['general.inference_sampling_method=exact_long_range', 'general.inference_sampling_schedule=num_steps', f'general.inference_sampling_num_steps={{STEPS}}']),
+        'hydra.job.chdir=False', 'hydra.run.dir=.', 'hydra.output_subdir=null']
 p = subprocess.run(['timeout', str(LIMIT_S), V + '/bin/python', R + '/src/spec2mol_main.py', *args], capture_output=True, text=True, cwd=R, env=env)
 print('main rc', p.returncode, round(time.time() - t0), flush=True)
 open(W + '/main_stdout.txt', 'w').write(p.stdout[-200000:])
@@ -125,7 +126,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
     a = ap.parse_args()
-    v = dict(n_ours=4, n_msg=4, samples=4, steps=10, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=60, samples=100, steps=100, limit=30000)
+    v = dict(n_ours=4, n_msg=4, samples=8, steps=None, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=60, samples=100, steps=None, limit=30000)
     src = CELL.format(commit=COMMIT, pip=PIP, **v)
     slug = "casmi26-dlgd-kill"
     d = ROOT / "artifacts" / "kaggle" / "dlgd_kill_kernel"
