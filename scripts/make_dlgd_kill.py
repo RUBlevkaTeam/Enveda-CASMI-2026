@@ -19,7 +19,7 @@ PIP = ["torch==2.10.0", "torch-geometric==2.7.0", "pytorch-lightning==2.6.1", "t
 CELL = r'''import glob, json, os, random, shutil, subprocess, sys, tarfile, time
 import pandas as pd
 N_OURS, N_MSG, SAMPLES, STEPS, LIMIT_S = {n_ours}, {n_msg}, {samples}, {steps}, {limit}
-COMMIT, PIP, DONE, CTRL = {commit!r}, {pip!r}, {done!r}, {ctrl!r}
+COMMIT, PIP, DONE, CTRL, ONLY, CTRL_RUN, EXTRA = {commit!r}, {pip!r}, {done!r}, {ctrl!r}, {only!r}, {ctrl_run!r}, {extra!r}
 W, T = '/kaggle/working', '/kaggle/temp'
 R, V = T + '/repo', T + '/venv'
 os.makedirs(T, exist_ok=True)
@@ -54,10 +54,12 @@ rng = random.Random(0)
 inp = os.path.dirname(glob.glob('/kaggle/input/**/labels_ours.tsv', recursive=True)[0])
 ours = pd.read_csv(inp + '/labels_ours.tsv', sep='\t').astype(str).head(N_OURS)
 ours = ours[~ours.spec.isin(DONE)]
+if ONLY:
+    ours = ours[ours.spec.isin(ONLY)]
 lab[lab.spec.isin(CTRL)][['spec', 'formula', 'smiles', 'inchikey', 'fold']].to_csv(W + '/ctrl_labels.tsv', sep='\t', index=False)
 lab[['inchikey', 'fold']].drop_duplicates().to_csv(W + '/msg_keys_folds.tsv', sep='\t', index=False)
 test = lab[(lab.fold == 'test') & (lab.ionization == '[M+H]+')].drop_duplicates('inchikey')
-ctrl = test.sample(N_MSG, random_state=0) if N_MSG else test.head(0)
+ctrl = lab[lab.spec.isin(CTRL_RUN)] if CTRL_RUN else (test.sample(N_MSG, random_state=0) if N_MSG else test.head(0))
 tr = lab[lab.fold == 'train'].sample(64, random_state=0)
 va = lab[lab.fold == 'val'].sample(64, random_state=0)
 D = R + '/data/msg'
@@ -85,7 +87,7 @@ pd.concat([tr, va, ctrl, ours])[cols].to_csv(D + '/labels.tsv', sep='\t', index=
 fold = [(s, 'train') for s in tr.spec] + [(s, 'val') for s in va.spec] + [(s, 'test') for s in pd.concat([ctrl, ours]).spec]
 pd.DataFrame(fold, columns=['name', 'split']).to_csv(D + '/split.tsv', sep='\t', index=False)
 json.dump(dict(ours=len(ours), ctrl=len(ctrl)), open(W + '/dlgd_kill_sets.json', 'w'))
-args = ['dataset=msg', 'model.encoder_hidden_dim=512', 'model.encoder_magma_modulo=2048', 'general.test_only=' + CK, 'general.name=kill', 'general.wandb=disabled', 'general.gpus=1', f'general.test_samples_to_generate={{SAMPLES}}',
+args = [*EXTRA, 'dataset=msg', 'model.encoder_hidden_dim=512', 'model.encoder_magma_modulo=2048', 'general.test_only=' + CK, 'general.name=kill', 'general.wandb=disabled', 'general.gpus=1', f'general.test_samples_to_generate={{SAMPLES}}',
         *([] if STEPS is None else ['general.inference_sampling_method=exact_long_range', 'general.inference_sampling_schedule=num_steps', f'general.inference_sampling_num_steps={{STEPS}}']),
         'hydra.job.chdir=False', 'hydra.run.dir=.', 'hydra.output_subdir=null']
 p = subprocess.run(['timeout', str(LIMIT_S), V + '/bin/python', R + '/src/spec2mol_main.py', *args], capture_output=True, text=True, cwd=R, env=env)
@@ -128,6 +130,7 @@ print('DLGD-KILL DONE', round(time.time() - t0), flush=True)
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--batch1", type=Path, help="json {ours, ctrl}: these molecules alone at eval batch 1 (MIST padding bug, 2606.19624)")
     ap.add_argument("--rest-of", type=Path, help="dlgd_kill_preds.json of a run stopped by the limit: only the molecules it did not reach, no new controls")
     a = ap.parse_args()
     v = dict(n_ours=4, n_msg=4, samples=8, steps=None, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=60, samples=100, steps=None, limit=30000)
@@ -136,7 +139,11 @@ def main() -> None:
         specs = list(json.loads(a.rest_of.read_text())["preds"])
         done, ctrl = [x for x in specs if x.startswith("CASMI")], [x for x in specs if not x.startswith("CASMI")]
         v["n_msg"] = 0
-    src = CELL.format(commit=COMMIT, pip=PIP, done=done, ctrl=ctrl, **v)
+    only, ctrl_run, extra = [], [], []
+    if a.batch1:
+        b = json.loads(a.batch1.read_text())
+        only, ctrl_run, extra = b["ours"], b["ctrl"], ["train.eval_batch_size=1"]
+    src = CELL.format(commit=COMMIT, pip=PIP, done=done, ctrl=ctrl, only=only, ctrl_run=ctrl_run, extra=extra, **v)
     slug = "casmi26-dlgd-kill"
     d = ROOT / "artifacts" / "kaggle" / "dlgd_kill_kernel"
     d.mkdir(exist_ok=True)
