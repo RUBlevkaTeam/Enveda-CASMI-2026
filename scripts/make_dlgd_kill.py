@@ -131,9 +131,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--batch1", type=Path, help="json {ours, ctrl}: these molecules alone at eval batch 1 (MIST padding bug, 2606.19624)")
+    ap.add_argument("--input", default="casmi-dlgd-input", help="dataset with labels_ours.tsv and ms/")
     ap.add_argument("--rest-of", type=Path, help="dlgd_kill_preds.json of a run stopped by the limit: only the molecules it did not reach, no new controls")
     a = ap.parse_args()
-    v = dict(n_ours=4, n_msg=4, samples=8, steps=None, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=60, samples=100, steps=None, limit=30000)
+    v = dict(n_ours=4, n_msg=4, samples=8, steps=None, limit=3000) if a.smoke else dict(n_ours=1000, n_msg=0 if a.input != "casmi-dlgd-input" else 60, samples=100, steps=None, limit=30000)
     done, ctrl = [], []
     if a.rest_of:
         specs = list(json.loads(a.rest_of.read_text())["preds"])
@@ -152,7 +153,7 @@ def main() -> None:
     (d / f"{slug}.ipynb").write_text(json.dumps(nb))
     (d / "kernel-metadata.json").write_text(json.dumps(dict(
         id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb", language="python", kernel_type="notebook", is_private=True, enable_gpu=True, enable_tpu=False,
-        enable_internet=True, dataset_sources=["kratosyan/casmi-dlgd-input"], competition_sources=[], kernel_sources=["kratosyan/casmi26-dlgd-s0"], model_sources=[],
+        enable_internet=True, dataset_sources=[f"kratosyan/{a.input}"], competition_sources=[], kernel_sources=["kratosyan/casmi26-dlgd-s0"], model_sources=[],
         machine_shape="NvidiaTeslaT4"), indent=1))
     print(d)
 
