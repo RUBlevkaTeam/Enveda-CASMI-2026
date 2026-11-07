@@ -6,6 +6,8 @@
   python scripts/make_lb_probe.py de1|de2|dours|dpc   # the leader of a channel where it differs from A0's, else CCO: the score counts its wins (§72)
   python scripts/make_lb_probe.py rev       # A0 lists reversed: answers deep in the list count, how many of them are in our 25 (§73)
   python scripts/make_lb_probe.py pos|neg   # A0 lists of one polarity only, else CCO: where the score sits (§73)
+  python scripts/make_lb_probe.py ovl       # structure of the best library match out of train, else CCO: the score counts finds (§75)
+  python scripts/make_lb_probe.py eall      # A0 with +0.000548 Da on positive test m/z for every stage (§75)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
@@ -138,6 +140,75 @@ open('lb_probe.json', 'w').write(json.dumps(_st))
 print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
+OVERLAY_CORE = '''# OVERLAY (kratosyan, EXPERIMENTS §75): sqrt-weighted cosine with greedy peak matching; rule after heliosli (xl overlay), rewritten.
+import numpy as _nq
+OV_TAU, OV_K, OV_DA, OV_PPM, OV_PDA = 0.8, 6, 0.01, 10.0, 0.002
+def ov_cos(a_mz, a_it, b_mz, b_it, tol=OV_DA):
+    """(cosine of sqrt intensities, matched peaks); a peak is used once, the strongest pairs first."""
+    a, b = _nq.sqrt(a_it), _nq.sqrt(b_it)
+    i = _nq.searchsorted(b_mz, a_mz - tol)
+    j = _nq.searchsorted(b_mz, a_mz + tol)
+    pairs = [(a[x] * b[y], x, y) for x in range(len(a_mz)) for y in range(i[x], j[x])]
+    pairs.sort(reverse=True)
+    ua, ub, s, n = set(), set(), 0.0, 0
+    for w, x, y in pairs:
+        if x not in ua and y not in ub:
+            ua.add(x); ub.add(y); s += w; n += 1
+    den = _nq.sqrt((a * a).sum() * (b * b).sum())
+    return (float(s / den) if den > 0 else 0.0), n
+def ov_prep(mz, it, top=150):
+    mz, it = _nq.asarray(mz, float), _nq.asarray(it, float)
+    k = _nq.argsort(-it)[:top]
+    o = _nq.argsort(mz[k])
+    return mz[k][o], it[k][o]
+def ov_best(mz, it, prec, mode, lib):
+    """Best library row of one spectrum: (cosine, key, smiles) or None. lib: sorted arrays per mode."""
+    p, rows = lib[mode]
+    tol = max(prec * OV_PPM * 1e-6, OV_PDA)
+    lo, hi = _nq.searchsorted(p, prec - tol), _nq.searchsorted(p, prec + tol)
+    best = None
+    for r in rows[lo:hi]:
+        c, n = ov_cos(mz, it, r[0], r[1])
+        if n >= OV_K and c >= OV_TAU and (best is None or c > best[0]):
+            best = (c, r[2], r[3])
+    return best
+def ov_lib(t):
+    lib = {{}}
+    for mode, g in t.groupby('mode'):
+        g = g.sort_values('prec')
+        lib[int(mode)] = (g.prec.to_numpy(float), [(*ov_prep(a, b), k, s) for a, b, k, s in zip(g.mz, g['it'], g.key, g.smiles)])
+    return lib
+'''
+
+OVERLAY_CELL = OVERLAY_CORE + '''
+import glob as _gq, shutil as _shq
+_shq.copyfile('submission.csv', 'submission_full.csv')
+_full = pd.read_csv('submission_full.csv')
+_lib = ov_lib(pd.read_parquet(_gq.glob('/kaggle/input/**/overlay_lib.parquet', recursive=True)[0]))
+_t = pd.read_parquet(os.path.join(COMP, 'test.parquet'))
+def _arr(v):
+    return json.loads(v) if isinstance(v, str) else v
+_hit = {{}}
+for r in _t.to_dict('records'):
+    mz, it = ov_prep(_arr(r['ms2_mzs']), _arr(r['ms2_normalized_intensities']))
+    b = ov_best(mz, it, float(r['precursor_mz']), 1 if str(r['ionization_mode']).lower().startswith('pos') else -1, _lib)
+    m = str(r['molecule_id'])
+    if b is not None and (m not in _hit or b[0] > _hit[m][0]):
+        _hit[m] = b
+_st = dict(mode='ovl', rows=len(_full), matched=len(_hit), new_key=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    h = _hit.get(str(m))
+    _rows.append((m, h[2] if h else 'CCO'))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -164,6 +235,8 @@ OURS_ENV = "CASMI_DATA=COMP"
 
 
 def cell(mode: str) -> str:
+    if mode == "ovl":
+        return OVERLAY_CELL.replace("{{", "{").replace("}}", "}")
     if mode in ("rev", "pos", "neg"):
         return SLICE_CELL.format(mode=mode)
     if mode.startswith("d") and mode[1:] in CHANNELS:
@@ -180,6 +253,19 @@ def patch_ours(nb: dict) -> None:
     hits[0]["source"] = (SHIFT + src.replace(OURS_ENV, "CASMI_DATA=electron_comp(COMP)")).splitlines(keepends=True)
 
 
+def patch_all(nb: dict) -> None:
+    """Every stage reads the shifted copy: COMP changes where it is found; the check of cell 9 follows it."""
+    at = "COMP = os.path.dirname(find('test.parquet'))\n"
+    hits = [c for c in nb["cells"] if at in "".join(c["source"])]
+    assert len(hits) == 1
+    src = "".join(hits[0]["source"])
+    hits[0]["source"] = src.replace(at, at + "import pandas as pd\n" + SHIFT + "COMP = electron_comp(COMP)\n").splitlines(keepends=True)
+    old = "assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}"
+    guard = [c for c in nb["cells"] if old in "".join(c["source"])]
+    assert len(guard) == 1
+    guard[0]["source"] = "".join(guard[0]["source"]).replace(old, "assert comp == '/kaggle/working/ours_comp', comp").splitlines(keepends=True)
+
+
 def build(mode: str) -> Path:
     slug = f"casmi26-e006-a0{mode}"
     out = ROOT / "artifacts" / "kaggle" / f"e006_a0{mode}_kernel"
@@ -187,8 +273,13 @@ def build(mode: str) -> Path:
     meta = json.loads((SRC / "kernel-metadata.json").read_text())
     if mode == "ourse":
         patch_ours(nb)
-    nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
-                            source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
+    if mode == "eall":
+        patch_all(nb)
+    else:
+        nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
+                                source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
+    if mode == "ovl":
+        meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
@@ -198,5 +289,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", *CHANNELS))
     print(build(ap.parse_args().mode))

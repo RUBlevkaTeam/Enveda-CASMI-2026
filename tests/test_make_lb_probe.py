@@ -99,3 +99,22 @@ def test_reverse_and_polarity_slices(tmp_path, monkeypatch):
     assert run_slice(tmp_path, monkeypatch, "pos") == ["A;B;C", "CCO"]
     assert run_slice(tmp_path, monkeypatch, "neg") == ["CCO", "D;E"]
 
+
+def test_overlay_cosine_and_best_match():
+    ns = {}
+    exec(P.OVERLAY_CORE.replace("{{", "{").replace("}}", "}"), ns)
+    t = pd.DataFrame(dict(mode=[1, 1], prec=[300.0, 300.001], mz=[[10.0 * i for i in range(1, 9)], [11.0 * i for i in range(1, 9)]], it=[[1.0] * 8, [1.0] * 8],
+                          key=["A", "B"], smiles=["a", "b"]))
+    lib = ns["ov_lib"](t)
+    mz, it = ns["ov_prep"]([10.0 * i for i in range(1, 9)], [1.0] * 8)
+    assert ns["ov_cos"](mz, it, mz, it)[1] == 8 and abs(ns["ov_cos"](mz, it, mz, it)[0] - 1) < 1e-9
+    assert ns["ov_best"](mz, it, 300.0, 1, lib)[2] == "a"
+    assert ns["ov_best"](mz, it, 320.0, 1, lib) is None
+
+
+def test_eall_patch_moves_comp_for_every_stage():
+    nb = dict(cells=[dict(source=["COMP = os.path.dirname(find('test.parquet'))\n"]),
+                     dict(source=["assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}\n"])])
+    P.patch_all(nb)
+    assert "COMP = electron_comp(COMP)" in "".join(nb["cells"][0]["source"]) and "ours_comp" in "".join(nb["cells"][1]["source"])
+
