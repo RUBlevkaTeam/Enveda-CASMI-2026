@@ -233,7 +233,7 @@ _chs = dict(base_tail=BASE_TAIL_CANDIDATES, prefusion=PREFUSION_LISTS, ours=glob
 _gl = GL_SCORES if isinstance(GL_SCORES, dict) else {}
 _ice = ICE_SCORES if isinstance(ICE_SCORES, dict) else {}
 _oc = globals().get('OURS_CONF') or {}
-_st = dict(rows=0, changed=0, leader=0, empty=0)
+_st = dict(rows=0, changed=0, leader=0, empty=0, lib=0)
 _rows = []
 for m, s in zip(_full.molecule_id, _full.smiles):
     m_, toks = str(m), [t for t in str(s).split(';') if t]
@@ -241,7 +241,12 @@ for m, s in zip(_full.molecule_id, _full.smiles):
     L = dict(final=toks, **{c: list((d.get(m_) or d.get(m) or [])) for c, d in _chs.items()})
     b = BASE.get(m_, BASE.get(m))
     pcm = PC.get(m_, PC.get(m)) or {}
-    r = stack_rows(L, _kq, _fq, _ice.get(m_) or {}, _gl.get(m_) or {}, float(b[2]) if b is not None else 0.0, _oc.get(m_), pcm)
+    lm = float(b[2]) if b is not None else 0.0
+    if lm >= 0.9:                       # library match: no such molecule in training, A0 stays
+        _st['lib'] += 1
+        _rows.append((m, s))
+        continue
+    r = stack_rows(L, _kq, _fq, _ice.get(m_) or {}, _gl.get(m_) or {}, lm, _oc.get(m_), pcm)
     if not r:
         _st['empty'] += 1
         _rows.append((m, s))
