@@ -15,20 +15,11 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from stack_core import FEATS, LISTS, stack_rows
+
 ROOT = Path(__file__).resolve().parents[1]
 SETS = {"r1n": ("artifacts/x1/r1n_v1", "artifacts/pseudo/answers.csv"), "r1l": ("artifacts/x1/r1l_v1", "artifacts/pseudo_light/answers.csv"),
         "r1t": ("artifacts/x1/r1t_v1", "artifacts/pseudo_e180/answers.csv")}
-LISTS = ("final", "base_tail", "engine", "ours", "pubchem", "prefusion")
-FEATS = [f"inv_{c}" for c in LISTS] + [f"in_{c}" for c in LISTS] + ["n_lists", "ice_z", "gl_z", "has_ice", "has_gl", "lib_max", "ours_p1", "ours_margin", "pc_S", "pc_pop",
-                                                                       "same_formula_leader", "n_cand", "final_is_leader"]
-
-
-def z(v: dict, s) -> float:
-    x = np.array([y for y in v.values() if y is not None and np.isfinite(y)], float)
-    y = v.get(s)
-    if y is None or not np.isfinite(y) or len(x) < 2 or x.std() == 0:
-        return 0.0
-    return float((y - x.mean()) / x.std())
 
 
 def frame(tag: str, d: str, ans: str) -> pd.DataFrame:
@@ -42,29 +33,9 @@ def frame(tag: str, d: str, ans: str) -> pd.DataFrame:
     for m in fin:
         if m not in a.index:
             continue
-        L = {"final": fin[m]}
-        for c in LISTS[1:]:
-            L[c] = dump["lists"][c].get(m) or []
-        rank = {c: {} for c in LISTS}
-        rep = {}
-        for c in LISTS:
-            for i, s in enumerate(L[c][:60]):
-                k = key(s)
-                if k and s != "CCO":
-                    rank[c].setdefault(k, i + 1)
-                    rep.setdefault(k, s)
-        lead = next((s for s in L["final"] if s != "CCO"), None)
-        ice, gl = dump["ice"].get(m) or {}, dump["gl"].get(m) or {}
-        oc, pm = dump["ours_conf"].get(m) or {}, dump["pc_meta"].get(m) or {}
-        for k, s in rep.items():
-            r = dict(set=tag, mol=m, key=k, y=int(k == a.metric_key[m]), final_rank=rank["final"].get(k, 999))
-            for c in LISTS:
-                x = rank[c].get(k)
-                r[f"inv_{c}"] = 1.0 / x if x else 0.0
-                r[f"in_{c}"] = int(x is not None)
-            r.update(n_lists=sum(r[f"in_{c}"] for c in LISTS), ice_z=z(ice, s), gl_z=z(gl, s), has_ice=int(s in ice), has_gl=int(s in gl), lib_max=float(dump["lib_max"].get(m) or 0),
-                     ours_p1=float(oc.get("p1") or 0), ours_margin=float(oc.get("margin") or 0), pc_S=float(pm.get("S") or 0), pc_pop=float(pm.get("top_pop") or 0),
-                     same_formula_leader=int(form(s) == form(lead)), n_cand=len(rep), final_is_leader=int(rank["final"].get(k) == 1))
+        L = {"final": fin[m], **{c: dump["lists"][c].get(m) or [] for c in LISTS[1:]}}
+        for r in stack_rows(L, key, form, dump["ice"].get(m) or {}, dump["gl"].get(m) or {}, dump["lib_max"].get(m), dump["ours_conf"].get(m), dump["pc_meta"].get(m)):
+            r.update(set=tag, mol=m, y=int(r["key"] == a.metric_key[m]))
             rows.append(r)
     return pd.DataFrame(rows)
 
@@ -88,8 +59,16 @@ def fit(tr: pd.DataFrame, seed: int) -> lgb.Booster:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--models", type=Path, help="write the models trained on all sets, for the last cell of a submission")
     a = ap.parse_args()
     F = pd.concat([frame(t, *v) for t, v in SETS.items()], ignore_index=True)
+    if a.models:
+        F["mol"] = F.set + ":" + F.mol
+        tr = F[F.groupby("mol").y.transform("max") == 1]
+        a.models.mkdir(parents=True, exist_ok=True)
+        (a.models / "stack_models.json").write_text(json.dumps([fit(tr, s).model_to_string() for s in range(5)]))
+        print("models", len(tr), tr.mol.nunique())
+        return
     print(F.groupby("set").agg(mols=("mol", "nunique"), rows=("y", "size"), pos=("y", "sum")).to_string(), flush=True)
     res = {}
     for hold in SETS:

@@ -8,6 +8,7 @@
   python scripts/make_lb_probe.py pos|neg   # A0 lists of one polarity only, else CCO: where the score sits (§73)
   python scripts/make_lb_probe.py ovl       # structure of the best library match out of train, else CCO: the score counts finds (§75)
   python scripts/make_lb_probe.py eall      # A0 with +0.000548 Da on positive test m/z for every stage (§75)
+  python scripts/make_lb_probe.py stk       # A0, then the learned fusion orders the union of the lists (§76)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
 A guess at rank 1 scores RR 1, so the public score of top2 is the share of answers at A0's second place, not half of it.
@@ -209,6 +210,58 @@ open('lb_probe.json', 'w').write(json.dumps(_st))
 print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
+STACK_CELL = '''
+# STACK (kratosyan, EXPERIMENTS §76): five LambdaRank models from dataset casmi-stack-model order the union of the channel lists.
+import glob as _gq, shutil as _shq, lightgbm as _lgq
+from rdkit import Chem as _Chq
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _cfq
+_shq.copyfile('submission.csv', 'submission_a0.csv')
+_full = pd.read_csv('submission_a0.csv')
+_mods = [_lgq.Booster(model_str=x) for x in json.load(open(_gq.glob('/kaggle/input/**/stack_models.json', recursive=True)[0]))]
+_kc, _fc = {}, {}
+def _kq(s):
+    if s not in _kc:
+        m = _Chq.MolFromSmiles(s)
+        _kc[s] = _Chq.MolToInchiKey(m)[:14] if m is not None else None
+        _fc[s] = _cfq(m) if m is not None else None
+    return _kc[s]
+def _fq(s):
+    _kq(s)
+    return _fc[s]
+_chs = dict(base_tail=BASE_TAIL_CANDIDATES, prefusion=PREFUSION_LISTS, ours=globals().get('OURS') or {}, engine={str(k): v['smiles'] for k, v in ENG.items()},
+            pubchem={str(k): list(v.get('pc', [])) for k, v in PC.items()})
+_gl = GL_SCORES if isinstance(GL_SCORES, dict) else {}
+_ice = ICE_SCORES if isinstance(ICE_SCORES, dict) else {}
+_oc = globals().get('OURS_CONF') or {}
+_st = dict(rows=0, changed=0, leader=0, empty=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    m_, toks = str(m), [t for t in str(s).split(';') if t]
+    _st['rows'] += 1
+    L = dict(final=toks, **{c: list((d.get(m_) or d.get(m) or [])) for c, d in _chs.items()})
+    b = BASE.get(m_, BASE.get(m))
+    pcm = PC.get(m_, PC.get(m)) or {}
+    r = stack_rows(L, _kq, _fq, _ice.get(m_) or {}, _gl.get(m_) or {}, float(b[2]) if b is not None else 0.0, _oc.get(m_), pcm)
+    if not r:
+        _st['empty'] += 1
+        _rows.append((m, s))
+        continue
+    X = pd.DataFrame(r)
+    p = sum(g.predict(X[FEATS]) for g in _mods)
+    o = sorted(range(len(r)), key=lambda i: (-p[i], r[i]['final_rank']))[:25]
+    new = [r[i]['smiles'] for i in o]
+    _st['changed'] += new != toks[:25]
+    _st['leader'] += bool(toks) and new[0] != toks[0]
+    _rows.append((m, ';'.join(new)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all() and (_fs.smiles != '').all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('STACK APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -235,6 +288,8 @@ OURS_ENV = "CASMI_DATA=COMP"
 
 
 def cell(mode: str) -> str:
+    if mode == "stk":
+        return (ROOT / "scripts" / "stack_core.py").read_text() + STACK_CELL
     if mode == "ovl":
         return OVERLAY_CELL.replace("{{", "{").replace("}}", "}")
     if mode in ("rev", "pos", "neg"):
@@ -278,6 +333,8 @@ def build(mode: str) -> Path:
     else:
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
                                 source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
+    if mode == "stk":
+        meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
@@ -289,5 +346,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", *CHANNELS))
     print(build(ap.parse_args().mode))

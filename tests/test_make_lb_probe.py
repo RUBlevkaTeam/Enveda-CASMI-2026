@@ -118,3 +118,15 @@ def test_eall_patch_moves_comp_for_every_stage():
     P.patch_all(nb)
     assert "COMP = electron_comp(COMP)" in "".join(nb["cells"][0]["source"]) and "ours_comp" in "".join(nb["cells"][1]["source"])
 
+
+def test_stack_rows_ranks_and_flags():
+    import stack_core as C
+    L = dict(final=["A", "B"], engine=["B", "C"], ours=[], base_tail=[], pubchem=[], prefusion=[])
+    r = {x["key"]: x for x in C.stack_rows(L, lambda s: s.lower(), lambda s: "F" if s in "AB" else "G", {"A": 1.0, "B": 3.0}, {}, 0.5, None, None)}
+    assert set(r) == {"a", "b", "c"} and r["a"]["final_is_leader"] == 1 and r["c"]["final_rank"] == 999
+    assert r["b"]["inv_engine"] == 1.0 and r["b"]["n_lists"] == 2 and r["c"]["same_formula_leader"] == 0 and r["b"]["ice_z"] == 1.0
+
+
+def test_stack_cell_compiles():
+    compile(P.cell("stk"), "stk", "exec")
+
