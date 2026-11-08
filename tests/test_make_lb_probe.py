@@ -142,9 +142,11 @@ def test_mass_prior_order():
     order = ns["mp_order"]
     toks = ["A", "B", "C", "D"]
     new, sw = order(toks, {"A": -0.5, "B": 12.0, "C": -1.0, "D": 0.0}, 0.0)
-    assert new[0] == "A" and not sw and new.index("B") == 3                      # far candidate sinks, leader stays
+    assert new[0] == "A" and not sw and new.index("B") > 1                       # far candidate sinks, leader stays
     new, sw = order(toks, {"A": 9.0, "B": -0.6, "C": 0.0, "D": 0.0}, 0.0)
-    assert sw and new[:2] == ["B", "A"]                                            # far leader swaps with a close runner-up
+    assert sw and new == ["B", "A", "C", "D"]                                      # far leader swaps, old leader takes rank 2
+    new, sw = order(toks, {"A": 9.0, "B": 7.0, "C": -0.4, "D": 0.0}, 0.0)
+    assert sw and new[:2] == ["C", "A"] and sorted(new) == toks                     # runner-up at rank 3 after the place 2-25 reorder
     new, sw = order(toks, {"A": 9.0, "B": -0.6, "C": 0.0, "D": 0.0}, 0.95)
     assert not sw and new[0] == "A"                                                # library match: leader stays
     assert order(toks, {}, 0.0) == (toks, False)

@@ -282,21 +282,18 @@ def mp_penalty(ppm):
     d = abs(ppm - MP_CENTER)
     return 0.0 if d <= MP_FREE else MP_W * min(1.0, (d - MP_FREE) / (MP_FULL - MP_FREE))
 def mp_order(toks, ppm, lib_max):
-    """toks: the list; ppm: {SMILES: ppm or None}. Returns (new list, leader swapped). Fillers and unknown masses keep their score."""
+    """toks: the list; ppm: {SMILES: ppm or None}. Returns (new list, leader swapped). As romanrozen: places 2-25 are
+    reordered by the penalised rank score first, then the rank-1 rule swaps the leader with a close candidate at 2-3."""
     if len(toks) < 2:
         return list(toks), False
-    out = list(toks)
-    swapped = False
+    head, rest = list(toks[:1]), list(toks[1:])
+    sc = [1.0 / (MP_K + i + 2) - (mp_penalty(ppm[t]) / (MP_K + 1) if ppm.get(t) is not None else 0.0) for i, t in enumerate(rest)]
+    out = head + [t for _, _, t in sorted(zip([-x for x in sc], range(len(rest)), rest))]
     if lib_max < MP_LIB_TAU and ppm.get(out[0]) is not None and abs(ppm[out[0]] - MP_CENTER) > MP_LEAD_OFF:
         for j in (1, 2):
             if j < len(out) and ppm.get(out[j]) is not None and abs(ppm[out[j]] - MP_CENTER) <= MP_FREE:
-                out[0], out[j] = out[j], out[0]
-                swapped = True
-                break
-    head, rest = out[:1], out[1:]
-    sc = [1.0 / (MP_K + i + 2) - (mp_penalty(ppm[t]) / (MP_K + 1) if ppm.get(t) is not None else 0.0) for i, t in enumerate(rest)]
-    rest = [t for _, _, t in sorted(zip([-x for x in sc], range(len(rest)), rest))]
-    return head + rest, swapped
+                return [out[j], out[0]] + [t for k, t in enumerate(out[1:], 1) if k != j], True
+    return out, False
 '''
 
 MASS_CELL = MASS_CORE + '''
