@@ -334,7 +334,7 @@ assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
 assert all(sorted(a.split(';')) == sorted(b.split(';')) for a, b in zip(_fs.smiles, _full.smiles))
 _fs.to_csv('submission.csv', index=False)
 open('lb_probe.json', 'w').write(json.dumps(_st))
-print('MASS-PRIOR APPLIED:', json.dumps(_st), flush=True)
+print('MASS-PRIOR v2 APPLIED:', json.dumps(_st), flush=True)
 '''
 
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
