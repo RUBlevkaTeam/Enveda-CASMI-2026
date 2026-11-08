@@ -135,3 +135,21 @@ def test_stack_freeze_cell_compiles_and_flag():
     assert "STACK_FREEZE = True" in P.cell("stkf") and "STACK_FREEZE = False" in P.cell("stk")
     compile(P.cell("stkf"), "stkf", "exec")
 
+
+def test_mass_prior_order():
+    ns = {}
+    exec(P.MASS_CORE, ns)
+    order = ns["mp_order"]
+    toks = ["A", "B", "C", "D"]
+    new, sw = order(toks, {"A": -0.5, "B": 12.0, "C": -1.0, "D": 0.0}, 0.0)
+    assert new[0] == "A" and not sw and new.index("B") == 3                      # far candidate sinks, leader stays
+    new, sw = order(toks, {"A": 9.0, "B": -0.6, "C": 0.0, "D": 0.0}, 0.0)
+    assert sw and new[:2] == ["B", "A"]                                            # far leader swaps with a close runner-up
+    new, sw = order(toks, {"A": 9.0, "B": -0.6, "C": 0.0, "D": 0.0}, 0.95)
+    assert not sw and new[0] == "A"                                                # library match: leader stays
+    assert order(toks, {}, 0.0) == (toks, False)
+
+
+def test_mass_cell_compiles():
+    compile(P.cell("mass"), "mass", "exec")
+

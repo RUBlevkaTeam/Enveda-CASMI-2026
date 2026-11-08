@@ -8,6 +8,7 @@
   python scripts/make_lb_probe.py pos|neg   # A0 lists of one polarity only, else CCO: where the score sits (§73)
   python scripts/make_lb_probe.py ovl       # structure of the best library match out of train, else CCO: the score counts finds (§75)
   python scripts/make_lb_probe.py eall      # A0 with +0.000548 Da on positive test m/z for every stage (§75)
+  python scripts/make_lb_probe.py mass      # mass prior after romanrozen: other-formula candidates off the ppm band sink (§80)
   python scripts/make_lb_probe.py stkf      # the same with the leader of A0 kept first (§78)
   python scripts/make_lb_probe.py stk       # A0, then the learned fusion orders the union of the lists (§76)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
@@ -272,6 +273,73 @@ open('lb_probe.json', 'w').write(json.dumps(_st))
 print('STACK APPLIED:', json.dumps(_st), flush=True)
 '''
 
+MASS_CORE = '''# MASS-PRIOR (kratosyan, EXPERIMENTS §80): rule after romanrozen v9 (MASS_FREE 3, MASS_FULL 8, MASS_W 0.15, MASS_LEAD_OFF 5,
+# MASS_LIB_TAU 0.9), rewritten; the centre is our own (§70: hidden m/z carry the electron correction, train does not).
+MP_CENTER, MP_FREE, MP_FULL, MP_W, MP_LEAD_OFF, MP_LIB_TAU, MP_K = -0.7, 3.0, 8.0, 0.15, 5.0, 0.9, 3.0
+MP_ADD = {'[M+H]+': 1.007276, '[M-H]-': -1.007276, '[M+Na]+': 22.989218, '[M+NH4]+': 18.033823, '[M+K]+': 38.963158,
+          '[M+CH2O2-H]-': 44.998201, '[M+Cl]-': 34.969402}
+def mp_penalty(ppm):
+    d = abs(ppm - MP_CENTER)
+    return 0.0 if d <= MP_FREE else MP_W * min(1.0, (d - MP_FREE) / (MP_FULL - MP_FREE))
+def mp_order(toks, ppm, lib_max):
+    """toks: the list; ppm: {SMILES: ppm or None}. Returns (new list, leader swapped). Fillers and unknown masses keep their score."""
+    if len(toks) < 2:
+        return list(toks), False
+    out = list(toks)
+    swapped = False
+    if lib_max < MP_LIB_TAU and ppm.get(out[0]) is not None and abs(ppm[out[0]] - MP_CENTER) > MP_LEAD_OFF:
+        for j in (1, 2):
+            if j < len(out) and ppm.get(out[j]) is not None and abs(ppm[out[j]] - MP_CENTER) <= MP_FREE:
+                out[0], out[j] = out[j], out[0]
+                swapped = True
+                break
+    head, rest = out[:1], out[1:]
+    sc = [1.0 / (MP_K + i + 2) - (mp_penalty(ppm[t]) / (MP_K + 1) if ppm.get(t) is not None else 0.0) for i, t in enumerate(rest)]
+    rest = [t for _, _, t in sorted(zip([-x for x in sc], range(len(rest)), rest))]
+    return head + rest, swapped
+'''
+
+MASS_CELL = MASS_CORE + '''
+import shutil as _shq
+from rdkit import Chem as _Chm
+from rdkit.Chem import Descriptors as _Dsm
+_shq.copyfile('submission.csv', 'submission_a0.csv')
+_full = pd.read_csv('submission_a0.csv')
+_t = pd.read_parquet(os.path.join(COMP, 'test.parquet'), columns=['molecule_id', 'precursor_mz', 'adduct'])
+_t['nm'] = pd.to_numeric(_t.precursor_mz, errors='coerce') - _t.adduct.map(MP_ADD)
+_nm = _t[_t.nm > 50].groupby(_t.molecule_id.astype(str)).nm.median().to_dict()
+_mw = {}
+def _mass(s):
+    if s not in _mw:
+        m = _Chm.MolFromSmiles(s)
+        _mw[s] = float(_Dsm.ExactMolWt(m)) if m is not None and not any(a.GetFormalCharge() for a in m.GetAtoms()) else None
+    return _mw[s]
+_st = dict(rows=0, changed=0, swapped=0, no_mass=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    _st['rows'] += 1
+    toks = [x for x in str(s).split(';') if x]
+    nm = _nm.get(str(m))
+    b = BASE.get(str(m), BASE.get(m))
+    if not nm or not toks:
+        _st['no_mass'] += 1
+        _rows.append((m, s))
+        continue
+    ppm = {x: ((_mass(x) - nm) / nm * 1e6 if _mass(x) else None) for x in toks if x != 'CCO'}
+    new, sw = mp_order(toks, ppm, float(b[2]) if b is not None else 0.0)
+    _st['changed'] += new != toks
+    _st['swapped'] += sw
+    _rows.append((m, ';'.join(new)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+assert all(sorted(a.split(';')) == sorted(b.split(';')) for a, b in zip(_fs.smiles, _full.smiles))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('MASS-PRIOR APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -298,6 +366,8 @@ OURS_ENV = "CASMI_DATA=COMP"
 
 
 def cell(mode: str) -> str:
+    if mode == "mass":
+        return MASS_CELL
     if mode in ("stk", "stkf"):
         return (ROOT / "scripts" / "stack_core.py").read_text() + STACK_CELL.replace("__FREEZE__", str(mode == "stkf"))
     if mode == "ovl":
@@ -356,5 +426,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", "stkf", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", "stkf", "mass", *CHANNELS))
     print(build(ap.parse_args().mode))
