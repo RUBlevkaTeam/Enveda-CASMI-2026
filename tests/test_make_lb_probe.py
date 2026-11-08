@@ -130,3 +130,8 @@ def test_stack_rows_ranks_and_flags():
 def test_stack_cell_compiles():
     compile(P.cell("stk"), "stk", "exec")
 
+
+def test_stack_freeze_cell_compiles_and_flag():
+    assert "STACK_FREEZE = True" in P.cell("stkf") and "STACK_FREEZE = False" in P.cell("stk")
+    compile(P.cell("stkf"), "stkf", "exec")
+

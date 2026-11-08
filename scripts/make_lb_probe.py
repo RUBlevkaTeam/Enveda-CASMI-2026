@@ -8,6 +8,7 @@
   python scripts/make_lb_probe.py pos|neg   # A0 lists of one polarity only, else CCO: where the score sits (§73)
   python scripts/make_lb_probe.py ovl       # structure of the best library match out of train, else CCO: the score counts finds (§75)
   python scripts/make_lb_probe.py eall      # A0 with +0.000548 Da on positive test m/z for every stage (§75)
+  python scripts/make_lb_probe.py stkf      # the same with the leader of A0 kept first (§78)
   python scripts/make_lb_probe.py stk       # A0, then the learned fusion orders the union of the lists (§76)
   python scripts/make_lb_probe.py ourse     # OURS alone, its test copy has +ELECTRON on positive m/z, as train has (EXPERIMENTS §70)
 
@@ -211,6 +212,7 @@ print('LB-PROBE APPLIED:', json.dumps(_st), flush=True)
 '''
 
 STACK_CELL = '''
+STACK_FREEZE = __FREEZE__
 # STACK (kratosyan, EXPERIMENTS §76): five LambdaRank models from dataset casmi-stack-model order the union of the channel lists.
 import glob as _gq, shutil as _shq, lightgbm as _lgq
 from rdkit import Chem as _Chq
@@ -253,7 +255,10 @@ for m, s in zip(_full.molecule_id, _full.smiles):
         continue
     X = pd.DataFrame(r)
     p = sum(g.predict(X[FEATS]) for g in _mods)
-    o = sorted(range(len(r)), key=lambda i: (-p[i], r[i]['final_rank']))[:25]
+    o = sorted(range(len(r)), key=lambda i: (-p[i], r[i]['final_rank']))
+    if STACK_FREEZE:                    # the leader of A0 stays first, the ranker orders places 2-25 only
+        o = [i for i in o if r[i]['final_rank'] == 1] + [i for i in o if r[i]['final_rank'] != 1]
+    o = o[:25]
     new = [r[i]['smiles'] for i in o]
     _st['changed'] += new != toks[:25]
     _st['leader'] += bool(toks) and new[0] != toks[0]
@@ -293,8 +298,8 @@ OURS_ENV = "CASMI_DATA=COMP"
 
 
 def cell(mode: str) -> str:
-    if mode == "stk":
-        return (ROOT / "scripts" / "stack_core.py").read_text() + STACK_CELL
+    if mode in ("stk", "stkf"):
+        return (ROOT / "scripts" / "stack_core.py").read_text() + STACK_CELL.replace("__FREEZE__", str(mode == "stkf"))
     if mode == "ovl":
         return OVERLAY_CELL.replace("{{", "{").replace("}}", "}")
     if mode in ("rev", "pos", "neg"):
@@ -338,7 +343,7 @@ def build(mode: str) -> Path:
     else:
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
                                 source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
-    if mode == "stk":
+    if mode in ("stk", "stkf"):
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
@@ -351,5 +356,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", "stkf", *CHANNELS))
     print(build(ap.parse_args().mode))
