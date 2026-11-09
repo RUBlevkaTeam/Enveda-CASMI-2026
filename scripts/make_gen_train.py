@@ -30,9 +30,11 @@ sh('git', '-C', T + '/msgpt', 'checkout', COMMIT)
 sh(sys.executable, '-m', 'pip', 'install', '-q', 'transformers==4.57.6', 'safe-mol==0.1.14', 'datamol', 'omegaconf', 'huggingface_hub', 'wandb', 'peft==0.19.1')
 from huggingface_hub import snapshot_download
 ck = snapshot_download('datamol-io/safe-gpt', local_dir=T + '/safe_gpt')
-src = sorted({{os.path.dirname(os.path.dirname(p)) for p in glob.glob('/kaggle/input/**/corpus/train/shard_*.parquet', recursive=True)}})
-assert len(src) == 1, src
-shutil.copytree(src[0], T + '/corpus')
+shards = sorted(glob.glob('/kaggle/input/**/corpus/train/shard_*.parquet', recursive=True))
+assert shards, 'no corpus shards'
+os.makedirs(T + '/corpus/train', exist_ok=True)
+for p in shards:
+    shutil.copy(p, T + '/corpus/train/' + os.path.basename(p))
 print('corpus shards', len(glob.glob(T + '/corpus/train/shard_*.parquet')), round(time.time() - t0), flush=True)
 resume = None
 if RESUME:
@@ -107,7 +109,7 @@ def main() -> None:
     nb = dict(cells=[dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True))],
               metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3")), nbformat=4, nbformat_minor=5)
     (d / f"{a.slug}.ipynb").write_text(json.dumps(nb))
-    ks = ["kratosyan/casmi26-gen-corpus"] + ([f"kratosyan/{a.resume}"] if a.resume else [])
+    ks = [f"kratosyan/casmi26-gen-corpus-p{k}" for k in range(4)] + ([f"kratosyan/{a.resume}"] if a.resume else [])
     (d / "kernel-metadata.json").write_text(json.dumps(dict(id=f"kratosyan/{a.slug}", title=a.slug, code_file=f"{a.slug}.ipynb", language="python", kernel_type="notebook",
                                                             is_private=True, enable_gpu=True, enable_tpu=False, enable_internet=True, dataset_sources=[], competition_sources=[],
                                                             kernel_sources=ks, model_sources=[], machine_shape="NvidiaTeslaT4"), indent=1))
