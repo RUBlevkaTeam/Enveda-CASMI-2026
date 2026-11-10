@@ -1,6 +1,7 @@
 """Neural tail on A0 (EXPERIMENTS §66): first place fixed, places 2-25 by RRF of the list rank and the sanpier v1 score.
 
   python scripts/make_neural_tail.py a0        # A0 unchanged plus one last cell, kernel casmi26-e006-a0nt
+  python scripts/make_neural_tail.py a0v8      # the same rule with the v8 scorer of bgunshui (EXPERIMENTS §81), kernel casmi26-e006-a0v8
   python scripts/make_neural_tail.py offline   # CPU kernel on the R1n outputs: scores and new lists, labels stay local
 
 The rule follows sanpier / romanrozen (`rrf_order`, `leader_safe_order`; EXPERIMENTS §66 has the sources), rewritten here.
@@ -17,6 +18,7 @@ A0 = ROOT / "artifacts" / "kaggle" / "e006_a0_kernel"
 KIT = "sanpier/casmi-spectrum-model-v1"
 RDKIT = "metric/rdkit-2026-3-3-wheel"
 R1N = "kratosyan/casmi26-e006-r1n"
+V8 = "bgunshui/casmi26-scorer-v8-model"
 
 CORE = '''# NEURAL-TAIL (kratosyan, EXPERIMENTS §66): rule after sanpier / romanrozen, kit sanpier/casmi-spectrum-model-v1 (Apache-2.0).
 import glob as _gq, hashlib as _hq, json as _jq, math as _mq, os as _oq, sys as _sq
@@ -37,6 +39,32 @@ def nt_scorer():
     assert len(hits) == 1, hits
     root = _oq.path.dirname(hits[0])
     assert _hq.sha256(open(hits[0], 'rb').read()).hexdigest().startswith(NT_SHA), 'final_model.pt is not the audited one'
+    names = ('features', 'model', 'inference')
+    saved = {m: _sq.modules.pop(m) for m in names if m in _sq.modules}
+    _sq.path.insert(0, root)
+    try:
+        import inference as _inf
+        return _inf.Scorer(root), _inf.peaks
+    finally:
+        _sq.path.remove(root)
+        for m in names:
+            _sq.modules.pop(m, None)
+        _sq.modules.update(saved)
+
+NT_V8_SHA = '46167adad14a248e'
+def nt_scorer_v8():
+    """Kit of sanpier v1 with the model files of bgunshui/casmi26-scorer-v8-model (CC0), as zz3t3rn41 `_swap_to_ours` builds it."""
+    import shutil as _shv
+    kit = _gq.glob('/kaggle/input/**/casmi_spectrum_model_v1/final_model.pt', recursive=True)
+    v8 = [p for p in _gq.glob('/kaggle/input/**/final_model.pt', recursive=True) if 'scorer-v8' in p]
+    assert len(kit) == 1 and len(v8) == 1, (kit, v8)
+    assert _hq.sha256(open(v8[0], 'rb').read()).hexdigest().startswith(NT_V8_SHA), 'v8 final_model.pt is not the audited one'
+    root, src = '/kaggle/working/v8_bundle', _oq.path.dirname(v8[0])
+    _shv.rmtree(root, ignore_errors=True)
+    _shv.copytree(_oq.path.dirname(kit[0]), root)
+    for f in ('model.py', 'features.py', 'final_model.pt'):
+        _shv.copy2(_oq.path.join(src, f), _oq.path.join(root, f))
+    _shv.copy2(_oq.path.join(src, 'config_used.json'), _oq.path.join(root, 'config.json'))
     names = ('features', 'model', 'inference')
     saved = {m: _sq.modules.pop(m) for m in names if m in _sq.modules}
     _sq.path.insert(0, root)
@@ -91,7 +119,7 @@ A0_CELL = CORE + '''
 import shutil as _shq
 _shq.copyfile('submission.csv', 'submission_a0.csv')
 _base = pd.read_csv('submission_a0.csv')
-_nt_s, _nt_p = nt_scorer()
+_nt_s, _nt_p = __SCORER__()
 _nt_t = pd.read_parquet(os.path.join(COMP, 'test.parquet'))
 _nt_l = {str(m): [t for t in str(s).split(';') if t] for m, s in zip(_base.molecule_id, _base.smiles)}
 _nt_o, _nt_st = nt_lists(_nt_l, _nt_s, nt_spectra(_nt_t, _nt_p))
@@ -138,13 +166,13 @@ def write(slug: str, out: str, nb: dict, meta: dict) -> Path:
     return d
 
 
-def build_a0() -> Path:
-    slug = "casmi26-e006-a0nt"
+def build_a0(v8: bool = False) -> Path:
+    slug = "casmi26-e006-a0v8" if v8 else "casmi26-e006-a0nt"
     nb = json.loads((A0 / "casmi26-e006-a0.ipynb").read_text())
     meta = json.loads((A0 / "kernel-metadata.json").read_text())
-    nb["cells"].append(code(A0_CELL))
-    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb", dataset_sources=meta["dataset_sources"] + [KIT])
-    return write(slug, "e006_a0nt_kernel", nb, meta)
+    nb["cells"].append(code(A0_CELL.replace("__SCORER__", "nt_scorer_v8" if v8 else "nt_scorer")))
+    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb", dataset_sources=meta["dataset_sources"] + [KIT] + ([V8] if v8 else []))
+    return write(slug, "e006_a0v8_kernel" if v8 else "e006_a0nt_kernel", nb, meta)
 
 
 def build_offline() -> Path:
@@ -161,5 +189,5 @@ def build_offline() -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=("a0", "offline"))
-    print({"a0": build_a0, "offline": build_offline}[ap.parse_args().what]())
+    ap.add_argument("what", choices=("a0", "a0v8", "offline"))
+    print({"a0": build_a0, "a0v8": lambda: build_a0(v8=True), "offline": build_offline}[ap.parse_args().what]())

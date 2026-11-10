@@ -337,6 +337,105 @@ open('lb_probe.json', 'w').write(json.dumps(_st))
 print('MASS-PRIOR v2 APPLIED:', json.dumps(_st), flush=True)
 '''
 
+EXTLIB_CELL = '''# EXTLIB (kratosyan, EXPERIMENTS §81): rule of zz3t3rn41 / alexchilton `_apex_extlib_overlay` (TAU 0.80, K 4), rewritten.
+# Libraries: takumuhata/casmi26-extlib (CC0, 200 724 Orbitrap-heavy spectra, 145 k structures outside train) and
+# samartalwar/casmi-2026-spectral-library-massbankharmonized (CC BY-NC-SA 4.0, rows outside the CASMI subset).
+import glob as _gx, shutil as _shx, numpy as _nx
+XL_TAU, XL_K, XL_LIB_TAU, XL_DA, XL_PPM, XL_PDA = 0.80, 4, 0.90, 0.015, 10.0, 0.002
+def xl_cos(qm, qi, rm, ri, tol=XL_DA):
+    if len(qm) == 0 or len(rm) == 0:
+        return 0.0, 0
+    qa, ra = _nx.sqrt(qi), _nx.sqrt(ri)
+    qa = qa / (_nx.linalg.norm(qa) + 1e-12)
+    ra = ra / (_nx.linalg.norm(ra) + 1e-12)
+    j0, j1 = _nx.searchsorted(rm, qm - tol, 'left'), _nx.searchsorted(rm, qm + tol, 'right')
+    pairs = sorted(((qa[i] * ra[j], i, j) for i in range(len(qm)) for j in range(j0[i], j1[i])), reverse=True)
+    ui, uj, s, n = set(), set(), 0.0, 0
+    for w, i, j in pairs:
+        if i not in ui and j not in uj:
+            ui.add(i); uj.add(j); s += w; n += 1
+    return float(s), n
+def _xl_one(name):
+    h = sorted(_gx.glob('/kaggle/input/**/' + name, recursive=True), key=len)
+    return h[0] if h else None
+_refs = []
+_meta = pd.read_parquet(_xl_one('ext_meta.parquet'))
+_mz_all, _in_all = _nx.load(_xl_one('ext_mz.npy'), mmap_mode='r'), _nx.load(_xl_one('ext_in.npy'), mmap_mode='r')
+assert len(_mz_all) == len(_meta) == len(_in_all)
+for i, (md, pr, smi) in enumerate(zip(_meta.ionization_mode.astype(str), _meta.precursor_mz.astype(float), _meta.normalized_smiles.astype(str))):
+    a, b = _nx.asarray(_mz_all[i], float), _nx.asarray(_in_all[i], float)
+    k = (a > 0) & (b > 0)
+    a, b = a[k], b[k]
+    if len(a) >= 3:
+        o = _nx.argsort(a)
+        _refs.append((1 if 'pos' in md.lower() else -1, pr, a[o], b[o], smi))
+_n_a = len(_refs)
+_mb = _xl_one('spectra.parquet')
+if _mb and 'massbank' in _mb.lower():
+    _d = pd.read_parquet(_mb, columns=['smiles', 'exact_mass', 'ion_mode', 'mzs', 'intensities', 'is_casmi_subset'])
+    _d = _d[(~_d.is_casmi_subset.astype(bool)) & _d.smiles.notna()]
+    for md, em, smi, a, b in zip(_d.ion_mode.astype(str), _d.exact_mass.astype(float), _d.smiles.astype(str), _d.mzs, _d.intensities):
+        mode = 1 if 'pos' in md.lower() else -1
+        a, b = _nx.asarray(a, float), _nx.asarray(b, float)
+        k = (a > 0) & (b > 0)
+        a, b = a[k], b[k]
+        if len(a) >= 3:
+            o = _nx.argsort(a)
+            _refs.append((mode, em + 1.007276 * mode, a[o], b[o], smi))
+_refs.sort(key=lambda r: r[1])
+_prec = _nx.array([r[1] for r in _refs])
+print('EXTLIB refs', _n_a, len(_refs) - _n_a, flush=True)
+_shx.copyfile('submission.csv', 'submission_a0.csv')
+_full = pd.read_csv('submission_a0.csv')
+_t = pd.read_parquet(os.path.join(COMP, 'test.parquet'))
+_q = {}
+for r in _t.to_dict('records'):
+    m = _nx.asarray(json.loads(r['ms2_mzs']) if isinstance(r['ms2_mzs'], str) else r['ms2_mzs'], float)
+    it = _nx.asarray(json.loads(r['ms2_normalized_intensities']) if isinstance(r['ms2_normalized_intensities'], str) else r['ms2_normalized_intensities'], float)
+    pr = float(r['precursor_mz'])
+    k = (m > 0) & (it > 0) & (m <= pr + 0.5)
+    o = _nx.argsort(m[k])
+    _q.setdefault(str(r['molecule_id']), []).append((1 if 'pos' in str(r['ionization_mode']).lower() else -1, pr, m[k][o], it[k][o]))
+_st = dict(rows=0, protected=0, hits=0, promoted=0, inserted=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    _st['rows'] += 1
+    toks = [x for x in str(s).split(';') if x]
+    b = BASE.get(str(m), BASE.get(m))
+    if b is not None and float(b[2]) >= XL_LIB_TAU:
+        _st['protected'] += 1
+        _rows.append((m, s))
+        continue
+    best = (0.0, 0, None)
+    for mode, pr, qm, qi in _q.get(str(m), []):
+        tol = pr * XL_PPM * 1e-6 + XL_PDA
+        for ri in range(_nx.searchsorted(_prec, pr - tol, 'left'), _nx.searchsorted(_prec, pr + tol, 'right')):
+            r = _refs[ri]
+            if r[0] != mode:
+                continue
+            c, n = xl_cos(qm, qi, r[2], r[3])
+            if n >= XL_K and c > best[0]:
+                best = (c, n, r[4])
+    new = toks
+    if best[2] is not None and best[0] >= XL_TAU:
+        _st['hits'] += 1
+        if best[2] in toks:
+            _st['promoted'] += int(toks[0] != best[2])
+            new = [best[2]] + [x for x in toks if x != best[2]]
+        else:
+            _st['inserted'] += 1
+            new = ([best[2]] + toks)[:25]
+    _rows.append((m, ';'.join(new)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all() and (_fs.smiles != '').all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+assert _fs.smiles.str.split(';').map(len).max() <= 25
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe.json', 'w').write(json.dumps(_st))
+print('EXTLIB APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -367,6 +466,8 @@ def cell(mode: str) -> str:
         return MASS_CELL
     if mode in ("stk", "stkf"):
         return (ROOT / "scripts" / "stack_core.py").read_text() + STACK_CELL.replace("__FREEZE__", str(mode == "stkf"))
+    if mode == "xl":
+        return EXTLIB_CELL
     if mode == "ovl":
         return OVERLAY_CELL.replace("{{", "{").replace("}}", "}")
     if mode in ("rev", "pos", "neg"):
@@ -414,6 +515,8 @@ def build(mode: str) -> Path:
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
+    if mode == "xl":
+        meta["dataset_sources"] = meta["dataset_sources"] + ["takumuhata/casmi26-extlib", "samartalwar/casmi-2026-spectral-library-massbankharmonized"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
@@ -423,5 +526,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "eall", "stk", "stkf", "mass", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "eall", "stk", "stkf", "mass", *CHANNELS))
     print(build(ap.parse_args().mode))

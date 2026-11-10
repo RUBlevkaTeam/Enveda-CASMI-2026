@@ -155,3 +155,20 @@ def test_mass_prior_order():
 def test_mass_cell_compiles():
     compile(P.cell("mass"), "mass", "exec")
 
+
+
+def test_extlib_cell_cosine_and_build():
+    import numpy as np
+    from scripts import make_lb_probe as P
+    src = P.cell("xl")
+    head = src[: src.index("def _xl_one")]
+    g = {}
+    exec(head, g)
+    m = np.array([100.0, 150.0, 200.0, 250.0]); i = np.array([1.0, 0.5, 0.25, 0.1])
+    c, n = g["xl_cos"](m, i, m + 0.01, i)
+    assert abs(c - 1.0) < 1e-9 and n == 4
+    c2, n2 = g["xl_cos"](m, i, m + 0.02, i)
+    assert c2 == 0.0 and n2 == 0
+    d = P.build("xl")
+    meta = __import__("json").loads((d / "kernel-metadata.json").read_text())
+    assert "takumuhata/casmi26-extlib" in meta["dataset_sources"]
