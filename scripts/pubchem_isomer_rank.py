@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "src"))
 CACHE = Path("/mnt/raid/ashot/gen/pcrank_check")
 UA = {"User-Agent": "casmi-isomer-rank/1.0"}
 FPB = None
+TOPK = 100
 
 
 def get(url, data=None):
@@ -73,22 +74,24 @@ def main() -> None:
     zf = np.load(ROOT / "artifacts/x1/frigid_x_z/c3_z_x.npz", allow_pickle=False)
     zmap = dict(zip(zf["gid"].tolist(), zf["z"]))
     fpb = np.load(ROOT / "artifacts/x1/pool_fpbits/fp_bits.npy", allow_pickle=False).astype(np.int64)
-    rows = []
+    rows, tops = [], {}
     with Pool(8, initializer=_init, initargs=(fpb,)) as pool:
         for r in q.itertuples():
             smis = isomers(r.formula)
             feats = pool.map(featurize, smis, chunksize=200)
-            best = {}
+            best, smi_of = {}, {}
             z = zmap[int(r.gid)].astype(np.float32)
-            for f in feats:
+            for s, f in zip(smis, feats):
                 if f is None or f[1] is None:
                     continue
                 k, bits = f
                 sc = float(np.unpackbits(bits)[: len(fpb)].astype(np.float32) @ z)
-                best[k] = max(best.get(k, -1e9), sc)
+                if sc > best.get(k, -1e9):
+                    best[k], smi_of[k] = sc, s
             order = sorted(best, key=lambda k: -best[k])
             rank = order.index(r.key) + 1 if r.key in best else None
             rows.append(dict(name=r.name, formula=r.formula, isomers=len(best), rank=rank))
+            tops[r.name] = [[smi_of[k], round(best[k], 4)] for k in order[:TOPK]]
             print(r.name, r.formula, len(best), rank, flush=True)
     df = pd.DataFrame(rows)
     rk = df["rank"]
@@ -96,6 +99,7 @@ def main() -> None:
     for lo, hi in ((1, 1), (2, 5), (6, 25), (26, 100), (101, 500), (501, 2000), (2001, 10**9)):
         print(f"rank {lo}-{hi}: {int(rk.between(lo, hi).sum())}")
     df.to_csv(CACHE / "isomer_rank_frigid61.csv", index=False)
+    (CACHE / f"isomer_top{TOPK}_frigid61.json").write_text(json.dumps(tops))
 
 
 if __name__ == "__main__":
