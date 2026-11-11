@@ -436,6 +436,54 @@ open('lb_probe.json', 'w').write(json.dumps(_st))
 print('EXTLIB APPLIED:', json.dumps(_st), flush=True)
 '''
 
+PCINS_CELL = '''# PC-INSERT (kratosyan, EXPERIMENTS §84): where the library gate kept PubChem out (lib_max >= 0.90), the first two PubChem
+# candidates not already in the list go to place 5. Pseudotests: R1t +0.008, R1l +0.008, R1n 0; never negative there.
+import shutil as _shp
+from rdkit import Chem as _Chp
+PI_POS, PI_N, PI_LIB = 5, 2, 0.90
+_shp.copyfile('submission.csv', 'submission_a0xl.csv')
+_full = pd.read_csv('submission_a0xl.csv')
+_kp = {}
+def _kpq(s):
+    if s not in _kp:
+        m = _Chp.MolFromSmiles(s)
+        _kp[s] = _Chp.MolToInchiKey(m)[:14] if m is not None else None
+    return _kp[s]
+_st = dict(rows=0, gated=0, inserted=0, molecules=0)
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    _st['rows'] += 1
+    toks = [x for x in str(s).split(';') if x]
+    b = BASE.get(str(m), BASE.get(m))
+    if b is None or float(b[2]) < PI_LIB:
+        _rows.append((m, s))
+        continue
+    _st['gated'] += 1
+    keys = {_kpq(x) for x in toks}
+    pcv = PC.get(str(m), PC.get(m)) or {}
+    ins = []
+    for x in list(pcv.get('pc', []))[:PI_N]:
+        kx = _kpq(x)
+        if kx and kx not in keys:
+            ins.append(x)
+            keys.add(kx)
+    if ins:
+        _st['inserted'] += len(ins)
+        _st['molecules'] += 1
+        real, fill = [x for x in toks if x != 'CCO'], [x for x in toks if x == 'CCO']
+        toks = (real[:PI_POS - 1] + ins + real[PI_POS - 1:] + fill)[:25]
+    _rows.append((m, ';'.join(toks)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all() and (_fs.smiles != '').all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+assert _fs.smiles.str.split(';').map(len).max() <= 25
+assert all(a.split(';')[:PI_POS - 1] == b.split(';')[:PI_POS - 1] for a, b in zip(_fs.smiles, _full.smiles))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe_pc.json', 'w').write(json.dumps(_st))
+print('PC-INSERT APPLIED:', json.dumps(_st), flush=True)
+'''
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -508,6 +556,9 @@ def build(mode: str) -> Path:
         patch_ours(nb)
     if mode == "eall":
         patch_all(nb)
+    elif mode == "xlpc":
+        for src in (EXTLIB_CELL, PCINS_CELL):
+            nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
     else:
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
                                 source=cell("ours" if mode == "ourse" else mode).splitlines(keepends=True)))
@@ -515,7 +566,7 @@ def build(mode: str) -> Path:
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
-    if mode == "xl":
+    if mode in ("xl", "xlpc"):
         meta["dataset_sources"] = meta["dataset_sources"] + ["takumuhata/casmi26-extlib", "samartalwar/casmi-2026-spectral-library-massbankharmonized"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
@@ -526,5 +577,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "eall", "stk", "stkf", "mass", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xlpc", "eall", "stk", "stkf", "mass", *CHANNELS))
     print(build(ap.parse_args().mode))

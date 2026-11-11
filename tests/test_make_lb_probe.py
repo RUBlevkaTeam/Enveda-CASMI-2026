@@ -172,3 +172,16 @@ def test_extlib_cell_cosine_and_build():
     d = P.build("xl")
     meta = __import__("json").loads((d / "kernel-metadata.json").read_text())
     assert "takumuhata/casmi26-extlib" in meta["dataset_sources"]
+
+
+def test_xlpc_build_has_both_cells():
+    import json
+    from scripts import make_lb_probe as P
+    d = P.build("xlpc")
+    nb = json.loads((d / "casmi26-e006-a0xlpc.ipynb").read_text())
+    last = ["".join(c["source"]) for c in nb["cells"][-2:]]
+    assert last[0].startswith("# EXTLIB") and last[1].lstrip().startswith("# PC-INSERT")
+    for src in last:
+        compile(src, "cell", "exec")
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert "takumuhata/casmi26-extlib" in meta["dataset_sources"]
