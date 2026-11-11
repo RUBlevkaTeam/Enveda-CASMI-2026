@@ -484,6 +484,97 @@ open('lb_probe_pc.json', 'w').write(json.dumps(_st))
 print('PC-INSERT APPLIED:', json.dumps(_st), flush=True)
 '''
 
+PC100_AT = "    PC = json.load(open('/kaggle/working/pc_lists.json'))\n"
+PC100_ADD = '''    PC100 = {}                           # PC-DEEP (kratosyan, EXPERIMENTS §84): the channel now lists 100 by f.z; the
+    for _m, _v in PC.items():            # pipeline keeps reading the first 25 (= the K 25 list), PC100 keeps all
+        PC100[_m] = {_k: list(_v.get(_k) or []) for _k in ('pc', 'pc_fz', 'pc_keys')}
+        for _k in ('pc', 'pc_fz', 'pc_keys'):
+            if isinstance(_v.get(_k), list):
+                _v[_k] = _v[_k][:25]
+'''
+
+PCDEEP_CELL = '''# PC-DEEP (kratosyan, EXPERIMENTS §84): the 100 best PubChem structures by f.z (not already in the list) go through
+# ICEBERG and GLACIER (the notebook's runners, same site); the best by z(f.z) + z(ICE) + z(GL) goes to place 3.
+# Pseudotest (61 molecules, top-100 isomers): +0.013 at place 3, -0.05 at place 1.
+import shutil as _shd, numpy as _nd
+from rdkit import Chem as _Chd
+PD_N, PD_POS, PD_ICE_BUDGET, PD_GL_BUDGET = 1, 3, 2400.0, 1500.0
+_shd.copyfile('submission.csv', 'submission_a0xl.csv')
+_full = pd.read_csv('submission_a0xl.csv')
+_kd = {}
+def _kdq(s):
+    if s not in _kd:
+        m = _Chd.MolFromSmiles(s)
+        _kd[s] = _Chd.MolToInchiKey(m)[:14] if m is not None else None
+    return _kd[s]
+def _zd(v):
+    v = _nd.asarray(v, float)
+    ok = _nd.isfinite(v)
+    if ok.sum() < 2:
+        return _nd.zeros(len(v))
+    return _nd.where(ok, (v - _nd.nanmean(v[ok])) / (_nd.nanstd(v[ok]) + 1e-9), -3.0)
+_te_d = pd.read_parquet(os.path.join(COMP, 'test.parquet'))
+_cands, _fz = {}, {}
+for m, s in zip(_full.molecule_id, _full.smiles):
+    p = PC100.get(str(m), PC100.get(m)) if isinstance(globals().get('PC100'), dict) else None
+    if not p or not p.get('pc'):
+        continue
+    have = {_kdq(x) for x in str(s).split(';') if x}
+    keep, seen = [], set()
+    for x, f in zip(p['pc'], p.get('pc_fz') or [float('nan')] * len(p['pc'])):
+        k = _kdq(x)
+        if k and k not in have and k not in seen:
+            keep.append((x, f))
+            seen.add(k)
+    if keep:
+        _cands[str(m)] = [x for x, _ in keep]
+        _fz[str(m)] = [f for _, f in keep]
+_st = dict(rows=len(_full), molecules=len(_cands), cands=sum(len(v) for v in _cands.values()), ice=0, gl=0, inserted=0)
+_ice, _gl = {}, {}
+if _cands:
+    _items = ice_fuse.build_ice_input(_te_d, _cands)
+    _ice = ice_fuse.run_ice(ICE_PKG, _items, workdir='/kaggle/working/ice_work_deep', device='cuda', budget_s=PD_ICE_BUDGET,
+                            site='/kaggle/working/ice_site', extra_args=['--any-rdkit'])
+    _gli = [dict(it, spectra=[x for x in it['spectra'] if x.get('adduct') == '[M+H]+']) for it in _items]
+    _gli = [it for it in _gli if it['spectra']]
+    _gl = gl_fuse.run_gl(GL_PKG, _gli, workdir='/kaggle/working/gl_work_deep', device='cuda', budget_s=PD_GL_BUDGET,
+                         site='/kaggle/working/ice_site', wheels=os.path.join(ICE_PKG, 'wheels'), extra_args=['--any-rdkit'])
+    _st['ice'] = sum(v is not None for d in _ice.values() for v in d.values())
+    _st['gl'] = sum(v is not None for d in _gl.values() for v in d.values())
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    c = _cands.get(str(m))
+    toks = [x for x in str(s).split(';') if x]
+    if c and (_ice.get(str(m)) or _gl.get(str(m))):
+        iv = [(_ice.get(str(m)) or {}).get(x) for x in c]
+        gv = [(_gl.get(str(m)) or {}).get(x) for x in c]
+        sc = _zd(_fz[str(m)]) + _zd([_nd.nan if v is None else v for v in iv]) + _zd([_nd.nan if v is None else v for v in gv])
+        best = [c[i] for i in _nd.argsort(-sc, kind='stable')[:PD_N]]
+        real, fill = [x for x in toks if x != 'CCO'], [x for x in toks if x == 'CCO']
+        toks = (real[:PD_POS - 1] + best + real[PD_POS - 1:] + fill)[:25]
+        _st['inserted'] += 1
+    _rows.append((m, ';'.join(toks)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all() and (_fs.smiles != '').all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+assert _fs.smiles.str.split(';').map(len).max() <= 25
+assert all(a.split(';')[:PD_POS - 1] == b.split(';')[:PD_POS - 1] for a, b in zip(_fs.smiles, _full.smiles))
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe_deep.json', 'w').write(json.dumps(_st))
+print('PC-DEEP APPLIED:', json.dumps(_st), flush=True)
+'''
+
+
+def patch_pc100(nb: dict) -> None:
+    """PubChem channel lists 100 by f.z (K 25 -> 100 in probe_core2); PC keeps the first 25, PC100 all of them."""
+    hits = [c for c in nb["cells"] if "\\nK = 25" in "".join(c["source"]) and PC100_AT in "".join(c["source"])]
+    assert len(hits) == 1, len(hits)
+    src = "".join(hits[0]["source"])
+    assert src.count("\\nK = 25") == 1 and src.count(PC100_AT) == 1
+    src = src.replace("\\nK = 25", "\\nK = 100").replace(PC100_AT, PC100_AT + PC100_ADD)
+    hits[0]["source"] = src.splitlines(keepends=True)
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -556,6 +647,10 @@ def build(mode: str) -> Path:
         patch_ours(nb)
     if mode == "eall":
         patch_all(nb)
+    elif mode == "xldeep":
+        patch_pc100(nb)
+        for src in (EXTLIB_CELL, PCDEEP_CELL):
+            nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
     elif mode == "xlpc":
         for src in (EXTLIB_CELL, PCINS_CELL):
             nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
@@ -566,7 +661,7 @@ def build(mode: str) -> Path:
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
-    if mode in ("xl", "xlpc"):
+    if mode in ("xl", "xlpc", "xldeep"):
         meta["dataset_sources"] = meta["dataset_sources"] + ["takumuhata/casmi26-extlib", "samartalwar/casmi-2026-spectral-library-massbankharmonized"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
@@ -577,5 +672,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xlpc", "eall", "stk", "stkf", "mass", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xlpc", "xldeep", "eall", "stk", "stkf", "mass", *CHANNELS))
     print(build(ap.parse_args().mode))

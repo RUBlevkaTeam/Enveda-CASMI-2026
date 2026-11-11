@@ -185,3 +185,16 @@ def test_xlpc_build_has_both_cells():
         compile(src, "cell", "exec")
     meta = json.loads((d / "kernel-metadata.json").read_text())
     assert "takumuhata/casmi26-extlib" in meta["dataset_sources"]
+
+
+def test_xldeep_patches_pubchem_and_adds_cells():
+    import json
+    from scripts import make_lb_probe as P
+    d = P.build("xldeep")
+    nb = json.loads((d / "casmi26-e006-a0xldeep.ipynb").read_text())
+    src = ["".join(c["source"]) for c in nb["cells"]]
+    pc = [x for x in src if "PC100 = {}" in x]
+    assert len(pc) == 1 and "\\nK = 100" in pc[0] and "\\nK = 25" not in pc[0]
+    assert src[-2].startswith("# EXTLIB") and src[-1].startswith("# PC-DEEP")
+    for x in src[-2:] + pc:
+        compile(x, "cell", "exec")
