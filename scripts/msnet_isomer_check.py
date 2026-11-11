@@ -82,9 +82,72 @@ def cmd_sets(a):
     print("molecules", len(sets), "median set", int(np.median([len(v) for v in sets.values()])))
 
 
+def one_full(task):
+    from rdkit import Chem
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    from casmi.e1.chem import raw_fingerprint
+    name, formula, ans, z, cap = task
+    mass = T.formula_mass(formula)
+    m0 = Chem.MolFromSmiles(ans)
+    k0 = Chem.MolToInchiKey(m0)[:14]
+    fp = raw_fingerprint(ans)
+    out, seen = [(ans, k0, float(fp[T.W["fpb"]].astype(np.float32) @ z) if fp is not None else np.nan, 1)], {k0}
+    if mass is None:
+        return name, out
+    a, b = int(np.searchsorted(T.W["m"], mass - 5e-4)), int(np.searchsorted(T.W["m"], mass + 5e-4, "right"))
+    for i in range(a, b):
+        s = bytes(T.W["b"][T.W["o"][i]:T.W["o"][i + 1]]).decode("ascii", "replace")
+        m = Chem.MolFromSmiles(s)
+        if m is None or CalcMolFormula(m) != formula:
+            continue
+        k = Chem.MolToInchiKey(m)[:14]
+        if k in seen:
+            continue
+        seen.add(k)
+        fp = raw_fingerprint(s)
+        out.append((s, k, float(fp[T.W["fpb"]].astype(np.float32) @ z) if fp is not None else np.nan, 0))
+        if len(out) > cap:
+            break
+    return name, out
+
+
+def cmd_full(a):
+    """All isomers of the formula (cap) for the molecules of one set, written in chunks of --chunk molecules."""
+    d = OUT / f"full_{a.set}"
+    d.mkdir(parents=True, exist_ok=True)
+    fpz = ROOT / "artifacts/x1/pseudo_fpz_v1"
+    q = pd.read_parquet(fpz / "fpz_queries.parquet")
+    q = q[q.name.str.startswith(a.set + ":")]
+    zf = np.load(fpz / "fpz_all.npz", allow_pickle=False)
+    zmap = dict(zip(zf["gid"].tolist(), zf["z"]))
+    p = pd.read_csv(ROOT / ANS[a.set]).set_index("molecule_id")
+    ans = {f"{a.set}:{m}": str(s).split(",")[0] for m, s in p.smiles.items()}
+    fpb = np.load(ROOT / "artifacts/x1/pool_fpbits/fp_bits.npy", allow_pickle=False).astype(np.int64)
+    tasks = [(r.name, r.formula, ans[r.name], zmap[int(r.gid)].astype(np.float32), a.cap) for r in q.itertuples()]
+    sets = {}
+    with Pool(a.workers, initializer=T.init, initargs=(fpb,)) as pool:
+        for name, out in pool.imap_unordered(one_full, tasks, chunksize=1):
+            sets[name] = out
+    names = sorted(sets)
+    for c in range(0, len(names), a.chunk):
+        part = {n: sets[n] for n in names[c:c + a.chunk]}
+        (d / f"sets_{c // a.chunk:03d}.json").write_text(json.dumps(part))
+        (d / f"cands_{c // a.chunk:03d}.json").write_text(json.dumps({k: [s for s, *_ in v] for k, v in part.items()}))
+    print("molecules", len(sets), "median set", int(np.median([len(v) for v in sets.values()])), "chunks", (len(names) + a.chunk - 1) // a.chunk)
+
+
 def cmd_eval(a):
-    sets = json.loads((OUT / "sets.json").read_text())
-    sc = [json.loads(Path(p).read_text()) for p in a.scores]
+    if a.full:
+        sets, sc = {}, [{} for _ in a.scores]
+        for f in sorted((OUT / f"full_{a.full}").glob("sets_*.json")):
+            sets.update(json.loads(f.read_text()))
+            for j, tag in enumerate(a.scores):
+                g = f.with_name(f.name.replace("sets_", f"scores_{tag}_"))
+                if g.exists():
+                    sc[j].update(json.loads(g.read_text()))
+    else:
+        sets = json.loads((OUT / "sets.json").read_text())
+        sc = [json.loads(Path(p).read_text()) for p in a.scores]
 
     def z(v):
         v = np.asarray(v, float)
@@ -120,9 +183,15 @@ def main():
     s.add_argument("--n", type=int, default=300)
     s.add_argument("--workers", type=int, default=12)
     e = sp.add_parser("eval")
-    e.add_argument("--scores", nargs="+", required=True)
+    e.add_argument("--scores", nargs="+", required=True, help="score files, or with --full the model tags")
+    e.add_argument("--full", default=None, help="set tag of the full isomer sets (r1t, ...)")
+    f = sp.add_parser("full")
+    f.add_argument("--set", default="r1t")
+    f.add_argument("--cap", type=int, default=20000)
+    f.add_argument("--chunk", type=int, default=15)
+    f.add_argument("--workers", type=int, default=12)
     a = ap.parse_args()
-    {"sets": cmd_sets, "eval": cmd_eval}[a.cmd](a)
+    {"sets": cmd_sets, "eval": cmd_eval, "full": cmd_full}[a.cmd](a)
 
 
 if __name__ == "__main__":
