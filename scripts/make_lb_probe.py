@@ -610,7 +610,7 @@ def work(task):
         return mid, []
     a, b = int(np.searchsorted(W['m'], mass - 5e-4)), int(np.searchsorted(W['m'], mass + 5e-4, 'right'))
     best = {}
-    for i in range(a, min(b, a + 60000)):
+    for i in range(a, min(b, a + 30000)):
         s = bytes(W['b'][W['o'][i]:W['o'][i + 1]]).decode('ascii', 'replace')
         m = Chem.MolFromSmiles(s)
         if m is None or CalcMolFormula(m) != formula:
@@ -655,19 +655,22 @@ if __name__ == '__main__':
     with mp.get_context('fork').Pool(NW, initializer=init) as P:
         for k, (mid, top) in enumerate(P.imap_unordered(work, tasks, chunksize=1)):
             res[mid] = top
-            if (k + 1) % 50 == 0:
+            if (k + 1) % 25 == 0:
                 print('MSF isomers', k + 1, f'{time.time() - T0:.0f}s', flush=True)
+                json.dump(res, open(OUT + '.part', 'w'))
+                os.replace(OUT + '.part', OUT)
     json.dump(res, open(OUT, 'w'))
     print('MSF runner done', len(res), f'{time.time() - T0:.0f}s', flush=True)
 """
 
 MSFUSE_CELL = """# MSFUSE (kratosyan, EXPERIMENTS §87): isomers of the leader formula from the PubChem store ranked by FPNet f.z (top 500), then
 # MSNet (our October model, casmi-msnet-model + code casmi-code-gnn) on them; the top 10 by z(f.z) + z(MSNet) are fused with the
-# list by RRF (k 10, weight 0.25). Pseudotests with the leader formula: R1t +0.033, R1l +0.072, R1n -0.009.
+# list by RRF (k 10, weight 0.25). Pseudotests with the leader formula: R1t +0.033, R1l +0.072, R1n -0.009. v2: code dataset
+# is flat (package files at its root) -> linked as msf_code/casmi; runner saves every 25 molecules; lib_max >= 0.95 skipped.
 import shutil as _shf, subprocess as _spf, numpy as _nf
 from rdkit import Chem as _Chf
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _cff
-MF_K, MF_W, MF_TOPN, MF_TOP = 10, 0.25, 500, 10
+MF_K, MF_W, MF_TOPN, MF_TOP, MF_LIB_SKIP = 10, 0.25, 500, 10, 0.95
 _shf.copyfile('submission.csv', 'submission_a0xl.csv')
 _full = pd.read_csv('submission_a0xl.csv')
 _kf = {}
@@ -679,6 +682,9 @@ def _kfq(s):
 _lead = {}
 for m, s in zip(_full.molecule_id, _full.smiles):
     t = [x for x in str(s).split(';') if x and x != 'CCO']
+    b = BASE.get(str(m), BASE.get(m))
+    if b is not None and float(b[2]) >= MF_LIB_SKIP:
+        continue
     if t and _kfq(t[0])[1]:
         _lead[str(m)] = _kfq(t[0])[1]
 json.dump(_lead, open('/kaggle/working/msf_in.json', 'w'))
@@ -687,16 +693,24 @@ _st = dict(rows=len(_full), lead=len(_lead), pc=0, ms=0, fused=0, changed=0, fir
 _pcl, _ms = {}, {}
 try:
     _r = _spf.run([sys.executable, '/kaggle/working/msf_runner.py', V3CODE, V3MOD, POOL_DIR, PC_DIR, os.path.join(COMP, 'test.parquet'),
-                   '/kaggle/working/msf_in.json', '/kaggle/working/msf_pc.json', '4', str(MF_TOPN)], capture_output=True, text=True, timeout=4800)
+                   '/kaggle/working/msf_in.json', '/kaggle/working/msf_pc.json', '4', str(MF_TOPN)], capture_output=True, text=True, timeout=7200)
     print(_r.stdout[-2000:], _r.stderr[-2000:], flush=True)
+except Exception as e:
+    print('MSFUSE runner stopped (partial results are used):', repr(e), flush=True)
+try:
     _pcl = json.load(open('/kaggle/working/msf_pc.json'))
     _st['pc'] = sum(1 for v in _pcl.values() if v)
     json.dump({m: [x for x, _ in v] for m, v in _pcl.items() if v}, open('/kaggle/working/msf_cands.json', 'w'))
-    _code = os.path.dirname(os.path.dirname(find('casmi/msnet_infer.py')))
+    _pkg = os.path.dirname(find('msnet_infer.py'))
+    assert os.path.isfile(os.path.join(_pkg, 'msnet.py')) and os.path.isfile(os.path.join(_pkg, 'molgraph.py')), _pkg
+    _code = '/kaggle/working/msf_code'
+    os.makedirs(_code, exist_ok=True)
+    if not os.path.lexists(os.path.join(_code, 'casmi')):
+        os.symlink(_pkg, os.path.join(_code, 'casmi'))
     _mdir = os.path.dirname(find('msnet_f0.pt'))
     _r = _spf.run([sys.executable, '-m', 'casmi.msnet_infer', '--models', _mdir, '--test', os.path.join(COMP, 'test.parquet'),
                    '--cands', '/kaggle/working/msf_cands.json', '--out', '/kaggle/working/msf_ms.json', '--device', 'cuda', '--jobs', '4'],
-                  capture_output=True, text=True, timeout=3600, cwd='/tmp', env=dict(os.environ, PYTHONPATH=_code))
+                  capture_output=True, text=True, timeout=4200, cwd='/tmp', env=dict(os.environ, PYTHONPATH=_code))
     print(_r.stdout[-1500:], _r.stderr[-1500:], flush=True)
     _ms = json.load(open('/kaggle/working/msf_ms.json'))
     _st['ms'] = len(_ms)
