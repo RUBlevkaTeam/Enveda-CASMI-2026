@@ -960,25 +960,42 @@ def work(task):
     from rdkit import Chem
     from rdkit.Chem.rdMolDescriptors import CalcMolFormula
     mid, formula, z = task
+    st = dict(window=0, parse=0, formula=0, fp_none=0, ok=0, err='')
     mass = fmass(formula) if formula else None
     if mass is None:
-        return mid, []
+        return mid, [], st
     a, b = int(np.searchsorted(W['m'], mass - 5e-4)), int(np.searchsorted(W['m'], mass + 5e-4, 'right'))
+    st['window'] = b - a
     best = {}
     for i in range(a, min(b, a + 30000)):
         s = bytes(W['b'][W['o'][i]:W['o'][i + 1]]).decode('ascii', 'replace')
         m = Chem.MolFromSmiles(s)
-        if m is None or CalcMolFormula(m) != formula:
+        if m is None:
+            st['parse'] += 1
+            continue
+        if CalcMolFormula(m) != formula:
+            st['formula'] += 1
             continue
         fp = chem.raw_fingerprint(s)
         if fp is None:
+            st['fp_none'] += 1
+            if not st['err']:
+                try:
+                    for nm, gg in chem._fp_gens().items():
+                        gg.GetFingerprintAsNumPy(m)
+                    from rdkit.Chem import MACCSkeys
+                    list(MACCSkeys.GenMACCSKeys(m))
+                    st['err'] = 'no error on recompute'
+                except Exception as e:
+                    st['err'] = repr(e)[:300]
             continue
+        st['ok'] += 1
         k = Chem.MolToInchiKey(m)[:14]
         sc = float(np.asarray(fp)[W['bits']].astype(np.float32) @ z)
         if sc > best.get(k, (-1e18, ''))[0]:
             best[k] = (sc, s)
     top = sorted(best.values(), key=lambda x: -x[0])[:TOPN]
-    return mid, [[s, round(f, 5)] for f, s in top]
+    return mid, [[s, round(f, 5)] for f, s in top], st
 if __name__ == '__main__':
     lead = json.load(open(INP))
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -1006,14 +1023,23 @@ if __name__ == '__main__':
     import multiprocessing as mp
     res = {}
     with mp.get_context('fork').Pool(NW, initializer=init) as P:
-        for k, (mid, top) in enumerate(P.imap_unordered(work, tasks, chunksize=1)):
+        agg, errs = {}, []
+        for k, (mid, top, st) in enumerate(P.imap_unordered(work, tasks, chunksize=1)):
             res[mid] = top
+            for kk, vv in st.items():
+                if kk == 'err':
+                    if vv and len(errs) < 3:
+                        errs.append(vv)
+                else:
+                    agg[kk] = agg.get(kk, 0) + vv
             if (k + 1) % 25 == 0:
                 print('MSA isomers', k + 1, f'{time.time() - T0:.0f}s', flush=True)
                 json.dump(res, open(OUT + '.part', 'w'))
                 os.replace(OUT + '.part', OUT)
     json.dump(res, open(OUT, 'w'))
-    print('MSA runner done', len(res), f'{time.time() - T0:.0f}s', flush=True)
+    print('MSA stats', json.dumps(agg), 'errors', errs, flush=True)
+    import rdkit
+    print('MSA rdkit', rdkit.__version__, 'runner done', len(res), f'{time.time() - T0:.0f}s', flush=True)
 """
 
 MSFUSE_SA_CELL = """# MSFUSE standalone (kratosyan, EXPERIMENTS §92): on any base notebook's final submission.csv. Isomers of the leader formula
@@ -1045,6 +1071,9 @@ for m, s in zip(_full.molecule_id, _full.smiles):
     t = [x for x in str(s).split(';') if x and x != 'CCO']
     if t and _ksa(t[0])[1]:
         _lead[str(m)] = _ksa(t[0])[1]
+if not _osa.getenv('KAGGLE_IS_COMPETITION_RERUN'):    # fast commit: the base writes placeholder lists (leader CO, no isomers in the
+    _vis = list(dict.fromkeys(_pdsa.read_parquet(_test, columns=['molecule_id']).molecule_id.astype(str)))[:12]   # store) -> exercise
+    _lead = {m: 'C9H11NO2' for m in _vis}                 # the whole stage on 12 visible molecules with a real formula
 _jsa.dump(_lead, open(_W + '/msa_in.json', 'w'))
 open(_W + '/msa_runner.py', 'w').write(MSA_RUNNER)
 _sta = dict(rows=len(_full), lead=len(_lead), pc=0, ms=0, fused=0, changed=0, first_changed=0)
