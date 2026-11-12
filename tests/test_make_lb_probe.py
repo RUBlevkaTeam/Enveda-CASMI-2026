@@ -214,3 +214,17 @@ def test_xlms_build_compiles_runner_and_cells():
         compile(x, "cell", "exec")
     meta = json.loads((d / "kernel-metadata.json").read_text())
     assert "kratosyan/casmi-msnet-model" in meta["dataset_sources"]
+
+
+def test_extlib2_compat_and_build():
+    import json
+    from scripts import make_lb_probe as P
+    src = P.cell("xl2")
+    g = {}
+    exec(src[: src.index("def _xl_one")], g)
+    assert g["xl_compat"]("[M+NH4]+", "[M+H]+") and g["xl_compat"]("[M+HCOO]-", "[M+CH2O2-H]-")
+    assert not g["xl_compat"]("[M+Na]+", "[M+H]+")
+    assert abs(g["xl_nm"](201.007276, "[M+H]+", 1) - 200.0) < 1e-9
+    d = P.build("xl2")
+    nb = json.loads((d / "casmi26-e006-a0xl2.ipynb").read_text())
+    compile("".join(nb["cells"][-1]["source"]), "c", "exec")
