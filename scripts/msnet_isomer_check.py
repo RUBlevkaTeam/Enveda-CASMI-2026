@@ -163,7 +163,8 @@ def cmd_eval(a):
         for j, s in enumerate(sc):
             d = s.get(name) or {}
             cols[f"msnet{j}"] = np.array([np.nan if d.get(x) is None else d.get(x) for x in smis], float)
-        cols["fpnet+msnet0"] = z(fz) + z(cols["msnet0"])
+        for j in range(len(sc)):
+            cols[f"fpnet+msnet{j}"] = z(fz) + z(cols[f"msnet{j}"])
         r = {"name": name, "set": name[:3], "n": len(smis)}
         for c, v in cols.items():
             v = np.where(np.isfinite(v), v, -1e9)

@@ -16,6 +16,8 @@ from rdkit import Chem, RDLogger
 RDLogger.DisableLog("rdApp.*")
 ROOT = Path(__file__).resolve().parents[1]
 kc = {}
+import os
+MS = os.environ.get("MS", "f0_both_hard")
 
 
 def k(s):
@@ -50,7 +52,7 @@ for tag in ("r1t", "r1l", "r1n"):
     sets, sc = {}, {}
     for f in sorted(D.glob("sets_*.json")):
         sets.update(json.loads(f.read_text()))
-        sc.update(json.loads(f.with_name(f.name.replace("sets_", "scores_f0_both_hard_")).read_text()))
+        sc.update(json.loads(f.with_name(f.name.replace("sets_", f"scores_{MS}_")).read_text()))
     dump = json.loads((ROOT / f"artifacts/x1/{tag}_v1/pseudo_dump.json").read_text())
     sub = pd.read_csv(ROOT / f"artifacts/x1/{tag}_v1/submission.csv")
     rows = []
