@@ -36,6 +36,20 @@ from casmi.molgraph import GraphStore
 from casmi.msnet import MSNet, save_model
 
 GRAPH_ARRAYS = ["atom_off", "atoms", "bond_off", "bonds", "bfeat"]
+TIMSTOF = 0   # index of "timsTOF" in casmi-fpnet-data info.json "instruments"
+
+
+class GradReverse(torch.autograd.Function):
+    """DANN (EXPERIMENTS §91): identity forward, gradient times -lam backward."""
+
+    @staticmethod
+    def forward(ctx, x, lam):
+        ctx.lam = lam
+        return x.view_as(x)
+
+    @staticmethod
+    def backward(ctx, g):
+        return -ctx.lam * g, None
 
 
 def load_graphs(d: Path) -> dict[str, np.ndarray]:
@@ -248,7 +262,12 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
     ema = copy.deepcopy(model).eval()
     for p in ema.parameters():
         p.requires_grad_(False)
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.98))
+    disc = None
+    if args.dann > 0:   # instrument discriminator on the molecule embedding through gradient reversal (timsTOF or not)
+        emb = int(model.cfg.get("emb", 256))
+        disc = torch.nn.Sequential(torch.nn.Linear(emb, 128), torch.nn.ReLU(), torch.nn.Linear(128, 2)).to(device)
+    params = list(model.parameters()) + (list(disc.parameters()) if disc is not None else [])
+    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.98))
     amp = device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     steps_per_epoch = math.ceil(dtr.n / args.batch)
@@ -283,6 +302,17 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
             if args.contrast > 0:
                 nce, _ = infonce(model, z, tg, shared, in_batch=args.in_batch, amp=amp)
                 loss = loss + args.contrast / 64 * nce   # BCE — среднее по битам (~0.05), CE ~1–3: λ=1 → CE/64
+            if disc is not None:
+                tt = torch.zeros(x[7].shape, dtype=torch.bool, device=x[7].device)
+                tt[x[7]] = x[4] == TIMSTOF                  # spectra are flat in the order of the mask rows
+                ydom = tt.any(1).long()
+                lam = args.dann * min(1.0, step / max(1, warm))
+                dlog = disc(GradReverse.apply(z.float(), lam))
+                dloss = F.cross_entropy(dlog, ydom)
+                loss = loss + args.contrast / 64 * dloss
+                if step % args.log_every == 0:
+                    log(f"fold {k} step {step} dann lam {lam:.3f} dloss {dloss.item():.4f} acc {(dlog.argmax(1) == ydom).float().mean().item():.3f} "
+                        f"timsTOF share {ydom.float().mean().item():.3f}")
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -360,6 +390,7 @@ def main() -> None:
                     help="негативы InfoNCE: случайные изомеры, ближайшие по Танимото (нужен --graph-data) или оба")
     ap.add_argument("--select", default="iso_mrr_emb", help="метрика выбора чекпоинта (больше — лучше)")
     ap.add_argument("--log-every", type=int, default=500)
+    ap.add_argument("--dann", type=float, default=0.0, help="DANN: weight of the reversed gradient of an instrument discriminator (0 = off)")
     ap.add_argument("--wandb", default=None, help="проект W&B (casmi.tracking; на Kaggle — offline в WANDB_DIR)")
     ap.add_argument("--wandb-name", default=None, help="имя группы прогонов (по умолчанию — имя папки --out)")
     args = ap.parse_args()
