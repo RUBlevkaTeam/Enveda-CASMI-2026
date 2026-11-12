@@ -575,6 +575,173 @@ def patch_pc100(nb: dict) -> None:
     src = src.replace("\\nK = 25", "\\nK = 100").replace(PC100_AT, PC100_AT + PC100_ADD)
     hits[0]["source"] = src.splitlines(keepends=True)
 
+MSF_RUNNER = r"""# MSFUSE runner (kratosyan, EXPERIMENTS §87): FPNet A+B logits as the PubChem channel, isomers of the leader formula from
+# the PubChem store, f.z, top-N. usage: msf_runner.py V3CODE V3MOD POOL_DIR PC_DIR TEST IN_JSON OUT_JSON N_WORKERS TOPN
+import os, sys, json, time, glob, re
+import numpy as np, pandas as pd
+V3CODE, V3MOD, POOL_DIR, PC_DIR, TEST, INP, OUT, NW, TOPN = sys.argv[1:10]
+NW, TOPN = int(NW), int(TOPN)
+sys.path.insert(0, V3CODE); sys.path.insert(0, '/kaggle/working')
+import torch
+import probe_core2 as pc
+from casmi import fpnet, chem
+T0 = time.time()
+MONO = dict(C=12.0, H=1.00782503207, N=14.0030740048, O=15.9949146196, S=31.97207100, P=30.97376163, F=18.99840322,
+            Cl=34.96885268, Br=78.9183371, I=126.904473, Si=27.9769265325, B=11.0093054, Se=79.9165213, As=74.9215965)
+def fmass(f):
+    t = 0.0
+    for e, n in re.findall(r'([A-Z][a-z]?)(\d*)', f):
+        if e not in MONO:
+            return None
+        t += MONO[e] * (int(n) if n else 1)
+    return t
+W = {}
+def init():
+    from rdkit import RDLogger
+    RDLogger.DisableLog('rdApp.*')
+    W.update(m=np.load(os.path.join(PC_DIR, 'pc_mass.npy'), mmap_mode='r'), o=np.load(os.path.join(PC_DIR, 'pc_off.npy'), mmap_mode='r'),
+             b=np.load(os.path.join(PC_DIR, 'pc_smiles.npy'), mmap_mode='r'), bits=np.load(os.path.join(POOL_DIR, 'fp_bits.npy')))
+def work(task):
+    from rdkit import Chem
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    mid, formula, z = task
+    mass = fmass(formula) if formula else None
+    if mass is None:
+        return mid, []
+    a, b = int(np.searchsorted(W['m'], mass - 5e-4)), int(np.searchsorted(W['m'], mass + 5e-4, 'right'))
+    best = {}
+    for i in range(a, min(b, a + 60000)):
+        s = bytes(W['b'][W['o'][i]:W['o'][i + 1]]).decode('ascii', 'replace')
+        m = Chem.MolFromSmiles(s)
+        if m is None or CalcMolFormula(m) != formula:
+            continue
+        fp = chem.raw_fingerprint(s)
+        if fp is None:
+            continue
+        k = Chem.MolToInchiKey(m)[:14]
+        sc = float(np.asarray(fp)[W['bits']].astype(np.float32) @ z)
+        if sc > best.get(k, (-1e18, ''))[0]:
+            best[k] = (sc, s)
+    top = sorted(best.values(), key=lambda x: -x[0])[:TOPN]
+    return mid, [[s, round(f, 5)] for f, s in top]
+if __name__ == '__main__':
+    lead = json.load(open(INP))
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    bank = fpnet.ModelBank(sorted(glob.glob(os.path.join(V3MOD, 'fpnet_*.pt'))), device=dev)
+    te = pd.read_parquet(TEST)
+    tasks = []
+    for mid, sub in te.groupby('molecule_id', sort=False):
+        if str(mid) not in lead:
+            continue
+        spectra = []
+        for r in sub.itertuples():
+            ce = r.collision_energy_ev
+            ce_arr = np.atleast_1d(np.asarray(ce, dtype=float)) if ce is not None else np.zeros(0)
+            spectra.append(dict(mz=np.asarray(r.ms2_mzs, np.float64), it=np.asarray(r.ms2_normalized_intensities, np.float64),
+                                mode=1 if r.ionization_mode == 'positive' else -1, adduct=r.adduct, prec=float(r.precursor_mz),
+                                ce=float(ce_arr.mean()) if len(ce_arr) else np.nan, ce_n=int(len(ce_arr)) if len(ce_arr) else 1))
+        try:
+            z = pc.molecule_logits(bank, spectra[:16])
+        except Exception as e:
+            print('MSF logits error', mid, repr(e), flush=True)
+            z = None
+        if z is not None:
+            tasks.append((str(mid), lead[str(mid)], np.asarray(z, np.float32)))
+    del bank
+    torch.cuda.empty_cache()
+    print('MSF logits', len(tasks), f'{time.time() - T0:.0f}s', flush=True)
+    import multiprocessing as mp
+    res = {}
+    with mp.get_context('fork').Pool(NW, initializer=init) as P:
+        for k, (mid, top) in enumerate(P.imap_unordered(work, tasks, chunksize=1)):
+            res[mid] = top
+            if (k + 1) % 50 == 0:
+                print('MSF isomers', k + 1, f'{time.time() - T0:.0f}s', flush=True)
+    json.dump(res, open(OUT, 'w'))
+    print('MSF runner done', len(res), f'{time.time() - T0:.0f}s', flush=True)
+"""
+
+MSFUSE_CELL = """# MSFUSE (kratosyan, EXPERIMENTS §87): isomers of the leader formula from the PubChem store ranked by FPNet f.z (top 500), then
+# MSNet (our October model, casmi-msnet-model + code casmi-code-gnn) on them; the top 10 by z(f.z) + z(MSNet) are fused with the
+# list by RRF (k 10, weight 0.25). Pseudotests with the leader formula: R1t +0.033, R1l +0.072, R1n -0.009.
+import shutil as _shf, subprocess as _spf, numpy as _nf
+from rdkit import Chem as _Chf
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _cff
+MF_K, MF_W, MF_TOPN, MF_TOP = 10, 0.25, 500, 10
+_shf.copyfile('submission.csv', 'submission_a0xl.csv')
+_full = pd.read_csv('submission_a0xl.csv')
+_kf = {}
+def _kfq(s):
+    if s not in _kf:
+        m = _Chf.MolFromSmiles(s)
+        _kf[s] = (_Chf.MolToInchiKey(m)[:14], _cff(m)) if m is not None else (None, None)
+    return _kf[s]
+_lead = {}
+for m, s in zip(_full.molecule_id, _full.smiles):
+    t = [x for x in str(s).split(';') if x and x != 'CCO']
+    if t and _kfq(t[0])[1]:
+        _lead[str(m)] = _kfq(t[0])[1]
+json.dump(_lead, open('/kaggle/working/msf_in.json', 'w'))
+open('/kaggle/working/msf_runner.py', 'w').write(MSF_RUNNER)
+_st = dict(rows=len(_full), lead=len(_lead), pc=0, ms=0, fused=0, changed=0, first_changed=0)
+_pcl, _ms = {}, {}
+try:
+    _r = _spf.run([sys.executable, '/kaggle/working/msf_runner.py', V3CODE, V3MOD, POOL_DIR, PC_DIR, os.path.join(COMP, 'test.parquet'),
+                   '/kaggle/working/msf_in.json', '/kaggle/working/msf_pc.json', '4', str(MF_TOPN)], capture_output=True, text=True, timeout=4800)
+    print(_r.stdout[-2000:], _r.stderr[-2000:], flush=True)
+    _pcl = json.load(open('/kaggle/working/msf_pc.json'))
+    _st['pc'] = sum(1 for v in _pcl.values() if v)
+    json.dump({m: [x for x, _ in v] for m, v in _pcl.items() if v}, open('/kaggle/working/msf_cands.json', 'w'))
+    _code = os.path.dirname(os.path.dirname(find('casmi/msnet_infer.py')))
+    _mdir = os.path.dirname(find('msnet_f0.pt'))
+    _r = _spf.run([sys.executable, '-m', 'casmi.msnet_infer', '--models', _mdir, '--test', os.path.join(COMP, 'test.parquet'),
+                   '--cands', '/kaggle/working/msf_cands.json', '--out', '/kaggle/working/msf_ms.json', '--device', 'cuda', '--jobs', '4'],
+                  capture_output=True, text=True, timeout=3600, cwd='/tmp', env=dict(os.environ, PYTHONPATH=_code))
+    print(_r.stdout[-1500:], _r.stderr[-1500:], flush=True)
+    _ms = json.load(open('/kaggle/working/msf_ms.json'))
+    _st['ms'] = len(_ms)
+except Exception as e:
+    print('MSFUSE stage failed -> A0xl lists kept:', repr(e), flush=True)
+def _zf(v):
+    v = _nf.asarray(v, float)
+    ok = _nf.isfinite(v)
+    return _nf.where(ok, (v - _nf.nanmean(v[ok])) / (_nf.nanstd(v[ok]) + 1e-9), -9.0) if ok.sum() > 1 else _nf.zeros(len(v))
+_rows = []
+for m, s in zip(_full.molecule_id, _full.smiles):
+    toks = [x for x in str(s).split(';') if x]
+    real, fill = [x for x in toks if x != 'CCO'], [x for x in toks if x == 'CCO']
+    c = _pcl.get(str(m)) or []
+    d = _ms.get(str(m)) or {}
+    if c and d:
+        sm = [x for x, _ in c]
+        comb = _zf([f for _, f in c]) + _zf([_nf.nan if d.get(x) is None else d.get(x) for x in sm])
+        ranked = [sm[i] for i in _nf.argsort(-comb, kind='stable')[:MF_TOP]]
+        sc, rep = {}, {}
+        for i, x in enumerate(real):
+            k = _kfq(x)[0] or x
+            rep.setdefault(k, x)
+            sc[k] = sc.get(k, 0.0) + 1.0 / (MF_K + i + 1)
+        for i, x in enumerate(ranked):
+            k = _kfq(x)[0] or x
+            rep.setdefault(k, x)
+            sc[k] = sc.get(k, 0.0) + MF_W / (MF_K + i + 1)
+        new = [rep[k] for k in sorted(sc, key=lambda k: -sc[k])][:25]
+        new = (new + fill)[:max(len(toks), len(new))][:25]
+        _st['fused'] += 1
+        _st['changed'] += int(new != toks)
+        _st['first_changed'] += int(new[:1] != toks[:1])
+        toks = new
+    _rows.append((m, ';'.join(toks)))
+_fs = pd.DataFrame(_rows, columns=['molecule_id', 'smiles'])
+_samp = pd.read_csv(os.path.join(COMP, 'sample_submission.csv'))
+assert len(_fs) == len(_full) == len(_samp) and _fs.molecule_id.is_unique and _fs.smiles.notna().all() and (_fs.smiles != '').all()
+assert set(_fs.molecule_id.astype(str)) == set(_samp.molecule_id.astype(str))
+assert _fs.smiles.str.split(';').map(len).max() <= 25
+_fs.to_csv('submission.csv', index=False)
+open('lb_probe_msf.json', 'w').write(json.dumps(_st))
+print('MSFUSE APPLIED:', json.dumps(_st), flush=True)
+"""
+
 SHIFT = '''# ELECTRON-SHIFT (kratosyan, EXPERIMENTS §70): OURS reads a copy of the test with +0.000548 Da on positive m/z, the convention of train.
 import json as _je, os as _oe
 def electron_shift(df, d=0.000548):
@@ -647,6 +814,9 @@ def build(mode: str) -> Path:
         patch_ours(nb)
     if mode == "eall":
         patch_all(nb)
+    elif mode == "xlms":
+        for src in (EXTLIB_CELL, "MSF_RUNNER = " + repr(MSF_RUNNER) + "\n", MSFUSE_CELL):
+            nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
     elif mode == "xldeep":
         patch_pc100(nb)
         for src in (EXTLIB_CELL, PCDEEP_CELL):
@@ -661,8 +831,10 @@ def build(mode: str) -> Path:
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-stack-model"]
     if mode == "ovl":
         meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-overlay-lib"]
-    if mode in ("xl", "xlpc", "xldeep"):
+    if mode in ("xl", "xlpc", "xldeep", "xlms"):
         meta["dataset_sources"] = meta["dataset_sources"] + ["takumuhata/casmi26-extlib", "samartalwar/casmi-2026-spectral-library-massbankharmonized"]
+    if mode == "xlms":
+        meta["dataset_sources"] = meta["dataset_sources"] + ["kratosyan/casmi-code-gnn", "kratosyan/casmi-msnet-model"]
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb")
     out.mkdir(exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
@@ -672,5 +844,5 @@ def build(mode: str) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xlpc", "xldeep", "eall", "stk", "stkf", "mass", *CHANNELS))
+    ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xlpc", "xldeep", "xlms", "eall", "stk", "stkf", "mass", *CHANNELS))
     print(build(ap.parse_args().mode))

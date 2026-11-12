@@ -198,3 +198,19 @@ def test_xldeep_patches_pubchem_and_adds_cells():
     assert src[-2].startswith("# EXTLIB") and src[-1].startswith("# PC-DEEP")
     for x in src[-2:] + pc:
         compile(x, "cell", "exec")
+
+
+def test_xlms_build_compiles_runner_and_cells():
+    import json
+    from scripts import make_lb_probe as P
+    d = P.build("xlms")
+    nb = json.loads((d / "casmi26-e006-a0xlms.ipynb").read_text())
+    src = ["".join(c["source"]) for c in nb["cells"]]
+    assert src[-3].startswith("# EXTLIB") and src[-1].startswith("# MSFUSE")
+    g = {}
+    exec(src[-2], g)
+    compile(g["MSF_RUNNER"], "runner", "exec")
+    for x in src[-3:]:
+        compile(x, "cell", "exec")
+    meta = json.loads((d / "kernel-metadata.json").read_text())
+    assert "kratosyan/casmi-msnet-model" in meta["dataset_sources"]
