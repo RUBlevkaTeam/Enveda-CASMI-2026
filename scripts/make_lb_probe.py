@@ -820,8 +820,8 @@ _lead = {}
 for m, s in zip(_full.molecule_id, _full.smiles):
     t = [x for x in str(s).split(';') if x and x != 'CCO']
     b = BASE.get(str(m), BASE.get(m))
-    if b is not None and float(b[2]) >= MF_LIB_SKIP:
-        continue
+    if os.getenv('KAGGLE_IS_COMPETITION_RERUN') and b is not None and float(b[2]) >= MF_LIB_SKIP:
+        continue                         # the commit has only library copies: there the stage runs on all of them
     if t and _kfq(t[0])[1]:
         _lead[str(m)] = _kfq(t[0])[1]
 json.dump(_lead, open('/kaggle/working/msf_in.json', 'w'))
