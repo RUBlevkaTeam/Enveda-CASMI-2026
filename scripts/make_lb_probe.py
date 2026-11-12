@@ -1071,12 +1071,14 @@ for m, s in zip(_full.molecule_id, _full.smiles):
     t = [x for x in str(s).split(';') if x and x != 'CCO']
     if t and _ksa(t[0])[1]:
         _lead[str(m)] = _ksa(t[0])[1]
-if not _osa.getenv('KAGGLE_IS_COMPETITION_RERUN'):    # fast commit: the base writes placeholder lists (leader CO, no isomers in the
-    _vis = list(dict.fromkeys(_pdsa.read_parquet(_test, columns=['molecule_id']).molecule_id.astype(str)))[:12]   # store) -> exercise
-    _lead = {m: 'C9H11NO2' for m in _vis}                 # the whole stage on 12 visible molecules with a real formula
+_placeholder = all(str(x).split(';')[0] == 'CO' for x in _full.smiles)   # the fast commit writes 'CO;CCO;...' for every row
+if _placeholder and not _osa.getenv('KAGGLE_IS_COMPETITION_RERUN'):   # no isomers of CH4O in the store -> exercise the stage on
+    _vis = list(dict.fromkeys(_pdsa.read_parquet(_test, columns=['molecule_id']).molecule_id.astype(str)))[:12]   # 12 visible
+    _lead = {m: 'C9H11NO2' for m in _vis}                 # molecules with a fixed real formula; real lists are never touched by this
+_sta_place = _placeholder
 _jsa.dump(_lead, open(_W + '/msa_in.json', 'w'))
 open(_W + '/msa_runner.py', 'w').write(MSA_RUNNER)
-_sta = dict(rows=len(_full), lead=len(_lead), pc=0, ms=0, fused=0, changed=0, first_changed=0)
+_sta = dict(rows=len(_full), lead=len(_lead), placeholder=bool(_sta_place), pc=0, ms=0, fused=0, changed=0, first_changed=0)
 _pcs, _mss = {}, {}
 try:
     _assets = _osa.path.dirname(_fsa('msf_fp_bits.npy'))
