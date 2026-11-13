@@ -78,6 +78,16 @@ def main() -> None:
     assert hashlib.sha256(raw).hexdigest() == old_sha
     fz = json.loads(raw)
     n = 0
+    guard = "assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}"
+    g = 0
+    for c in fz["cells"]:
+        t = "".join(c["source"])
+        if guard in t:              # the E004 preflight accepts only the competition folder -> also ours
+            t = t.replace(guard, "assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}', "
+                                 "os.path.realpath(os.environ.get('CASMI_COMP_DIR', '/nonexistent'))}")
+            c["source"] = t.splitlines(keepends=True)
+            g += 1
+    assert g == 1, g
     for c in fz["cells"]:
         t = "".join(c["source"])
         if "COMP = os.path.dirname(find('test.parquet'))" in t:
