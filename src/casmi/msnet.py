@@ -28,13 +28,77 @@ DEFAULT_CFG = {**FP_CFG, "set_layers": 2, "emb": 256, "cand_hidden": 1024, "tau"
                "cand": "mlp", "gnn_hidden": 256, "gnn_layers": 5}
 
 
+class DreamsSpec(nn.Module):
+    """Spectrum encoder from the DreaMS backbone (casmi.dreams_port; EXPERIMENTS: DreaMS fine-tune): top-n peaks of the
+    FPNet input → DreaMS tokens (precursor first) → precursor-token embedding [N, d_model] → [N, 2d], plus the FPNet-style
+    adduct / instrument / polarity / CE embeddings (DreaMS itself has none). cfg["dreams_args"] — the checkpoint's
+    hyper-parameters (dict), cfg["dreams_ckpt"] — path to load pretrained weights from (training start only)."""
+
+    def __init__(self, c: dict):
+        super().__init__()
+        from types import SimpleNamespace
+        from casmi import dreams_port
+        a = SimpleNamespace(**c["dreams_args"])
+        self.n = int(c.get("dreams_peaks", 60))
+        if c.get("dreams_ckpt"):
+            self.bb = dreams_port.build_from_ckpt(c["dreams_ckpt"])
+        else:
+            self.bb = dreams_port.DreaMSBackbone(a)
+        if c.get("dreams_ckpt_grad", 0):
+            self.bb.transformer_encoder.checkpointing = True
+        d, D = c["d"], self.bb.d_model
+        self.out = nn.Linear(D, 2 * d)
+        self.adduct = nn.Embedding(len(fpnet.ADDUCTS) + 2, 2 * d)
+        self.instr = nn.Embedding(len(fpnet.INSTRUMENTS), 2 * d)
+        self.pol = nn.Embedding(2, 2 * d)
+        self.ce_proj = nn.Linear(4, 2 * d)
+        for e in (self.adduct, self.instr, self.pol):
+            nn.init.zeros_(e.weight)
+        nn.init.zeros_(self.ce_proj.weight); nn.init.zeros_(self.ce_proj.bias)
+
+    def reset_fourier(self):
+        """The Fourier frequencies are fixed (fourier_trainable False) but save_model stores fp16, which rounds 1/(1e-4·i)
+        frequencies; rebuild them in fp32 from the hyper-parameters after loading."""
+        from casmi import dreams_port
+        fe = self.bb.fourier_enc
+        a = self.bb.a
+        ref = dreams_port.FourierFeatures(a.fourier_strategy, a.fourier_min_freq or a.max_tbxic_stdev, dreams_port.MAX_MZ,
+                                          False, a.fourier_num_freqs)
+        with torch.no_grad():
+            fe.b.data = ref.b.data.to(fe.b.device, torch.float32)
+
+    def tokens(self, mz, it, pmz):
+        it = it.float()
+        n = min(self.n, it.shape[1])
+        top = it.topk(n, dim=1).indices
+        m, i = mz.gather(1, top), it.gather(1, top)
+        m = torch.where(i > 0, m, torch.zeros_like(m))
+        key = torch.where(i > 0, m, torch.full_like(m, 1e9))          # m/z order, padding last (as trim + pad)
+        o = key.argsort(1)
+        m, i = m.gather(1, o), i.gather(1, o)
+        i = i / i.max(1, keepdim=True).values.clamp(min=1e-9)
+        if n < self.n:
+            m = torch.cat([m, m.new_zeros(len(m), self.n - n)], 1)
+            i = torch.cat([i, i.new_zeros(len(i), self.n - n)], 1)
+        prec = torch.stack([pmz.float(), torch.full_like(pmz.float(), 1.1)], -1).unsqueeze(1)
+        return torch.cat([prec, torch.stack([m.float(), i], -1)], 1)
+
+    def forward(self, mz, it, pmz, adduct, instr, pol, ce):
+        h = self.bb(self.tokens(mz, it, pmz))[:, 0]
+        return self.out(h) + self.adduct(adduct) + self.instr(instr) + self.pol(pol) + self.ce_proj(ce)
+
+
 class MSNet(nn.Module):
     def __init__(self, cfg: dict | None = None):
         super().__init__()
         self.cfg = c = {**DEFAULT_CFG, **(cfg or {})}
         d = c["d"]
-        self.spec = FPNet(c)
-        self.spec.head = nn.Identity()                  # ствол FPNet → [B, 2d]
+        if c.get("spec") == "dreams":
+            self.spec = DreamsSpec(c)
+            c = self.cfg = {k: v for k, v in c.items() if k != "dreams_ckpt"}   # weights live in the state_dict
+        else:
+            self.spec = FPNet(c)
+            self.spec.head = nn.Identity()                  # ствол FPNet → [B, 2d]
         self.proj = nn.Linear(2 * d, d)
         self.cls = nn.Parameter(torch.zeros(1, 1, d))
         layer = nn.TransformerEncoderLayer(d, c["heads"], c["ff"], c["dropout"], activation="gelu",
@@ -85,7 +149,7 @@ class MSNet(nn.Module):
 
 
 def save_model(model: MSNet, path: Path, meta: dict | None = None) -> None:
-    sd = {k: v.half() if v.is_floating_point() else v for k, v in model.state_dict().items()}
+    sd = {k: v.half() if v.is_floating_point() and "fourier_enc" not in k else v for k, v in model.state_dict().items()}
     torch.save({"cfg": model.cfg, "state": sd, "meta": meta or {}}, path)
 
 
@@ -94,6 +158,8 @@ def load_model(path: Path, device="cpu") -> MSNet:
     m = MSNet(ck["cfg"])
     m.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in ck["state"].items()})
     m.meta = ck.get("meta", {})
+    if isinstance(m.spec, DreamsSpec):
+        m.spec.reset_fourier()
     return m.to(device).eval()
 
 

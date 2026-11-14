@@ -253,6 +253,12 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
     cfg = {**(json.loads(args.cfg) if args.cfg else {}), "max_spectra": args.spectra}
     if args.cand:
         cfg["cand"] = args.cand
+    if args.spec == "dreams":   # DreaMS backbone (casmi.dreams_port) instead of the FPNet trunk
+        from casmi import dreams_port
+        _, da = dreams_port.load_ssl_ckpt(args.dreams_ckpt)
+        keep = (int, float, str, bool, type(None))
+        cfg.update(spec="dreams", dreams_ckpt=args.dreams_ckpt, dreams_peaks=args.dreams_peaks, dreams_ckpt_grad=args.grad_ckpt,
+                   dreams_args={k: v for k, v in vars(da).items() if isinstance(v, keep)})
     model = MSNet(cfg).to(device)
     assert not model.uses_graph or graphs is not None, "cand gnn/both: нужен --graph-data"
     used = np.unique(dtr.targets)
@@ -266,8 +272,10 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
     if args.dann > 0:   # instrument discriminator on the molecule embedding through gradient reversal (timsTOF or not)
         emb = int(model.cfg.get("emb", 256))
         disc = torch.nn.Sequential(torch.nn.Linear(emb, 128), torch.nn.ReLU(), torch.nn.Linear(128, 2)).to(device)
-    params = list(model.parameters()) + (list(disc.parameters()) if disc is not None else [])
-    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.98))
+    bb = [p for n_, p in model.named_parameters() if n_.startswith("spec.bb.")]
+    rest = [p for n_, p in model.named_parameters() if not n_.startswith("spec.bb.")] + (list(disc.parameters()) if disc is not None else [])
+    groups = [{"params": rest, "mult": 1.0}] + ([{"params": bb, "mult": args.lr_backbone / args.lr}] if bb else [])
+    opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.98))
     amp = device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     steps_per_epoch = math.ceil(dtr.n / args.batch)
@@ -292,7 +300,7 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
             mols = perm[i:i + args.batch]
             lr = args.lr * min(1.0, (step + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(step / total, 1.0)))
             for g in opt.param_groups:
-                g["lr"] = lr
+                g["lr"] = lr * g.get("mult", 1.0)
             x, tg = dtr.batch(mols, dtr.sample(mols, args.spectra, rng), augment=True, noise_peaks=args.noise_peaks)
             with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=amp):
                 lg, z = model(*x)
@@ -391,6 +399,11 @@ def main() -> None:
     ap.add_argument("--select", default="iso_mrr_emb", help="метрика выбора чекпоинта (больше — лучше)")
     ap.add_argument("--log-every", type=int, default=500)
     ap.add_argument("--dann", type=float, default=0.0, help="DANN: weight of the reversed gradient of an instrument discriminator (0 = off)")
+    ap.add_argument("--spec", default="fpnet", choices=["fpnet", "dreams"], help="spectrum encoder: FPNet trunk or DreaMS backbone")
+    ap.add_argument("--dreams-ckpt", default=None, help="DreaMS ssl_model.ckpt (with --spec dreams)")
+    ap.add_argument("--dreams-peaks", type=int, default=60, help="top-n peaks fed to DreaMS")
+    ap.add_argument("--lr-backbone", type=float, default=3e-5, help="learning rate of the DreaMS backbone")
+    ap.add_argument("--grad-ckpt", type=int, default=0, help="gradient checkpointing in the DreaMS encoder (1/0)")
     ap.add_argument("--wandb", default=None, help="проект W&B (casmi.tracking; на Kaggle — offline в WANDB_DIR)")
     ap.add_argument("--wandb-name", default=None, help="имя группы прогонов (по умолчанию — имя папки --out)")
     args = ap.parse_args()

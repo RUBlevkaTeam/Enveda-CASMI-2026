@@ -45,8 +45,15 @@ print('FORK-PSEUDO comp', _PC, _src, _trn, flush=True)
 
 def main() -> None:
     parts = []
+    answers = {"r1t": "pseudo_e180", "r1l": "pseudo_light", "r1n": "pseudo"}
     for tag in ("r1t", "r1l", "r1n"):
         t = pd.read_parquet(ROOT / f"artifacts/x1/{tag}_v1/pseudo_comp/test.parquet")
+        a = pd.read_csv(ROOT / f"artifacts/{answers[tag]}/answers.csv")
+        ok = set(a.molecule_id[a.metric_key.apply(lambda v: isinstance(v, str) and len(v) == 14)].astype(str))
+        drop = sorted(set(t.molecule_id.astype(str)) - ok)   # v3: molecules without an answer (r1n p_da39a3 = sha1 of ''): Engine 2 skips them
+        if drop:
+            print(tag, "dropped without answer:", drop)
+        t = t[t.molecule_id.astype(str).isin(ok)]
         t["molecule_id"] = tag + "_" + t.molecule_id.astype(str)
         t["spectrum_id"] = tag + "_" + t.spectrum_id.astype(str)
         parts.append(t)
