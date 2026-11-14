@@ -29,6 +29,7 @@
 | dmitriigluzdov/casmi26-attributed-v4g-reproduction-assets | CC BY-NC-SA 4.0 | NC |
 | bgunshui/casmi26-scorer-v2-model | **unknown** | **риск:** лицензия не указана — спросить автора или найти в ноутбуке |
 | takumuhata/casmi26-extlib | CC0 | |
+| nakhun/casmi26-extlib2 | **не указана** | только во форке Version 55 (§105); **риск** как у bgunshui / sanpier |
 | sanpier/catalogue-experiment-saner | **unknown** | **риск:** то же |
 | qwertykeypadapple/casmi26-lotus-candidates | CC0 | |
 | metric/rdkit-2026-3-3-wheel | unknown | колесо от организаторов (метрика), BSD RDKit |
