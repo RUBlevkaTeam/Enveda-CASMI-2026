@@ -12,6 +12,7 @@ the best isomer is already in the fork list and where, agreement of the fork lea
 formula agreement of the fork's top 3, adduct / polarity.
 """
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -56,7 +57,19 @@ def keys(smis):
 
 q = pd.read_parquet(ROOT / "artifacts/x1/pseudo_fpz_v1/fpz_queries.parquet").set_index("name")
 wrong = json.loads((TF / "sets.json").read_text()) | json.loads((EX / "sets.json").read_text())
-wms = json.loads((TF / "scores_pcdann.json").read_text()) | json.loads((EX / "scores_pcdann.json").read_text())
+MS = os.environ.get("MS", "pcdann").split(",")   # MSNet score tags; several -> sum of their z-scores
+
+
+def ms_load(d: Path, tag: str) -> dict:
+    f = d / f"scores_{tag}.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+wms = [ms_load(TF, t) | ms_load(EX, t) for t in MS]
+
+
+def msv(dicts, key, s):
+    return tuple((d.get(key) or {}).get(s) for d in dicts)
 fork = pd.read_csv(ROOT / "artifacts/x1/fork_pseudo_v2/baseline_submission.csv")
 fl = dict(zip(fork.molecule_id.astype(str), fork.smiles.astype(str)))
 eng = json.loads(Path("/mnt/raid/ashot/gen/fork_pseudo_out/eng_lists.json").read_text())
@@ -66,10 +79,13 @@ meta = te.groupby("molecule_id").agg(adduct=("adduct", "first"), pol=("ionizatio
 rows = []
 for tag in ("r1t", "r1l", "r1n"):
     F = Path(f"/mnt/raid/ashot/gen/msnet_check/full_{tag}")
-    sets, sc = {}, {}
+    sets, sc = {}, [{} for _ in MS]
     for f in sorted(F.glob("sets_*.json")):
         sets.update(json.loads(f.read_text()))
-        sc.update(json.loads(f.with_name(f.name.replace("sets_", "scores_pcdann_")).read_text()))
+        for j, t in enumerate(MS):
+            g = f.with_name(f.name.replace("sets_", f"scores_{t}_"))
+            if g.exists():
+                sc[j].update(json.loads(g.read_text()))
     a0 = pd.read_csv(ROOT / f"artifacts/x1/{tag}_v1/submission.csv")
     a0l = dict(zip(a0.molecule_id.astype(str), a0.smiles.astype(str)))
     for name in sets:
@@ -85,13 +101,13 @@ for tag in ("r1t", "r1l", "r1n"):
         forms = [kf(x)[1] for x in toks[:3]]
         f1 = forms[0]
         if f1 == q.formula[name]:
-            pool = [(s, kk, fz, (sc.get(name) or {}).get(s)) for s, kk, fz, _ in sets[name]]
+            pool = [(s, kk, fz, msv(sc, name, s)) for s, kk, fz, _ in sets[name]]
         else:
-            pool = [(s, kk, fz, (wms.get(f"{name}|{f1}") or {}).get(s)) for s, kk, fz, _ in wrong.get(f"{name}|{f1}", [])]
+            pool = [(s, kk, fz, msv(wms, f"{name}|{f1}", s)) for s, kk, fz, _ in wrong.get(f"{name}|{f1}", [])]
         if len(pool) < 2:
             continue
         zf = z([p[2] for p in pool])
-        zm = z([np.nan if p[3] is None else p[3] for p in pool])
+        zm = sum(z([np.nan if p[3][j] is None else p[3][j] for p in pool]) for j in range(len(MS)))
         comb = zf + zm
         order = np.argsort(-comb, kind="stable")
         best = pool[order[0]][1]

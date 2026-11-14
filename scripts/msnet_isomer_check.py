@@ -165,6 +165,13 @@ def cmd_eval(a):
             cols[f"msnet{j}"] = np.array([np.nan if d.get(x) is None else d.get(x) for x in smis], float)
         for j in range(len(sc)):
             cols[f"fpnet+msnet{j}"] = z(fz) + z(cols[f"msnet{j}"])
+        if getattr(a, "ens", False):            # ensembles: FPNet + several MSNets, sum of z-scores (and without FPNet)
+            import itertools
+            for r_ in range(2, len(sc) + 1):
+                for c_ in itertools.combinations(range(len(sc)), r_):
+                    tag = "+".join(f"m{j}" for j in c_)
+                    cols["fp+" + tag] = z(fz) + sum(z(cols[f"msnet{j}"]) for j in c_)
+                    cols[tag] = sum(z(cols[f"msnet{j}"]) for j in c_)
         r = {"name": name, "set": name[:3], "n": len(smis)}
         for c, v in cols.items():
             v = np.where(np.isfinite(v), v, -1e9)
@@ -186,6 +193,7 @@ def main():
     e = sp.add_parser("eval")
     e.add_argument("--scores", nargs="+", required=True, help="score files, or with --full the model tags")
     e.add_argument("--full", default=None, help="set tag of the full isomer sets (r1t, ...)")
+    e.add_argument("--ens", action="store_true", help="also ensembles of the MSNets (sum of z-scores, with and without FPNet)")
     f = sp.add_parser("full")
     f.add_argument("--set", default="r1t")
     f.add_argument("--cap", type=int, default=20000)

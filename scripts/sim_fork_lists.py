@@ -9,6 +9,7 @@ Variants: full RRF (k 10, w 0.25) and leader frozen (places 2-25 fused) at sever
 formulas of the fork list).
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -54,25 +55,41 @@ def rrf(lk, ranked, k=10, w=0.25):
 def top10(pool):
     if not pool:
         return []
-    c = z([p[1] for p in pool]) + z([np.nan if p[2] is None else p[2] for p in pool])
+    c = z([p[1] for p in pool]) + sum(z([np.nan if p[2][j] is None else p[2][j] for p in pool]) for j in range(len(MS)))
     return [pool[i][0] for i in np.argsort(-c, kind="stable")[:10]]
 
 
 q = pd.read_parquet(ROOT / "artifacts/x1/pseudo_fpz_v1/fpz_queries.parquet").set_index("name")
 wrong = json.loads((TF / "sets.json").read_text())
-wms = json.loads((TF / "scores_pcdann.json").read_text())
+MS = os.environ.get("MS", "pcdann").split(",")   # MSNet score tags; several -> sum of their z-scores (ensemble)
+
+
+def ms_load(d: Path, tag: str) -> dict:
+    f = d / f"scores_{tag}.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+wms = [ms_load(TF, t) for t in MS]
 if (EXTRA / "sets.json").exists():
     wrong.update(json.loads((EXTRA / "sets.json").read_text()))
-    wms.update(json.loads((EXTRA / "scores_pcdann.json").read_text()))
+    for j, t in enumerate(MS):
+        wms[j].update(ms_load(EXTRA, t))
+
+
+def msv(dicts, key, s):
+    return tuple((d.get(key) or {}).get(s) for d in dicts)
 fork = pd.read_csv(FORK)
 fl = dict(zip(fork.molecule_id.astype(str), fork.smiles.astype(str)))
 rows, missing = [], []
 for tag in ("r1t", "r1l", "r1n"):
     F = Path(f"/mnt/raid/ashot/gen/msnet_check/full_{tag}")
-    sets, sc = {}, {}
+    sets, sc = {}, [{} for _ in MS]
     for f in sorted(F.glob("sets_*.json")):
         sets.update(json.loads(f.read_text()))
-        sc.update(json.loads(f.with_name(f.name.replace("sets_", "scores_pcdann_")).read_text()))
+        for j, t in enumerate(MS):
+            g = f.with_name(f.name.replace("sets_", f"scores_{t}_"))
+            if g.exists():
+                sc[j].update(json.loads(g.read_text()))
     for name in sets:
         mid = name.split(":", 1)[1]
         if f"{tag}_{mid}" not in fl:
@@ -89,9 +106,9 @@ for tag in ("r1t", "r1l", "r1n"):
         pools = []
         for f in forms[:2]:
             if f == q.formula[name]:
-                pools.append([(kk, fz, (sc.get(name) or {}).get(s)) for s, kk, fz, _ in sets[name]])
+                pools.append([(kk, fz, msv(sc, name, s)) for s, kk, fz, _ in sets[name]])
             elif f"{name}|{f}" in wrong:
-                pools.append([(kk, fz, (wms.get(f"{name}|{f}") or {}).get(s)) for s, kk, fz, _ in wrong[f"{name}|{f}"]])
+                pools.append([(kk, fz, msv(wms, f"{name}|{f}", s)) for s, kk, fz, _ in wrong[f"{name}|{f}"]])
             else:
                 pools.append(None)
                 missing.append((name, f, len(pools) - 1))
