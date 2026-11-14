@@ -7,8 +7,8 @@ A new cell before the fork's BUNDLE cell holds scripts/kaggle_nblend_runner.py. 
 final lists (frozen_candidate_evidence.parquet) the runner starts in the background and scores the same candidates with FPNet H,
 MSNet-DANN and DreaMS-DANN while the fork's own two neural scorers run (~40 min on T4). After the fork's 0.5/0.5 ensemble the
 runner's blend replaces neural_score by (1-W) z(fork) + W z(ours) before the consensus and every later layer. Any failure or
-a missed deadline (7.4 h of session time) keeps the fork's file. In a fast commit (no pipeline) the cell runs a smoke test on
-12 visible molecules and prints `NBLEND SMOKE`.
+a missed deadline (7.4 h of session time) keeps the fork's file. In a fast commit (no pipeline) a smoke test on 12 visible molecules
+runs right after the fork installs its RDKit wheel (materialise_sources) and prints `NBLEND SMOKE`.
 """
 import json
 import sys
@@ -47,7 +47,8 @@ def nblend_start(evidence, test, outdir=NB_DIR):
         p = _nb_paths()
         print('NBLEND paths', _jnb.dumps(p), flush=True)
         return _spnb.Popen([_snb.executable, NB_DIR + '/nb_runner.py', 'score', str(evidence), str(test), outdir, p['assets'], p['code'], p['m0'], p['m2']],
-                           stdout=open(outdir + '/runner.log', 'w'), stderr=_spnb.STDOUT, start_new_session=True)
+                           stdout=open(outdir + '/runner.log', 'w'), stderr=_spnb.STDOUT, start_new_session=True,
+                           env=dict(_onb.environ, PYTHONPATH=_onb.pathsep.join(p for p in _snb.path if p)))
     except Exception as e:
         print('NBLEND start failed -> fork neural kept:', repr(e), flush=True)
         return None
@@ -64,7 +65,8 @@ def nblend_finish(proc, neural, outdir=NB_DIR, deadline=None):
             _onb.killpg(proc.pid, _sgnb.SIGKILL)
             print('NBLEND deadline: scorers stopped, finished parts are used', flush=True)
         print(open(outdir + '/runner.log').read()[-3000:], flush=True)
-        r = _spnb.run([_snb.executable, NB_DIR + '/nb_runner.py', 'blend', str(neural), outdir, str(NB_W)], capture_output=True, text=True, timeout=900)
+        r = _spnb.run([_snb.executable, NB_DIR + '/nb_runner.py', 'blend', str(neural), outdir, str(NB_W)], capture_output=True, text=True, timeout=900,
+                      env=dict(_onb.environ, PYTHONPATH=_onb.pathsep.join(p for p in _snb.path if p)))
         print(r.stdout[-2000:], r.stderr[-2000:], flush=True)
         return _jnb.load(open(outdir + '/nblend_report.json'))
     except Exception as e:
@@ -72,7 +74,7 @@ def nblend_finish(proc, neural, outdir=NB_DIR, deadline=None):
         return None
 
 
-if not RUN_PIPELINE:   # fast commit: exercise the whole path on 12 visible molecules (real lists are never touched here)
+def nblend_smoke():   # fast commit: the whole path on 12 visible molecules (real lists are never touched); after the RDKit wheel
     try:
         import pandas as _pnb, numpy as _nnb
         _sd = NB_DIR + '/smoke'
@@ -102,6 +104,7 @@ def main(kind):
     assert len(hit) == 1, hit
     i = hit[0]
     s = srcs[i]
+    s = s.replace("BUNDLE = materialise_sources()\n", "BUNDLE = materialise_sources()\nif not RUN_PIPELINE:\n    nblend_smoke()\n", 1)
     a = "PIPELINE_DONE = run_public_pipeline()\n"
     b = "    BUNDLE = OURS_BUNDLE\n    if not NEURAL_OK:\n"
     assert s.count(a) == 1 and s.count(b) == 1

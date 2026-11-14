@@ -121,7 +121,7 @@ def score(evidence, test, outdir, assets, code_pkg, m0_dir, m2_dir):
     for i, (tag, mdir) in enumerate((("m0", m0_dir), ("m2", m2_dir))):
         if not mdir:
             continue
-        env = dict(os.environ, PYTHONPATH=code, OMP_NUM_THREADS="2")
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join([code] + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]), OMP_NUM_THREADS="2")
         if ngpu:
             env["CUDA_VISIBLE_DEVICES"] = str(i % ngpu if ngpu > 1 else 0)
         cmd = [sys.executable, "-W", "ignore", "-m", "casmi.msnet_infer", "--models", mdir, "--test", test, "--cands", cj,
