@@ -1050,7 +1050,8 @@ import os as _osa, sys as _sya, json as _jsa, glob as _gsa, shutil as _shsa, sub
 import numpy as _nsa, pandas as _pdsa
 from rdkit import Chem as _Chsa
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula as _cfsa
-SA_K, SA_W, SA_TOPN, SA_TOP = 10, 0.25, 500, 10
+SA_K, SA_W, SA_TOPN, SA_TOP = 10, __SA_W__, 500, 10
+SA_FREEZE = __SA_FREEZE__   # True: the base leader stays first, only places 2-25 are fused (EXPERIMENTS §94)
 def _fsa(pat):
     h = sorted(_gsa.glob('/kaggle/input/**/' + pat, recursive=True), key=len)
     if not h:
@@ -1128,7 +1129,11 @@ for m, s in zip(_full.molecule_id, _full.smiles):
             k = _ksa(x)[0] or x
             rep.setdefault(k, x)
             sc[k] = sc.get(k, 0.0) + SA_W / (SA_K + i + 1)
-        new = [rep[k] for k in sorted(sc, key=lambda k: -sc[k])][:25]
+        order = sorted(sc, key=lambda k: -sc[k])
+        if SA_FREEZE and real:
+            k0 = _ksa(real[0])[0] or real[0]
+            order = [k0] + [k for k in order if k != k0]
+        new = [rep[k] for k in order][:25]
         new = (new + fill)[:max(len(toks), len(new))][:25]
         _sta['fused'] += 1
         _sta['changed'] += int(new != toks)
@@ -1144,12 +1149,14 @@ print('MSFUSE-SA APPLIED:', _jsa.dumps(_sta), flush=True)
 """
 
 
-def build_fork_ms(base_dir: Path, slug: str, out: Path) -> Path:
-    """Base notebook (a kernel folder) + MSA_RUNNER + MSFUSE_SA_CELL as its last cells; datasets with unique file names added."""
+def build_fork_ms(base_dir: Path, slug: str, out: Path, freeze: bool = False, w: float = 0.25) -> Path:
+    """Base notebook (a kernel folder) + MSA_RUNNER + MSFUSE_SA_CELL as its last cells; datasets with unique file names added.
+    freeze: the base leader is kept at place 1 and only places 2-25 are fused (k 10, weight w)."""
     nbf = next(base_dir.glob("*.ipynb"))
     nb = json.loads(nbf.read_text())
     meta = json.loads((base_dir / "kernel-metadata.json").read_text())
-    for src in ("MSA_RUNNER = " + repr(MSA_RUNNER) + "\n", MSFUSE_SA_CELL):
+    sa = MSFUSE_SA_CELL.replace("__SA_W__", repr(float(w))).replace("__SA_FREEZE__", str(bool(freeze)))
+    for src in ("MSA_RUNNER = " + repr(MSA_RUNNER) + "\n", sa):
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb", is_private=True,
                 dataset_sources=meta["dataset_sources"] + ["kratosyan/casmi-msfuse-assets", "kratosyan/casmi-code-gnn", "kratosyan/casmi-msnet-dann"])
@@ -1268,11 +1275,13 @@ def build(mode: str) -> Path:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--fork", default=None, help="kernel folder of a base notebook: build base + MSFUSE-SA instead of an A0 mode")
+    ap.add_argument("--freeze", action="store_true", help="with --fork: keep the base leader, fuse places 2-25 only")
+    ap.add_argument("--w", type=float, default=0.25, help="with --fork: RRF weight of the MSNet+FPNet top 10")
     ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xl2", "xlpc", "xldeep", "xlms", "xlmsd", "eall", "stk", "stkf", "mass", *CHANNELS))
     a = ap.parse_args()
     if a.fork:
         base = Path(a.fork)
-        slug = json.loads((base / "kernel-metadata.json").read_text())["id"].split("/")[1] + "-ms"
-        print(build_fork_ms(base, slug, ROOT / "artifacts" / "kaggle" / (slug.replace("-", "_") + "_kernel")))
+        slug = json.loads((base / "kernel-metadata.json").read_text())["id"].split("/")[1] + ("-msfz" if a.freeze else "-ms")
+        print(build_fork_ms(base, slug, ROOT / "artifacts" / "kaggle" / (slug.replace("-", "_") + "_kernel"), a.freeze, a.w))
     else:
         print(build(a.mode))
