@@ -123,6 +123,42 @@ if len(sys.argv) > 1 and sys.argv[1] == "coverage":
     json.dump(sorted({(n, f) for n, f, _ in missing}), open("/mnt/raid/ashot/gen/msnet_check/fork_missing.json", "w"))
     sys.exit()
 
+if len(sys.argv) > 1 and sys.argv[1] == "adduct":
+    # EXPERIMENTS §100: the pseudotests differ from the test in adducts (R1t: 56 of 150 molecules [M+NH4]+, test ~0.3% of spectra).
+    # Per-molecule Δ of each variant, by adduct, and the totals reweighted to the visible test's spectrum adduct shares.
+    TEST_SHARE = {"[M+H]+": 959, "[M-H]-": 193, "[M+CH2O2-H]-": 31, "[M+Na]+": 22, "[M+NH4]+": 4, "[M+K]+": 2, "[M+Cl]-": 2}
+    te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet")
+    add = te.groupby("molecule_id").adduct.agg(lambda v: v.value_counts().index[0]).to_dict()
+    V = (("base", None, 0, 0), ("full k10 w0.25", "full", 10, 0.25), ("frozen k10 w0.25", "fr", 10, 0.25),
+         ("frozen k10 w0.5", "fr", 10, 0.5), ("swap leader", "swap", 0, 0))
+    out = []
+    for r in rows:
+        lk, a = r["lk"], r["ans"]
+        ranked = top10(r["pools"][0] if r["pools"] and r["pools"][0] else [])
+        d = {"set": r["set"], "adduct": add[r["name"].replace(":", "_", 1)], "base": rr(lk, a)}
+        for lab, kind, k, w in V[1:]:
+            if kind == "swap":
+                nw = lk if not ranked or ranked[0] == lk[0] else ([ranked[0], lk[0]] + [x for x in lk[1:] if x != ranked[0]])[:25]
+            else:
+                nw = rrf(lk, ranked, k, w) if ranked else lk
+                if kind == "fr" and lk:
+                    nw = ([lk[0]] + [x for x in nw if x != lk[0]])[:25]
+            d[lab] = rr(nw, a) - d["base"]
+        out.append(d)
+    o_ = pd.DataFrame(out)
+    labs = [v[0] for v in V]
+    print("by adduct (all sets): n, base MRR, Δ of each variant")
+    print(o_.groupby("adduct")[labs].agg(["mean"]).round(4).assign(n=o_.groupby("adduct").size()).to_string())
+    for g, sub in [("all", o_)] + list(o_.groupby("set")):
+        w = sub.adduct.map(lambda x: TEST_SHARE.get(x, 0) / sub.adduct.map(lambda y: 1).groupby(sub.adduct).transform("sum").get(0, 1))
+        cnt = sub.adduct.value_counts()
+        wt = sub.adduct.map(lambda x: TEST_SHARE.get(x, 0) / cnt[x])
+        wt = wt / wt.sum()
+        print(f"{g:4s} n {len(sub):3d} | unweighted: " + " ".join(f"{l} {sub[l].mean():+.4f}" for l in labs) +
+              "\n          | test-adduct weights: " + " ".join(f"{l} {(sub[l] * wt).sum():+.4f}" for l in labs) +
+              f"  (adducts present: {dict(cnt)})")
+    sys.exit()
+
 print("set: n base | full RRF k10 w0.25 | frozen k10 w0.25 / w0.5 / w1.0 | frozen k3 w0.5 | 2 formulas frozen k10 w0.5 | missing pools")
 for tag in ("r1t", "r1l", "r1n"):
     g = [r for r in rows if r["set"] == tag]
