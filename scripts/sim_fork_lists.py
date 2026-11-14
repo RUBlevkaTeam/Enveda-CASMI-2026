@@ -135,7 +135,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
     for r in rows:
         lk, a = r["lk"], r["ans"]
         ranked = top10(r["pools"][0] if r["pools"] and r["pools"][0] else [])
-        d = {"set": r["set"], "adduct": add[r["name"].replace(":", "_", 1)], "base": rr(lk, a)}
+        d = {"set": r["set"], "name": r["name"], "adduct": add[r["name"].replace(":", "_", 1)], "base": rr(lk, a)}
         for lab, kind, k, w in V[1:]:
             if kind == "swap":
                 nw = lk if not ranked or ranked[0] == lk[0] else ([ranked[0], lk[0]] + [x for x in lk[1:] if x != ranked[0]])[:25]
@@ -146,6 +146,8 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
             d[lab] = rr(nw, a) - d["base"]
         out.append(d)
     o_ = pd.DataFrame(out)
+    if os.environ.get("DUMP"):
+        o_.to_csv(os.environ["DUMP"], index=False)
     labs = [v[0] for v in V]
     print("by adduct (all sets): n, base MRR, Δ of each variant")
     print(o_.groupby("adduct")[labs].agg(["mean"]).round(4).assign(n=o_.groupby("adduct").size()).to_string())
