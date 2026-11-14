@@ -52,6 +52,13 @@ def rrf(lk, ranked, k=10, w=0.25):
     return sorted(sc, key=lambda x: -sc[x])[:25]
 
 
+def rank_all(pool):
+    if not pool:
+        return []
+    c = z([p[1] for p in pool]) + sum(z([np.nan if p[2][j] is None else p[2][j] for p in pool]) for j in range(len(MS)))
+    return [pool[i][0] for i in np.argsort(-c, kind="stable")]
+
+
 def top10(pool):
     if not pool:
         return []
@@ -131,7 +138,8 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
     te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet")
     add = te.groupby("molecule_id").adduct.agg(lambda v: v.value_counts().index[0]).to_dict()
     V = (("base", None, 0, 0), ("full k10 w0.25", "full", 10, 0.25), ("frozen k10 w0.25", "fr", 10, 0.25),
-         ("frozen k10 w0.5", "fr", 10, 0.5), ("swap leader", "swap", 0, 0), ("frozen w0.5 PubChem-only", "frpc", 10, 0.5))
+         ("frozen k10 w0.5", "fr", 10, 0.5), ("swap leader", "swap", 0, 0), ("frozen w0.5 PubChem-only", "frpc", 10, 0.5),
+         ("reorder-only w0.5", "ro", 10, 0.5), ("reorder-only w1.0", "ro", 10, 1.0), ("reorder-only w2.0", "ro", 10, 2.0))
     out = []
     for r in rows:
         lk, a = r["lk"], r["ans"]
@@ -140,6 +148,13 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
         for lab, kind, k, w in V[1:]:
             if kind == "swap":
                 nw = lk if not ranked or ranked[0] == lk[0] else ([ranked[0], lk[0]] + [x for x in lk[1:] if x != ranked[0]])[:25]
+            elif kind == "ro":
+                # §106: no PubChem insertion — only the fork's own candidates of the leader formula are re-ordered (leader frozen)
+                own = set(lk)
+                ro = [x for x in rank_all(r["pools"][0] if r["pools"] and r["pools"][0] else []) if x in own]
+                nw = rrf(lk, ro, k, w) if ro else lk
+                if lk:
+                    nw = ([lk[0]] + [x for x in nw if x != lk[0]])[:25]
             elif kind == "frpc":
                 # §102: entries of the leader's formula that are not PubChem isomers (fork-generated variants) leave places 2-25
                 pc = {kk for kk, *_ in r["pools"][0]} if r["pools"] and r["pools"][0] else None
