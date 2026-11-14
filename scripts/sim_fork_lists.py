@@ -96,11 +96,12 @@ for tag in ("r1t", "r1l", "r1n"):
             continue
         ans = [kk for _, kk, _, y in sets[name] if y == 1][0]
         toks = [x for x in fl[f"{tag}_{mid}"].split(";") if x and x != "CCO"][:25]
-        lk, forms = [], []
+        lk, forms, lkf = [], [], []
         for x in toks:
             k, f = kf(x)
             if k and k not in lk:
                 lk.append(k)
+                lkf.append(f)
                 if f not in forms:
                     forms.append(f)
         pools = []
@@ -112,7 +113,7 @@ for tag in ("r1t", "r1l", "r1n"):
             else:
                 pools.append(None)
                 missing.append((name, f, len(pools) - 1))
-        rows.append(dict(set=tag, name=name, ans=ans, lk=lk, pools=pools, lead_ok=bool(forms) and forms[0] == q.formula[name]))
+        rows.append(dict(set=tag, name=name, ans=ans, lk=lk, pools=pools, lkf=lkf, lead_ok=bool(forms) and forms[0] == q.formula[name]))
 
 if len(sys.argv) > 1 and sys.argv[1] == "coverage":
     for tag in ("r1t", "r1l", "r1n"):
@@ -130,7 +131,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
     te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet")
     add = te.groupby("molecule_id").adduct.agg(lambda v: v.value_counts().index[0]).to_dict()
     V = (("base", None, 0, 0), ("full k10 w0.25", "full", 10, 0.25), ("frozen k10 w0.25", "fr", 10, 0.25),
-         ("frozen k10 w0.5", "fr", 10, 0.5), ("swap leader", "swap", 0, 0))
+         ("frozen k10 w0.5", "fr", 10, 0.5), ("swap leader", "swap", 0, 0), ("frozen w0.5 PubChem-only", "frpc", 10, 0.5))
     out = []
     for r in rows:
         lk, a = r["lk"], r["ans"]
@@ -139,6 +140,14 @@ if len(sys.argv) > 1 and sys.argv[1] == "adduct":
         for lab, kind, k, w in V[1:]:
             if kind == "swap":
                 nw = lk if not ranked or ranked[0] == lk[0] else ([ranked[0], lk[0]] + [x for x in lk[1:] if x != ranked[0]])[:25]
+            elif kind == "frpc":
+                # §102: entries of the leader's formula that are not PubChem isomers (fork-generated variants) leave places 2-25
+                pc = {kk for kk, *_ in r["pools"][0]} if r["pools"] and r["pools"][0] else None
+                lf = r["lkf"][0] if r["lkf"] else None
+                lk2 = lk if pc is None else [lk[0]] + [x for x, f in zip(lk[1:], r["lkf"][1:]) if f != lf or x in pc]
+                nw = rrf(lk2, ranked, k, w) if ranked else lk2
+                if lk:
+                    nw = ([lk[0]] + [x for x in nw if x != lk[0]])[:25]
             else:
                 nw = rrf(lk, ranked, k, w) if ranked else lk
                 if kind == "fr" and lk:
