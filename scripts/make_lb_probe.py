@@ -1149,7 +1149,11 @@ print('MSFUSE-SA APPLIED:', _jsa.dumps(_sta), flush=True)
 """
 
 
-def build_fork_ms(base_dir: Path, slug: str, out: Path, freeze: bool = False, w: float = 0.25) -> Path:
+MSNET_DS = {"dann": ["kratosyan/casmi-code-gnn", "kratosyan/casmi-msnet-dann"],
+            "dreams": ["kratosyan/casmi-code-dreams", "kratosyan/casmi-msnet-dreams"]}   # code + model: exactly one pair attached
+
+
+def build_fork_ms(base_dir: Path, slug: str, out: Path, freeze: bool = False, w: float = 0.25, msnet: str = "dann") -> Path:
     """Base notebook (a kernel folder) + MSA_RUNNER + MSFUSE_SA_CELL as its last cells; datasets with unique file names added.
     freeze: the base leader is kept at place 1 and only places 2-25 are fused (k 10, weight w)."""
     nbf = next(base_dir.glob("*.ipynb"))
@@ -1159,7 +1163,7 @@ def build_fork_ms(base_dir: Path, slug: str, out: Path, freeze: bool = False, w:
     for src in ("MSA_RUNNER = " + repr(MSA_RUNNER) + "\n", sa):
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=src.splitlines(keepends=True)))
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=f"{slug}.ipynb", is_private=True,
-                dataset_sources=meta["dataset_sources"] + ["kratosyan/casmi-msfuse-assets", "kratosyan/casmi-code-gnn", "kratosyan/casmi-msnet-dann"])
+                dataset_sources=meta["dataset_sources"] + ["kratosyan/casmi-msfuse-assets"] + MSNET_DS[msnet])
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{slug}.ipynb").write_text(json.dumps(nb, ensure_ascii=False))
     (out / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
@@ -1277,11 +1281,13 @@ if __name__ == "__main__":
     ap.add_argument("--fork", default=None, help="kernel folder of a base notebook: build base + MSFUSE-SA instead of an A0 mode")
     ap.add_argument("--freeze", action="store_true", help="with --fork: keep the base leader, fuse places 2-25 only")
     ap.add_argument("--w", type=float, default=0.25, help="with --fork: RRF weight of the MSNet+FPNet top 10")
+    ap.add_argument("--msnet", default="dann", choices=sorted(MSNET_DS), help="with --fork: MSNet model + code datasets")
     ap.add_argument("mode", choices=("top1", "top2", "ourse", "de1", "de2", "dours", "dpc", "rev", "pos", "neg", "ovl", "xl", "xl2", "xlpc", "xldeep", "xlms", "xlmsd", "eall", "stk", "stkf", "mass", *CHANNELS))
     a = ap.parse_args()
     if a.fork:
         base = Path(a.fork)
-        slug = json.loads((base / "kernel-metadata.json").read_text())["id"].split("/")[1] + ("-msfz" if a.freeze else "-ms")
-        print(build_fork_ms(base, slug, ROOT / "artifacts" / "kaggle" / (slug.replace("-", "_") + "_kernel"), a.freeze, a.w))
+        slug = (json.loads((base / "kernel-metadata.json").read_text())["id"].split("/")[1] + ("-msfz" if a.freeze else "-ms")
+                + ("" if a.msnet == "dann" else "-" + a.msnet))
+        print(build_fork_ms(base, slug, ROOT / "artifacts" / "kaggle" / (slug.replace("-", "_") + "_kernel"), a.freeze, a.w, a.msnet))
     else:
         print(build(a.mode))
