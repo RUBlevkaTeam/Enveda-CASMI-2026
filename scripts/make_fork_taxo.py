@@ -1,6 +1,8 @@
 """Форк zz3t3rn41 v2 + слой «таксономический приор по тесту» (EXPERIMENTS §109).
 
-  .venv/bin/python scripts/make_fork_taxo.py   # artifacts/kaggle/fork_zz3v2_taxo_kernel (kratosyan/casmi26-fork-zz3v2-taxo)
+  .venv/bin/python scripts/make_fork_taxo.py          # artifacts/kaggle/fork_zz3v2_taxo_kernel (kratosyan/casmi26-fork-zz3v2-taxo)
+  .venv/bin/python scripts/make_fork_taxo.py ml492    # artifacts/kaggle/fork_ml492_taxo_kernel (kratosyan/casmi26-fork-ml492-taxo):
+                                                      # база — копия mathleteutd 0.492 с сетью N-1c без его переранжировщика (§110)
 
 Ячейка сразу после ячейки ExtLib форка. Модуль casmi.taxo кладётся пакетом taxopkg, раннер scripts/kaggle_taxo_runner.py —
 отдельным процессом. Таблицы родов LOTUS — из датасета dmitriigluzdov/casmi26-natural-product-knowledge-table, он уже подключён
@@ -8,10 +10,12 @@
 форка. В быстром коммите — `TAXO SMOKE` на искусственных списках из таблицы.
 """
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE, DDIR, SLUG = "fork_zz3v2_kernel", "fork_zz3v2_taxo_kernel", "casmi26-fork-zz3v2-taxo"
+BASES = {"zz3v2": ("fork_zz3v2_kernel", "fork_zz3v2_taxo_kernel", "casmi26-fork-zz3v2-taxo"),
+         "ml492": ("fork_ml492_net_kernel", "fork_ml492_taxo_kernel", "casmi26-fork-ml492-taxo")}
 
 CELL = r'''# ── kratosyan (EXPERIMENTS §109): taxonomic prior from the test set itself — places 2-25 only, the leader is never moved ──
 import os as _otx, sys as _stx, time as _ttx, subprocess as _sptx, glob as _gtx
@@ -76,13 +80,14 @@ assert _tx_final.molecule_id.is_unique and _tx_final.smiles.str.split(';').map(l
 '''
 
 
-def main():
+def main(base="zz3v2"):
+    BASE, DDIR, SLUG = BASES[base]
     sdir, ddir = ROOT / "artifacts/kaggle" / BASE, ROOT / "artifacts/kaggle" / DDIR
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
     meta = json.loads((sdir / "kernel-metadata.json").read_text())
     assert "dmitriigluzdov/casmi26-natural-product-knowledge-table" in meta["dataset_sources"]
     srcs = ["".join(c["source"]) for c in nb["cells"]]
-    hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY")]
+    hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY") or s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
     src = (ROOT / "src/casmi/taxo.py").read_text()
     assert "casmi" not in src.split('"""', 2)[2]
@@ -97,4 +102,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])
