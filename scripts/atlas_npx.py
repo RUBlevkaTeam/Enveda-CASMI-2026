@@ -28,7 +28,7 @@ from isdb_npx import match, query_spectrum  # noqa: E402
 KT = Path("/mnt/raid/ashot/gen/ext/npkt")
 AT = Path("/mnt/raid/ashot/gen/ext/iceberg_atlas")
 DIRS = {"[M+H]+": "h_plus", "[M-H]-": "h_minus"}
-MAX_MB = 400
+MAX_MB = 250
 
 
 def targets():
@@ -39,45 +39,54 @@ def targets():
     return n, t, key
 
 
-def fetch():
+def fetch_one(job):
+    i, total, f, ad = job
+    out = AT / DIRS[ad] / f"{f}.mgf"
+    if out.exists() or out.with_suffix(".skip").exists():
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    url = "https://iceberg-ms.mit.edu/download_mgf?" + urllib.parse.urlencode(dict(formula=f, adduct=ad))
+    t0 = time.time()
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "curl"})
+        with urllib.request.urlopen(req, timeout=900) as r, open(str(out) + ".part", "wb") as o:
+            size = 0
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                size += len(b)
+                if size > MAX_MB << 20:
+                    raise RuntimeError("too big")
+                o.write(b)
+        Path(str(out) + ".part").rename(out)
+        print(f"{i + 1}/{total} {f} {ad} {size / 1e6:.1f} МБ {time.time() - t0:.0f} с", flush=True)
+    except Exception as e:  # noqa: BLE001
+        Path(str(out) + ".part").unlink(missing_ok=True)
+        out.with_suffix(".skip").write_text(repr(e))
+        print(f"{i + 1}/{total} {f} {ad} пропуск: {e!r}", flush=True)
+    time.sleep(1.0)
+
+
+def fetch(workers=3):
+    """Сначала цели с малым числом ссылок (на них офлайн честнее), сначала [M+H]+; не больше трёх запросов одновременно."""
+    from concurrent.futures import ThreadPoolExecutor
+
     n, t, key = targets()
-    formula = dict(zip(n.scorer_key, n.formula))
+    formula, refs = dict(zip(n.scorer_key, n.formula)), dict(zip(n.scorer_key, n.n_references.fillna(0)))
     byf = n.groupby("formula").size()
-    jobs = []
+    jobs = {}
     for ik, g in t.groupby("inchikey14"):
         x = key[ik]
         if x in formula and byf.get(formula[x], 0) >= 2:
             for ad in DIRS:
                 if (g.adduct == ad).any():
-                    jobs.append((formula[x], ad))
-    jobs = sorted(set(jobs))
-    print("файлов нужно", len(jobs), flush=True)
-    for i, (f, ad) in enumerate(jobs):
-        out = AT / DIRS[ad] / f"{f}.mgf"
-        if out.exists():
-            continue
-        out.parent.mkdir(parents=True, exist_ok=True)
-        url = "https://iceberg-ms.mit.edu/download_mgf?" + urllib.parse.urlencode(dict(formula=f, adduct=ad))
-        t0 = time.time()
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "curl"})
-            with urllib.request.urlopen(req, timeout=900) as r, open(str(out) + ".part", "wb") as o:
-                size = 0
-                while True:
-                    b = r.read(1 << 20)
-                    if not b:
-                        break
-                    size += len(b)
-                    if size > MAX_MB << 20:
-                        raise RuntimeError("too big")
-                    o.write(b)
-            Path(str(out) + ".part").rename(out)
-            print(f"{i + 1}/{len(jobs)} {f} {ad} {size / 1e6:.1f} МБ {time.time() - t0:.0f} с", flush=True)
-        except Exception as e:  # noqa: BLE001
-            Path(str(out) + ".part").unlink(missing_ok=True)
-            out.with_suffix(".skip").write_text(repr(e))
-            print(f"{i + 1}/{len(jobs)} {f} {ad} пропуск: {e!r}", flush=True)
-        time.sleep(1.0)
+                    k = (formula[x], ad)
+                    jobs[k] = min(jobs.get(k, 1e9), (0 if ad == "[M+H]+" else 1) * 1e6 + refs.get(x, 0))
+    order = sorted(jobs, key=lambda k: jobs[k])
+    print("файлов нужно", len(order), flush=True)
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(fetch_one, [(i, len(order), f, ad) for i, (f, ad) in enumerate(order)]))
 
 
 def read_atlas(path):
