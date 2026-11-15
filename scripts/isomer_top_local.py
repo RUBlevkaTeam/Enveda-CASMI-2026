@@ -74,8 +74,10 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--topn", type=int, default=100)
     ap.add_argument("--formula", choices=("true", "lead"), default="true")
+    ap.add_argument("--fpz", default=str(ROOT / "artifacts/x1/pseudo_fpz_v1"), help="folder with fpz_queries.parquet and fpz_all.npz")
+    ap.add_argument("--tag", default="all", help="suffix of the output files (r1h for scripts/make_pseudo_fpz_h.py)")
     a = ap.parse_args()
-    fpz = ROOT / "artifacts/x1/pseudo_fpz_v1"
+    fpz = Path(a.fpz)
     q = pd.read_parquet(fpz / "fpz_queries.parquet")
     zf = np.load(fpz / "fpz_all.npz", allow_pickle=False)
     zmap = dict(zip(zf["gid"].tolist(), zf["z"]))
@@ -92,8 +94,8 @@ def main() -> None:
             tops[name] = [[s, sc] for _, s, sc in top]
             rows.append(dict(name=name, isomers=n, rank=rank))
     df = pd.DataFrame(rows)
-    df.to_csv(OUT / f"isomer_rank_all_{a.formula}.csv", index=False)
-    (OUT / f"isomer_top{a.topn}_all_{a.formula}.json").write_text(json.dumps(tops))
+    df.to_csv(OUT / f"isomer_rank_{a.tag}_{a.formula}.csv", index=False)
+    (OUT / f"isomer_top{a.topn}_{a.tag}_{a.formula}.json").write_text(json.dumps(tops))
     rk = df["rank"]
     print("molecules", len(df), "answer among isomers", int(rk.notna().sum()))
     for lo, hi in ((1, 1), (2, 5), (6, 25), (26, 100), (101, 500), (501, 10**9)):
