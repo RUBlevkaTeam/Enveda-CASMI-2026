@@ -1,0 +1,187 @@
+"""Атлас ICEBERG на списках форка для псевдотеста R1h (EXPERIMENTS §115): предсказанные спектры кандидатов против скора ICE форка.
+
+  .venv/bin/python scripts/atlas_r1h.py fetch   # кандидаты списков R1h → /mnt/raid/ashot/gen/ext/iceberg_atlas/q/<sha1>.json.gz
+  .venv/bin/python scripts/atlas_r1h.py eval
+
+Запрос — публичная выдача по одной структуре (`/api/query_smiles?smiles=&adduct=`), по одному с паузой, 429 → ждём Retry-After.
+Структуры из NIST'23 сервер без входа не отдаёт (403, requires_nist_access) — такие кандидаты остаются без скора. Берём только
+молекулы со спектром [M+H]+ / [M-H]-, у которых ответ есть в списке (у остальных место ответа от пересортировки не меняется).
+"""
+import gzip
+import hashlib
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+RUN = ROOT / "artifacts/pseudo_h/run"
+Q = Path("/mnt/raid/ashot/gen/ext/iceberg_atlas/q")
+ADDUCTS = ("[M+H]+", "[M-H]-")
+PAUSE = 1.0
+
+
+def path(smiles, adduct):
+    return Q / (hashlib.sha1(f"{adduct}|{smiles}".encode()).hexdigest() + ".json.gz")
+
+
+def jobs():
+    a = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
+    ans = {str(m): k for m, k in zip(a.molecule_id, a.metric_key)}
+    ev = pd.read_parquet(RUN / "frozen_candidate_evidence.parquet")
+    kc = dict(zip(ev.smiles, ev.metric_key))
+    sub = pd.read_csv(RUN / "submission_pre_apex_extlib.csv", dtype=str, keep_default_na=False)
+    te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo_h/fpz_test.parquet")
+    ads = te[te.adduct.isin(ADDUCTS)].groupby(te.molecule_id.astype(str)).adduct.agg(lambda x: sorted(set(x))).to_dict()
+    out = []
+    for m, v in zip(sub.molecule_id, sub.smiles):
+        lst = [x for x in v.split(";") if x][:25]
+        if m not in ads or ans.get(m) not in {kc.get(x) for x in lst}:
+            continue
+        out.append((m, ads[m], lst))
+    out.sort(key=lambda r: (0 if "[M+H]+" in r[1] else 1, hashlib.sha1(r[0].encode()).hexdigest()))
+    return out, ans, kc, ev, te
+
+
+def fetch_one(smiles, adduct):
+    p = path(smiles, adduct)
+    if p.exists():
+        return "cache"
+    url = "https://iceberg-ms.mit.edu/api/query_smiles?" + urllib.parse.urlencode(dict(smiles=smiles, adduct=adduct))
+    for attempt in range(10):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "curl"}), timeout=120) as r:
+                d = json.loads(r.read())
+            rec = dict(ok=True, inchikey=d.get("inchikey"), precursor_mz=d.get("precursor_mz"),
+                       spectra=[[s["collision_energy_ev"], [[p_[0], p_[1]] for p_ in s["peaks"]]] for s in d.get("pred_spectra", [])])
+            break
+        except urllib.error.HTTPError as e:
+            body = e.read()[:400].decode(errors="replace")
+            if e.code == 429:
+                time.sleep(2 * int(e.headers.get("Retry-After", "30") or 30) + 30 * attempt)
+                continue
+            rec = dict(ok=False, code=e.code, nist="requires_nist_access" in body, body=body[:200])
+            break
+        except Exception as e:  # noqa: BLE001
+            if attempt < 3:
+                time.sleep(20)
+                continue
+            return "error " + repr(e)[:80]
+    else:
+        return "error 429"
+    with gzip.open(str(p) + ".part", "wt") as f:
+        json.dump(rec, f)
+    Path(str(p) + ".part").rename(p)
+    time.sleep(PAUSE)
+    return "ok" if rec["ok"] else ("nist" if rec.get("nist") else f"http {rec.get('code')}")
+
+
+def fetch():
+    Q.mkdir(parents=True, exist_ok=True)
+    js, *_ = jobs()
+    total = sum(len(l) * len(a) for _, a, l in js)
+    print("молекул", len(js), "запросов", total, flush=True)
+    n, cnt, t0 = 0, {}, time.time()
+    for i, (m, ads, lst) in enumerate(js):
+        for ad in ads:
+            for s in lst:
+                r = fetch_one(s, ad).split()[0]
+                cnt[r] = cnt.get(r, 0) + 1
+                n += 1
+        print(f"{i + 1}/{len(js)} {m} запросов {n}/{total} {cnt} {time.time() - t0:.0f} с", flush=True)
+
+
+def spectrum(rec, top=150):
+    """Все энергии: каждый спектр нормируется на максимум, по m/z (0.01) берётся максимум, sqrt, норма 1."""
+    d = {}
+    for _, peaks in rec["spectra"]:
+        mx = max((p[1] for p in peaks), default=0) or 1.0
+        for mz, v in peaks:
+            k = round(mz, 2)
+            d[k] = max(d.get(k, 0.0), v / mx)
+    if not d:
+        return None
+    mz = np.array(sorted(d))
+    w = np.array([d[k] for k in mz])
+    keep = np.sort(np.argsort(-w)[:top])
+    mz, w = mz[keep], np.sqrt(w[keep])
+    return mz, w / max(np.linalg.norm(w), 1e-12)
+
+
+def evaluate():
+    from isdb_npx import match, query_spectrum
+
+    js, ans, kc, ev, te = jobs()
+    ice = {(m, s): v for m, s, v in zip(ev.molecule_id, ev.smiles, ev.ice)}
+    te = te.assign(_m=te.molecule_id.astype(str))
+    rows = []
+    for m, ads, lst in js:
+        if not all(path(s, ad).exists() for s in lst for ad in ads):
+            continue
+        cos, nist = np.full(len(lst), np.nan), np.zeros(len(lst), bool)
+        acc = [[] for _ in lst]
+        for ad in ads:
+            q = query_spectrum(te[(te._m == m) & (te.adduct == ad)].to_dict("records"))
+            for i, s in enumerate(lst):
+                rec = json.load(gzip.open(path(s, ad), "rt"))
+                if not rec["ok"]:
+                    nist[i] |= bool(rec.get("nist"))
+                    continue
+                sp = spectrum(rec)
+                if sp is not None:
+                    acc[i].append(match(q, sp)[0])
+        for i, v in enumerate(acc):
+            if v:
+                cos[i] = float(np.mean(v))
+        i0 = [i for i, s in enumerate(lst) if kc.get(s) == ans[m]][0]
+        rows.append(dict(m=m, ads="+".join(ads), n=len(lst), base=i0 + 1, scored=int(np.isfinite(cos).sum()), nist=int(nist.sum()), ans_scored=bool(np.isfinite(cos[i0])),
+                         ans_nist=bool(nist[i0]), cos=cos, i0=i0, ice=np.array([ice.get((m, s), np.nan) for s in lst], float)))
+    r = pd.DataFrame(rows)
+    print(f"молекул с полным набором ответов сервера {len(r)} из {len(js)}; кандидатов {int(r.n.sum())}, со спектром атласа {int(r.scored.sum())} "
+          f"({r.scored.sum() / r.n.sum():.1%}), закрыты как NIST {int(r.nist.sum())} ({r.nist.sum() / r.n.sum():.1%})")
+    print(f"ответ: со спектром {int(r.ans_scored.sum())}, закрыт как NIST {int(r.ans_nist.sum())}, прочее {int((~r.ans_scored & ~r.ans_nist).sum())}")
+    z = lambda v: (v - np.nanmean(v)) / (np.nanstd(v) + 1e-9)  # noqa: E731
+
+    def fused(x, lam, col="cos", freeze=False, fill="mean"):
+        s = x[col]
+        if np.isfinite(s).sum() < 2:
+            return x.base
+        zs = z(s)
+        zs = np.where(np.isfinite(zs), zs, 0.0 if fill == "mean" else np.nanmin(zs))
+        sc = z(-np.log(np.arange(1, x.n + 1))) + lam * zs
+        if freeze:
+            sc[0] = np.inf
+        return 1 + int(np.sum(sc > sc[x.i0])) if not (freeze and x.i0 == 0) else 1
+
+    def line(name, q, rk):
+        d = 1 / rk - 1 / q.base
+        print(f"  {name:38s} MRR {(1 / q.base).mean():.4f} → {(1 / rk).mean():.4f} (Δ {d.mean():+.4f}) 1-е {int((q.base == 1).sum())} → {int((rk == 1).sum())} лучше {int((d > 0).sum())} хуже {int((d < 0).sum())}")
+
+    for name, q in [("все", r), ("[M+H]+", r[r.ads.str.contains(r"\+H")]), ("только [M-H]-", r[r.ads == "[M-H]-"]), ("ответ со спектром атласа", r[r.ans_scored]),
+                    ("ответ закрыт как NIST", r[r.ans_nist])]:
+        if not len(q):
+            continue
+        print(f"{name}: молекул {len(q)}")
+        for lam in (0.25, 0.5, 1.0, 2.0):
+            line(f"атлас LAM {lam}", q, q.apply(fused, axis=1, lam=lam))
+        line("атлас LAM 0.5, лидер заморожен", q, q.apply(fused, axis=1, lam=0.5, freeze=True))
+        line("атлас LAM 1.0, без спектра = минимум", q, q.apply(fused, axis=1, lam=1.0, fill="min"))
+        line("ICE форка LAM 0.5 (уже в списке)", q, q.apply(fused, axis=1, lam=0.5, col="ice"))
+        solo = lambda x, col: (1 + int(np.nansum(x[col] > x[col][x.i0]))) if np.isfinite(x[col][x.i0]) else x.n  # noqa: E731
+        qq = q[q.ans_scored & q.ice.map(lambda v: np.isfinite(v).any())]
+        if len(qq):
+            print(f"  один скор, молекул {len(qq)}: атлас MRR {(1 / qq.apply(solo, axis=1, col='cos')).mean():.3f}, ICE форка MRR {(1 / qq.apply(solo, axis=1, col='ice')).mean():.3f}, "
+                  f"список форка {(1 / qq.base).mean():.3f}")
+
+
+if __name__ == "__main__":
+    fetch() if sys.argv[1] == "fetch" else evaluate()

@@ -3,6 +3,7 @@
   .venv/bin/python scripts/make_fork_tnet.py layer   # artifacts/kaggle/fork_zz3v2_tnet_kernel   (kratosyan/casmi26-fork-zz3v2-tnet)
   .venv/bin/python scripts/make_fork_tnet.py probe   # artifacts/kaggle/fork_zz3v2_tnetp_kernel  (kratosyan/casmi26-fork-zz3v2-tnetp)
   .venv/bin/python scripts/make_fork_tnet.py top1    # artifacts/kaggle/fork_zz3v2_top1_kernel   (kratosyan/casmi26-fork-zz3v2-top1)
+  .venv/bin/python scripts/make_fork_tnet.py top1 ml492 / rare ml492   # те же пробы на базе 0.492 (fork_ml492_{top1,rare}_kernel)
 
 Новая ячейка сразу после ячейки ExtLib форка (последней, которая пишет submission.csv). Она кладёт на диск наш пакет
 (casmi.tnet, casmi.gen3.edits, casmi.e1.chem, casmi.e1.derive — под именем tnetpkg, чтобы не пересечься с пакетом casmi
@@ -134,13 +135,16 @@ def sources():
     return out
 
 
-def main(kind):
+def main(kind, base="zz3v2"):
     ddir_name, slug = OUT[kind]
-    sdir, ddir = ROOT / "artifacts/kaggle" / BASE, ROOT / "artifacts/kaggle" / ddir_name
+    if base == "ml492":  # база — копия mathleteutd 0.492 с сетью N-1c без его переранжировщика (§110); только пробы top1 / rare
+        assert kind in ("top1", "rare")
+        ddir_name, slug = ddir_name.replace("zz3v2", "ml492"), slug.replace("zz3v2", "ml492")
+    sdir, ddir = ROOT / "artifacts/kaggle" / (BASE if base == "zz3v2" else "fork_ml492_net_kernel"), ROOT / "artifacts/kaggle" / ddir_name
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
     meta = json.loads((sdir / "kernel-metadata.json").read_text())
     srcs = ["".join(c["source"]) for c in nb["cells"]]
-    hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY")]
+    hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY") or s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
     runner = (ROOT / "scripts/kaggle_tnet_runner.py").read_text()
     cell = TOP1 if kind == "top1" else RARE if kind == "rare" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
@@ -154,4 +158,4 @@ def main(kind):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
