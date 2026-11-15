@@ -2,6 +2,8 @@
 
   .venv/bin/python scripts/atlas_r1h.py fetch   # кандидаты списков R1h → /mnt/raid/ashot/gen/ext/iceberg_atlas/q/<sha1>.json.gz
   .venv/bin/python scripts/atlas_r1h.py eval
+  .venv/bin/python scripts/atlas_r1h.py fetchf  # все изомеры формул R1h (выдача по формуле) → iceberg_atlas/{h_plus,h_minus}
+  .venv/bin/python scripts/atlas_r1h.py evalf   # место ответа по косинусу среди ВСЕХ изомеров PubChem из атласа — глубина отбора
 
 Запрос — публичная выдача по одной структуре (`/api/query_smiles?smiles=&adduct=`), по одному с паузой, 429 → ждём Retry-After.
 Структуры из NIST'23 сервер без входа не отдаёт (403, requires_nist_access) — такие кандидаты остаются без скора. Берём только
@@ -183,5 +185,70 @@ def evaluate():
                   f"список форка {(1 / qq.base).mean():.3f}")
 
 
+def formula_targets():
+    """Молекулы R1h с основным аддуктом и ответом в PubChem: (id, формула, аддукты, группа потери, число изомеров в окне массы)."""
+    r = pd.read_csv(ROOT / "artifacts/pseudo_h/wide_check.csv")
+    pc = json.load(open(ROOT / "artifacts/pseudo_h/pubchem_presence.json"))
+    te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo_h/fpz_test.parquet")
+    ads = te[te.adduct.isin(ADDUCTS)].groupby(te.molecule_id.astype(str)).adduct.agg(lambda x: sorted(set(x))).to_dict()
+    wide = r.prefusion | r.engine2 | r.pubchem | r.base_tail | r.fusion_overflow
+    r["grp"] = np.where(r.inlist, "в списке", np.where(wide, "срезан", "не найден"))
+    r = r[r.m.isin(ads) & r.m.map(lambda m: pc.get(m, 0) > 0) & (r.n_window > 0)]
+    r = r.assign(prio=r.grp.map({"не найден": 0, "срезан": 0, "в списке": 1})).sort_values(["prio", "n_window"])
+    return [(x.m, x.formula, ads[x.m], x.grp, int(x.n_window)) for x in r.itertuples()], te
+
+
+def fetch_formulas(max_isomers=6000, inlist_limit=40):
+    import atlas_npx as A
+
+    A.MAX_MB, A.PAUSE = 450, 5.0
+    t, _ = formula_targets()
+    lost = [x for x in t if x[3] != "в списке" and x[4] <= max_isomers]
+    keep = lost + [x for x in t if x[3] == "в списке" and x[4] <= max_isomers][:inlist_limit]
+    jobs_, seen = [], set()
+    for m, f, ads, grp, n in keep:
+        for ad in ads:
+            if (f, ad) not in seen:
+                seen.add((f, ad))
+                jobs_.append((f, ad))
+    print("молекул", len(keep), "из них потерянных", len(lost), "файлов", len(jobs_), flush=True)
+    for i, (f, ad) in enumerate(jobs_):
+        A.fetch_one((i, len(jobs_), f, ad))
+
+
+def eval_formulas():
+    import atlas_npx as A
+    from isdb_npx import match, query_spectrum
+
+    t, te = formula_targets()
+    a = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
+    ik = dict(zip(a.molecule_id.astype(str), a.ik14))
+    te = te.assign(_m=te.molecule_id.astype(str))
+    rows = []
+    for m, f, ads, grp, n in t:
+        best = None
+        for ad in ads:
+            p = A.AT / A.DIRS[ad] / f"{f}.mgf"
+            if not p.exists():
+                continue
+            lib = A.read_atlas(p)
+            q = query_spectrum(te[(te._m == m) & (te.adduct == ad)].to_dict("records"))
+            if ik[m] not in lib:
+                best = best or dict(m=m, grp=grp, ad=ad, n=len(lib), rank=0)
+                continue
+            mine = match(q, lib[ik[m]])[0]
+            rk = 1 + sum(match(q, v)[0] > mine for k, v in lib.items() if k != ik[m])
+            if best is None or best["rank"] == 0 or rk < best["rank"]:
+                best = dict(m=m, grp=grp, ad=ad, n=len(lib), rank=rk)
+        if best:
+            rows.append(best)
+    r = pd.DataFrame(rows)
+    r.to_csv(ROOT / "artifacts/pseudo_h/atlas_formula_ranks.csv", index=False)
+    for g, q in r.groupby("grp"):
+        h = q[q["rank"] > 0]
+        print(f"{g}: молекул с файлом {len(q)}, ответ есть в открытом атласе {len(h)}; изомеров медиана {q.n.median():.0f}; место ответа по косинусу: "
+              f"1-е {int((h['rank'] == 1).sum())}, ≤ 5 {int((h['rank'] <= 5).sum())}, ≤ 25 {int((h['rank'] <= 25).sum())}, ≤ 100 {int((h['rank'] <= 100).sum())}, медиана {h['rank'].median() if len(h) else float('nan'):.0f}")
+
+
 if __name__ == "__main__":
-    fetch() if sys.argv[1] == "fetch" else evaluate()
+    dict(fetch=fetch, eval=evaluate, fetchf=fetch_formulas, evalf=eval_formulas)[sys.argv[1]]()
