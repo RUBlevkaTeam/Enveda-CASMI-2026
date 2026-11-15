@@ -128,15 +128,22 @@ def main():
         cos, cov = fill(cos), fill(cov)
         i = cands.index(x)
         rk = lambda s: 1 + int(np.sum(s > s[i]))  # noqa: E731
-        r = dict(n=len(cands), modes="+".join(used), pop=rk(pop), cos=rk(cos), cov=rk(cov))
+        r = dict(n=len(cands), modes="+".join(used), refs=refs.get(x, 0), pop=rk(pop), cos=rk(cos), cov=rk(cov))
         for lam in (0.25, 0.5, 1.0, 2.0):
             r[f"pop+{lam}cos"] = rk(z(pop) + lam * z(cos))
             r[f"pop+{lam}cov"] = rk(z(pop) + lam * z(cov))
         rows.append(r)
     r = pd.DataFrame(rows)
     print(f"целей {len(r)} (ответ есть в ISDB, ≥ 2 изомеров), изомеров медиана {r.n.median():.0f}; режимы: {r.modes.value_counts().to_dict()}")
-    for c in [c for c in r.columns if c not in ("n", "modes")]:
+    for c in [c for c in r.columns if c not in ("n", "modes", "refs")]:
         print(f"  {c:14s} MRR {(1 / r[c]).mean():.3f}  1-е место {(r[c] == 1).mean():.3f}  в первых 3 {(r[c] <= 3).mean():.3f}")
+
+
+    # по популярности цели: стандарты с большим числом ссылок CFM-ID мог видеть в обучении; честнее нижняя половина
+    r["bin"] = pd.qcut(r.refs, 4, labels=["низ", "ниже ср.", "выше ср.", "верх"], duplicates="drop")
+    for b, q in r.groupby("bin", observed=True):
+        print(f"  ссылок {b} (n {len(q)}, медиана {q.refs.median():.0f}): pop {(1 / q['pop']).mean():.3f} / {(q['pop'] == 1).mean():.2f}; cos {(1 / q.cos).mean():.3f} / {(q.cos == 1).mean():.2f}; "
+              f"pop+1.0cos {(1 / q['pop+1.0cos']).mean():.3f} / {(q['pop+1.0cos'] == 1).mean():.2f}")
 
 
 if __name__ == "__main__":
