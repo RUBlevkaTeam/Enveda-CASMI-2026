@@ -22,7 +22,9 @@ RUN = ROOT / "artifacts/x1/fork_pseudo_v3_full"
 ANS = {"r1t": "pseudo_e180", "r1l": "pseudo_light", "r1n": "pseudo"}
 
 
-def n1c(sub, te, lam=0.35, tau=0.6, freeze=False):
+def n1c(sub, te, lam=0.35, tau=0.6, freeze=False, mutual_k=0, passes=1, power=4, top=5):
+    """mutual_k > 0: ребро остаётся, только если каждая молекула входит в mutual_k сильнейших соседей другой (k-reciprocal);
+    passes > 1: правило применяется несколько раз, соседи берутся из списков предыдущего прохода."""
     L = {m: [x for x in s.split(";") if x] for m, s in zip(sub.molecule_id.astype(str), sub.smiles)}
     gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
     fpc = {}
@@ -84,27 +86,39 @@ def n1c(sub, te, lam=0.35, tau=0.6, freeze=False):
             if best is not None:
                 E.setdefault(K[x], []).append((K[y], best))
                 E.setdefault(K[y], []).append((K[x], best))
+    if mutual_k:
+        topk = {m: {b for b, _ in sorted(v, key=lambda x: -x[1])[:mutual_k]} for m, v in E.items()}
+        E = {m: [(b, w) for b, w in v if b in topk[m] and m in topk.get(b, ())] for m, v in E.items()}
+        E = {m: v for m, v in E.items() if v}
     z = lambda v: (v - v.mean()) / (v.std() + 1e-9)  # noqa: E731
+    orig = {m: L[m][:25] for m in L}
+    for _ in range(passes):
+        newL = {}
+        for m in L:
+            lst, nb_ = orig[m], E.get(m, [])
+            if nb_ and len(lst) > 1:
+                base, N = -np.log(np.arange(1, len(lst) + 1)), np.zeros(len(lst))
+                for b, w in nb_:
+                    lb = L.get(b, [])[:top]
+                    p = 1 / np.arange(1, len(lb) + 1)
+                    p = p / p.sum() if len(lb) else p
+                    jf = [(fp(j), pp) for j, pp in zip(lb, p)]
+                    for i, c in enumerate(lst):
+                        fi = fp(c)
+                        if fi is not None:
+                            N[i] += w ** power * sum(pp * DataStructs.TanimotoSimilarity(fi, fj) for fj, pp in jf if fj is not None)
+                sc = z(base) + lam * z(N)
+                o = ([0] + [i for i in np.argsort(-sc, kind="stable") if i != 0]) if freeze else list(np.argsort(-sc, kind="stable"))
+                newL[m] = [lst[i] for i in o]
+            else:
+                newL[m] = L[m]
+        L = newL
     out, nch, nt1 = [], 0, 0
     for m, s in zip(sub.molecule_id.astype(str), sub.smiles):
-        lst, nb_ = L[m][:25], E.get(m, [])
-        if nb_ and len(lst) > 1:
-            base, N = -np.log(np.arange(1, len(lst) + 1)), np.zeros(len(lst))
-            for b, w in nb_:
-                lb = L.get(b, [])[:5]
-                p = 1 / np.arange(1, len(lb) + 1)
-                p = p / p.sum() if len(lb) else p
-                jf = [(fp(j), pp) for j, pp in zip(lb, p)]
-                for i, c in enumerate(lst):
-                    fi = fp(c)
-                    if fi is not None:
-                        N[i] += w ** 4 * sum(pp * DataStructs.TanimotoSimilarity(fi, fj) for fj, pp in jf if fj is not None)
-            sc = z(base) + lam * z(N)
-            o = ([0] + [i for i in np.argsort(-sc, kind="stable") if i != 0]) if freeze else list(np.argsort(-sc, kind="stable"))
-            nl = [lst[i] for i in o]
-            nch += nl != lst
-            nt1 += nl[0] != lst[0]
-            out.append(";".join(nl))
+        if m in E and len(orig[m]) > 1:
+            nch += L[m] != orig[m]
+            nt1 += L[m][0] != orig[m][0]
+            out.append(";".join(L[m]))
         else:
             out.append(s)
     return sub.assign(smiles=out), dict(with_spectra=len(K), with_neighbors=len(E), edges=sum(len(v) for v in E.values()) // 2, changed=nch, top1=nt1)
@@ -134,13 +148,18 @@ def main():
 
     base = pd.Series({m: rr(v, ans[m]) for m, v in zip(sub.molecule_id, sub.smiles) if m in ans})
     print("база до ExtLib:", round(base.mean(), 4), {t: round(base[base.index.str.startswith(t)].mean(), 4) for t in ANS})
-    for lam in a.lam:
-        for fr in (False, True):
-            res, rep = n1c(sub, te, lam, a.tau, fr)
-            new = pd.Series({m: rr(v, ans[m]) for m, v in zip(res.molecule_id, res.smiles) if m in ans})
-            d = new - base
-            print(f"LAM {lam} {'лидер заморожен' if fr else 'как в ноутбуке '}: Δ {d.mean():+.4f}", {t: round(d[d.index.str.startswith(t)].mean(), 4) for t in ANS},
-                  f"лучше {int((d > 0).sum())} хуже {int((d < 0).sum())}", rep)
+    variants = [(f"LAM {lam}", dict(lam=lam)) for lam in a.lam]
+    variants += [("0.35 лидер заморожен", dict(lam=0.35, freeze=True)), ("0.35 взаимные k=3", dict(lam=0.35, mutual_k=3)), ("0.35 взаимные k=5", dict(lam=0.35, mutual_k=5)),
+                 ("0.35 взаимные k=10", dict(lam=0.35, mutual_k=10)), ("0.35 два прохода", dict(lam=0.35, passes=2)), ("0.35 три прохода", dict(lam=0.35, passes=3)),
+                 ("0.35 взаимные k=5, два прохода", dict(lam=0.35, mutual_k=5, passes=2)), ("0.35 sim^2", dict(lam=0.35, power=2)), ("0.35 sim^8", dict(lam=0.35, power=8)),
+                 ("0.35 top 3", dict(lam=0.35, top=3)), ("0.35 top 10", dict(lam=0.35, top=10)), ("0.35 tau 0.7", dict(lam=0.35, tau=0.7)), ("0.35 tau 0.5", dict(lam=0.35, tau=0.5)),
+                 ("0.5 взаимные k=5", dict(lam=0.5, mutual_k=5)), ("0.5 два прохода", dict(lam=0.5, passes=2))]
+    for name, kw in variants:
+        kw = dict(dict(tau=a.tau), **kw)
+        res, rep = n1c(sub, te, **kw)
+        new = pd.Series({m: rr(v, ans[m]) for m, v in zip(res.molecule_id, res.smiles) if m in ans})
+        d = new - base
+        print(f"{name:32s} Δ {d.mean():+.4f} R1n {d[d.index.str.startswith('r1n')].mean():+.4f} лучше {int((d > 0).sum())} хуже {int((d < 0).sum())} рёбер {rep['edges']} изменено {rep['changed']} лидер {rep['top1']}")
 
 
 if __name__ == "__main__":
