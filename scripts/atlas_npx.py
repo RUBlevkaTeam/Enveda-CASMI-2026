@@ -10,6 +10,7 @@
 """
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -29,6 +30,7 @@ KT = Path("/mnt/raid/ashot/gen/ext/npkt")
 AT = Path("/mnt/raid/ashot/gen/ext/iceberg_atlas")
 DIRS = {"[M+H]+": "h_plus", "[M-H]-": "h_minus"}
 MAX_MB = 250
+PAUSE = 20.0
 
 
 def targets():
@@ -47,29 +49,42 @@ def fetch_one(job):
     out.parent.mkdir(parents=True, exist_ok=True)
     url = "https://iceberg-ms.mit.edu/download_mgf?" + urllib.parse.urlencode(dict(formula=f, adduct=ad))
     t0 = time.time()
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "curl"})
-        with urllib.request.urlopen(req, timeout=900) as r, open(str(out) + ".part", "wb") as o:
-            size = 0
-            while True:
-                b = r.read(1 << 20)
-                if not b:
-                    break
-                size += len(b)
-                if size > MAX_MB << 20:
-                    raise RuntimeError("too big")
-                o.write(b)
-        Path(str(out) + ".part").rename(out)
-        print(f"{i + 1}/{total} {f} {ad} {size / 1e6:.1f} МБ {time.time() - t0:.0f} с", flush=True)
-    except Exception as e:  # noqa: BLE001
-        Path(str(out) + ".part").unlink(missing_ok=True)
-        out.with_suffix(".skip").write_text(repr(e))
-        print(f"{i + 1}/{total} {f} {ad} пропуск: {e!r}", flush=True)
-    time.sleep(1.0)
+    for attempt in range(12):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "curl"})
+            with urllib.request.urlopen(req, timeout=900) as r, open(str(out) + ".part", "wb") as o:
+                size = 0
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    size += len(b)
+                    if size > MAX_MB << 20:
+                        raise RuntimeError("too big")
+                    o.write(b)
+            Path(str(out) + ".part").rename(out)
+            print(f"{i + 1}/{total} {f} {ad} {size / 1e6:.1f} МБ {time.time() - t0:.0f} с", flush=True)
+            break
+        except urllib.error.HTTPError as e:
+            Path(str(out) + ".part").unlink(missing_ok=True)
+            if e.code == 429:       # сервер просит подождать: ждём столько, сколько он сказал, и ещё столько же
+                wait = 2 * int(e.headers.get("Retry-After", "30") or 30) + 30 * attempt
+                time.sleep(wait)
+                continue
+            out.with_suffix(".skip").write_text(repr(e))
+            print(f"{i + 1}/{total} {f} {ad} пропуск: {e!r}", flush=True)
+            break
+        except Exception as e:  # noqa: BLE001
+            Path(str(out) + ".part").unlink(missing_ok=True)
+            out.with_suffix(".skip").write_text(repr(e))
+            print(f"{i + 1}/{total} {f} {ad} пропуск: {e!r}", flush=True)
+            break
+    time.sleep(PAUSE)
 
 
-def fetch(workers=3):
-    """Сначала цели с малым числом ссылок (на них офлайн честнее), сначала [M+H]+; не больше трёх запросов одновременно."""
+def fetch(workers=1):
+    """Сначала цели с малым числом ссылок (на них офлайн честнее), сначала [M+H]+. Сервер ограничивает частоту (429, Retry-After 30):
+    один запрос за раз, пауза PAUSE между файлами, при 429 — ожидание по Retry-After."""
     from concurrent.futures import ThreadPoolExecutor
 
     n, t, key = targets()
