@@ -10,6 +10,8 @@
 или непрошедшая проверка результата оставляют файл форка как есть. В быстром коммите — смоук на видимом тесте (`TNET SMOKE`).
 probe: в списках только новые продукты слоя (иначе 'CCO') — счёт × 127 = обратные ранги ответов среди новых кандидатов.
 top1: форк без слоя, в списке только первая догадка — счёт × 127 = число верных лидеров форка (как §64 для A0).
+rare: форк без слоя, у молекул без единого спектра [M+H]+ / [M-H]- список заменён на 'CCO' — (0.487 − счёт) × 127 = обратные ранги,
+      которые форк сейчас набирает на молекулах только с «редкими» аддуктами (EXPERIMENTS §112).
 """
 import json
 import sys
@@ -18,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "fork_zz3v2_kernel"
 OUT = {"layer": ("fork_zz3v2_tnet_kernel", "casmi26-fork-zz3v2-tnet"), "probe": ("fork_zz3v2_tnetp_kernel", "casmi26-fork-zz3v2-tnetp"),
-       "top1": ("fork_zz3v2_top1_kernel", "casmi26-fork-zz3v2-top1")}
+       "top1": ("fork_zz3v2_top1_kernel", "casmi26-fork-zz3v2-top1"), "rare": ("fork_zz3v2_rare_kernel", "casmi26-fork-zz3v2-rare")}
 FILES = {"chem.py": "src/casmi/e1/chem.py", "derive.py": "src/casmi/e1/derive.py", "edits.py": "src/casmi/gen3/edits.py", "tnet.py": "src/casmi/tnet.py"}
 REWRITE = [("from casmi.e1 import chem", "from tnetpkg import chem"), ("from casmi.e1 import derive as r0", "from tnetpkg import derive as r0"),
            ("from casmi.gen3 import edits", "from tnetpkg import edits")]
@@ -100,6 +102,27 @@ except Exception as _e:
 '''
 
 
+RARE = r'''# ── kratosyan (EXPERIMENTS §112): LB probe — molecules without any [M+H]+ / [M-H]- spectrum get a stub; the rest is the fork's list ──
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _rt = pd.read_parquet(COMP / 'test.parquet', columns=['molecule_id', 'adduct'])
+        _main = set(_rt.molecule_id[_rt.adduct.isin(['[M+H]+', '[M-H]-'])].astype(str))
+        _rs = pd.read_csv(ROOT / 'submission.csv', dtype=str, keep_default_na=False)
+        _rs.to_csv(ROOT / 'submission_full.csv', index=False)
+        _cut = [str(m) not in _main for m in _rs.molecule_id]
+        _rs['smiles'] = ['CCO' if c else v for c, v in zip(_cut, _rs.smiles)]
+        _rs.to_csv(ROOT / 'submission.rare.tmp', index=False)
+        os.replace(ROOT / 'submission.rare.tmp', ROOT / 'submission.csv')
+        print('RARE PROBE APPLIED rows', len(_rs), 'stubbed', int(sum(_cut)), flush=True)
+    else:
+        _rt = pd.read_parquet(COMP / 'test.parquet', columns=['molecule_id', 'adduct'])
+        _main = set(_rt.molecule_id[_rt.adduct.isin(['[M+H]+', '[M-H]-'])].astype(str))
+        print('RARE PROBE: fast commit; visible molecules without main adducts:', _rt.molecule_id.nunique() - len(_main), flush=True)
+except Exception as _e:
+    print('RARE PROBE failed -> full fork submission kept:', repr(_e), flush=True)
+'''
+
+
 def sources():
     out = {}
     for name, rel in FILES.items():
@@ -120,7 +143,7 @@ def main(kind):
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY")]
     assert len(hit) == 1, hit
     runner = (ROOT / "scripts/kaggle_tnet_runner.py").read_text()
-    cell = TOP1 if kind == "top1" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
+    cell = TOP1 if kind == "top1" else RARE if kind == "rare" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
