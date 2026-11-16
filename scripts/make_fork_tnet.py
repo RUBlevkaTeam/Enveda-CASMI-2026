@@ -21,7 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "fork_zz3v2_kernel"
 OUT = {"layer": ("fork_zz3v2_tnet_kernel", "casmi26-fork-zz3v2-tnet"), "probe": ("fork_zz3v2_tnetp_kernel", "casmi26-fork-zz3v2-tnetp"),
-       "top1": ("fork_zz3v2_top1_kernel", "casmi26-fork-zz3v2-top1"), "rare": ("fork_zz3v2_rare_kernel", "casmi26-fork-zz3v2-rare")}
+       "top1": ("fork_zz3v2_top1_kernel", "casmi26-fork-zz3v2-top1"), "rare": ("fork_zz3v2_rare_kernel", "casmi26-fork-zz3v2-rare"),
+       "rev": ("fork_zz3v2_rev_kernel", "casmi26-fork-zz3v2-rev")}
 FILES = {"chem.py": "src/casmi/e1/chem.py", "derive.py": "src/casmi/e1/derive.py", "edits.py": "src/casmi/gen3/edits.py", "tnet.py": "src/casmi/tnet.py"}
 REWRITE = [("from casmi.e1 import chem", "from tnetpkg import chem"), ("from casmi.e1 import derive as r0", "from tnetpkg import derive as r0"),
            ("from casmi.gen3 import edits", "from tnetpkg import edits")]
@@ -103,6 +104,22 @@ except Exception as _e:
 '''
 
 
+REV = r'''# ── kratosyan (EXPERIMENTS §118): LB probe — every list reversed (how many answers sit at ranks 2-25 and how deep) ──
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _rv = pd.read_csv(ROOT / 'submission.csv', dtype=str, keep_default_na=False)
+        _rv.to_csv(ROOT / 'submission_full.csv', index=False)
+        _rv['smiles'] = [';'.join([x for x in str(v).split(';') if x][::-1]) or 'CCO' for v in _rv.smiles]
+        _rv.to_csv(ROOT / 'submission.rev.tmp', index=False)
+        os.replace(ROOT / 'submission.rev.tmp', ROOT / 'submission.csv')
+        print('REV PROBE APPLIED rows', len(_rv), 'mean list length', float(_rv.smiles.str.count(';').mean() + 1), flush=True)
+    else:
+        print('REV PROBE: fast commit, nothing to reverse', flush=True)
+except Exception as _e:
+    print('REV PROBE failed -> full fork submission kept:', repr(_e), flush=True)
+'''
+
+
 RARE = r'''# ── kratosyan (EXPERIMENTS §112): LB probe — molecules without any [M+H]+ / [M-H]- spectrum get a stub; the rest is the fork's list ──
 try:
     if PIPELINE_DONE or IS_RERUN:
@@ -138,7 +155,7 @@ def sources():
 def main(kind, base="zz3v2"):
     ddir_name, slug = OUT[kind]
     if base == "ml492":  # база — копия mathleteutd 0.492 с сетью N-1c без его переранжировщика (§110); только пробы top1 / rare
-        assert kind in ("top1", "rare")
+        assert kind in ("top1", "rare", "rev")
         ddir_name, slug = ddir_name.replace("zz3v2", "ml492"), slug.replace("zz3v2", "ml492")
     sdir, ddir = ROOT / "artifacts/kaggle" / (BASE if base == "zz3v2" else "fork_ml492_net_kernel"), ROOT / "artifacts/kaggle" / ddir_name
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
@@ -147,7 +164,7 @@ def main(kind, base="zz3v2"):
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY") or s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
     runner = (ROOT / "scripts/kaggle_tnet_runner.py").read_text()
-    cell = TOP1 if kind == "top1" else RARE if kind == "rare" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
+    cell = TOP1 if kind == "top1" else RARE if kind == "rare" else REV if kind == "rev" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
