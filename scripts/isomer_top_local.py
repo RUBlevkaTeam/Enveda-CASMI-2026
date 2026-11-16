@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -27,8 +28,9 @@ W = {}
 def init(fpb):
     from rdkit import RDLogger
     RDLogger.DisableLog("rdApp.*")
-    W.update(m=np.load(STORE / "pc_mass.npy", mmap_mode="r", allow_pickle=False), o=np.load(STORE / "pc_off.npy", mmap_mode="r", allow_pickle=False),
-             b=np.load(STORE / "pc_smiles.npy", mmap_mode="r", allow_pickle=False), fpb=fpb)
+    st, px = Path(os.environ.get("ISO_STORE", str(STORE))), os.environ.get("ISO_PREFIX", "pc")   # другое хранилище: ISO_STORE / ISO_PREFIX (np — §121)
+    W.update(m=np.load(st / f"{px}_mass.npy", mmap_mode="r", allow_pickle=False), o=np.load(st / f"{px}_off.npy", mmap_mode="r", allow_pickle=False),
+             b=np.load(st / f"{px}_smiles.npy", mmap_mode="r", allow_pickle=False), fpb=fpb)
 
 
 def formula_mass(f):
