@@ -1,0 +1,110 @@
+"""База 0.492 (casmi26-fork-ml492-net) + слой «замена лидера по атласу ICEBERG» (EXPERIMENTS §120).
+
+  .venv/bin/python scripts/make_fork_alead.py layer       # artifacts/kaggle/fork_ml492_alead_kernel   (kratosyan/casmi26-fork-ml492-alead)
+  .venv/bin/python scripts/make_fork_alead.py probe_new   # artifacts/kaggle/fork_ml492_aleadn_kernel  (kratosyan/casmi26-fork-ml492-aleadn)
+  .venv/bin/python scripts/make_fork_alead.py probe_old   # artifacts/kaggle/fork_ml492_aleado_kernel  (kratosyan/casmi26-fork-ml492-aleado)
+
+Ячейка сразу после ячейки ExtLib базы: пакет aleadpkg (casmi.isdb + casmi.alead) и раннер scripts/kaggle_alead_runner.py отдельным
+процессом; хранилище спектров — приватный датасет kratosyan/casmi-atlas-store (atlas_store.npz, scripts/build_atlas_store.py).
+Библиотечные лидеры не трогаются; состав списка не меняется; сбой или непрошедшая проверка оставляют файл базы. В быстром коммите — смоук.
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "fork_ml492_net_kernel"
+OUT = {"layer": ("fork_ml492_alead_kernel", "casmi26-fork-ml492-alead"), "probe_new": ("fork_ml492_aleadn_kernel", "casmi26-fork-ml492-aleadn"),
+       "probe_old": ("fork_ml492_aleado_kernel", "casmi26-fork-ml492-aleado")}
+STORE = "kratosyan/casmi-atlas-store"
+
+CELL = r'''# ── kratosyan (EXPERIMENTS §120): leader swap by the ICEBERG atlas spectra — only at a large margin, library leaders untouched ──
+import os as _oal, sys as _sal, time as _tal, subprocess as _spal, glob as _gal, shutil as _shal
+AL_MODE = __MODE__
+AL_GAP2 = __GAP2__
+AL_SRC = __SRC__
+AL_RUNNER = __RUNNER__
+AL_DIR = str(ROOT / 'alead')
+_oal.makedirs(AL_DIR + '/aleadpkg', exist_ok=True)
+open(AL_DIR + '/aleadpkg/__init__.py', 'w').write('')
+for _n, _t in AL_SRC.items():
+    open(AL_DIR + '/aleadpkg/' + _n, 'w', encoding='utf-8').write(_t)
+open(AL_DIR + '/alead_run.py', 'w', encoding='utf-8').write(AL_RUNNER)
+_AL_ENV = dict(_oal.environ, PYTHONPATH=_oal.pathsep.join(p for p in _sal.path if p))
+
+
+def _al_store():
+    h = sorted(_gal.glob('/kaggle/input/**/atlas_store.npz', recursive=True), key=len)
+    if not h:
+        raise FileNotFoundError('atlas_store.npz')
+    return h[0]
+
+
+def _al_layer():
+    sub_p = str(ROOT / 'submission.csv')
+    pre_p = str(ROOT / 'submission_pre_apex_extlib.csv')
+    ev_p = str(ROOT / 'frozen_candidate_evidence.parquet')
+    out_p = AL_DIR + '/submission_alead.csv'
+    left = 8.7 * 3600 - (_tal.time() - NB_T0)
+    if left < 300:
+        print('ALEAD skipped: no time left', flush=True)
+        return
+    r = _spal.run([_sal.executable, AL_DIR + '/alead_run.py', 'apply', AL_DIR, sub_p, pre_p if _oal.path.exists(pre_p) else '-',
+                   ev_p if _oal.path.exists(ev_p) else '-', str(COMP / 'test.parquet'), _al_store(), out_p, AL_MODE, str(AL_GAP2)],
+                  capture_output=True, text=True, timeout=min(1800, left - 120), env=_AL_ENV)
+    print(r.stdout[-3000:], r.stderr[-2000:], flush=True)
+    if r.returncode != 0 or not _oal.path.exists(out_p):
+        print('ALEAD failed -> base submission kept', flush=True)
+        return
+    old = pd.read_csv(sub_p, dtype=str, keep_default_na=False)
+    new = pd.read_csv(out_p, dtype=str, keep_default_na=False)
+    ok = new.molecule_id.tolist() == old.molecule_id.tolist() and new.smiles.str.split(';').map(len).between(1, 25).all()
+    if AL_MODE == 'layer':
+        ok = ok and all(sorted(a.split(';')) == sorted(b.split(';')) for a, b in zip(new.smiles, old.smiles))
+    if not ok:
+        print('ALEAD result failed validation -> base submission kept', flush=True)
+        return
+    _shal.copy(sub_p, str(ROOT / 'submission_pre_alead.csv'))
+    new.to_csv(sub_p + '.alead.tmp', index=False)
+    _oal.replace(sub_p + '.alead.tmp', sub_p)
+    print('ALEAD APPLIED', AL_MODE, 'changed rows', int((new.smiles != old.smiles).sum()), flush=True)
+
+
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _al_layer()
+    else:
+        _r = _spal.run([_sal.executable, AL_DIR + '/alead_run.py', 'smoke', AL_DIR, str(COMP / 'test.parquet'), _al_store()],
+                       capture_output=True, text=True, timeout=900, env=_AL_ENV)
+        print(_r.stdout[-2000:], _r.stderr[-2000:], flush=True)
+except Exception as _e:
+    print('ALEAD cell failed -> base submission kept:', repr(_e), flush=True)
+_al_final = pd.read_csv(ROOT / 'submission.csv', dtype=str, keep_default_na=False)
+assert _al_final.molecule_id.is_unique and _al_final.smiles.str.split(';').map(len).between(1, 25).all()
+'''
+
+
+def main(kind, gap2="0.75"):
+    ddir_name, slug = OUT[kind]
+    sdir, ddir = ROOT / "artifacts/kaggle" / BASE, ROOT / "artifacts/kaggle" / ddir_name
+    nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
+    meta = json.loads((sdir / "kernel-metadata.json").read_text())
+    srcs = ["".join(c["source"]) for c in nb["cells"]]
+    hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500 APEX OVERLAY")]
+    assert len(hit) == 1, hit
+    src = {"isdb.py": (ROOT / "src/casmi/isdb.py").read_text(), "alead.py": (ROOT / "src/casmi/alead.py").read_text()}
+    assert all("casmi" not in s.split('"""', 2)[2].replace("casmi.isdb", "") for s in src.values())
+    cell = CELL.replace("__MODE__", repr(kind)).replace("__GAP2__", repr(float(gap2))).replace("__SRC__", repr(src)).replace(
+        "__RUNNER__", repr((ROOT / "scripts/kaggle_alead_runner.py").read_text()))
+    compile(cell, "cell", "exec")
+    nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
+    ddir.mkdir(parents=True, exist_ok=True)
+    out = ddir / f"{slug}.ipynb"
+    out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
+    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [STORE])
+    (ddir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
+    print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "private", meta["is_private"], "gap2", gap2)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:3])
