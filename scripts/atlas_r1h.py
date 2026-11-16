@@ -168,7 +168,12 @@ def evaluate():
         d = 1 / rk - 1 / q.base
         print(f"  {name:38s} MRR {(1 / q.base).mean():.4f} → {(1 / rk).mean():.4f} (Δ {d.mean():+.4f}) 1-е {int((q.base == 1).sum())} → {int((rk == 1).sum())} лучше {int((d > 0).sum())} хуже {int((d < 0).sum())}")
 
-    for name, q in [("все", r), ("[M+H]+", r[r.ads.str.contains(r"\+H")]), ("только [M-H]-", r[r.ads == "[M-H]-"]), ("ответ со спектром атласа", r[r.ans_scored]),
+    t = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
+    innp = {str(m_) for m_, v in zip(t.molecule_id, t.in_np) if bool(v)}
+    r["np"] = r.m.isin(innp)
+    r["anchor"] = r.m.str.startswith("a_")
+    for name, q in [("все", r), ("h, есть в таблице NP", r[r.np & ~r.anchor]), ("h, нет в таблице NP", r[~r.np & ~r.anchor]), ("якоря", r[r.anchor]),
+                    ("[M+H]+", r[r.ads.str.contains(r"\+H")]), ("только [M-H]-", r[r.ads == "[M-H]-"]), ("ответ со спектром атласа", r[r.ans_scored]),
                     ("ответ закрыт как NIST", r[r.ans_nist])]:
         if not len(q):
             continue
