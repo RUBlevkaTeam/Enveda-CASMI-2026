@@ -2,6 +2,7 @@
 
   .venv/bin/python scripts/make_fork_frigid.py probe   # artifacts/kaggle/fork_ml492_frigidp_kernel (kratosyan/casmi26-fork-ml492-frigidp)
   .venv/bin/python scripts/make_fork_frigid.py ins2    # artifacts/kaggle/fork_ml492_frigid2_kernel (kratosyan/casmi26-fork-ml492-frigid2)
+  .venv/bin/python scripts/make_fork_frigid.py probe1 | probefz | probefreq   # пробы: только первый новый кандидат; первые 10 по f·z; по частоте сэмпла
 
 Ячейка сразу после ячейки ExtLib базы. Драйвер — отдельный процесс: голова кернела casmi-c3-frigid0 (ассеты FRIGID из вывода кернела
 kratosyan/casmi-c3-assets, наш раннер casmi.gen3.frigid_run; образ базы тот же, что у ассетов) + тело: условие — логиты нашей FPNet H
@@ -20,7 +21,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "fork_ml492_net_kernel"
-OUT = {"probe": ("fork_ml492_frigidp_kernel", "casmi26-fork-ml492-frigidp"), "ins2": ("fork_ml492_frigid2_kernel", "casmi26-fork-ml492-frigid2")}
+OUT = {"probe": ("fork_ml492_frigidp_kernel", "casmi26-fork-ml492-frigidp"), "ins2": ("fork_ml492_frigid2_kernel", "casmi26-fork-ml492-frigid2"),
+       "probe1": ("fork_ml492_frigidp1_kernel", "casmi26-fork-ml492-frigidp1"), "probefz": ("fork_ml492_frigidpz_kernel", "casmi26-fork-ml492-frigidpz"),
+       "probefreq": ("fork_ml492_frigidpf_kernel", "casmi26-fork-ml492-frigidpf")}
+KIND = {"probe": ("probe", "tan", 10), "probe1": ("probe", "tan", 1), "probefz": ("probe", "fz", 10), "probefreq": ("probe", "freq", 10), "ins2": ("ins2", "tan", 1)}
 HEAD_SRC = ROOT / "artifacts/kaggle/casmi-c3-frigid0/run.py"
 
 BODY = r'''
@@ -121,8 +125,9 @@ if len(S):
     S = fr.merge_calls(S)
     name = {r["gid"]: r["name"] for r in rows}
     for gid, d in S.groupby("gid", sort=False):
-        d = fr.rank_frigid(d, "tan").head(10)
-        out[name[int(gid)]] = [[str(a), str(b), bool(c), float(t), int(n)] for a, b, c, t, n in zip(d.smiles, d.key_v14, d.formula_ok, d.tan_cond, d["count"])]
+        d = fr.rank_frigid(d, "tan").head(40)
+        out[name[int(gid)]] = [[str(a), str(b), bool(c), float(t), int(n), (float(z) if z == z else -1e9)]
+                               for a, b, c, t, n, z in zip(d.smiles, d.key_v14, d.formula_ok, d.tan_cond, d["count"], d.fz)]
 json.dump(out, open(f"{OUT}/frigid_candidates.json", "w"))
 sec = float(C["sec_gen"].median()) if len(C) and "sec_gen" in C else None
 json.dump(dict(rc=[p.returncode for p in ps], queries=len(rows), skipped=skipped, with_samples=len(out), calls=int(len(C)), sec_gen_median=sec, gpus=NG,
@@ -133,6 +138,8 @@ log("FRIGID DRIVER DONE", open(f"{OUT}/frigid_done.json").read())
 CELL = r'''# ── kratosyan (EXPERIMENTS §119): FRIGID candidates for molecules outside every database; the leader is never moved ──
 import os as _ofr, sys as _sfr, json as _jfr, time as _tfr, subprocess as _spfr, shutil as _shfr
 FR_MODE = __MODE__
+FR_ORDER = __ORDER__  # order of FRIGID's own candidates: tan (similarity to the predicted fingerprint), fz (FPNet logits), freq (sample count)
+FR_TOPK = __TOPK__    # probe: how many new candidates per molecule
 FR_TAN = 0.0          # ins2: minimal similarity of the generated candidate to the predicted fingerprint
 FR_BUDGET = '128'
 FR_DIR = str(ROOT / 'frigid')
@@ -188,8 +195,12 @@ def _fr_layer():
         lst = [x for x in str(v).split(';') if x]
         have = {kc.get(x) for x in lst} - {None}
         gen = [c for c in cands.get(str(m), []) if c[2]]
+        if FR_ORDER == 'fz':
+            gen = sorted(gen, key=lambda c: -c[5])
+        elif FR_ORDER == 'freq':
+            gen = sorted(gen, key=lambda c: (-c[4], -c[3]))
         if FR_MODE == 'probe':
-            new = [c[0] for c in gen if c[1] not in have][:10]
+            new = [c[0] for c in gen if c[1] not in have][:FR_TOPK]
             n_new += bool(new)
             rows.append(';'.join(new) if new else 'CCO')
             continue
@@ -271,7 +282,8 @@ def main(kind):
     compile(drv, "frigid_drive.py", "exec")
     import base64
     import zlib
-    cell = CELL.replace("__MODE__", repr(kind)).replace("__DRIVER__", repr(base64.b64encode(zlib.compress(drv.encode("utf-8"), 9)).decode("ascii")))
+    mode, order, topk = KIND[kind]
+    cell = CELL.replace("__MODE__", repr(mode)).replace("__ORDER__", repr(order)).replace("__TOPK__", repr(topk)).replace("__DRIVER__", repr(base64.b64encode(zlib.compress(drv.encode("utf-8"), 9)).decode("ascii")))
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
