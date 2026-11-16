@@ -268,6 +268,52 @@ def eval_formulas():
               f"1-е {int((h['rank'] == 1).sum())}, ≤ 5 {int((h['rank'] <= 5).sum())}, ≤ 25 {int((h['rank'] <= 25).sum())}, ≤ 100 {int((h['rank'] <= 100).sum())}, медиана {h['rank'].median() if len(h) else float('nan'):.0f}")
 
 
+def swap_sim():
+    """Правило слоя: лидера меняет первый по атласу, если отрыв его z-скора от лидера ≥ T; старый лидер уходит на 2-е место."""
+    from isdb_npx import match, query_spectrum
+
+    js, ans, kc, ev, te = jobs()
+    lib = {str(m): float(v) for m, v in ev.groupby("molecule_id", sort=False).library_max.first().items()}
+    te = te.assign(_m=te.molecule_id.astype(str))
+    rows = []
+    for m, ads, lst in js:
+        if not all(path(s, ad).exists() for s in lst for ad in ads):
+            continue
+        acc, nist = [[] for _ in lst], np.zeros(len(lst), bool)
+        for ad in ads:
+            q = query_spectrum(te[(te._m == m) & (te.adduct == ad)].to_dict("records"))
+            for i, s in enumerate(lst):
+                rec = json.load(gzip.open(path(s, ad), "rt"))
+                if not rec["ok"]:
+                    nist[i] |= bool(rec.get("nist"))
+                    continue
+                sp = spectrum(rec)
+                if sp is not None:
+                    acc[i].append(match(q, sp)[0])
+        cos = np.array([np.mean(v) if v else np.nan for v in acc])
+        i0 = [i for i, s in enumerate(lst) if kc.get(s) == ans[m]][0]
+        ok = np.isfinite(cos)
+        if ok.sum() < 3:
+            continue
+        z = (cos - np.nanmean(cos)) / (np.nanstd(cos) + 1e-9)
+        top = int(np.nanargmax(cos))
+        second = np.sort(z[ok])[-2]
+        rows.append(dict(m=m, lib=lib.get(m, 0.0), i0=i0, top=top, ans_scored=bool(ok[i0]), ans_nist=bool(nist[i0]), lead_scored=bool(ok[0]), cos_top=float(cos[top]),
+                         gap_lead=float(z[top] - z[0]) if ok[0] else np.nan, gap_2=float(z[top] - second), z_lead=float(z[0]) if ok[0] else np.nan, n_scored=int(ok.sum())))
+    r = pd.DataFrame(rows)
+    r.to_csv(ROOT / f"artifacts/pseudo_h/atlas_swap_{SET}.csv", index=False)
+    for name, q in (("все молекулы с ответом в списке", r), ("ответ не закрыт как NIST (как у структур Enveda)", r[~r.ans_nist])):
+        base = (1 / (q.i0 + 1)).sum()
+        print(f"== {SET} · {name}: молекул {len(q)}, лидер верен {int((q.i0 == 0).sum())}, сумма RR {base:.1f}")
+        for col, grid in (("gap_lead", (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)), ("gap_2", (0.0, 0.25, 0.5, 0.75, 1.0, 1.5))):
+            for t in grid:
+                d = q[(q.top != 0) & (q.lib < 0.9) & q.lead_scored & (q[col] >= t)] if col == "gap_lead" else q[(q.top != 0) & (q.lib < 0.9) & (q[col] >= t)]
+                good, bad = int((d.top == d.i0).sum()), int((d.i0 == 0).sum())
+                # прирост: верный претендент 1 − старый RR; верный лидер уходит на 2-е (−0.5); ответ между ними сдвигается на одно место вниз
+                gain = sum((1 - 1 / (x.i0 + 1)) if x.top == x.i0 else (-0.5 if x.i0 == 0 else (1 / (x.i0 + 2) - 1 / (x.i0 + 1) if x.i0 < x.top else 0.0)) for x in d.itertuples())
+                print(f"   {'отрыв от лидера' if col == 'gap_lead' else 'отрыв от второго'} ≥ {t:4.2f}: замен {len(d):3d}, претендент верен {good:2d}, лидер был верен {bad:2d} → {gain:+.2f} RR ({gain / max(1, len(q)):+.4f} на молекулу)")
+
+
 if __name__ == "__main__":
     SET = sys.argv[2] if len(sys.argv) > 2 else "r1h"
-    dict(fetch=fetch, eval=evaluate, fetchf=fetch_formulas, evalf=eval_formulas)[sys.argv[1]]()
+    dict(swap=swap_sim, fetch=fetch, eval=evaluate, fetchf=fetch_formulas, evalf=eval_formulas)[sys.argv[1]]()
