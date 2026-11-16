@@ -36,13 +36,26 @@ def path(smiles, adduct):
     return Q / (hashlib.sha1(f"{adduct}|{smiles}".encode()).hexdigest() + ".json.gz")
 
 
+SET = "r1h"   # r1t — псевдотест из Enveda-180 (структуры Enveda в атласе не закрыты): второй аргумент командной строки
+
+
 def jobs():
-    a = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
-    ans = {str(m): k for m, k in zip(a.molecule_id, a.metric_key)}
-    ev = pd.read_parquet(RUN / "frozen_candidate_evidence.parquet")
+    if SET == "r1t":
+        run = ROOT / "artifacts/x1/fork_pseudo_v3_full"
+        a = pd.read_csv(ROOT / "artifacts/pseudo_e180/answers.csv")
+        ans = {f"r1t_{m}": k for m, k in zip(a.molecule_id, a.metric_key) if isinstance(k, str)}
+        te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet")
+        te = te[te.molecule_id.astype(str).str.startswith("r1t_")]
+    else:
+        run = RUN
+        a = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
+        ans = {str(m): k for m, k in zip(a.molecule_id, a.metric_key)}
+        te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo_h/fpz_test.parquet")
+    ev = pd.read_parquet(run / "frozen_candidate_evidence.parquet")
+    ev = ev[ev.molecule_id.astype(str).isin(set(ans))]
     kc = dict(zip(ev.smiles, ev.metric_key))
-    sub = pd.read_csv(RUN / "submission_pre_apex_extlib.csv", dtype=str, keep_default_na=False)
-    te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo_h/fpz_test.parquet")
+    sub = pd.read_csv(run / "submission_pre_apex_extlib.csv", dtype=str, keep_default_na=False)
+    sub = sub[sub.molecule_id.astype(str).isin(set(ans))]
     ads = te[te.adduct.isin(ADDUCTS)].groupby(te.molecule_id.astype(str)).adduct.agg(lambda x: sorted(set(x))).to_dict()
     out = []
     for m, v in zip(sub.molecule_id, sub.smiles):
@@ -169,7 +182,7 @@ def evaluate():
         print(f"  {name:38s} MRR {(1 / q.base).mean():.4f} → {(1 / rk).mean():.4f} (Δ {d.mean():+.4f}) 1-е {int((q.base == 1).sum())} → {int((rk == 1).sum())} лучше {int((d > 0).sum())} хуже {int((d < 0).sum())}")
 
     t = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
-    innp = {str(m_) for m_, v in zip(t.molecule_id, t.in_np) if bool(v)}
+    innp = {str(m_) for m_, v in zip(t.molecule_id, t.in_np) if bool(v)} if SET == "r1h" else set()
     r["np"] = r.m.isin(innp)
     r["anchor"] = r.m.str.startswith("a_")
     for name, q in [("все", r), ("h, есть в таблице NP", r[r.np & ~r.anchor]), ("h, нет в таблице NP", r[~r.np & ~r.anchor]), ("якоря", r[r.anchor]),
@@ -256,4 +269,5 @@ def eval_formulas():
 
 
 if __name__ == "__main__":
+    SET = sys.argv[2] if len(sys.argv) > 2 else "r1h"
     dict(fetch=fetch, eval=evaluate, fetchf=fetch_formulas, evalf=eval_formulas)[sys.argv[1]]()
