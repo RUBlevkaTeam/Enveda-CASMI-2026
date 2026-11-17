@@ -4,7 +4,8 @@
 
 На Kaggle спектры есть только у загруженных структур: таблица NP вне train в порядке числа организмов (scripts/atlas_np_fetch.py).
 Кандидаты списков псевдотестов делятся на классы: Q1 — таблица NP вне train, организмов ≥ 2 (первые ≈ 39 тыс. очереди); Q2 — таблица NP
-вне train, один организм (остальные ≈ 97 тыс.); T — таблица NP, структура из train (в очередь не входит); X — вне таблицы NP.
+вне train, один организм (остальные ≈ 97 тыс.); T — таблица NP, структура из train; вне таблицы NP: Xtr — train, C1 / C2 — COCONUT
+с организмом / без, X — прочее (ярус PubChem).
 Ответ псевдотеста считается «не из train» (как новая молекула теста): Q1 / Q2 по числу организмов, если он есть в таблице, иначе X.
 Слой прогоняется на хранилищах Q1, Q1+Q2, Q1+Q2+T и полном (все скачанные кандидаты).
 """
@@ -47,6 +48,11 @@ def main():
     n["org"] = n.n_organisms.fillna(0)
     n = n.sort_values("org", ascending=False).drop_duplicates("ik14")
     org, tr = dict(zip(n.ik14, n.org)), dict(zip(n.ik14, n.in_casmi_train))
+    import pyarrow.dataset as ds
+    train = set(ds.dataset(ROOT / "data/train.parquet").to_table(columns=["inchikey14"]).column(0).unique().to_pylist())
+    co = pd.read_csv("/mnt/raid/ashot/gen/ext/coconut/coconut_csv-11-2026.csv", usecols=["standard_inchi_key", "organisms"], low_memory=False)
+    co["k"], co["o"] = co.standard_inchi_key.str[:14], co.organisms.notna()
+    coco = co.groupby("k").o.max().to_dict()      # COCONUT: ключ → есть ли организм
     z = np.load(STORE, allow_pickle=False)
     allk = set(z["pos_keys"].tolist()) | (set(z["neg_keys"].tolist()) if "neg_keys" in z else set())
     tmp = Path(tempfile.mkdtemp())
@@ -57,8 +63,10 @@ def main():
         ans_std = {str(k) for k in a.ik14} if "ik14" in a else set()
 
         def cls(k):
-            if k not in org:
-                return "X"
+            if k not in org:      # вне таблицы NP: train / COCONUT с организмом / COCONUT без организма / прочее (ярус PubChem)
+                if k in train and k not in ans_std:
+                    return "Xtr"
+                return ("C1" if coco[k] else "C2") if k in coco else "X"
             if tr[k] and k not in ans_std:
                 return "T"
             return "Q1" if org[k] >= 2 else "Q2"
@@ -84,7 +92,9 @@ def main():
         print(f"== {name}{' (r1t)' if pre else ''}: молекул {len(base)}, MRR {base.mean():.4f}; ключей в хранилище по классам {c.value_counts().to_dict()}; "
               f"ответы по классам {pd.Series({k: cls(k) for k in ans_std}).value_counts().to_dict()}")
         for label, classes in (("Q1 (загружено сейчас)", {"Q1"}), ("Q1+Q2 (вся очередь)", {"Q1", "Q2"}), ("Q1+Q2+T (+ NP из train)", {"Q1", "Q2", "T"}),
-                               ("полное (+ вне таблицы NP)", {"Q1", "Q2", "T", "X"})):
+                               ("… + COCONUT с организмом", {"Q1", "Q2", "T", "C1"}), ("… + весь COCONUT", {"Q1", "Q2", "T", "C1", "C2"}),
+                               ("… + train вне NP", {"Q1", "Q2", "T", "C1", "C2", "Xtr"}),
+                               ("полное (+ ярус PubChem)", {"Q1", "Q2", "T", "C1", "C2", "Xtr", "X"})):
             st = sub_store(z, set(c.index[c.isin(classes)]), tmp / "s.npz")
             for gap in (0.75, 0.5):
                 res, rep = alead.apply_layer(sub, te, st, lib, gap2=gap, require_lead=True, log=lambda *x: None)
