@@ -1,8 +1,8 @@
 """Спектры атласа ICEBERG для таблицы природных соединений форка (EXPERIMENTS §117): запас для слоя с заменой лидера на Kaggle.
 
-  .venv/bin/python scripts/atlas_np_fetch.py [--adduct "[M+H]+"] [--limit N]
+  .venv/bin/python scripts/atlas_np_fetch.py [--adduct "[M+H]+"] [--limit N] [--train-first]
 
-НЕ ЗАПУЩЕН: ≈ 4 суток запросов к чужому серверу — только после явного «запускай» от пользователя.
+Запущен 16.11 по «Запускай» пользователя; с 17.11 — с --train-first (NP-структуры train, ≈ 12 тыс., впереди очереди; согласие пользователя 17.11).
 Структуры — natural_products.parquet (dmitriigluzdov/casmi26-natural-product-knowledge-table), без структур train (у них есть
 библиотечные спектры), по убыванию числа организмов. Запросы по одному с паузой, 429 → Retry-After; кэш общий с atlas_r1h.py
 (/mnt/raid/ashot/gen/ext/iceberg_atlas/q), повторный запуск продолжает с места остановки. ≈ 2.4 с на запрос, 142 тыс. структур ≈ 4 суток.
@@ -23,9 +23,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--adduct", default="[M+H]+")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--train-first", action="store_true")
     a = ap.parse_args()
     n = pd.read_parquet("/mnt/raid/ashot/gen/ext/npkt/natural_products.parquet", columns=["scorer_key", "smiles", "in_casmi_train", "n_organisms", "mono_mass"])
-    n = n[~n.in_casmi_train & n.mono_mass.between(100, 1200)].sort_values("n_organisms", ascending=False).drop_duplicates("scorer_key")
+    n = n[n.mono_mass.between(100, 1200)].sort_values("n_organisms", ascending=False).drop_duplicates("scorer_key")
+    # --train-first: NP-структуры train впереди очереди (§124: на псевдотестах слой срабатывает там, где скор есть и у лидера из train)
+    n = pd.concat([n[n.in_casmi_train], n[~n.in_casmi_train]]) if a.train_first else n[~n.in_casmi_train]
     if a.limit:
         n = n.head(a.limit)
     A.Q.mkdir(parents=True, exist_ok=True)

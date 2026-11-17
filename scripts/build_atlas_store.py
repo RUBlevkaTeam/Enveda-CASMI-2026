@@ -24,7 +24,7 @@ MODES = {"[M+H]+": "pos", "[M-H]-": "neg"}
 def pairs(sets):
     if "np" in sets:
         n = pd.read_parquet("/mnt/raid/ashot/gen/ext/npkt/natural_products.parquet", columns=["smiles", "in_casmi_train"])
-        for s in n.smiles[~n.in_casmi_train]:
+        for s in n.smiles:      # и структуры train (atlas_np_fetch.py --train-first, §124); без файла в кэше пара пропускается
             yield s, "[M+H]+"
     for name in ("r1h", "r1t"):
         if name in sets:
