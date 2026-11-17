@@ -23,8 +23,13 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = "fork_ml492_net_kernel"
 OUT = {"probe": ("fork_ml492_frigidp_kernel", "casmi26-fork-ml492-frigidp"), "ins2": ("fork_ml492_frigid2_kernel", "casmi26-fork-ml492-frigid2"),
        "probe1": ("fork_ml492_frigidp1_kernel", "casmi26-fork-ml492-frigidp1"), "probefz": ("fork_ml492_frigidpz_kernel", "casmi26-fork-ml492-frigidpz"),
-       "probefreq": ("fork_ml492_frigidpf_kernel", "casmi26-fork-ml492-frigidpf")}
-KIND = {"probe": ("probe", "tan", 10), "probe1": ("probe", "tan", 1), "probefz": ("probe", "fz", 10), "probefreq": ("probe", "freq", 10), "ins2": ("ins2", "tan", 1)}
+       "probefreq": ("fork_ml492_frigidpf_kernel", "casmi26-fork-ml492-frigidpf"),
+       "probe1g05": ("fork_ml492_frigidg5_kernel", "casmi26-fork-ml492-frigidg5"), "probe1g07": ("fork_ml492_frigidg7_kernel", "casmi26-fork-ml492-frigidg7"),
+       "ins2g05": ("fork_ml492_frigidi5_kernel", "casmi26-fork-ml492-frigidi5"), "ins2g07": ("fork_ml492_frigidi7_kernel", "casmi26-fork-ml492-frigidi7")}
+KIND = {"probe": ("probe", "tan", 10, 0.0, 0), "probe1": ("probe", "tan", 1, 0.0, 0), "probefz": ("probe", "fz", 10, 0.0, 0), "probefreq": ("probe", "freq", 10, 0.0, 0),
+        "ins2": ("ins2", "tan", 1, 0.0, 0),
+        # ворота heliosli (§117): сходство с предсказанным отпечатком ≥ порога и ≤ 30 тяжёлых атомов
+        "probe1g05": ("probe", "tan", 1, 0.5, 30), "probe1g07": ("probe", "tan", 1, 0.7, 30), "ins2g05": ("ins2", "tan", 1, 0.5, 30), "ins2g07": ("ins2", "tan", 1, 0.7, 30)}
 HEAD_SRC = ROOT / "artifacts/kaggle/casmi-c3-frigid0/run.py"
 
 BODY = r'''
@@ -140,7 +145,8 @@ import os as _ofr, sys as _sfr, json as _jfr, time as _tfr, subprocess as _spfr,
 FR_MODE = __MODE__
 FR_ORDER = __ORDER__  # order of FRIGID's own candidates: tan (similarity to the predicted fingerprint), fz (FPNet logits), freq (sample count)
 FR_TOPK = __TOPK__    # probe: how many new candidates per molecule
-FR_TAN = 0.0          # ins2: minimal similarity of the generated candidate to the predicted fingerprint
+FR_TAN = __TAN__      # gate: minimal similarity of the generated candidate to the predicted fingerprint
+FR_HEAVY = __HEAVY__  # gate: maximal number of heavy atoms of the generated candidate (0 = no limit)
 FR_BUDGET = '128'
 FR_DIR = str(ROOT / 'frigid')
 _ofr.makedirs(FR_DIR, exist_ok=True)
@@ -166,6 +172,16 @@ def _fr_keys(ev_p):
     except Exception as e:
         print('FRIGID evidence keys unreadable:', repr(e), flush=True)
         return {}
+
+
+def _fr_heavy(smi):
+    try:
+        from rdkit import Chem as _chfr
+        _m = _chfr.MolFromSmiles(smi)
+        return _m.GetNumHeavyAtoms() if _m is not None else 999
+    except Exception:
+        import re as _refr
+        return len(_refr.findall(r'Cl|Br|[BCNOPSFI]|[cnops]', smi))
 
 
 def _fr_layer():
@@ -195,6 +211,9 @@ def _fr_layer():
         lst = [x for x in str(v).split(';') if x]
         have = {kc.get(x) for x in lst} - {None}
         gen = [c for c in cands.get(str(m), []) if c[2]]
+        if FR_TAN > 0 or FR_HEAVY > 0:     # the gate looks at FRIGID's first candidate in the 'tan' order
+            if not gen or gen[0][3] < FR_TAN or (FR_HEAVY > 0 and _fr_heavy(gen[0][0]) > FR_HEAVY):
+                gen = []
         if FR_ORDER == 'fz':
             gen = sorted(gen, key=lambda c: -c[5])
         elif FR_ORDER == 'freq':
@@ -282,8 +301,9 @@ def main(kind):
     compile(drv, "frigid_drive.py", "exec")
     import base64
     import zlib
-    mode, order, topk = KIND[kind]
-    cell = CELL.replace("__MODE__", repr(mode)).replace("__ORDER__", repr(order)).replace("__TOPK__", repr(topk)).replace("__DRIVER__", repr(base64.b64encode(zlib.compress(drv.encode("utf-8"), 9)).decode("ascii")))
+    mode, order, topk, tan, heavy = KIND[kind]
+    cell = CELL.replace("__MODE__", repr(mode)).replace("__ORDER__", repr(order)).replace("__TOPK__", repr(topk)).replace("__TAN__", repr(tan)).replace(
+        "__HEAVY__", repr(heavy)).replace("__DRIVER__", repr(base64.b64encode(zlib.compress(drv.encode("utf-8"), 9)).decode("ascii")))
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
