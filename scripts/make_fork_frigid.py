@@ -26,11 +26,14 @@ OUT = {"probe": ("fork_ml492_frigidp_kernel", "casmi26-fork-ml492-frigidp"), "in
        "probe1": ("fork_ml492_frigidp1_kernel", "casmi26-fork-ml492-frigidp1"), "probefz": ("fork_ml492_frigidpz_kernel", "casmi26-fork-ml492-frigidpz"),
        "probefreq": ("fork_ml492_frigidpf_kernel", "casmi26-fork-ml492-frigidpf"),
        "probe1g05": ("fork_ml492_frigidg5_kernel", "casmi26-fork-ml492-frigidg5"), "probe1g07": ("fork_ml492_frigidg7_kernel", "casmi26-fork-ml492-frigidg7"),
-       "ins2g05": ("fork_ml492_frigidi5_kernel", "casmi26-fork-ml492-frigidi5"), "ins2g07": ("fork_ml492_frigidi7_kernel", "casmi26-fork-ml492-frigidi7")}
+       "ins2g05": ("fork_ml492_frigidi5_kernel", "casmi26-fork-ml492-frigidi5"), "ins2g07": ("fork_ml492_frigidi7_kernel", "casmi26-fork-ml492-frigidi7"),
+       "probe1g06": ("fork_ml492_frigidg6_kernel", "casmi26-fork-ml492-frigidg6"), "ins2g06": ("fork_ml492_frigidi6_kernel", "casmi26-fork-ml492-frigidi6")}
 KIND = {"probe": ("probe", "tan", 10, 0.0, 0), "probe1": ("probe", "tan", 1, 0.0, 0), "probefz": ("probe", "fz", 10, 0.0, 0), "probefreq": ("probe", "freq", 10, 0.0, 0),
         "ins2": ("ins2", "tan", 1, 0.0, 0),
         # ворота heliosli (§117): сходство с предсказанным отпечатком ≥ порога и ≤ 30 тяжёлых атомов
-        "probe1g05": ("probe", "tan", 1, 0.5, 30), "probe1g07": ("probe", "tan", 1, 0.7, 30), "ins2g05": ("ins2", "tan", 1, 0.5, 30), "ins2g07": ("ins2", "tan", 1, 0.7, 30)}
+        "probe1g05": ("probe", "tan", 1, 0.5, 30), "probe1g07": ("probe", "tan", 1, 0.7, 30), "ins2g05": ("ins2", "tan", 1, 0.5, 30), "ins2g07": ("ins2", "tan", 1, 0.7, 30),
+        # 0.6 (§126): на 61 молекуле офлайн-прогона верные первые кандидаты имеют сходство 0.53–0.67 — ворота 0.7 не проходит ни один
+        "probe1g06": ("probe", "tan", 1, 0.6, 30), "ins2g06": ("ins2", "tan", 1, 0.6, 30)}
 HEAD_SRC = ROOT / "artifacts/kaggle/casmi-c3-frigid0/run.py"
 
 BODY = r'''
