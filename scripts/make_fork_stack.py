@@ -1,4 +1,4 @@
-"""Общий кернел: база 0.492 (casmi26-fork-ml492-net) + слой замены лидера по атласу (§120) + вставка FRIGID (§119) — EXPERIMENTS §126.
+"""Общий кернел: база 0.492 (casmi26-fork-ml492-net) + слой замены лидера по атласу (§120) + вставка FRIGID (§119) — EXPERIMENTS §127.
 
   .venv/bin/python scripts/make_fork_stack.py [порог отрыва=0.75] [вид вставки FRIGID=ins2g05]
   → artifacts/kaggle/fork_ml492_stack_kernel (kratosyan/casmi26-fork-ml492-stack)
