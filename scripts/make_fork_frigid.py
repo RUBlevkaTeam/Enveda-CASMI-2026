@@ -10,8 +10,9 @@ kratosyan/casmi-c3-assets, наш раннер casmi.gen3.frigid_run; образ
 128 сэмплов на молекулу, обе GPU, стоп по времени. Молекулы идут по возрастанию library_max (библиотечные — последними).
 probe: в списках только кандидаты FRIGID с верной формулой, которых нет в списке базы (остальным 'CCO') — счёт × 127 = сумма обратных
        рангов ответов, достижимых только генерацией. Это измерение, а не кандидат в финалы.
-ins2:  первый кандидат FRIGID ставится на 2-е место (нет в списке — вставка, последний выпадает; ниже 2-го — подъём), если
-       library_max < 0.9 и сходство с условием ≥ FR_TAN; лидер не меняется.
+ins2:  первый кандидат FRIGID, которого нет в списке базы, вставляется на 2-е место (последний выпадает); лидер не меняется.
+       Выбор и ворота те же, что у пробы probe1 (17.11, замечание из разбора GPT: раньше вставка брала первого сгенерированного,
+       даже если он уже в списке, и пропускала молекулы с library_max ≥ 0.9 — проба мерила другую операцию).
 Сбой, срок или непрошедшая проверка оставляют файл базы. В быстром коммите — смоук на 6 видимых молекулах (`FRIGID SMOKE`).
 """
 import json
@@ -223,18 +224,11 @@ def _fr_layer():
             n_new += bool(new)
             rows.append(';'.join(new) if new else 'CCO')
             continue
-        if not gen or not lst or lib.get(str(m), 0.0) >= 0.9 or gen[0][3] < FR_TAN:
+        top = next((c for c in gen if c[1] not in have), None)   # the same selector as the probe: first candidate absent from the list
+        if top is None or not lst:
             rows.append(v)
             continue
-        top = gen[0]
-        pos = next((i for i, x in enumerate(lst) if kc.get(x) == top[1]), None)
-        if pos is not None and pos <= 1:
-            rows.append(v)
-            continue
-        if pos is not None:
-            lst.insert(1, lst.pop(pos))
-        else:
-            lst = ([lst[0], top[0]] + lst[1:])[:25]
+        lst = ([lst[0], top[0]] + lst[1:])[:25]
         n_ins += 1
         rows.append(';'.join(lst))
     new = old.assign(smiles=rows)
