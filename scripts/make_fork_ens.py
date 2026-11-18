@@ -1,7 +1,9 @@
 """База 0.492 (ml492-net) + претендент ансамбля среди изомеров PubChem формулы лидера (EXPERIMENTS §132).
 
   .venv/bin/python scripts/make_fork_ens.py probe      # casmi26-fork-ml492-ensp: в ответе только претендент, которого нет в списке базы
+  .venv/bin/python scripts/make_fork_ens.py probe25    # casmi26-fork-ml492-ens25: первые 25 изомеров по ансамблю, которых нет в списке базы
   .venv/bin/python scripts/make_fork_ens.py probe_all  # casmi26-fork-ml492-ensa: только претендент, если он не лидер базы
+  .venv/bin/python scripts/make_fork_ens.py cons_new | cons_old | cons   # согласованный претендент: парные пробы и слой замены лидера (-consn, -conso, -cons)
   .venv/bin/python scripts/make_fork_ens.py ins2       # casmi26-fork-ml492-ensi: претендент встаёт на 2-е место, лидер не меняется
 
 Претендент: изомеры PubChem формулы лидера (хранилище базы pc_*.npy) → FPNet H f·z, первые 500 (раннер MSA из make_lb_probe.py, §92) →
@@ -20,14 +22,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from make_lb_probe import MSA_RUNNER  # noqa: E402
 
 BASE = "fork_ml492_net_kernel"
-OUT = {"probe": ("fork_ml492_ensp_kernel", "casmi26-fork-ml492-ensp"), "probe_all": ("fork_ml492_ensa_kernel", "casmi26-fork-ml492-ensa"),
-       "ins2": ("fork_ml492_ensi_kernel", "casmi26-fork-ml492-ensi")}
+OUT = {"probe": ("fork_ml492_ensp_kernel", "casmi26-fork-ml492-ensp"), "probe25": ("fork_ml492_ens25_kernel", "casmi26-fork-ml492-ens25"), "probe_all": ("fork_ml492_ensa_kernel", "casmi26-fork-ml492-ensa"),
+       "ins2": ("fork_ml492_ensi_kernel", "casmi26-fork-ml492-ensi"), "cons_new": ("fork_ml492_consn_kernel", "casmi26-fork-ml492-consn"),
+       "cons_old": ("fork_ml492_conso_kernel", "casmi26-fork-ml492-conso"), "cons": ("fork_ml492_cons_kernel", "casmi26-fork-ml492-cons")}
 OURS = ["kratosyan/casmi-msfuse-assets", "kratosyan/casmi-code-dreams", "kratosyan/casmi-msnet-dann", "kratosyan/casmi-msnet-dreams"]
 
 CELL = r'''# ── kratosyan (EXPERIMENTS §132): ensemble challenger among PubChem isomers of the leader formula; the leader is never moved ──
 import os as _oen, sys as _sen, json as _jen, glob as _gen, time as _ten, subprocess as _spen, shutil as _shen
 import numpy as _nen
-EN_MODE = __MODE__   # probe: only a challenger absent from the base list; probe_all: only a challenger that is not the leader; ins2: place 2
+EN_MODE = __MODE__   # probe: only a challenger absent from the base list; probe25: 25 absent isomers; probe_all: only a challenger that is not the leader; ins2: place 2
 EN_GAP = __GAP__     # minimal gap between the first and the second isomer in the mean z of the models
 EN_TOPN = 500        # FPNet prefilter depth
 EN_DIR = str(ROOT / 'ens')
@@ -108,7 +111,7 @@ def _en_score(lead, test, budget_s):
             continue
         s = sum(cols) / len(cols)
         o = _nen.argsort(-s, kind='stable')
-        out[m] = (sm[int(o[0])], float(s[o[0]] - s[o[1]]), len(sm))
+        out[m] = (sm[int(o[0])], float(s[o[0]] - s[o[1]]), len(sm), [sm[int(i)] for i in o[:80]])
     return out, dict(pc=sum(1 for v in pcs.values() if v), parts=sorted(ms), seconds=round(_ten.time() - t0))
 
 
@@ -141,22 +144,53 @@ def _en_layer():
             lead[str(m)] = key(t[0])[1]
     ch, st = _en_score(lead, str(COMP / 'test.parquet'), min(3.0 * 3600, left - 1800))
     rows, n_fire, n_abs, n_in = [], 0, 0, 0
+    evd, ext = {}, {}
+    if EN_MODE.startswith('cons'):     # consensus: ICEBERG / GLACIER scores of the list candidates and the leaders set by ExtLib
+        _e2 = pd.read_parquet(ev_p, columns=['molecule_id', 'smiles', 'ice', 'gl'])
+        for mm, ss, a, b in zip(_e2.molecule_id.astype(str), _e2.smiles.astype(str), _e2.ice, _e2.gl):
+            evd.setdefault(mm, {})[ss] = (float(a) if a == a and a is not None else None, float(b) if b == b and b is not None else None)
+        _pp = str(ROOT / 'submission_pre_apex_extlib.csv')
+        if _oen.path.exists(_pp):
+            _pre = dict(pd.read_csv(_pp, dtype=str, keep_default_na=False).values)
+            ext = {str(m): str(_pre.get(m, v)).split(';')[0] != str(v).split(';')[0] for m, v in zip(old.molecule_id, old.smiles)}
     for m, v in zip(old.molecule_id, old.smiles):
         lst = [x for x in str(v).split(';') if x]
         c = ch.get(str(m))
-        keep = 'CCO' if EN_MODE.startswith('probe') else v
+        keep = 'CCO' if (EN_MODE.startswith('probe') or EN_MODE in ('cons_new', 'cons_old')) else v
         if c is None or not lst or c[1] < EN_GAP:
             rows.append(keep)
             continue
         ck = key(c[0])[0]
         ks = [key(x)[0] for x in lst]
-        if ck is None or ck == ks[0]:
+        if EN_MODE.startswith('cons'):   # the first isomer of the ensemble stands in the list below the leader and is the best of the list by ICEBERG or GLACIER
+            i = ks.index(ck) if (ck is not None and ck in ks) else -1
+            e = evd.get(str(m), {})
+
+            def _top(col):
+                w = [(e.get(x) or (None, None))[col] for x in lst]
+                w = [-1e18 if y is None else y for y in w]
+                return int(_nen.argmax(w)) if max(w) > -1e17 else -1
+            if i <= 0 or ext.get(str(m), False) or not (_top(0) == i or _top(1) == i):
+                rows.append(keep)
+                continue
+            n_fire += 1
+            rows.append(lst[i] if EN_MODE == 'cons_new' else lst[0] if EN_MODE == 'cons_old' else ';'.join([lst[i], lst[0]] + [x for j, x in enumerate(lst) if j not in (0, i)]))
+            continue
+        if ck is None or (ck == ks[0] and EN_MODE != 'probe25'):
             rows.append(keep)
             continue
         n_fire += 1
         n_abs += ck not in ks
         n_in += ck in ks
-        if EN_MODE == 'probe':
+        if EN_MODE == 'probe25':   # the first 25 isomers of the ensemble order that are absent from the base list
+            new, seen = [], set(ks)
+            for x in c[3]:
+                k = key(x)[0]
+                if k and k not in seen:
+                    seen.add(k)
+                    new.append(x)
+            rows.append(';'.join(new[:25]) if new else 'CCO')
+        elif EN_MODE == 'probe':
             rows.append(c[0] if ck not in ks else 'CCO')
         elif EN_MODE == 'probe_all':
             rows.append(c[0])
@@ -166,7 +200,7 @@ def _en_layer():
     new = old.assign(smiles=rows)
     ok = (new.molecule_id.tolist() == old.molecule_id.tolist() and new.smiles.str.split(';').map(len).between(1, 25).all()
           and new.smiles.str.split(';').map(lambda a: all(x.strip() for x in a)).all())
-    if not EN_MODE.startswith('probe'):
+    if EN_MODE == 'ins2':
         ok = ok and all(a.split(';')[0] == b.split(';')[0] for a, b in zip(new.smiles, old.smiles))
     if not ok:
         print('ENS result failed validation -> base submission kept', flush=True)
