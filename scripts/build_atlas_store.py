@@ -3,7 +3,7 @@
   .venv/bin/python scripts/build_atlas_store.py [--out /mnt/raid/ashot/gen/ext/iceberg_atlas/atlas_store.npz] [--sets np r1h r1t]
 
 Источники пар (SMILES, аддукт): np — таблица NP (включая структуры train) и очередь COCONUT (scripts/atlas_np_fetch.py, [M+H]+) плюс
-файлы по формулам (scripts/atlas_formula_fetch.py, iceberg_atlas/fz_plus/*.npz, [M+H]+); r1h, r1t — кандидаты списков псевдотестов
+файлы по формулам (только с --fz: scripts/atlas_formula_fetch.py, iceberg_atlas/fz_plus/*.npz, [M+H]+); r1h, r1t — кандидаты списков псевдотестов
 (scripts/atlas_r1h.py). Ключ — первый блок InChIKey из ответа сервера; спектр — максимум по энергиям, 150 пиков, sqrt, норма 1.
 Сборка накопительная: разобранные файлы кэша запоминаются (iceberg_atlas/store_acc_<наборы>_*.npz и _done.txt), повторный запуск
 читает только новые. Последняя строка вывода содержит число ключей хранилища — её читает ночной скрипт.
@@ -48,6 +48,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/mnt/raid/ashot/gen/ext/iceberg_atlas/atlas_store.npz")
     ap.add_argument("--sets", nargs="+", default=["np", "r1h", "r1t"])
+    ap.add_argument("--fz", action="store_true", help="добавить файлы по формулам (массы 700–1200 Да; в тесте предшественник ≤ 460.2 — не нужны, §128)")
     a = ap.parse_args()
     tag = "-".join(sorted(a.sets))
     done_p = AT / f"store_acc_{tag}_done.txt"
@@ -85,7 +86,7 @@ def main():
             w = np.concatenate([w] + [d[k][1].astype(np.float32) for k in add])
             np.savez(str(acc_p) + ".part.npz", keys=np.array(keys, dtype="U14"), off=off, mz=mz, w=w)
             Path(str(acc_p) + ".part.npz").rename(acc_p)
-        if m == "pos" and "np" in a.sets:      # файлы по формулам: все изомеры PubChem тяжёлых формул; ключи из запросов имеют приоритет
+        if m == "pos" and "np" in a.sets and a.fz:      # файлы по формулам: все изомеры PubChem тяжёлых формул; ключи из запросов имеют приоритет
             have = set(keys)
             fk, fl, fm, fw = [], [], [], []
             for p in sorted((AT / "fz_plus").glob("*.npz")):
