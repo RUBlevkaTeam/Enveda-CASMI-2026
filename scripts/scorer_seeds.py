@@ -12,6 +12,7 @@
 Разбиение на обучение / отложенные структуры задаёт prepare (сид кита 20261023) и оно одно для всех сидов: меняется только случайность
 обучения. eval считает на отложенных структурах диагностику кита (ответ среди 256 кандидатов: та же формула, затем близкая масса) для
 каждого сида, для среднего по сидам и для усреднения по возмущённым копиям спектра (джиттер интенсивностей, как в обучении).
+Столбцы i<сид> / iens — место ответа только среди кандидатов той же формулы (молекулы, где таких ≥ 5).
 """
 import argparse
 import json
@@ -137,6 +138,11 @@ def evaluate(gpu, n, tta, sigma, stage):
         m = SpectrumCandidateModel(cfg).to(dev)
         m.load_state_dict(torch.load(WORK / f"seed_{s}" / stage, map_location=dev, weights_only=True)["state_dict"])
         models[s] = m.eval()
+    pub = None
+    if (KIT_SRC / stage).exists() and stage.startswith("best"):      # публичная модель кита (16 эпох): то же разбиение, отложенных она не видела
+        pub = SpectrumCandidateModel(cfg).to(dev)
+        pub.load_state_dict(torch.load(KIT_SRC / stage, map_location=dev, weights_only=True)["state_dict"])
+        pub.eval()
     g = torch.Generator(device=dev).manual_seed(0)
 
     def jitter(x):
@@ -184,21 +190,48 @@ def evaluate(gpu, n, tta, sigma, stage):
                     r[f"t{s}"] = rank(aug[s])
             for kk in range(2, len(seeds) + 1):
                 r[f"ens{kk}"] = rank(sum(zs(plain[s]) for s in seeds[:kk]))
+            if pub is not None:                 # постановка базы: 0.5 z(публичная) + 0.5 z(наша); наша — один сид (как v80) или сумма z сидов
+                zp = zs(score(pub, b, fp, 0))
+                fam = zs(sum(zs(plain[s]) for s in seeds))
+                r["pub"] = rank(zp)
+                for s in seeds:
+                    r[f"b{s}"] = rank(0.5 * zp + 0.5 * zs(plain[s]))
+                r["pub_fam"] = rank(0.5 * zp + 0.5 * fam)
+                r["pub_eq"] = rank(zp + sum(zs(plain[s]) for s in seeds))
+            iso = torch.tensor(data.mol.formula.values[ids] == data.mol.formula.values[i], device=dev)     # только изомеры ответа (и сам ответ)
+            if int(iso.sum()) >= 6:
+                for s in seeds:
+                    r[f"i{s}"] = rank(plain[s][iso])
+                r["iens"] = rank(sum(zs(plain[s]) for s in seeds)[iso])
+                if pub is not None:             # z считается по всем кандидатам, место — среди изомеров
+                    for s in seeds:
+                        r[f"ib{s}"] = rank((0.5 * zp + 0.5 * zs(plain[s]))[iso])
+                    r["ipub_fam"] = rank((0.5 * zp + 0.5 * fam)[iso])
             if tta and len(seeds) > 1:
                 r["ens_tta"] = rank(sum(zs(aug[s]) for s in seeds))
             rows.append(r)
             if (k + 1) % 500 == 0:
                 print(k + 1, flush=True)
     d = pd.DataFrame(rows)
-    d.to_csv(WORK / f"eval_{stage.split('_')[0]}_{n}.csv", index=False)
+    d.to_csv(WORK / f"eval_{stage.split('_')[0]}_{n}_tta{tta}.csv", index=False)
 
     def mrr(c):
-        return float((1 / d[c]).where(d[c] <= 25, 0).mean())
-    cols = [c for c in d.columns if c[0] in "ste" and c not in ("same_formula",)]
+        v = d[c].dropna()
+        return float((1 / v).where(v <= 25, 0).mean())
+    cols = [c for c in d.columns if c[0] in "steibp" and c not in ("same_formula",)]
     print("молекул", len(d), "| кандидатов (медиана)", int(d.n_cand.median()), "| той же формулы (медиана)", int(d.same_formula.median()))
     for c in cols:
-        print(f"  {c:8s} MRR@25 {mrr(c):.4f}  top-1 {float((d[c] == 1).mean()):.4f}")
+        print(f"  {c:10s} MRR@25 {mrr(c):.4f}  top-1 {float((d[c].dropna() == 1).mean()):.4f}  молекул {int(d[c].notna().sum())}")
     single = [mrr(f"s{s}") for s in seeds]
+    if pub is not None:
+        base = [mrr(f"b{s}") for s in seeds]
+        print(f"постановка базы (публичная + один сид): среднее {np.mean(base):.4f}, σ {np.std(base):.4f}; публичная + пять сидов {mrr('pub_fam'):.4f}")
+        if "ipub_fam" in d:
+            ib = [mrr(f"ib{s}") for s in seeds]
+            print(f"  то же среди изомеров: среднее {np.mean(ib):.4f}, σ {np.std(ib):.4f}; публичная + пять сидов {mrr('ipub_fam'):.4f}")
+            v = d.dropna(subset=["ipub_fam"])
+            for s in seeds:
+                print(f"  сид {s}: лучше / хуже у ансамбля {int((v.ipub_fam < v[f'ib{s}']).sum())} / {int((v.ipub_fam > v[f'ib{s}']).sum())}")
     print(f"одиночные сиды: среднее {np.mean(single):.4f}, разброс (σ) {np.std(single):.4f}, мин {min(single):.4f}, макс {max(single):.4f}")
 
 
