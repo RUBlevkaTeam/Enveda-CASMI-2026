@@ -241,14 +241,21 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
     fold = meta["fold"].to_numpy()
     rng = np.random.default_rng(args.seed + k)
     shared = make_shared(targets, decoys, graphs, args.decoys, device)
-    dtr = MolData(meta, MZ, IT, CE, shared, np.flatnonzero(fold != k), device)
-    dva = MolData(meta, MZ, IT, CE, shared, np.flatnonzero(fold == k), device)
+    tr_rows, va_rows = np.flatnonzero(fold != k), np.flatnonzero(fold == k)
+    if args.adducts:            # специалист по аддукту: и обучение, и контроль — только строки с этими аддуктами
+        keep = np.isin(meta["adduct"].to_numpy(), args.adducts)
+        tr_rows, va_rows = tr_rows[keep[tr_rows]], va_rows[keep[va_rows]]
+    dtr = MolData(meta, MZ, IT, CE, shared, tr_rows, device)
+    dva = MolData(meta, MZ, IT, CE, shared, va_rows, device)
     erng = np.random.default_rng(1000 + k)                          # фиксированный контроль: те же молекулы и спектры
     va_all = np.sort(erng.choice(dva.n, min(args.val, dva.n), replace=False))
     va_np = va_all[~dva.env[va_all]]                                # публичные структуры (NP-подобные), не enveda-180
     evsets = {"": (va_all, dva.sample(va_all, args.spectra, erng, fixed=args.spectra)),
               "pub_": (va_np, dva.sample(va_np, args.spectra, erng, fixed=args.spectra)),
               "s1_": (va_all, dva.sample(va_all, 1, erng, fixed=1))}
+    if args.adducts:
+        va_env = va_all[dva.env[va_all]]                            # структуры enveda-180 (timsTOF)
+        evsets["env_"] = (va_env, dva.sample(va_env, args.spectra, erng, fixed=args.spectra))
     torch.manual_seed(args.seed + k)
     cfg = {**(json.loads(args.cfg) if args.cfg else {}), "max_spectra": args.spectra}
     if args.cand:
@@ -259,12 +266,18 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
         keep = (int, float, str, bool, type(None))
         cfg.update(spec="dreams", dreams_ckpt=args.dreams_ckpt, dreams_peaks=args.dreams_peaks, dreams_ckpt_grad=args.grad_ckpt,
                    dreams_args={k: v for k, v in vars(da).items() if isinstance(v, keep)})
-    model = MSNet(cfg).to(device)
+    if args.init:               # дообучение: сеть и её конфигурация — из контрольной точки
+        from casmi.msnet import load_model
+        model = load_model(Path(args.init), device).train()
+        log(f"fold {k}: старт с {args.init}, cfg {model.cfg.get('spec', 'fpnet')} / {model.cfg.get('cand')}")
+    else:
+        model = MSNet(cfg).to(device)
     assert not model.uses_graph or graphs is not None, "cand gnn/both: нужен --graph-data"
-    used = np.unique(dtr.targets)
-    freq = np.unpackbits(targets[used], axis=1, bitorder="little").mean(0).clip(1e-4, 1 - 1e-4)
-    with torch.no_grad():
-        model.fp_head[-1].bias.copy_(torch.as_tensor(np.log(freq / (1 - freq)), dtype=torch.float32))
+    if not args.init:
+        used = np.unique(dtr.targets)
+        freq = np.unpackbits(targets[used], axis=1, bitorder="little").mean(0).clip(1e-4, 1 - 1e-4)
+        with torch.no_grad():
+            model.fp_head[-1].bias.copy_(torch.as_tensor(np.log(freq / (1 - freq)), dtype=torch.float32))
     ema = copy.deepcopy(model).eval()
     for p in ema.parameters():
         p.requires_grad_(False)
@@ -292,6 +305,27 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     budget = args.hours * 3600
+
+    def run_eval() -> dict:
+        ev = {}
+        for pre, (m_, r_) in evsets.items():
+            if "rand" in shared.dec_sets:       # iso_* — всегда против случайных изомеров (сравнимо с MLP v1)
+                shared.dec_idx = shared.dec_sets["rand"]
+            ev.update({pre + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()})
+            if "hard" in shared.dec_sets:       # те же молекулы и спектры против жёстких декоев: hard_iso_*
+                shared.dec_idx = shared.dec_sets["hard"]
+                ev.update({pre + "hard_" + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()
+                           if a.startswith("iso_")})
+                shared.dec_idx = shared.dec_sets["train"]
+        return ev
+
+    if args.init:               # точка отсчёта: стартовая сеть на том же контроле
+        ev0 = run_eval()
+        ev0.update(epoch=0, step=0, minutes=0.0)
+        hist.append(ev0)
+        log(f"fold {k} epoch 0 (старт): " + ", ".join(f"{a} {v:.4f}" if isinstance(v, float) else f"{a} {v}" for a, v in ev0.items()))
+        best = ev0.get(args.select, 0.0)
+        save_model(ema, out / f"msnet_f{k}.pt", {"fold": k, "epoch": 0, "step": 0, **ev0})
     while step < total:
         perm = rng.permutation(dtr.n)
         for i in range(0, dtr.n, args.batch):
@@ -345,16 +379,7 @@ def train_fold(k: int, meta, MZ, IT, CE, targets, args, device, decoys, graphs=N
                 run.log({"train/loss": loss.item(), "train/bce": bce.item(), "train/lr": lr,
                          "train/logit_scale": float(model.scale())}, step=step)
         epoch += 1
-        ev = {}
-        for pre, (m_, r_) in evsets.items():
-            if "rand" in shared.dec_sets:       # iso_* — всегда против случайных изомеров (сравнимо с MLP v1)
-                shared.dec_idx = shared.dec_sets["rand"]
-            ev.update({pre + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()})
-            if "hard" in shared.dec_sets:       # те же молекулы и спектры против жёстких декоев: hard_iso_*
-                shared.dec_idx = shared.dec_sets["hard"]
-                ev.update({pre + "hard_" + a: v for a, v in evaluate(ema, dva, m_, r_, args.batch, amp).items()
-                           if a.startswith("iso_")})
-                shared.dec_idx = shared.dec_sets["train"]
+        ev = run_eval()
         ev.update(epoch=epoch, step=step, minutes=(time.time() - t0) / 60)
         hist.append(ev)
         log(f"fold {k} epoch {epoch}: " + ", ".join(f"{a} {v:.4f}" if isinstance(v, float) else f"{a} {v}"
@@ -404,6 +429,8 @@ def main() -> None:
     ap.add_argument("--dreams-peaks", type=int, default=60, help="top-n peaks fed to DreaMS")
     ap.add_argument("--lr-backbone", type=float, default=3e-5, help="learning rate of the DreaMS backbone")
     ap.add_argument("--grad-ckpt", type=int, default=0, help="gradient checkpointing in the DreaMS encoder (1/0)")
+    ap.add_argument("--init", default=None, help="контрольная точка MSNet для дообучения (сеть и cfg берутся из неё)")
+    ap.add_argument("--adducts", type=int, nargs="+", default=None, help="номера аддуктов (info.json) — учить и проверять только на них")
     ap.add_argument("--wandb", default=None, help="проект W&B (casmi.tracking; на Kaggle — offline в WANDB_DIR)")
     ap.add_argument("--wandb-name", default=None, help="имя группы прогонов (по умолчанию — имя папки --out)")
     args = ap.parse_args()
