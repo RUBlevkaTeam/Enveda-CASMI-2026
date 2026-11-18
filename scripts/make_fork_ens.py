@@ -53,6 +53,12 @@ def _en_z(v):
     return _nen.where(ok, (v - _nen.nanmean(v[ok])) / (_nen.nanstd(v[ok]) + 1e-9), -3.0) if ok.sum() > 1 else _nen.zeros(len(v))
 
 
+def _en_key(x):
+    from rdkit import Chem as _c
+    m = _c.MolFromSmiles(x)
+    return _c.MolToInchiKey(m)[:14] if m is not None else None
+
+
 def _en_score(lead, test, budget_s):
     """lead {molecule_id: formula} -> {molecule_id: (challenger smiles, gap, n isomers scored)}; parts that failed are skipped."""
     t0 = _ten.time()
@@ -111,7 +117,10 @@ def _en_score(lead, test, budget_s):
             continue
         s = sum(cols) / len(cols)
         o = _nen.argsort(-s, kind='stable')
-        out[m] = (sm[int(o[0])], float(s[o[0]] - s[o[1]]), len(sm), [sm[int(i)] for i in o[:80]])
+        k0, j = _en_key(sm[int(o[0])]), 1      # the gap is taken to the first isomer that is another compound (other first block of the InChIKey)
+        while j < len(o) - 1 and j < 20 and k0 is not None and _en_key(sm[int(o[j])]) == k0:
+            j += 1
+        out[m] = (sm[int(o[0])], float(s[o[0]] - s[o[j]]), len(sm), [sm[int(i)] for i in o[:80]])
     return out, dict(pc=sum(1 for v in pcs.values() if v), parts=sorted(ms), seconds=round(_ten.time() - t0))
 
 
