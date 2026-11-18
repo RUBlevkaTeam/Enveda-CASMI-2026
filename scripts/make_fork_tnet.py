@@ -11,6 +11,7 @@
 или непрошедшая проверка результата оставляют файл форка как есть. В быстром коммите — смоук на видимом тесте (`TNET SMOKE`).
 probe: в списках только новые продукты слоя (иначе 'CCO') — счёт × 127 = обратные ранги ответов среди новых кандидатов.
 top1: форк без слоя, в списке только первая догадка — счёт × 127 = число верных лидеров форка (как §64 для A0).
+r2 / r3 (только база ml492): в списке только догадка со 2-го / 3-го места — счёт × 127 = число ответов ровно на этом месте (§129).
 rare: форк без слоя, у молекул без единого спектра [M+H]+ / [M-H]- список заменён на 'CCO' — (0.487 − счёт) × 127 = обратные ранги,
       которые форк сейчас набирает на молекулах только с «редкими» аддуктами (EXPERIMENTS §112).
 """
@@ -23,7 +24,8 @@ BASE = "fork_zz3v2_kernel"
 OUT = {"layer": ("fork_zz3v2_tnet_kernel", "casmi26-fork-zz3v2-tnet"), "probe": ("fork_zz3v2_tnetp_kernel", "casmi26-fork-zz3v2-tnetp"),
        "top1": ("fork_zz3v2_top1_kernel", "casmi26-fork-zz3v2-top1"), "rare": ("fork_zz3v2_rare_kernel", "casmi26-fork-zz3v2-rare"),
        "rev": ("fork_zz3v2_rev_kernel", "casmi26-fork-zz3v2-rev"), "lib": ("fork_zz3v2_lib_kernel", "casmi26-fork-zz3v2-lib"),
-       "megx": ("fork_zz3v2_megx_kernel", "casmi26-fork-zz3v2-megx")}
+       "megx": ("fork_zz3v2_megx_kernel", "casmi26-fork-zz3v2-megx"), "r2": ("fork_zz3v2_r2_kernel", "casmi26-fork-zz3v2-r2"),
+       "r3": ("fork_zz3v2_r3_kernel", "casmi26-fork-zz3v2-r3")}
 FILES = {"chem.py": "src/casmi/e1/chem.py", "derive.py": "src/casmi/e1/derive.py", "edits.py": "src/casmi/gen3/edits.py", "tnet.py": "src/casmi/tnet.py"}
 REWRITE = [("from casmi.e1 import chem", "from tnetpkg import chem"), ("from casmi.e1 import derive as r0", "from tnetpkg import derive as r0"),
            ("from casmi.gen3 import edits", "from tnetpkg import edits")]
@@ -178,6 +180,23 @@ except Exception as _e:
 '''
 
 
+RANKK = r'''# ── kratosyan (EXPERIMENTS §129): LB probe — only the guess standing at rank __K__ (count of answers exactly at that rank) ──
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _rk = pd.read_csv(ROOT / 'submission.csv', dtype=str, keep_default_na=False)
+        _rk.to_csv(ROOT / 'submission_full.csv', index=False)
+        _rkl = [[x for x in str(v).split(';') if x] for v in _rk.smiles]
+        _rk['smiles'] = [(l[__K__ - 1] if len(l) >= __K__ else 'CCO') for l in _rkl]
+        _rk.to_csv(ROOT / 'submission.rankk.tmp', index=False)
+        os.replace(ROOT / 'submission.rankk.tmp', ROOT / 'submission.csv')
+        print('RANK __K__ PROBE APPLIED rows', len(_rk), 'lists with that rank', int(sum(len(l) >= __K__ for l in _rkl)), flush=True)
+    else:
+        print('RANK __K__ PROBE: fast commit, nothing to cut', flush=True)
+except Exception as _e:
+    print('RANK __K__ PROBE failed -> full fork submission kept:', repr(_e), flush=True)
+'''
+
+
 RARE = r'''# ── kratosyan (EXPERIMENTS §112): LB probe — molecules without any [M+H]+ / [M-H]- spectrum get a stub; the rest is the fork's list ──
 try:
     if PIPELINE_DONE or IS_RERUN:
@@ -213,7 +232,7 @@ def sources():
 def main(kind, base="zz3v2"):
     ddir_name, slug = OUT[kind]
     if base == "ml492":  # база — копия mathleteutd 0.492 с сетью N-1c без его переранжировщика (§110); только пробы top1 / rare
-        assert kind in ("top1", "rare", "rev", "lib", "megx")
+        assert kind in ("top1", "rare", "rev", "lib", "megx", "r2", "r3")
         ddir_name, slug = ddir_name.replace("zz3v2", "ml492"), slug.replace("zz3v2", "ml492")
     sdir, ddir = ROOT / "artifacts/kaggle" / (BASE if base == "zz3v2" else "fork_ml492_net_kernel"), ROOT / "artifacts/kaggle" / ddir_name
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
@@ -222,7 +241,7 @@ def main(kind, base="zz3v2"):
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500+ APEX OVERLAY") or s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
     runner = (ROOT / "scripts/kaggle_tnet_runner.py").read_text()
-    cell = TOP1 if kind == "top1" else RARE if kind == "rare" else REV if kind == "rev" else LIB if kind == "lib" else CAT.replace("__CATNAME__", repr("AnalytiCon Discovery NPs (COCONUT 2026-11)")).replace(
+    cell = RANKK.replace("__K__", kind[1:]) if kind in ("r2", "r3") else TOP1 if kind == "top1" else RARE if kind == "rare" else REV if kind == "rev" else LIB if kind == "lib" else CAT.replace("__CATNAME__", repr("AnalytiCon Discovery NPs (COCONUT 2026-11)")).replace(
         "__CATKEYS__", repr(" ".join((ROOT / "artifacts/analyticon_keys.txt").read_text().split()))) if kind == "megx" else CELL.replace("__MODE__", repr(kind)).replace("__SRC__", repr(sources())).replace("__RUNNER__", repr(runner))
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
