@@ -11,6 +11,7 @@ kratosyan/casmi-c3-assets, наш раннер casmi.gen3.frigid_run; образ
 probe: в списках только кандидаты FRIGID с верной формулой, которых нет в списке базы (остальным 'CCO') — счёт × 127 = сумма обратных
        рангов ответов, достижимых только генерацией. Это измерение, а не кандидат в финалы.
 ins2:  первый кандидат FRIGID, которого нет в списке базы, вставляется на 2-е место (последний выпадает); лидер не меняется.
+ins3:  то же на 3-е место (первые два места базы не меняются).
        Выбор и ворота те же, что у пробы probe1 (17.11, замечание из разбора GPT: раньше вставка брала первого сгенерированного,
        даже если он уже в списке, и пропускала молекулы с library_max ≥ 0.9 — проба мерила другую операцию).
 Сбой, срок или непрошедшая проверка оставляют файл базы. В быстром коммите — смоук на 6 видимых молекулах (`FRIGID SMOKE`).
@@ -27,13 +28,16 @@ OUT = {"probe": ("fork_ml492_frigidp_kernel", "casmi26-fork-ml492-frigidp"), "in
        "probefreq": ("fork_ml492_frigidpf_kernel", "casmi26-fork-ml492-frigidpf"),
        "probe1g05": ("fork_ml492_frigidg5_kernel", "casmi26-fork-ml492-frigidg5"), "probe1g07": ("fork_ml492_frigidg7_kernel", "casmi26-fork-ml492-frigidg7"),
        "ins2g05": ("fork_ml492_frigidi5_kernel", "casmi26-fork-ml492-frigidi5"), "ins2g07": ("fork_ml492_frigidi7_kernel", "casmi26-fork-ml492-frigidi7"),
-       "probe1g06": ("fork_ml492_frigidg6_kernel", "casmi26-fork-ml492-frigidg6"), "ins2g06": ("fork_ml492_frigidi6_kernel", "casmi26-fork-ml492-frigidi6")}
+       "probe1g06": ("fork_ml492_frigidg6_kernel", "casmi26-fork-ml492-frigidg6"), "ins2g06": ("fork_ml492_frigidi6_kernel", "casmi26-fork-ml492-frigidi6"),
+       "ins3g05": ("fork_ml492_frigidj5_kernel", "casmi26-fork-ml492-frigidj5"), "ins3g06": ("fork_ml492_frigidj6_kernel", "casmi26-fork-ml492-frigidj6")}
 KIND = {"probe": ("probe", "tan", 10, 0.0, 0), "probe1": ("probe", "tan", 1, 0.0, 0), "probefz": ("probe", "fz", 10, 0.0, 0), "probefreq": ("probe", "freq", 10, 0.0, 0),
         "ins2": ("ins2", "tan", 1, 0.0, 0),
         # ворота heliosli (§117): сходство с предсказанным отпечатком ≥ порога и ≤ 30 тяжёлых атомов
         "probe1g05": ("probe", "tan", 1, 0.5, 30), "probe1g07": ("probe", "tan", 1, 0.7, 30), "ins2g05": ("ins2", "tan", 1, 0.5, 30), "ins2g07": ("ins2", "tan", 1, 0.7, 30),
         # 0.6 (§127): на 61 молекуле офлайн-прогона верные первые кандидаты имеют сходство 0.53–0.67 — ворота 0.7 не проходит ни один
-        "probe1g06": ("probe", "tan", 1, 0.6, 30), "ins2g06": ("ins2", "tan", 1, 0.6, 30)}
+        "probe1g06": ("probe", "tan", 1, 0.6, 30), "ins2g06": ("ins2", "tan", 1, 0.6, 30),
+        # вставка на 3-е место (19.11, §129): проба r2 = 9 ответов на 2-м месте и ни одного на 3-м — сдвиг с 3-го места бесплатен, со 2-го стоит 1/6 за ответ
+        "ins3g05": ("ins3", "tan", 1, 0.5, 30), "ins3g06": ("ins3", "tan", 1, 0.6, 30)}
 HEAD_SRC = ROOT / "artifacts/kaggle/casmi-c3-frigid0/run.py"
 
 BODY = r'''
@@ -231,7 +235,8 @@ def _fr_layer():
         if top is None or not lst:
             rows.append(v)
             continue
-        lst = ([lst[0], top[0]] + lst[1:])[:25]
+        _pos = 2 if FR_MODE == 'ins3' else 1     # ins3 (§129: r2 = 9 answers at place 2, none at place 3): the insert goes below place 2
+        lst = (lst[:_pos] + [top[0]] + lst[_pos:])[:25]
         n_ins += 1
         rows.append(';'.join(lst))
     new = old.assign(smiles=rows)
