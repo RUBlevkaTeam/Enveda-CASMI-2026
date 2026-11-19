@@ -5,6 +5,7 @@
   .venv/bin/python scripts/make_fork_ens.py probe_all  # casmi26-fork-ml492-ensa: только претендент, если он не лидер базы
   .venv/bin/python scripts/make_fork_ens.py cons_new | cons_old | cons   # согласованный претендент: парные пробы и слой замены лидера (-consn, -conso, -cons)
   .venv/bin/python scripts/make_fork_ens.py ins2       # casmi26-fork-ml492-ensi: претендент встаёт на 2-е место, лидер не меняется
+  .venv/bin/python scripts/make_fork_ens.py tail3      # casmi26-fork-ml492-enst: места 1–2 базы, с 3-го — изомеры по ансамблю, которых нет в списке (§139)
 
 Претендент: изомеры PubChem формулы лидера (хранилище базы pc_*.npy) → FPNet H f·z, первые 500 (раннер MSA из make_lb_probe.py, §92) →
 MSNet-DANN и DreaMS-DANN на них → первый по среднему z трёх моделей. Библиотечные списки (library_max ≥ 0.9) не трогаются.
@@ -24,7 +25,8 @@ from make_lb_probe import MSA_RUNNER  # noqa: E402
 BASE = "fork_ml492_net_kernel"
 OUT = {"probe": ("fork_ml492_ensp_kernel", "casmi26-fork-ml492-ensp"), "probe25": ("fork_ml492_ens25_kernel", "casmi26-fork-ml492-ens25"), "probe_all": ("fork_ml492_ensa_kernel", "casmi26-fork-ml492-ensa"),
        "ins2": ("fork_ml492_ensi_kernel", "casmi26-fork-ml492-ensi"), "cons_new": ("fork_ml492_consn_kernel", "casmi26-fork-ml492-consn"),
-       "cons_old": ("fork_ml492_conso_kernel", "casmi26-fork-ml492-conso"), "cons": ("fork_ml492_cons_kernel", "casmi26-fork-ml492-cons")}
+       "cons_old": ("fork_ml492_conso_kernel", "casmi26-fork-ml492-conso"), "cons": ("fork_ml492_cons_kernel", "casmi26-fork-ml492-cons"),
+       "tail3": ("fork_ml492_enst_kernel", "casmi26-fork-ml492-enst")}
 OURS = ["kratosyan/casmi-msfuse-assets", "kratosyan/casmi-code-dreams", "kratosyan/casmi-msnet-dann", "kratosyan/casmi-msnet-dreams"]
 
 CELL = r'''# ── kratosyan (EXPERIMENTS §132): ensemble challenger among PubChem isomers of the leader formula; the leader is never moved ──
@@ -185,7 +187,7 @@ def _en_layer():
             n_fire += 1
             rows.append(lst[i] if EN_MODE == 'cons_new' else lst[0] if EN_MODE == 'cons_old' else ';'.join([lst[i], lst[0]] + [x for j, x in enumerate(lst) if j not in (0, i)]))
             continue
-        if ck is None or (ck == ks[0] and EN_MODE != 'probe25'):
+        if ck is None or (ck == ks[0] and EN_MODE not in ('probe25', 'tail3')):
             rows.append(keep)
             continue
         n_fire += 1
@@ -199,6 +201,14 @@ def _en_layer():
                     seen.add(k)
                     new.append(x)
             rows.append(';'.join(new[:25]) if new else 'CCO')
+        elif EN_MODE == 'tail3':   # places 1-2 of the base stay; then the isomers of the ensemble order absent from the base list; then the base tail
+            new, seen = [], set(ks)
+            for x in c[3]:
+                k = key(x)[0]
+                if k and k not in seen:
+                    seen.add(k)
+                    new.append(x)
+            rows.append(';'.join((lst[:2] + new[:23] + lst[2:])[:25]))
         elif EN_MODE == 'probe':
             rows.append(c[0] if ck not in ks else 'CCO')
         elif EN_MODE == 'probe_all':
@@ -211,6 +221,8 @@ def _en_layer():
           and new.smiles.str.split(';').map(lambda a: all(x.strip() for x in a)).all())
     if EN_MODE == 'ins2':
         ok = ok and all(a.split(';')[0] == b.split(';')[0] for a, b in zip(new.smiles, old.smiles))
+    if EN_MODE == 'tail3':
+        ok = ok and all(a.split(';')[:2] == b.split(';')[:2] for a, b in zip(new.smiles, old.smiles))
     if not ok:
         print('ENS result failed validation -> base submission kept', flush=True)
         return
