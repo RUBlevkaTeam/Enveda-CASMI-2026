@@ -2,6 +2,7 @@
 
   .venv/bin/python scripts/make_fork_alead.py layer       # artifacts/kaggle/fork_ml492_alead_kernel   (kratosyan/casmi26-fork-ml492-alead)
   .venv/bin/python scripts/make_fork_alead.py probe_new   # artifacts/kaggle/fork_ml492_aleadn_kernel  (kratosyan/casmi26-fork-ml492-aleadn)
+  .venv/bin/python scripts/make_fork_alead.py layer 0.75 t495   # artifacts/kaggle/fork_ml492_t495a_kernel (kratosyan/casmi26-fork-ml492-t495a): слой на базе 0.495, хранилище 33 тыс.
   .venv/bin/python scripts/make_fork_alead.py probe_old   # artifacts/kaggle/fork_ml492_aleado_kernel  (kratosyan/casmi26-fork-ml492-aleado)
 
 Ячейка сразу после ячейки ExtLib базы: пакет aleadpkg (casmi.isdb + casmi.alead) и раннер scripts/kaggle_alead_runner.py отдельным
@@ -17,6 +18,7 @@ BASE = "fork_ml492_net_kernel"
 OUT = {"layer": ("fork_ml492_alead_kernel", "casmi26-fork-ml492-alead"), "probe_new": ("fork_ml492_aleadn_kernel", "casmi26-fork-ml492-aleadn"),
        "probe_old": ("fork_ml492_aleado_kernel", "casmi26-fork-ml492-aleado")}
 STORE = "kratosyan/casmi-atlas-store"
+STORE_33K = "kratosyan/casmi-atlas-store-33k"      # версия 2 того же датасета отдельным датасетом: 31 753 ключа [M+H]+, md5 50064bed…
 
 CELL = r'''# ── kratosyan (EXPERIMENTS §120): leader swap by the ICEBERG atlas spectra — only at a large margin, library leaders untouched ──
 import os as _oal, sys as _sal, time as _tal, subprocess as _spal, glob as _gal, shutil as _shal
@@ -84,9 +86,15 @@ assert _al_final.molecule_id.is_unique and _al_final.smiles.str.split(';').map(l
 '''
 
 
-def main(kind, gap2="0.75"):
+def main(kind, gap2="0.75", base="net"):
     ddir_name, slug = OUT[kind]
-    sdir, ddir = ROOT / "artifacts/kaggle" / BASE, ROOT / "artifacts/kaggle" / ddir_name
+    sbase, store = BASE, STORE
+    if base == "t495":      # вторая база (§140): копия публичного 0.495; хранилище — закреплённые 33 тыс. (версия 2 casmi-atlas-store, §128)
+        assert kind == "layer"
+        sbase, store, ddir_name, slug = "fork_ml492_t495_kernel", STORE_33K, "fork_ml492_t495a_kernel", "casmi26-fork-ml492-t495a"
+    else:
+        assert base == "net", base
+    sdir, ddir = ROOT / "artifacts/kaggle" / sbase, ROOT / "artifacts/kaggle" / ddir_name
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
     meta = json.loads((sdir / "kernel-metadata.json").read_text())
     srcs = ["".join(c["source"]) for c in nb["cells"]]
@@ -101,10 +109,10 @@ def main(kind, gap2="0.75"):
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
-    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [STORE])
+    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [store])
     (ddir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
-    print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "private", meta["is_private"], "gap2", gap2)
+    print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "private", meta["is_private"], "gap2", gap2, "base", sbase, "store", store)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
