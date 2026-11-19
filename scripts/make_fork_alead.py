@@ -92,6 +92,9 @@ def main(kind, gap2="0.75", base="net"):
     if base == "t495":      # вторая база (§140): копия публичного 0.495; хранилище — закреплённые 33 тыс. (версия 2 casmi-atlas-store, §128)
         assert kind == "layer"
         sbase, store, ddir_name, slug = "fork_ml492_t495_kernel", STORE_33K, "fork_ml492_t495a_kernel", "casmi26-fork-ml492-t495a"
+    elif base == "t495full":      # та же база, последняя версия растущего хранилища (решение пользователя 19.11: «все, что есть»)
+        assert kind == "layer"
+        sbase, ddir_name, slug = "fork_ml492_t495_kernel", "fork_ml492_t495x_kernel", "casmi26-fork-ml492-t495x"
     else:
         assert base == "net", base
     sdir, ddir = ROOT / "artifacts/kaggle" / sbase, ROOT / "artifacts/kaggle" / ddir_name
