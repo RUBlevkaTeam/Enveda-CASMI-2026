@@ -196,8 +196,10 @@ def _fr_mkey(smi):
             RDLogger.DisableLog('rdApp.*')
             mol = Chem.MolFromSmiles(smi)
             if mol is not None:
-                try:
-                    k = Chem.MolToInchiKey(rdMolStandardize.TautomerEnumerator().Canonicalize(mol))[:14] if mol.GetNumHeavyAtoms() <= 70 else None
+                try:      # the metric's own order (casmi._official_metric): strip stereo, canonical tautomer, first block of the InChIKey
+                    m2 = Chem.Mol(mol)
+                    Chem.RemoveStereochemistry(m2)
+                    k = Chem.MolToInchiKey(rdMolStandardize.TautomerEnumerator().Canonicalize(m2))[:14]
                 except Exception:
                     k = None
                 k = k or Chem.MolToInchiKey(mol)[:14]

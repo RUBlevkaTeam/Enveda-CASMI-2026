@@ -43,6 +43,8 @@ def _td_key(s, _c={}):
             from rdkit import Chem
             from rdkit.Chem.MolStandardize import rdMolStandardize
             m = Chem.MolFromSmiles(s)
+            if m is not None:
+                Chem.RemoveStereochemistry(m)      # the metric strips stereo BEFORE the tautomer step (casmi._official_metric)
             _c[s] = Chem.MolToInchiKey(rdMolStandardize.TautomerEnumerator().Canonicalize(m))[:14] if m is not None else None
         except Exception:
             _c[s] = None

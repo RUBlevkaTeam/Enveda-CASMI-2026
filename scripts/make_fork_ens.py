@@ -146,7 +146,9 @@ def _en_layer():
                 try:
                     if m.GetNumHeavyAtoms() <= 70:
                         from rdkit.Chem.MolStandardize import rdMolStandardize as _mstd
-                        k = _chen.MolToInchiKey(_mstd.TautomerEnumerator().Canonicalize(m))[:14]
+                        _m2 = _chen.Mol(m)
+                        _chen.RemoveStereochemistry(_m2)      # the metric strips stereo BEFORE the tautomer step (casmi._official_metric)
+                        k = _chen.MolToInchiKey(_mstd.TautomerEnumerator().Canonicalize(_m2))[:14]
                 except Exception:
                     k = None
                 kf[s] = (k or _chen.MolToInchiKey(m)[:14], _cfen(m))
