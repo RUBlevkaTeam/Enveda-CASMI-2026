@@ -87,15 +87,22 @@ def fetch(i, total, f, max_mb, ad="[M+H]+"):
             if e.code == 429:       # сервер просит подождать: ждём вдвое дольше, чем он сказал
                 time.sleep(2 * int(e.headers.get("Retry-After", "30") or 30) + 30 * attempt)
                 continue
+            if e.code >= 500:       # сбой сервера (502/503/504): метку пропуска не ставим, формула остаётся на следующий запуск
+                if attempt < 2:
+                    time.sleep(60)
+                    continue
+                print(f"{i + 1}/{total} {f} ошибка: {e!r}", flush=True)
+                return False
             skip.write_text(repr(e))
             print(f"{i + 1}/{total} {f} пропуск: {e!r}", flush=True)
             break
         except Exception as e:  # noqa: BLE001 — обрыв связи: повтор, после трёх попыток оставляем на следующий запуск
             if attempt >= 2:
                 print(f"{i + 1}/{total} {f} ошибка: {e!r}", flush=True)
-                break
+                return False
             time.sleep(30)
     time.sleep(1.0)
+    return True
 
 
 def formulas(min_mass):
@@ -118,12 +125,16 @@ def main():
         fs = fs[:a.limit]
     FZ.mkdir(parents=True, exist_ok=True)
     print("формул", len(fs), flush=True)
-    n_struct = 0
+    n_struct, fails = 0, 0
     for i, f in enumerate(fs):
         out = FZ / f"{f}.npz"
         mgf = X.AT / X.DIRS["[M+H]+"] / f"{f}.mgf"
         if not out.exists():
-            fetch(i, len(fs), f, a.max_mb)
+            fails = fails + 1 if fetch(i, len(fs), f, a.max_mb) is False else 0
+            if fails >= 20:      # сервер недоступен: не долбим, ждём полчаса
+                print("20 ошибок подряд, пауза 30 мин", flush=True)
+                time.sleep(1800)
+                fails = 0
             if mgf.exists():
                 k, off, mz, w = compact(mgf)
                 np.savez(str(out) + ".part.npz", keys=k, off=off, mz=mz, w=w)

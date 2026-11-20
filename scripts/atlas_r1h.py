@@ -84,6 +84,11 @@ def fetch_one(smiles, adduct):
             if e.code == 429:
                 time.sleep(2 * int(e.headers.get("Retry-After", "30") or 30) + 30 * attempt)
                 continue
+            if e.code >= 500:       # сбой сервера (502/503/504): это не ответ про структуру, запись не делаем (20.11: 190 ложных отметок)
+                if attempt < 2:
+                    time.sleep(60)
+                    continue
+                return f"error {e.code}"
             rec = dict(ok=False, code=e.code, nist="requires_nist_access" in body, body=body[:200])
             break
         except Exception as e:  # noqa: BLE001
