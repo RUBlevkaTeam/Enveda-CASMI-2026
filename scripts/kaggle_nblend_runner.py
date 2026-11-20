@@ -67,7 +67,7 @@ def fpnet_scores(cands, test, assets):
             pm, pi = fpnet.prep_peaks(mm, ii, prec)
             ces = [s["ce"] for s in grp if s["ce"] is not None and not np.isnan(s["ce"])]
             ads = [s["adduct"] for s in grp]
-            items_m.append(dict(mz=pm, it=pi, prec=prec, adduct_ix=chem.adduct_index(max(set(ads), key=ads.count)), ce=float(np.mean(ces)) if ces else 0.0,
+            items_m.append(dict(mz=pm, it=pi, prec=prec, adduct_ix=chem.adduct_index(max(ads, key=ads.count)), ce=float(np.mean(ces)) if ces else 0.0,
                                 ce_known=1.0 if ces else 0.0, n_merged=min(sum(max(1, int(s.get("ce_n", 1))) for s in grp), 8), mode=float(md)))
         zs, _ = bank.logits_el(items_s)
         zm, _ = bank.logits_el(items_m)

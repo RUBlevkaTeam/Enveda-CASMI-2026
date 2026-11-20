@@ -944,7 +944,7 @@ def query_logits(bank, spectra, max_spec=16):
         pm, pi = fpnet.prep_peaks(mm, ii, prec)
         ces = [s['ce'] for s in grp if s['ce'] is not None and not np.isnan(s['ce'])]
         ads = [s['adduct'] for s in grp]
-        ad = max(set(ads), key=ads.count)
+        ad = max(ads, key=ads.count)      # 20.11 (§149): max(set(...)) при равенстве частот зависел от хеш-сида (тот же дефект, что §48)
         items_m.append(dict(mz=pm, it=pi, prec=prec, adduct_ix=chem.adduct_index(ad), ce=float(np.mean(ces)) if ces else 0.0,
                             ce_known=1.0 if ces else 0.0, n_merged=min(sum(max(1, int(s.get('ce_n', 1))) for s in grp), 8), mode=float(md)))
     zs, _ = bank.logits_el(items_s)

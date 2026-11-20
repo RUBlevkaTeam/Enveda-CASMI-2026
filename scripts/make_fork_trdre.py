@@ -146,9 +146,16 @@ def _td_run():
             rep['dre_error'] = repr(e)
             if TD_MODE == 'probe_dre':
                 raise
-    assert not ('tr_error' in rep and 'dre_error' in rep), rep
-    new = dict(new_dre)
-    new.update(new_tr)
+    if TD_MODE == 'probe':      # 20.11 (§149): both branches must finish, otherwise a zero would not close the failed one
+        assert 'tr_error' not in rep and 'dre_error' not in rep, rep
+    new = {}
+    for m in sub.molecule_id.astype(str):      # TR's leader first; DreaMS's leader second when it is another structure (used to be overwritten)
+        c = [new_tr[m]] if m in new_tr else []
+        if m in new_dre and (not c or _td_key(new_dre[m]) != _td_key(c[0])):
+            c.append(new_dre[m])
+        if c:
+            new[m] = ';'.join(c)
+    rep['dre_second'] = sum(';' in v for v in new.values())
     out = sub.copy()
     out['smiles'] = [new.get(str(m), 'CCO') for m in sub.molecule_id]
     assert len(out) == len(sub) and out.smiles.str.len().gt(0).all()

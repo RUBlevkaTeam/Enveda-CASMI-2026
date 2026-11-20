@@ -139,7 +139,17 @@ def _en_layer():
     def key(s):
         if s not in kf:
             m = _chen.MolFromSmiles(s)
-            kf[s] = (_chen.MolToInchiKey(m)[:14], _cfen(m)) if m is not None else (None, None)
+            if m is None:
+                kf[s] = (None, None)
+            else:       # 20.11 (EXPERIMENTS §149): the metric's identity is the tautomer-canonical key; the plain InChIKey called tautomers of list entries 'new'
+                k = None
+                try:
+                    if m.GetNumHeavyAtoms() <= 70:
+                        from rdkit.Chem.MolStandardize import rdMolStandardize as _mstd
+                        k = _chen.MolToInchiKey(_mstd.TautomerEnumerator().Canonicalize(m))[:14]
+                except Exception:
+                    k = None
+                kf[s] = (k or _chen.MolToInchiKey(m)[:14], _cfen(m))
         return kf[s]
     lib = {}
     try:
@@ -222,7 +232,8 @@ def _en_layer():
     if EN_MODE == 'ins2':
         ok = ok and all(a.split(';')[0] == b.split(';')[0] for a, b in zip(new.smiles, old.smiles))
     if EN_MODE == 'tail3':
-        ok = ok and all(a.split(';')[:2] == b.split(';')[:2] for a, b in zip(new.smiles, old.smiles))
+        # 20.11 (§149): only positions that exist in the base are protected - a one-candidate base row used to fail this check and cancel the whole layer
+        ok = ok and all(a.split(';')[:min(2, len(b.split(';')))] == b.split(';')[:2] for a, b in zip(new.smiles, old.smiles))
     if not ok:
         print('ENS result failed validation -> base submission kept', flush=True)
         return
