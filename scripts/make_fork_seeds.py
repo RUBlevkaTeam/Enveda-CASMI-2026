@@ -3,6 +3,7 @@
   .venv/bin/python scripts/make_fork_seeds.py dataset   # artifacts/kaggle/scorer_seeds_dataset (kratosyan/casmi26-scorer-seeds, приватный)
   .venv/bin/python scripts/make_fork_seeds.py half      # casmi26-fork-ml492-seeds:  0.5 z(публичная) + 0.5 z(v80 + 5 сидов)
   .venv/bin/python scripts/make_fork_seeds.py equal     # casmi26-fork-ml492-seedsx: все семь моделей с равным весом
+  .venv/bin/python scripts/make_fork_seeds.py equal t495a   # casmi26-fork-ml492-t495as: то же поверх t495a (0.501, §142)
 
 База — `casmi26-fork-ml492-net`: neural_score = 0.5 z(публичная sanpier v1, 16 эпох) + 0.5 z(popwenman v80). Сиды обучены локально
 тем же китом и тем же конфигом, что v80 (scripts/scorer_seeds.py), только на train соревнования. Скоры сидов считает
@@ -123,10 +124,14 @@ def dataset():
     print(d, sorted(p.name for p in d.iterdir()))
 
 
-def kernel(mode):
-    suffix = MODES[mode]
+def kernel(mode, base="net"):
+    suffix, sbase = MODES[mode], BASE
+    if base == "t495a":      # §142: поверх лучшего кернела (база 0.495 + слой атласа, 0.501)
+        suffix, sbase = {"half": "t495ah", "equal": "t495as"}[mode], "fork_ml492_t495a_kernel"
+    else:
+        assert base == "net", base
     slug = f"casmi26-fork-ml492-{suffix}"
-    sdir, ddir = ROOT / "artifacts/kaggle" / BASE, ROOT / "artifacts/kaggle" / f"fork_ml492_{suffix}_kernel"
+    sdir, ddir = ROOT / "artifacts/kaggle" / sbase, ROOT / "artifacts/kaggle" / f"fork_ml492_{suffix}_kernel"
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
     meta = json.loads((sdir / "kernel-metadata.json").read_text())
     srcs = ["".join(c["source"]) for c in nb["cells"]]
@@ -153,4 +158,4 @@ def kernel(mode):
 
 
 if __name__ == "__main__":
-    dataset() if sys.argv[1] == "dataset" else kernel(sys.argv[1])
+    dataset() if sys.argv[1] == "dataset" else kernel(*sys.argv[1:3])

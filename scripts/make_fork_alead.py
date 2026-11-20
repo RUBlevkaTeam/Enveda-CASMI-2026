@@ -95,6 +95,12 @@ def main(kind, gap2="0.75", base="net"):
     elif base == "t495full":      # та же база, последняя версия растущего хранилища (решение пользователя 19.11: «все, что есть»)
         assert kind == "layer"
         sbase, ddir_name, slug = "fork_ml492_t495_kernel", "fork_ml492_t495x_kernel", "casmi26-fork-ml492-t495x"
+    elif base == "t495tau":      # §142: t495a (0.501) с порогом прямого попадания внешней библиотеки 0.75 вместо 0.80 (flexonafft v18)
+        assert kind == "layer"
+        sbase, store, ddir_name, slug = "fork_ml492_t495_kernel", STORE_33K, "fork_ml492_t495at_kernel", "casmi26-fork-ml492-t495at"
+    elif base == "t495uniq":      # §142: t495a (0.501) + ячейка UNIQ goodpjw2008 (одна структура — одна молекула теста) в конце ноутбука
+        assert kind == "layer"
+        sbase, store, ddir_name, slug = "fork_ml492_t495_kernel", STORE_33K, "fork_ml492_t495au_kernel", "casmi26-fork-ml492-t495au"
     else:
         assert base == "net", base
     sdir, ddir = ROOT / "artifacts/kaggle" / sbase, ROOT / "artifacts/kaggle" / ddir_name
@@ -103,12 +109,24 @@ def main(kind, gap2="0.75", base="net"):
     srcs = ["".join(c["source"]) for c in nb["cells"]]
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
+    if base == "t495tau":
+        tau_old = "    TAU = 0.80          # Minimum cosine similarity for direct Rank-1 hit\n"
+        assert srcs[hit[0]].count(tau_old) == 1
+        apex = srcs[hit[0]].replace(tau_old, "    TAU = 0.75          # kratosyan (EXPERIMENTS §142): was 0.80\n")
+        compile(apex, "apex", "exec")
+        nb["cells"][hit[0]]["source"] = apex.splitlines(keepends=True)
     src = {"isdb.py": (ROOT / "src/casmi/isdb.py").read_text(), "alead.py": (ROOT / "src/casmi/alead.py").read_text()}
     assert all("casmi" not in s.split('"""', 2)[2].replace("casmi.isdb", "") for s in src.values())
     cell = CELL.replace("__MODE__", repr(kind)).replace("__GAP2__", repr(float(gap2))).replace("__SRC__", repr(src)).replace(
         "__RUNNER__", repr((ROOT / "scripts/kaggle_alead_runner.py").read_text()))
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
+    if base == "t495uniq":      # источник: goodpjw2008/enveda-casmi-stack-uniq-probes-lb-0-495 (kaggle kernels pull, 20.11), ячейка дословно
+        unb = json.loads(next((ROOT / "artifacts/pubnb_1120/enveda-casmi-stack-uniq-probes-lb-0-495").glob("*.ipynb")).read_text())
+        ucell = ["".join(c["source"]) for c in unb["cells"] if c["cell_type"] == "code" and "".join(c["source"]).startswith("_UNIQ_NOTEBOOK = True")]
+        assert len(ucell) == 1
+        compile(ucell[0], "uniq", "exec")
+        nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=ucell[0].splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
