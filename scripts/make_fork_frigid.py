@@ -182,6 +182,31 @@ def _fr_keys(ev_p):
         return {}
 
 
+_FR_MK = {}
+
+
+def _fr_mkey(smi):
+    """Metric key (tautomer-canonical InChIKey first block) of a SMILES that is absent from the evidence table: candidates added
+    after the pipeline (P5 tail and other late layers) are not there, and the duplicate check must see all 25 final entries."""
+    if smi not in _FR_MK:
+        k = None
+        try:
+            from rdkit import Chem, RDLogger
+            from rdkit.Chem.MolStandardize import rdMolStandardize
+            RDLogger.DisableLog('rdApp.*')
+            mol = Chem.MolFromSmiles(smi)
+            if mol is not None:
+                try:
+                    k = Chem.MolToInchiKey(rdMolStandardize.TautomerEnumerator().Canonicalize(mol))[:14] if mol.GetNumHeavyAtoms() <= 70 else None
+                except Exception:
+                    k = None
+                k = k or Chem.MolToInchiKey(mol)[:14]
+        except Exception:
+            k = None
+        _FR_MK[smi] = k or None
+    return _FR_MK[smi]
+
+
 def _fr_heavy(smi):
     try:
         from rdkit import Chem as _chfr
@@ -217,7 +242,7 @@ def _fr_layer():
     rows, n_new, n_ins = [], 0, 0
     for m, v in zip(old.molecule_id, old.smiles):
         lst = [x for x in str(v).split(';') if x]
-        have = {kc.get(x) for x in lst} - {None}
+        have = {kc.get(x) or _fr_mkey(x) for x in lst} - {None}     # 20.11: keys of all 25 final entries, not only those in the pre-P5 evidence table
         gen = [c for c in cands.get(str(m), []) if c[2]]
         if FR_TAN > 0 or FR_HEAVY > 0:     # the gate looks at FRIGID's first candidate in the 'tan' order
             if not gen or gen[0][3] < FR_TAN or (FR_HEAVY > 0 and _fr_heavy(gen[0][0]) > FR_HEAVY):
