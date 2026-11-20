@@ -43,7 +43,7 @@ def main():
         for m, v in zip(sub.molecule_id, sub.smiles):
             ks = []
             for s in v.split(";"):
-                x = kc.get(s)
+                x = kc.get(s) or U._mkey(s)
                 if x and x not in ks:
                     ks.append(x)
             lists[m] = ks

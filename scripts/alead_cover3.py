@@ -92,7 +92,7 @@ def main():
     def rr(v, k):
         ks = []
         for s in v.split(";"):
-            x = kc.get(s)
+            x = kc.get(s) or U._mkey(s)
             if x and x not in ks:
                 ks.append(x)
         return 1 / (ks.index(k) + 1) if k in ks[:25] else 0.0

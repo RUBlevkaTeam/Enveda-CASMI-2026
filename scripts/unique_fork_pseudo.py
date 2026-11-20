@@ -7,14 +7,27 @@
 у остальных опускаем; вариант — ключ уверенного лидера опускаем и с мест 2+ в чужих списках.
 """
 import sys
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-SETS = {"R1h": ("artifacts/pseudo_h/run", {"": "artifacts/pseudo_h/answers.csv"}),
-        "R1t/l/n": ("artifacts/x1/fork_pseudo_v3_full", {"r1t_": "artifacts/pseudo_e180/answers.csv", "r1l_": "artifacts/pseudo_light/answers.csv", "r1n_": "artifacts/pseudo/answers.csv"})}
+SETS = {"R1h": (os.environ.get("CASMI_R1H_RUN", "artifacts/pseudo_h/run"), {"": "artifacts/pseudo_h/answers.csv"}),
+        "R1t/l/n": (os.environ.get("CASMI_TLN_RUN", "artifacts/x1/fork_pseudo_v3_full"), {"r1t_": "artifacts/pseudo_e180/answers.csv", "r1l_": "artifacts/pseudo_light/answers.csv", "r1n_": "artifacts/pseudo/answers.csv"})}
+
+
+_MK = {}
+
+
+def _mkey(smi):
+    """Официальный ключ метрики для SMILES, которого нет в таблице свидетельств."""
+    if smi not in _MK:
+        sys.path.insert(0, str(ROOT / "src"))
+        from casmi.metric import metric_ik14
+        _MK[smi] = metric_ik14(smi)
+    return _MK[smi]
 
 
 def load(run, answers):
@@ -30,7 +43,7 @@ def load(run, answers):
     for m, v in zip(sub.molecule_id, sub.smiles):
         ks = []
         for s in v.split(";"):
-            k = kc.get(s)
+            k = kc.get(s) or _mkey(s)      # кандидаты поздних слоёв (ExtLib, сеть, хвост) в таблице свидетельств отсутствуют
             if k and k not in ks:
                 ks.append(k)
         L[str(m)] = ks

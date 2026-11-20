@@ -12,6 +12,7 @@
 import gzip
 import hashlib
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-RUN = ROOT / "artifacts/pseudo_h/run"
+RUN = ROOT / os.environ.get("CASMI_R1H_RUN", "artifacts/pseudo_h/run")   # прогон на базе 0.495: artifacts/pseudo_h/run2
 Q = Path("/mnt/raid/ashot/gen/ext/iceberg_atlas/q")
 ADDUCTS = ("[M+H]+", "[M-H]-")
 PAUSE = 1.0
