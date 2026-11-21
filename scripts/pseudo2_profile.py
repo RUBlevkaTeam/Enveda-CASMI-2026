@@ -21,7 +21,8 @@ CACHE = Path("/mnt/raid/ashot/gen/pcrank_check/mkey_cache.json")
 SETS = {"h": ("artifacts/pseudo_h/run2", {"": "artifacts/pseudo_h/answers.csv"}),
         "t": ("artifacts/x1/fork_pseudo_t2", {"r1t_": "artifacts/pseudo_e180/answers.csv", "r1l_": "artifacts/pseudo_light/answers.csv",
                                              "r1n_": "artifacts/pseudo/answers.csv"}),
-        "k": ("artifacts/pseudo_k/run", {"": "artifacts/pseudo_k/answers.csv"})}
+        "k": ("artifacts/pseudo_k/run", {"": "artifacts/pseudo_k/answers.csv"}),
+        "k4": ("artifacts/pseudo_k4/run", {"": "artifacts/pseudo_k4/answers.csv"})}
 # порядок стадий в ноутбуке базы: внутри замороженного пайплайна e004 → e006 → вставка лидера Engine 2 на 2-е место (baseline0465),
 # дальше ячейки 6 → 8 → 13 → 14 → 15 (сеть n035net) → 16 (ExtLib) → fr3to25 и p5tail (итог); место `reference` в цепочке не установлено
 STAGES = ["submission_reference", "submission_e004_control", "submission_e006_control", "submission_baseline0465",

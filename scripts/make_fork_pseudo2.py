@@ -23,7 +23,11 @@ import make_fork_pseudo as MP  # noqa: E402
 
 BASE = ROOT / "artifacts/kaggle/fork_ml492_t495_kernel"
 SETS = {"h": ("casmi26-fork-pseudo-h2", "kratosyan/casmi-fork-pseudo-h"), "tln": ("casmi26-fork-pseudo-t2", "kratosyan/casmi-fork-pseudo"),
-        "k": ("casmi26-fork-pseudo-k2", "kratosyan/casmi-fork-pseudo-k")}   # k — набор kozykappa (§158)
+        "k": ("casmi26-fork-pseudo-k2", "kratosyan/casmi-fork-pseudo-k"),   # k — набор kozykappa как есть (§158)
+        "k4": ("casmi26-fork-pseudo-k3", "kratosyan/casmi-fork-pseudo-k4")}   # k4 — он же с рабочим потолком MULTIPLEX и энергиями в эВ
+
+
+ENG_ASSERT = "assert _active <= set(map(str, ENG)), 'Engine 2 did not cover all active molecules'\n"
 
 
 def sub1(s, old, new, what):
@@ -63,18 +67,24 @@ def main(which):
     fz = json.loads(raw)
     guard = "assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}'}"
     comp = "COMP = os.path.dirname(find('test.parquet'))"
-    g = n = 0
+    g = n = e = 0
     for c in fz["cells"]:
         t = "".join(c["source"])
         if guard in t:
             t = t.replace(guard, "assert comp in {f'/kaggle/input/{slug}', f'/kaggle/input/competitions/{slug}', "
                                  "os.path.realpath(os.environ.get('CASMI_COMP_DIR', '/nonexistent'))}")
             g += 1
+        if which == "k4" and ENG_ASSERT in t:   # §158: одна молекула без списка Engine 2 останавливала прогон через 2.9 ч
+            assert t.count(ENG_ASSERT) == 1
+            t = t.replace(ENG_ASSERT, "for _m in sorted(_active - set(map(str, ENG))):\n    ENG[_m] = {'smiles': [], 'keys': []}\n"
+                                      "    print('FORK-PSEUDO: no Engine 2 list for', _m, '- empty list substituted', flush=True)\n" + ENG_ASSERT)
+            e += 1
         if comp in t:
             t = t.replace(comp, "COMP = os.environ.get('CASMI_COMP_DIR') or os.path.dirname(find('test.parquet'))")
             n += 1
         c["source"] = t.splitlines(keepends=True)
     assert g == 1 and n == 1, (g, n)
+    assert e == (which == "k4"), e
     new_raw = json.dumps(fz, ensure_ascii=False).encode()
     new_sha = hashlib.sha256(new_raw).hexdigest()
     assert s.count(b64) == 1 and s.count(old_sha) == 1
