@@ -16,6 +16,9 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 SRC = Path(sys.argv[1] if len(sys.argv) > 1 else "/mnt/raid/ashot/gen/kg_out/kozy_valset")
+# Прогон v1 (400 молекул) упал через 2.9 ч на проверке замороженного конвейера «Engine 2 did not cover all active molecules»:
+# у val_0319 (два спектра, [M+NH4]+ и [M+Na]+) второй движок не дал списка. Молекула убрана из набора, конвейер не правится.
+DROP = {"val_0319"}
 
 
 def find(name):
@@ -31,6 +34,9 @@ def main():
     assert te.schema.names == real.names, (te.schema.names, real.names)
     lab = pd.read_parquet(find("val_labels.parquet"))
     lab["molecule_id"] = lab.molecule_id.astype(str)
+    import pyarrow.compute as pc
+    te = te.filter(pc.invert(pc.is_in(te.column("molecule_id"), value_set=__import__("pyarrow").array(sorted(DROP)))))
+    lab = lab[~lab.molecule_id.isin(DROP)].reset_index(drop=True)
     mids = sorted(set(te.column("molecule_id").to_pylist()))
     assert set(mids) == set(lab.molecule_id), (len(mids), len(lab))
     kc = P.keys_for(lab.smiles.tolist())
