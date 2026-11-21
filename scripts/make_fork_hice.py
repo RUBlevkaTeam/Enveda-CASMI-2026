@@ -9,6 +9,8 @@
 `free`, настройки из карточки датасета). Наша ячейка запускает его на копии файла, проверяет, что id и наборы кандидатов те же, и только
 тогда подменяет submission.csv; сбой, тайм-аут или непрошедшая проверка оставляют файл базы (счёт ≈ 0.501).
 В быстром коммите — `HICE SMOKE`: тот же путь на 40 строках готового файла (колёса, чекпойнты, GPU, время).
+Запускается копия `run_ice.py` с двумя правками (путь к датасету; запасные колёса ставятся по одному, сбой не фатален): колесо RDKit
+в датасете собрано под Python 3.13, образ кернела — 3.12 с собственным RDKit (v1 упал на этом, §156).
 Чужой код запускается только на Kaggle; локально файлы датасета только читались.
 """
 import json
@@ -31,10 +33,20 @@ def _hice_apply(src, timeout):
     t0 = time.time()
     runner = sorted(glob.glob('/kaggle/input/**/casmi26-timstof-iceberg/run_ice.py', recursive=True))
     assert runner, 'run_ice.py not found'
-    work = str(src) + '.hice_work.csv'
+    # The runner installs its "fallback" wheels in one pip call with check=True; the RDKit wheel there is cp313 and our image is
+    # Python 3.12 (which has RDKit already), so that call fails. Run a copy that installs them one by one and ignores failures.
+    here, code = os.path.dirname(runner[0]), open(runner[0]).read()
+    a = 'HERE = os.path.dirname(os.path.abspath(__file__))'
+    b = 'subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-index", "--no-deps", "--target", FB] + fb, check=True)'
+    assert code.count(a) == 1 and code.count(b) == 1, 'runner text changed'
+    code = code.replace(a, 'HERE = ' + repr(here)).replace(
+        b, '[subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-index", "--no-deps", "--target", FB, w]) for w in fb]; os.makedirs(FB, exist_ok=True)')
+    work, patched = str(src) + '.hice_work.csv', '/kaggle/working/_hice_run_ice.py'
     shutil.copy(src, work)
+    with open(patched, 'w') as fh:
+        fh.write(code)
     try:
-        p = subprocess.run([sys.executable, runner[0], work], env={**os.environ, **HICE_ENV}, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([sys.executable, patched, work], env={**os.environ, **HICE_ENV}, capture_output=True, text=True, timeout=timeout)
         out = p.stdout + p.stderr
         print('\n'.join(l for l in out.splitlines() if 'ice' in l.lower() or 'Error' in l or 'Traceback' in l)[-2500:], flush=True)
         assert p.returncode == 0 and 'ICE_OVERLAY ok' in p.stdout, f'runner rc {p.returncode}: {out[-600:]}'
@@ -47,7 +59,7 @@ def _hice_apply(src, timeout):
                    leaders=int(sum(x.split(';')[0] != y.split(';')[0] for x, y in zip(a.smiles, b.smiles))), seconds=round(time.time() - t0))
         return b, rep
     finally:
-        for f in (work, '/kaggle/working/submission_before_ice.csv'):
+        for f in (work, patched, '/kaggle/working/submission_before_ice.csv'):
             if os.path.exists(f):
                 os.remove(f)
 
