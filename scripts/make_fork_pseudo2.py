@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_pseudo as MP  # noqa: E402
 
 BASE = ROOT / "artifacts/kaggle/fork_ml492_t495_kernel"
-SETS = {"h": ("casmi26-fork-pseudo-h2", "kratosyan/casmi-fork-pseudo-h"), "tln": ("casmi26-fork-pseudo-t2", "kratosyan/casmi-fork-pseudo")}
+SETS = {"h": ("casmi26-fork-pseudo-h2", "kratosyan/casmi-fork-pseudo-h"), "tln": ("casmi26-fork-pseudo-t2", "kratosyan/casmi-fork-pseudo"),
+        "k": ("casmi26-fork-pseudo-k2", "kratosyan/casmi-fork-pseudo-k")}   # k — набор kozykappa (§158)
 
 
 def sub1(s, old, new, what):
