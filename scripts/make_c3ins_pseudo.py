@@ -41,6 +41,14 @@ for _name, _text in C3_FILES.items():
     (C3_DIR / _name).parent.mkdir(parents=True, exist_ok=True)
     assert hashlib.sha256(_text.encode()).hexdigest() == C3_SHA256[_name], _name
     (C3_DIR / _name).write_text(_text)
+# the stage imports `frag_rescore` (Spectral Parallax fragment check): in the author's notebook the base pipeline writes it to ROOT
+shutil.copy(sorted(glob.glob('/kaggle/input/**/frag_rescore.py', recursive=True))[0], C3_DIR / 'frag_rescore.py')
+# debug only: show the first failures instead of counting them silently as time-outs
+_st = (C3_DIR / 'stage.py').read_text()
+_old = "            except Exception:  # timeout or a failed molecule: that molecule keeps its list\n                timed_out += 1\n"
+assert _st.count(_old) == 1
+(C3_DIR / 'stage.py').write_text(_st.replace(_old, "            except Exception:  # timeout or a failed molecule: that molecule keeps its list\n"
+    "                if timed_out < 2:\n                    __import__('traceback').print_exc()\n                timed_out += 1\n"))
 sys.path.insert(0, str(C3_DIR))
 CLASS3_CFG = dict(gate=0.87, position=3, n_insert=3, seconds=2400, rerank=None)      # the author's settings
 bundle = Path(sorted(glob.glob('/kaggle/input/**/casmi_spectrum_model_v1/config.json', recursive=True))[0]).parent
@@ -95,6 +103,7 @@ def main():
         shutil.copy(ROOT / test, ds / f"{tag}_test.parquet")
         ev = pd.read_parquet(ROOT / run / "frozen_candidate_evidence.parquet", columns=["molecule_id", "library_max"])
         ev.groupby(ev.molecule_id.astype(str), sort=False).library_max.first().rename_axis("molecule_id").reset_index().to_csv(ds / f"{tag}_libmax.csv", index=False)
+    shutil.copy(ROOT / "artifacts/x1/fork_pseudo_t2/frag_rescore.py", ds / "frag_rescore.py")      # модуль базы (Spectral Parallax), как его пишет конвейер в ROOT
     (ds / "dataset-metadata.json").write_text(json.dumps(dict(title="casmi-c3ins-pseudo", id="kratosyan/casmi-c3ins-pseudo", licenses=[dict(name="other")])))
     kd = ROOT / "artifacts/kaggle/c3ins_pseudo_kernel"
     kd.mkdir(parents=True, exist_ok=True)
