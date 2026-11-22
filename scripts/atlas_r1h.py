@@ -319,6 +319,11 @@ def swap_sim():
     for name, q in (("все молекулы с ответом в списке", r), ("ответ не закрыт как NIST (как у структур Enveda)", r[~r.ans_nist])):
         base = (1 / (q.i0 + 1)).sum()
         print(f"== {SET} · {name}: молекул {len(q)}, лидер верен {int((q.i0 == 0).sum())}, сумма RR {base:.1f}")
+        # боевое правило слоя (casmi.alead.decide: отрыв от второго ≥ 0.75 и у прежнего лидера есть оценка) — поправка 22.11, §166
+        d = q[(q.top != 0) & (q.lib < 0.9) & q.lead_scored & (q.gap_2 >= 0.75)]
+        gain = sum((1 - 1 / (x.i0 + 1)) if x.top == x.i0 else (-0.5 if x.i0 == 0 else (1 / (x.i0 + 2) - 1 / (x.i0 + 1) if x.i0 < x.top else 0.0)) for x in d.itertuples())
+        print(f"   БОЕВОЕ ПРАВИЛО (отрыв от второго ≥ 0.75, у лидера есть оценка): замен {len(d)}, претендент верен {int((d.top == d.i0).sum())}, "
+              f"лидер был верен {int((d.i0 == 0).sum())} → {gain:+.2f} RR")
         for col, grid in (("gap_lead", (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0)), ("gap_2", (0.0, 0.25, 0.5, 0.75, 1.0, 1.5))):
             for t in grid:
                 d = q[(q.top != 0) & (q.lib < 0.9) & q.lead_scored & (q[col] >= t)] if col == "gap_lead" else q[(q.top != 0) & (q.lib < 0.9) & (q[col] >= t)]
