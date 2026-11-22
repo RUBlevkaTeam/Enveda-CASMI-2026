@@ -47,6 +47,11 @@ def jobs():
         ans = {f"r1t_{m}": k for m, k in zip(a.molecule_id, a.metric_key) if isinstance(k, str)}
         te = pd.read_parquet(ROOT / "artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet")
         te = te[te.molecule_id.astype(str).str.startswith("r1t_")]
+    elif SET in ("k", "k4"):     # набор kozykappa (§158): как есть и исправленная сборка
+        run = ROOT / f"artifacts/pseudo_{SET}/run"
+        a = pd.read_csv(ROOT / f"artifacts/pseudo_{SET}/answers.csv")
+        ans = {str(m): k for m, k in zip(a.molecule_id, a.metric_key)}
+        te = pd.read_parquet(ROOT / f"artifacts/kaggle/casmi_fork_pseudo_{SET}/fpz_test.parquet")
     else:
         run = RUN
         a = pd.read_csv(ROOT / "artifacts/pseudo_h/answers.csv")
@@ -64,7 +69,10 @@ def jobs():
         if m not in ads or ans.get(m) not in {kc.get(x) for x in lst}:
             continue
         out.append((m, ads[m], lst))
-    out.sort(key=lambda r: (0 if "[M+H]+" in r[1] else 1, hashlib.sha1(r[0].encode()).hexdigest()))
+    grp = {}
+    if SET in ("k", "k4") and (ROOT / f"artifacts/pseudo_{SET}/groups.csv").exists():      # сначала молекулы вне MULTIPLEX
+        grp = pd.read_csv(ROOT / f"artifacts/pseudo_{SET}/groups.csv", index_col=0).iloc[:, 0].to_dict()
+    out.sort(key=lambda r: (grp.get(r[0]) == "MULTIPLEX", 0 if "[M+H]+" in r[1] else 1, hashlib.sha1(r[0].encode()).hexdigest()))
     return out, ans, kc, ev, te
 
 
