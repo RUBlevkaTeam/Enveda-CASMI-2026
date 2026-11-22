@@ -1,6 +1,6 @@
 """Копия публичного ноутбука taeyangg4/casmi26-lb-0-495-network-fr-p5-tail (публичный LB 0.495) как вторая база (EXPERIMENTS §140).
 
-  .venv/bin/python scripts/make_fork_t495.py     # artifacts/kaggle/fork_ml492_t495_kernel (kratosyan/casmi26-fork-ml492-t495)
+  .venv/bin/python scripts/make_fork_t495.py [t495|g499|o500]    # artifacts/kaggle/fork_ml492_<база>_kernel (kratosyan/casmi26-fork-ml492-<база>)
 
 Источник — artifacts/pubnb_1119/casmi26-lb-0-495-network-fr-p5-tail (kaggle kernels pull -m, 19.11). Это та же линия, что наша база
 0.492 (guhongbin v589 + N-1c LAM 0.35), плюс четыре слоя taeyangg4: внешняя библиотека casmi26-extlib-gnps-full вместо takumuhata,
@@ -14,8 +14,16 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "artifacts/pubnb_1119/casmi26-lb-0-495-network-fr-p5-tail"
-DDIR, SLUG = ROOT / "artifacts/kaggle/fork_ml492_t495_kernel", "casmi26-fork-ml492-t495"
+import sys
+
+# Базы: t495 — taeyangg4 0.495 (19.11); g499 — goodpjw2008 «Stack + E180X + APRIOR + UNIQ» (страница 0.499, 22.11, §164);
+# o500 — omerfarukmerey «APRIOR Stack + FR after P5 Tail» (страница 0.500, 22.11, §164). Правка везде одна — строки NIST.
+BASES = {"t495": "artifacts/pubnb_1119/casmi26-lb-0-495-network-fr-p5-tail",
+         "g499": "artifacts/pubnb_1122/goodpjw2008_enveda-casmi-stack-aprior-uniq-lb-0-498",
+         "o500": "artifacts/pubnb_1122/omerfarukmerey_casmi26-0-500-aprior-stack-fr-after-p5-tail"}
+TAG = sys.argv[1] if len(sys.argv) > 1 else "t495"
+SRC = ROOT / BASES[TAG]
+DDIR, SLUG = ROOT / f"artifacts/kaggle/fork_ml492_{TAG}_kernel", f"casmi26-fork-ml492-{TAG}"
 
 OLD = "            for idx, row in meta_df.iterrows():\n"
 NEW = ("            if 'source_library' in meta_df.columns:      # kratosyan: no rows labelled through NIST (EXPERIMENTS §140)\n"
