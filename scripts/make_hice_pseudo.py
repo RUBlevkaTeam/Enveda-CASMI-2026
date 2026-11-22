@@ -6,7 +6,7 @@
 `t2` (R1t / R1l / R1n) и `k2` (набор kozykappa) и их тестовые спектры; слой — тот же скрипт `run_ice.py` датасета
 hjyact/casmi26-timstof-iceberg с теми же настройками, что в пробе (вес 0.5, первые 20 мест, режим free, два чекпойнта), на копии
 с тремя правками: путь к датасету, запасные колёса по одному, путь к тестовому файлу. Выход — `t_lists_hice.csv`, `k_lists_hice.csv`.
-Чужой код запускается только на Kaggle; кернел приватный. Оценка локально: scripts/hice_pseudo_eval.py.
+Чужой код запускается только на Kaggle; кернел приватный. Оценка локально: scripts/layer_pseudo_eval.py hice.
 """
 import json
 import shutil
@@ -21,6 +21,9 @@ CELL = r'''# kratosyan (EXPERIMENTS §158): hjyact's timsTOF fine-tuned ICEBERG 
 import glob, json, os, shutil, subprocess, sys, time
 import pandas as pd
 ENV = dict(ICE_W='0.5', ICE_TOPN='20', ICE_MODE='free', ICE_CKPT='tims_ft3,tims_ft2')     # the settings of probe t495ah
+_whl = sorted(glob.glob('/kaggle/input/**/rdkit-2026.3.3-cp312-*.whl', recursive=True))      # the image has no RDKit; the fork installs this wheel too
+assert _whl, 'RDKit wheel not found'
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-index', '--no-deps', _whl[0]], check=True)
 runner = sorted(glob.glob('/kaggle/input/**/casmi26-timstof-iceberg/run_ice.py', recursive=True))
 assert runner, 'run_ice.py not found'
 here, code = os.path.dirname(runner[0]), open(runner[0]).read()
@@ -80,7 +83,7 @@ def main():
     (kd / f"{SLUG}.ipynb").write_text(json.dumps(nb, ensure_ascii=False, indent=1))
     base = json.loads((ROOT / "artifacts/kaggle/fork_ml492_t495ah_kernel/kernel-metadata.json").read_text())
     meta = dict(id=f"kratosyan/{SLUG}", title=SLUG, code_file=f"{SLUG}.ipynb", language="python", kernel_type="notebook", is_private=True,
-                enable_gpu=True, enable_tpu=False, enable_internet=False, dataset_sources=["hjyact/casmi26-timstof-iceberg", "kratosyan/casmi-hice-pseudo-lists"],
+                enable_gpu=True, enable_tpu=False, enable_internet=False, dataset_sources=["hjyact/casmi26-timstof-iceberg", "kratosyan/casmi-hice-pseudo-lists", "metric/rdkit-2026-3-3-wheel"],
                 kernel_sources=[], competition_sources=base["competition_sources"], model_sources=[], docker_image=base["docker_image"],
                 machine_shape=base["machine_shape"])
     (kd / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
