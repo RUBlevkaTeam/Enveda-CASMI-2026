@@ -132,7 +132,10 @@ def main(kind, gap2="0.75", base="net"):
         nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=ucell[0].splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
+    if len(json.dumps(nb, ensure_ascii=False, indent=1).encode()) > 1_040_000:      # предел Kaggle на исходник — 1 МиБ (иначе 400 Bad Request)
+        nb["cells"] = [c for c in nb["cells"] if c["cell_type"] == "code"]          # текстовые ячейки на расчёт не влияют
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
+    assert out.stat().st_size < 1_048_576, out.stat().st_size
     meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [store])
     (ddir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
     print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "private", meta["is_private"], "gap2", gap2, "base", sbase, "store", store)
