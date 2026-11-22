@@ -60,8 +60,7 @@ rep['head'] = subprocess.run(['git', '-C', T + '/msgpt', 'rev-parse', 'HEAD'], c
 sh(sys.executable, '-m', 'pip', 'install', '-q', 'transformers==4.57.6', 'peft==0.19.1', 'safe-mol==0.1.14', 'datamol', 'omegaconf', tail=600)
 R = T + '/msgpt'
 mlm, mist = one('ms_gpt_mlm.pt'), one('mist_nplib1.pt')
-adapter = os.path.dirname(one('MS-GPT-Posterior-Adapter-NPLIB1*/**/adapter_model.safetensors') if glob.glob('/kaggle/input/**/MS-GPT-Posterior-Adapter-NPLIB1*/**/adapter_model.safetensors', recursive=True)
-                          else [p for p in glob.glob('/kaggle/input/**/adapter_model.safetensors', recursive=True) if 'NPLIB1' in p][0])
+adapter = os.path.dirname([p for p in glob.glob('/kaggle/input/**/adapter_model.safetensors', recursive=True) if 'NPLIB1' in p][0])
 safe_dir = os.path.dirname([p for p in glob.glob('/kaggle/input/**/tokenizer.json', recursive=True) if 'SAFE' in p][0])
 data = os.path.dirname(one('msgpt_r1h_test.parquet'))
 os.makedirs(T + '/data/test', exist_ok=True)
