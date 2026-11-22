@@ -80,15 +80,30 @@ for f in glob.glob(C + '/nplib1/*_shard00*'):       # one shard: the merged name
     g = f.replace('_shard00', '')
     if not os.path.exists(g):
         shutil.copy(f, g)
-for seed in (42, 7):
-    out = f'{W}/post_seed{seed}.jsonl'
-    sh(sys.executable, 'scripts/query_mlm.py', '--cache_dir', C, '--benchmark', 'nplib1', '--split', 'test', '--mlm_checkpoint', mlm,
-       '--mlm_config', R + '/configs/mlm_pretraining.yaml', '--tokenizer_path', safe_dir, '--adapter_checkpoint', adapter,
-       '--threshold_low', str(cal['threshold_low']), '--threshold_high', str(cal['threshold_high']), '--batch_size', '4', '--seed', str(seed), '--output', out, env=env)
-    r = sh(sys.executable, 'scripts/rank_candidates.py', '--candidates_jsonl', out, '--cache_dir', C, '--benchmark', 'nplib1', '--split', 'test',
-           '--threshold_low', str(cal['threshold_low']), '--threshold_high', str(cal['threshold_high']), '--top_k', '25', '--num_workers', '4',
-           '--output_jsonl', f'{W}/ranked_seed{seed}.jsonl', env=env, check=False)
-    rep[f'seed{seed}'] = dict(post=os.path.getsize(out), ranked=os.path.exists(f'{W}/ranked_seed{seed}.jsonl'), rank_rc=r.returncode)
+# Two variants: Base (no adapter) at the repository's band for the legacy encoder, and the mirrored LoRA adapter at the band it was
+# trained with. The mirror's adapter_config.json says task_type "CUSTOM", which peft rejects; the authors create it with
+# task_type=None, so a copy of the adapter folder gets null there (weights untouched).
+ad2 = T + '/adapter_nplib1'
+shutil.copytree(adapter, ad2, dirs_exist_ok=True)
+_cfg = json.load(open(ad2 + '/adapter_config.json')); _cfg['task_type'] = None
+json.dump(_cfg, open(ad2 + '/adapter_config.json', 'w'), indent=1)
+_tr = json.load(open(adapter + '/training_config.json'))
+variants = [('base', None, cal['threshold_low'], cal['threshold_high']), ('adapter', ad2, _tr['threshold_low'], _tr['threshold_high'])]
+rep['variants'] = [(v[0], v[2], v[3]) for v in variants]
+for name, adir, tlo, thi in variants:
+    for seed in (42, 7):
+        tag = f'{name}_seed{seed}'
+        out = f'{W}/post_{tag}.jsonl'
+        r = sh(sys.executable, 'scripts/query_mlm.py', '--cache_dir', C, '--benchmark', 'nplib1', '--split', 'test', '--mlm_checkpoint', mlm,
+               '--mlm_config', R + '/configs/mlm_pretraining.yaml', '--tokenizer_path', safe_dir, *(['--adapter_checkpoint', adir] if adir else []),
+               '--threshold_low', str(tlo), '--threshold_high', str(thi), '--batch_size', '4', '--seed', str(seed), '--output', out, env=env, check=False)
+        if r.returncode:
+            rep[tag] = dict(query_rc=r.returncode)
+            continue
+        r = sh(sys.executable, 'scripts/rank_candidates.py', '--candidates_jsonl', out, '--cache_dir', C, '--benchmark', 'nplib1', '--split', 'test',
+               '--threshold_low', str(tlo), '--threshold_high', str(thi), '--top_k', '25', '--num_workers', '4',
+               '--output_jsonl', f'{W}/ranked_{tag}.jsonl', env=env, check=False)
+        rep[tag] = dict(post=os.path.getsize(out), ranked=os.path.exists(f'{W}/ranked_{tag}.jsonl'), rank_rc=r.returncode)
 shutil.copy(C + '/nplib1/meta_real_test.parquet', W + '/meta_real_test.parquet')
 json.dump(rep, open(W + '/msgpt_r1h_report.json', 'w'), indent=1)
 print('MSGPT R1H DONE', json.dumps(rep), flush=True)
