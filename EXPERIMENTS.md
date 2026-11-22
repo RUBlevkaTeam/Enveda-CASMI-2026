@@ -5665,3 +5665,27 @@ train: 269 846 с аддуктами групп H / Na / K. Родитель —
     базы этот эффект теряется в разбросе между запусками и в том, что список уже содержит. Генерацию своим генератором (15–25
     GPU-ч) не запускаем. [Что не проверено: симуляция в стиле timsTOF (генератор hjyact) вместо Orbitrap-подобного атласа; набор
     больше 89 молекул — мощности хватало только на эффект от ≈ +0.03.]
+
+### 162. Ответы хоста 22.11 (переслал пользователь) и поправки
+
+- **Ответ на вопрос пользователя** (веса v4b из `ahmedberatozer/casmi26-training-code`, код которых правился после прогонов; два
+  финала, из которых воспроизводим один). Marie Killian: «You may use publicly shared datasets and checkpoints, provided they comply
+  with the competition rules. Participants remain responsible for providing the necessary training code and permitted data and
+  ensuring that the model and final solution are reproducible. Bit-identical reproducibility is not required if the solution can be
+  reproduced within a reasonable delta.» и «One submission being disqualified does not automatically disqualify the other.
+  Leaderboard position and prize eligibility will be based on eligible submissions.»
+- **Ответ другому участнику** (тот же пакет, `dmitriigluzdov/casmi26-fold-safe-fpnet`, `fe_D` на официальном DreaMS): то же общее
+  правило («I have not fully reviewed the checkpoints listed»), плюс «the official DreaMS checkpoint ssl_model.ckpt is allowed».
+- **Что это значит для нас** [моё чтение]: (1) публичные веса можно использовать, но ответственность за код обучения, разрешённые
+  данные и воспроизводимость «в разумной дельте» — на нас; поштучного одобрения хост не дал. Для базы 0.495 это значит: к публикации
+  нужен список весов цепочки с указанием, каким кодом и на каких данных каждый получен (docs/publication-2026-11-14.md), и для
+  чужих весов без кода обучения — риск остаётся. (2) Схема «один финал с атласом, второй без» — рабочая страховка: снятие одного
+  финала второй не снимает. (3) DreaMS `ssl_model.ckpt` разрешён — наш DreaMS-MSNet (§98) чист по этой части.
+- **Поправка пользователя:** если финалы не выбраны вручную, Kaggle берёт лучшие по публичному счёту, а не старый `c10` (строка
+  в TASKS исправлена).
+- **Атлас:** авторы ответили пользователю письмом и сами выдали логин и пароль; сервер массовой закачки при этом не работает (502).
+- **MS-GPT, где веса** (вопрос пользователя): код — github.com/VIKI623/MS-GPT (Apache-2.0); полный набор весов — SJTU Cloud,
+  `https://pan.sjtu.edu.cn/web/share/b1789d4d6ef298565f7f4e8c07603eb9` (ссылка из README); чекпойнт языковой модели
+  `ms_gpt_mlm.pt` есть зеркалом на Hugging Face — `huggingface.co/nielsr/MS-GPT-MLM` (Apache-2.0, выложен с разрешения авторов;
+  запись в TASKS «зеркала на HF нет» устарела). Энкодер спектра — официальные чекпойнты MIST (README); на чём они обучены —
+  проверить до использования (правило хоста про NIST).
