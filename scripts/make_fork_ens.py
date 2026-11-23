@@ -169,6 +169,9 @@ def _en_layer():
         if t and key(t[0])[1] and lib.get(str(m), 0.0) < 0.9:
             lead[str(m)] = key(t[0])[1]
     ch, st = _en_score(lead, str(COMP / 'test.parquet'), min(3.0 * 3600, left - 1800))
+    if EN_MODE == 'probe25' and EN_REV and len(ch) < 0.5 * len(lead):   # 23.11 (EXPERIMENTS §188): a failed scoring must not look like a score of 0.000
+        print('ENS SENTINEL: challengers', len(ch), 'of', len(lead), '-> base submission kept', flush=True)
+        return
     rows, n_fire, n_abs, n_in = [], 0, 0, 0
     evd, ext = {}, {}
     if EN_MODE.startswith('cons'):     # consensus: ICEBERG / GLACIER scores of the list candidates and the leaders set by ExtLib
