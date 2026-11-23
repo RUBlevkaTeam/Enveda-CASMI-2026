@@ -86,6 +86,57 @@ assert _al_final.molecule_id.is_unique and _al_final.smiles.str.split(';').map(l
 '''
 
 
+# §188: второй проход — большое хранилище природных соединений решает только списки, которые первый проход (33 тыс.) не менял
+STORE_NP = "kratosyan/casmi-atlas-store-np"      # atlas_store_np.npz, 138 461 ключ [M+H]+ (build_atlas_store.py --sets np, §175)
+CELL2 = r'''# ── kratosyan (EXPERIMENTS §188): second atlas pass with the large natural-product store, only for lists the first pass left unchanged ──
+def _al2_store():
+    h = sorted(_gal.glob('/kaggle/input/**/atlas_store_np.npz', recursive=True), key=len)
+    if not h:
+        raise FileNotFoundError('atlas_store_np.npz')
+    return h[0]
+
+
+def _al2_layer():
+    sub_p, base_p = str(ROOT / 'submission.csv'), str(ROOT / 'submission_pre_alead.csv')
+    if not _oal.path.exists(base_p):
+        print('ALEAD2 skipped: the first pass was not applied', flush=True)
+        return
+    pre_p, ev_p, out_p = str(ROOT / 'submission_pre_apex_extlib.csv'), str(ROOT / 'frozen_candidate_evidence.parquet'), AL_DIR + '/submission_alead2.csv'
+    left = 8.7 * 3600 - (_tal.time() - NB_T0)
+    if left < 300:
+        print('ALEAD2 skipped: no time left', flush=True)
+        return
+    r = _spal.run([_sal.executable, AL_DIR + '/alead_run.py', 'apply', AL_DIR, sub_p, pre_p if _oal.path.exists(pre_p) else '-',
+                   ev_p if _oal.path.exists(ev_p) else '-', str(COMP / 'test.parquet'), _al2_store(), out_p, 'layer', str(AL_GAP2)],
+                  capture_output=True, text=True, timeout=min(1800, left - 120), env=_AL_ENV)
+    print(r.stdout[-3000:], r.stderr[-2000:], flush=True)
+    if r.returncode != 0 or not _oal.path.exists(out_p):
+        print('ALEAD2 failed -> first pass kept', flush=True)
+        return
+    base, one, two = (pd.read_csv(p, dtype=str, keep_default_na=False) for p in (base_p, sub_p, out_p))
+    assert base.molecule_id.tolist() == one.molecule_id.tolist() == two.molecule_id.tolist()
+    rows = [b if a != b else c for a, b, c in zip(base.smiles, one.smiles, two.smiles)]      # a list changed by the first pass is never touched again
+    if not all(sorted(x.split(';')) == sorted(y.split(';')) for x, y in zip(rows, one.smiles)):
+        print('ALEAD2 result failed validation -> first pass kept', flush=True)
+        return
+    new = one.assign(smiles=rows)
+    new.to_csv(sub_p + '.alead2.tmp', index=False)
+    _oal.replace(sub_p + '.alead2.tmp', sub_p)
+    print('ALEAD2 APPLIED changed rows', int((new.smiles != one.smiles).sum()), 'first pass rows', int((base.smiles != one.smiles).sum()), flush=True)
+
+
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _al2_layer()
+    else:
+        _r = _spal.run([_sal.executable, AL_DIR + '/alead_run.py', 'smoke', AL_DIR, str(COMP / 'test.parquet'), _al2_store()],
+                       capture_output=True, text=True, timeout=900, env=_AL_ENV)
+        print('ALEAD2 SMOKE', _r.stdout[-2000:], _r.stderr[-2000:], flush=True)
+except Exception as _e:
+    print('ALEAD2 cell failed -> first pass kept:', repr(_e), flush=True)
+'''
+
+
 def main(kind, gap2="0.75", base="net"):
     ddir_name, slug = OUT[kind]
     sbase, store = BASE, STORE
@@ -95,6 +146,9 @@ def main(kind, gap2="0.75", base="net"):
     elif base in ("g499", "o500", "k505"):      # §164: новые публичные базы 22.11 (goodpjw2008 0.499; omerfarukmerey 0.500) + слой атласа, хранилище 33 тыс.
         assert kind == "layer"
         sbase, store, ddir_name, slug = f"fork_ml492_{base}_kernel", STORE_33K, f"fork_ml492_{base}a_kernel", f"casmi26-fork-ml492-{base}a"
+    elif base == "k505two":      # §188: два прохода — 33 тыс., затем большое природное хранилище для нетронутых списков
+        assert kind == "layer"
+        sbase, store, ddir_name, slug = "fork_ml492_k505_kernel", STORE_33K, "fork_ml492_k505a2_kernel", "casmi26-fork-ml492-k505a2"
     elif base == "t495full":      # та же база, последняя версия растущего хранилища (решение пользователя 19.11: «все, что есть»)
         assert kind == "layer"
         sbase, ddir_name, slug = "fork_ml492_t495_kernel", "fork_ml492_t495x_kernel", "casmi26-fork-ml492-t495x"
@@ -124,6 +178,11 @@ def main(kind, gap2="0.75", base="net"):
         "__RUNNER__", repr((ROOT / "scripts/kaggle_alead_runner.py").read_text()))
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
+    extra = []
+    if base == "k505two":
+        compile(CELL2, "cell2", "exec")
+        nb["cells"].insert(hit[0] + 2, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CELL2.splitlines(keepends=True)))
+        extra = [STORE_NP]
     if base == "t495uniq":      # источник: goodpjw2008/enveda-casmi-stack-uniq-probes-lb-0-495 (kaggle kernels pull, 20.11), ячейка дословно
         unb = json.loads(next((ROOT / "artifacts/pubnb_1120/enveda-casmi-stack-uniq-probes-lb-0-495").glob("*.ipynb")).read_text())
         ucell = ["".join(c["source"]) for c in unb["cells"] if c["cell_type"] == "code" and "".join(c["source"]).startswith("_UNIQ_NOTEBOOK = True")]
@@ -136,7 +195,7 @@ def main(kind, gap2="0.75", base="net"):
         nb["cells"] = [c for c in nb["cells"] if c["cell_type"] == "code"]          # текстовые ячейки на расчёт не влияют
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
     assert out.stat().st_size < 1_048_576, out.stat().st_size
-    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [store])
+    meta.update(id=f"kratosyan/{slug}", title=slug, code_file=out.name, is_private=True, enable_internet=False, dataset_sources=meta["dataset_sources"] + [store] + extra)
     (ddir / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
     print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "private", meta["is_private"], "gap2", gap2, "base", sbase, "store", store)
 
