@@ -29,13 +29,19 @@ STATS = {"heavy470": ("ro470", [0.02, 0.10, 0.18, 0.25]),     # доля мол�
          "rare": ("rorare", [0.01, 0.04, 0.08, 0.15]),        # доля молекул без единого спектра [M+H]+ / [M-H]- (видимый тест 2.25%)
          "single": ("ro1sp", [0.08, 0.20, 0.40, 0.70]),       # доля молекул с одним спектром (видимый тест 13.75%)
          "neg": ("roneg", [0.05, 0.12, 0.20, 0.35]),          # доля молекул только с отрицательной ионизацией
-         "medmz": ("romed", [300.0, 350.0, 400.0, 470.0])}    # медиана предшественника по молекулам (видимый тест 331)
+         "medmz": ("romed", [300.0, 350.0, 400.0, 470.0]),    # медиана предшественника по молекулам (видимый тест 331)
+         # §179: доля молекул с «родственником» в самом тесте (тот же аддукт, разность масс = биотрансформация, модифицированный косинус
+         # ≥ 0.6; scripts/family_stat.py). Нулевые уровни: видимый тест 2.5%, R1h 9.3%, R1k 15.5%, набор t 16.7%
+         "fam": ("rofam", [0.05, 0.12, 0.20, 0.30])}
 LEVELS = ["cco", "rev", "lib", "top1", "rare"]
 
 CELL = r'''# ── kratosyan (EXPERIMENTS §134): readout of one statistic of the test inputs through outputs whose public score is already known ──
 RO_STAT = __STAT__
 RO_EDGES = __EDGES__
 RO_LEVELS = ['cco', 'rev', 'lib', 'top1', 'rare']   # 0.000, 0.025, 0.039, 0.456, 0.484; a failure keeps the base answer (0.492)
+
+
+__FAMILY__
 
 
 def _ro_value(test_path):
@@ -56,6 +62,11 @@ def _ro_value(test_path):
     if RO_STAT == 'neg':
         _pos = set(_t.molecule_id[_t.adduct.astype(str).str.endswith('+')].astype(str))
         return float(1.0 - len(_pos) / len(_mx)), len(_mx)
+    if RO_STAT == 'fam':
+        _ft = pd.read_parquet(test_path, columns=['molecule_id', 'adduct', 'precursor_mz', 'ms2_mzs', 'ms2_normalized_intensities'])
+        _sh, _nh, _nk = family_share(_ft)
+        print('READOUT fam: molecules with a family neighbour', _nh, 'with a usable spectrum', _nk, flush=True)
+        return float(_sh), len(_mx)
     raise ValueError(RO_STAT)
 
 
@@ -125,7 +136,12 @@ def main(stat):
     srcs = ["".join(c["source"]) for c in nb["cells"]]
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
-    cell = CELL.replace("__STAT__", repr(stat)).replace("__EDGES__", repr(edges))
+    fam = ""
+    if stat == "fam":
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from family_stat import FAMILY_SRC
+        fam = FAMILY_SRC
+    cell = CELL.replace("__STAT__", repr(stat)).replace("__EDGES__", repr(edges)).replace("__FAMILY__", fam)
     compile(cell, "readout_cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     ddir.mkdir(parents=True, exist_ok=True)
