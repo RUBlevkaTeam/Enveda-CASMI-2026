@@ -1,6 +1,7 @@
 """Проба NPX: кандидаты, которых нет ни в одной базе природных соединений, уходят в конец списка — с любого места (EXPERIMENTS §164).
 
   .venv/bin/python scripts/make_fork_npx.py [t495a]    # → artifacts/kaggle/fork_ml492_<база>np_kernel (kratosyan/casmi26-fork-ml492-<база>np)
+  .venv/bin/python scripts/make_fork_npx.py o500a A    # считывание §176: в списках остаются только кандидаты класса A | B | C → …-o500aka | kb | kc
 
 Обобщение публичной ячейки E180X (goodpjw2008, 22.11): там в конец списка уходят только структуры Enveda-180 и train, которых нет
 среди природных (COCONUT / LOTUS / NPAtlas); здесь — любой кандидат вне этих баз, включая кандидатов канала PubChem. Основание —
@@ -22,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CELL = r'''# ── kratosyan (EXPERIMENTS §164): NPX — candidates outside every natural-product table go to the end of the list ──
 NPX_ON = True
 NPX_LIB_TAU = 0.9        # a pipeline library match at least this strong protects rank 1
+NPX_KEEP = __KEEP__      # None: NPX (non-natural candidates to the end). 'A' | 'B' | 'C': readout §176 - only the candidates of one class stay
+                         # (A natural-product tables; B not there but a train structure; C neither), a list left empty becomes CCO
 
 
 def npx_natural(inp):
@@ -79,6 +82,43 @@ def npx_reorder(cands, nat_flags, protect_lead):
     return [cands[i] for i in order]
 
 
+def npx_train_keys(inp):
+    from pathlib import Path
+    import pyarrow.parquet as pq
+    train = sorted(Path(inp).rglob('train.parquet'), key=lambda p: ('mass-spectra' not in str(p).lower(), len(str(p))))[0]
+    return set(pq.read_table(train, columns=['inchikey14']).to_pandas()['inchikey14'].dropna().unique())
+
+
+def npx_keep(work, inp, which):
+    """Readout: every list keeps only the candidates of class `which`; order unchanged; an empty list becomes CCO."""
+    import json, os
+    import pandas as pd
+    work = str(work)
+    p = os.path.join(work, 'submission.csv')
+    sub = pd.read_csv(p, dtype=str, keep_default_na=False)
+    nat, found = npx_natural(inp)
+    tr = npx_train_keys(inp)
+    key = npx_keyer()
+    cls = lambda k: 'A' if k in nat else ('B' if k in tr else 'C')
+    out, st = [], dict(rows=len(sub), keep=which, natural_keys=len(nat), train_keys=len(tr), kept=0, total=0, empty=0, lead_class=dict(A=0, B=0, C=0))
+    for v in sub.smiles:
+        c = [x for x in str(v).split(';') if x]
+        cl = [cls(key(x)) for x in c]
+        if cl:
+            st['lead_class'][cl[0]] += 1
+        k = [x for x, y in zip(c, cl) if y == which]
+        st['kept'] += len(k); st['total'] += len(c); st['empty'] += not k
+        out.append(';'.join(k) if k else 'CCO')
+    new = sub.assign(smiles=out)
+    assert new.molecule_id.tolist() == sub.molecule_id.tolist() and new.smiles.str.split(';').map(len).between(1, 25).all()
+    sub.to_csv(os.path.join(work, 'submission_pre_npx.csv'), index=False)
+    tmp = p + '.npx'
+    new.to_csv(tmp, index=False)
+    os.replace(tmp, p)
+    json.dump(st, open(os.path.join(work, 'npx_audit.json'), 'w'))
+    return st
+
+
 def npx_run(work, inp):
     import json, os
     import pandas as pd
@@ -128,7 +168,7 @@ try:
     if not NPX_ON:
         print('NPX off', flush=True)
     elif bool(globals().get('PIPELINE_DONE')) or bool(globals().get('IS_RERUN')):
-        print('NPX APPLIED', _npx_json.dumps(npx_run(ROOT, INPUT)), flush=True)
+        print('NPX APPLIED', _npx_json.dumps(npx_keep(ROOT, INPUT, NPX_KEEP) if NPX_KEEP else npx_run(ROOT, INPUT)), flush=True)
     else:       # commit run: self-test, the key set, and a dry pass that does not touch submission.csv
         assert npx_reorder(list('pqrs'), [False, True, False, True], False) == ['q', 's', 'p', 'r']
         assert npx_reorder(list('pqrs'), [False, True, False, True], True) == ['p', 'q', 's', 'r']
@@ -137,7 +177,9 @@ try:
         _npx_key = npx_keyer()
         assert _npx_key('CC(=O)Oc1ccccc1C(=O)O') == 'BSYNRYMUTXBXSQ'
         assert _npx_key('CN1CCC[C@H]1c1cccnc1') in _npx_nat, 'nicotine is not in the natural-product set'
-        print('NPX SMOKE ok', _npx_json.dumps(dict(natural_keys=len(_npx_nat), tables=_npx_found)), flush=True)
+        _npx_tr = npx_train_keys(INPUT) if NPX_KEEP else set()
+        assert not NPX_KEEP or (len(_npx_tr) > 200000 and 'BSYNRYMUTXBXSQ' in _npx_tr | _npx_nat), len(_npx_tr)
+        print('NPX SMOKE ok', _npx_json.dumps(dict(natural_keys=len(_npx_nat), tables=_npx_found, keep=NPX_KEEP, train_keys=len(_npx_tr))), flush=True)
 except Exception as _npx_e:
     import traceback
     traceback.print_exc()
@@ -145,13 +187,16 @@ except Exception as _npx_e:
 '''
 
 
-def main(base="t495a"):
-    slug = f"casmi26-fork-ml492-{base}np"
-    sdir, ddir = ROOT / "artifacts/kaggle" / f"fork_ml492_{base}_kernel", ROOT / "artifacts/kaggle" / f"fork_ml492_{base}np_kernel"
+def main(base="t495a", keep=None):
+    suf = "np" if keep is None else "k" + keep.lower()
+    slug = f"casmi26-fork-ml492-{base}{suf}"
+    sdir, ddir = ROOT / "artifacts/kaggle" / f"fork_ml492_{base}_kernel", ROOT / "artifacts/kaggle" / f"fork_ml492_{base}{suf}_kernel"
     nb = json.loads(next(sdir.glob("*.ipynb")).read_text())
     meta = json.loads((sdir / "kernel-metadata.json").read_text())
-    compile(CELL, "npx_cell", "exec")
-    nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CELL.splitlines(keepends=True)))
+    cell = CELL.replace("__KEEP__", repr(keep))
+    compile(cell, "npx_cell", "exec")
+    nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
+    nb["cells"] = [c for c in nb["cells"] if c["cell_type"] == "code"]      # предел Kaggle на исходник — 1 МиБ
     ddir.mkdir(parents=True, exist_ok=True)
     out = ddir / f"{slug}.ipynb"
     out.write_text(json.dumps(nb, ensure_ascii=False, indent=1))
@@ -161,4 +206,4 @@ def main(base="t495a"):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:2])
+    main(*sys.argv[1:3])

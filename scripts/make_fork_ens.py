@@ -2,6 +2,7 @@
 
   .venv/bin/python scripts/make_fork_ens.py probe      # casmi26-fork-ml492-ensp: в ответе только претендент, которого нет в списке базы
   .venv/bin/python scripts/make_fork_ens.py probe25    # casmi26-fork-ml492-ens25: первые 25 изомеров по ансамблю, которых нет в списке базы
+  .venv/bin/python scripts/make_fork_ens.py probe25r   # casmi26-fork-ml492-ens25r: те же 25 изомеров в обратном порядке (§176)
   .venv/bin/python scripts/make_fork_ens.py probe_all  # casmi26-fork-ml492-ensa: только претендент, если он не лидер базы
   .venv/bin/python scripts/make_fork_ens.py cons_new | cons_old | cons   # согласованный претендент: парные пробы и слой замены лидера (-consn, -conso, -cons)
   .venv/bin/python scripts/make_fork_ens.py ins2       # casmi26-fork-ml492-ensi: претендент встаёт на 2-е место, лидер не меняется
@@ -23,7 +24,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from make_lb_probe import MSA_RUNNER  # noqa: E402
 
 BASE = "fork_ml492_net_kernel"
-OUT = {"probe": ("fork_ml492_ensp_kernel", "casmi26-fork-ml492-ensp"), "probe25": ("fork_ml492_ens25_kernel", "casmi26-fork-ml492-ens25"), "probe_all": ("fork_ml492_ensa_kernel", "casmi26-fork-ml492-ensa"),
+OUT = {"probe": ("fork_ml492_ensp_kernel", "casmi26-fork-ml492-ensp"), "probe25": ("fork_ml492_ens25_kernel", "casmi26-fork-ml492-ens25"),
+       "probe25r": ("fork_ml492_ens25r_kernel", "casmi26-fork-ml492-ens25r"), "probe_all": ("fork_ml492_ensa_kernel", "casmi26-fork-ml492-ensa"),
        "ins2": ("fork_ml492_ensi_kernel", "casmi26-fork-ml492-ensi"), "cons_new": ("fork_ml492_consn_kernel", "casmi26-fork-ml492-consn"),
        "cons_old": ("fork_ml492_conso_kernel", "casmi26-fork-ml492-conso"), "cons": ("fork_ml492_cons_kernel", "casmi26-fork-ml492-cons"),
        "tail3": ("fork_ml492_enst_kernel", "casmi26-fork-ml492-enst")}
@@ -35,6 +37,7 @@ import numpy as _nen
 EN_MODE = __MODE__   # probe: only a challenger absent from the base list; probe25: 25 absent isomers; probe_all: only a challenger that is not the leader; ins2: place 2
 EN_GAP = __GAP__     # minimal gap between the first and the second isomer in the mean z of the models
 EN_TOPN = 500        # FPNet prefilter depth
+EN_REV = __REV__     # probe25 only: the 25 isomers in reverse order (§176: with `ens25` it gives the number and depth of the answers)
 EN_DIR = str(ROOT / 'ens')
 _oen.makedirs(EN_DIR, exist_ok=True)
 import base64 as _b64en, zlib as _zen
@@ -212,7 +215,7 @@ def _en_layer():
                 if k and k not in seen:
                     seen.add(k)
                     new.append(x)
-            rows.append(';'.join(new[:25]) if new else 'CCO')
+            rows.append(';'.join(new[:25][::-1] if EN_REV else new[:25]) if new else 'CCO')
         elif EN_MODE == 'tail3':   # places 1-2 of the base stay; then the isomers of the ensemble order absent from the base list; then the base tail
             new, seen = [], set(ks)
             for x in c[3]:
@@ -274,7 +277,7 @@ def main(kind, gap=0.0):
     hit = [i for i, s in enumerate(srcs) if s.startswith("# ===== 0.500 APEX OVERLAY")]
     assert len(hit) == 1, hit
     compile(MSA_RUNNER, "msa_runner.py", "exec")
-    cell = CELL.replace("__MODE__", repr(kind)).replace("__GAP__", repr(float(gap))).replace(
+    cell = CELL.replace("__MODE__", repr("probe25" if kind == "probe25r" else kind)).replace("__REV__", repr(kind == "probe25r")).replace("__GAP__", repr(float(gap))).replace(
         "__RUNNER__", repr(base64.b64encode(zlib.compress(MSA_RUNNER.encode("utf-8"), 9)).decode("ascii")))
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))

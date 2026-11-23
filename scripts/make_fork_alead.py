@@ -92,7 +92,7 @@ def main(kind, gap2="0.75", base="net"):
     if base == "t495":      # вторая база (§140): копия публичного 0.495; хранилище — закреплённые 33 тыс. (версия 2 casmi-atlas-store, §128)
         assert kind == "layer"
         sbase, store, ddir_name, slug = "fork_ml492_t495_kernel", STORE_33K, "fork_ml492_t495a_kernel", "casmi26-fork-ml492-t495a"
-    elif base in ("g499", "o500"):      # §164: новые публичные базы 22.11 (goodpjw2008 0.499; omerfarukmerey 0.500) + слой атласа, хранилище 33 тыс.
+    elif base in ("g499", "o500", "k505"):      # §164: новые публичные базы 22.11 (goodpjw2008 0.499; omerfarukmerey 0.500) + слой атласа, хранилище 33 тыс.
         assert kind == "layer"
         sbase, store, ddir_name, slug = f"fork_ml492_{base}_kernel", STORE_33K, f"fork_ml492_{base}a_kernel", f"casmi26-fork-ml492-{base}a"
     elif base == "t495full":      # та же база, последняя версия растущего хранилища (решение пользователя 19.11: «все, что есть»)
