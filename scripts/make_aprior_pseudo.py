@@ -12,7 +12,9 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SLUG = "casmi26-aprior-pseudo"
+import sys
+VARIANT = sys.argv[1] if len(sys.argv) > 1 else "keep1"      # keep1 — настройки автора; free1 — _AP_KEEP1 = False (правка alexchilton, §198)
+SLUG = "casmi26-aprior-pseudo" if VARIANT == "keep1" else "casmi26-aprior-pseudo-free1"
 
 HEAD = r'''# kratosyan (EXPERIMENTS §180): the public APRIOR cell on saved pseudo-test lists, layer only (CPU)
 import glob, json, os, shutil, subprocess, sys, time, traceback
@@ -20,6 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 W = Path('/kaggle/working')
+VARIANT_NAME = '__V__'
 _whl = sorted(glob.glob('/kaggle/input/**/rdkit-2026.3.3-cp312-*.whl', recursive=True))
 assert _whl, 'RDKit wheel not found'
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-index', '--no-deps', _whl[0]], check=True)
@@ -45,7 +48,7 @@ for tag in ('t', 'h', 'k'):
         b = pd.read_csv(work / 'submission.csv', dtype=str, keep_default_na=False)
         assert sub0.molecule_id.tolist() == b.molecule_id.tolist()
         shutil.copy(work / 'submission.csv', W / f'{tag}_lists_aprior.csv')
-        report[tag] = dict(rows=len(b), changed=int((sub0.smiles != b.smiles).sum()), leaders=int(sum(x.split(';')[0] != y.split(';')[0] for x, y in zip(sub0.smiles, b.smiles))),
+        report[tag] = dict(variant=VARIANT_NAME, rows=len(b), changed=int((sub0.smiles != b.smiles).sum()), leaders=int(sum(x.split(';')[0] != y.split(';')[0] for x, y in zip(sub0.smiles, b.smiles))),
                            seconds=round(time.time() - t0), audit={k: v for k, v in audit.items() if not isinstance(v, (list, dict))})
     except Exception as e:
         traceback.print_exc()
@@ -63,9 +66,12 @@ def main():
     assert len(cell) == 1
     body = cell[0].split('\nif "ROOT" in globals():')[0]
     assert "_AP_LAM = 0.5 " in body and "_AP_KEEP1 = True" in body, "настройки автора изменились"
-    code = HEAD + body + TAIL
+    if VARIANT == "free1":
+        body = body.replace("_AP_KEEP1 = True ", "_AP_KEEP1 = False ", 1)
+        assert "_AP_KEEP1 = False" in body
+    code = (HEAD + body + TAIL).replace('__V__', VARIANT)
     compile(code, "cell", "exec")
-    kd = ROOT / "artifacts/kaggle/aprior_pseudo_kernel"
+    kd = ROOT / "artifacts/kaggle" / ("aprior_pseudo_kernel" if VARIANT == "keep1" else "aprior_pseudo_free1_kernel")
     kd.mkdir(parents=True, exist_ok=True)
     out = dict(cells=[dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=code.splitlines(keepends=True))],
                metadata=dict(kernelspec=dict(display_name="Python 3", language="python", name="python3")), nbformat=4, nbformat_minor=4)
