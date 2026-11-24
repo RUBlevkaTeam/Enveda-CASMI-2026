@@ -146,7 +146,7 @@ def main():
             lo, hi = int(np.searchsorted(I.W["m"], mass - 5e-4)), int(np.searchsorted(I.W["m"], mass + 5e-4, "right"))
             cands = [bytes(I.W["b"][I.W["o"][i]:I.W["o"][i + 1]]).decode("ascii", "replace") for i in range(lo, hi)]
             found = [c for c in pool.map(hexosides, [(c, f0, ak) for c in cands], chunksize=200) if c]
-            print("   гексоза", m, ad, "агликон по рангу:", [(k, round(v[0], 3)) for k, v in sorted(best.items(), key=lambda z: -z[1][0])[:4]], "из", len(best), "| формула лидера", f0, "изомеров", len(cands), "дают лучший агликон:", len(found), "| верная структура у молекулы среди найденных:", S["ans"][m] in P.keys_for(found).values() if found else False)
+            print("   гексоза", m, ad, "агликон по рангу:", [(k, round(v[0], 3)) for k, v in sorted(best.items(), key=lambda z: -z[1][0])[:4]], "из", len(best), "| формула лидера", f0, "изомеров", len(cands), "дают лучший агликон:", len(found), "| верная структура у молекулы среди найденных:", S["ans"][m] in {_kc.get(z) for z in found} if (_kc := P.keys_for(found) if found else {}) else False)
             kk = {Chem.MolToInchiKey(Chem.MolFromSmiles(c))[:14]: c for c in found}
             rows.append(dict(which=which, m=m, set=name_of(which, m, S["grp"]), stage="ok", nref=len(best), cos=round(best[top][0], 3), nhex=len(kk), hex=list(kk.values())[:2], lst=lst, ag=best[top][1]))
     # ключи метрики
