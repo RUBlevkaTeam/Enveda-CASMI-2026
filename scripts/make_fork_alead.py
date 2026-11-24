@@ -86,6 +86,24 @@ assert _al_final.molecule_id.is_unique and _al_final.smiles.str.split(';').map(l
 '''
 
 
+# §197: ярус виртуальных структур (последняя ячейка vt509) относит список к «изменённым ExtLib» по смене лидера между submission_pre_apex_extlib.csv и списком до
+# UNIQ. Замена лидера нашим слоем атласа не должна так выглядеть: иначе ярус полезет в эти списки. Ячейка ставится сразу после слоя атласа.
+CELL_PRE = r'''# ── kratosyan (EXPERIMENTS §197): a leader swap of the atlas layer is not an ExtLib change for the tier's stratum test ──
+try:
+    if PIPELINE_DONE or IS_RERUN:
+        _pb, _pa = str(ROOT / 'submission_pre_alead.csv'), str(ROOT / 'submission_pre_apex_extlib.csv')
+        if _oal.path.exists(_pb) and _oal.path.exists(_pa):
+            _b4, _af, _pre = (pd.read_csv(p, dtype=str, keep_default_na=False) for p in (_pb, str(ROOT / 'submission.csv'), _pa))
+            assert _b4.molecule_id.tolist() == _af.molecule_id.tolist()
+            _ch = {m: n for m, o, n in zip(_b4.molecule_id, _b4.smiles, _af.smiles) if o != n}
+            _pre['smiles'] = [_ch.get(m, x) for m, x in zip(_pre.molecule_id, _pre.smiles)]
+            _pre.to_csv(_pa + '.tmp', index=False)
+            _oal.replace(_pa + '.tmp', _pa)
+            print('ALEAD PRE: leader swaps hidden from the stratum test:', len(_ch), flush=True)
+except Exception as _e:
+    print('ALEAD PRE failed:', repr(_e), flush=True)
+'''
+
 # §188: второй проход — большое хранилище природных соединений решает только списки, которые первый проход (33 тыс.) не менял
 STORE_NP = "kratosyan/casmi-atlas-store-np"      # atlas_store_np.npz, 138 461 ключ [M+H]+ (build_atlas_store.py --sets np, §175)
 CELL2 = r'''# ── kratosyan (EXPERIMENTS §188): second atlas pass with the large natural-product store, only for lists the first pass left unchanged ──
@@ -146,6 +164,9 @@ def main(kind, gap2="0.75", base="net"):
     elif base in ("g499", "o500", "k505"):      # §164: новые публичные базы 22.11 (goodpjw2008 0.499; omerfarukmerey 0.500) + слой атласа, хранилище 33 тыс.
         assert kind == "layer"
         sbase, store, ddir_name, slug = f"fork_ml492_{base}_kernel", STORE_33K, f"fork_ml492_{base}a_kernel", f"casmi26-fork-ml492-{base}a"
+    elif base == "vt509":      # §197: ярус виртуальных природных соединений + слой атласа 33 тыс.
+        assert kind == "layer"
+        sbase, store, ddir_name, slug = "fork_ml492_vt509_kernel", STORE_33K, "fork_ml492_vt509a_kernel", "casmi26-fork-ml492-vt509a"
     elif base == "k505two":      # §188: два прохода — 33 тыс., затем большое природное хранилище для нетронутых списков
         assert kind == "layer"
         sbase, store, ddir_name, slug = "fork_ml492_k505_kernel", STORE_33K, "fork_ml492_k505a2_kernel", "casmi26-fork-ml492-k505a2"
@@ -179,6 +200,9 @@ def main(kind, gap2="0.75", base="net"):
     compile(cell, "cell", "exec")
     nb["cells"].insert(hit[0] + 1, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=cell.splitlines(keepends=True)))
     extra = []
+    if base == "vt509":
+        compile(CELL_PRE, "cell_pre", "exec")
+        nb["cells"].insert(hit[0] + 2, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CELL_PRE.splitlines(keepends=True)))
     if base == "k505two":
         compile(CELL2, "cell2", "exec")
         nb["cells"].insert(hit[0] + 2, dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CELL2.splitlines(keepends=True)))

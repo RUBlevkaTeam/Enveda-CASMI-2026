@@ -22,7 +22,9 @@ BASES = {"t495": "artifacts/pubnb_1119/casmi26-lb-0-495-network-fr-p5-tail",
          "g499": "artifacts/pubnb_1122/goodpjw2008_enveda-casmi-stack-aprior-uniq-lb-0-498",
          "o500": "artifacts/pubnb_1122/omerfarukmerey_casmi26-0-500-aprior-stack-fr-after-p5-tail",
          # k505 — kozykappa «LB[0.505]» (23.11, §176): стек o500 + обучаемая «природность» кандидатов (его ячейка NPX) + E180X
-         "k505": "artifacts/pubnb_1123/kozykappa_casmi26-lb-0-505"}
+         "k505": "artifacts/pubnb_1123/kozykappa_casmi26-lb-0-505",
+         # vt509 — ishankarnick «LB 0.509 | 47.7M Virtual Natural Products» (24.11, §197): стек k505 + ярус виртуальных природных соединений (последняя ячейка)
+         "vt509": "artifacts/pubnb_1124/ishankarnick_casmi26-lb-0-509-47-7m-virtual-natural-products"}
 TAG = sys.argv[1] if len(sys.argv) > 1 else "t495"
 SRC = ROOT / BASES[TAG]
 DDIR, SLUG = ROOT / f"artifacts/kaggle/fork_ml492_{TAG}_kernel", f"casmi26-fork-ml492-{TAG}"
