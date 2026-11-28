@@ -6902,3 +6902,11 @@ PubChem формулы лидера, ответ не добавлялся; ве�
   псевдотестах в минусе (§202: наборы «известных» молекул его пользу не видят), поэтому kmax = 0 здесь не довод — на ЛБ ярус дал плюс (vt509a).
 - **Сборка `vt509e`** (`scripts/make_fork_vt509e.py`): vt509d с `'kmax': 1`, других отличий нет (сверено по ячейкам). Отправлен 28.11 ≈ 11:20 UTC;
   ожидание +0.001…+0.004, на 127 публичных — 0 или +1 вставка.
+- **Обзор публичных ноутбуков 28.11 (код, `/mnt/raid/ashot/gen/pubnb_1128`; счета на страницах не прочитаны — браузер не подключён, внутренний API Kaggle
+  не использован):** линия kozykappa / koushikrudra v80 / easonyanyan / cici1128 / kchuang E307 / ozertuu «Peaks to Structures» = наша стопка без атласа
+  с бюджетом яруса 6000 с, отличия только в ячейке яруса: `kmax 1` и третья нейросеть `OURS_BUNDLE` (v80 popwenman, вес 0.15); заголовки «0.511+».
+  jiyuhao1213 v167 / v168 / v173 = другая ветка (rajrajak99 Apex v2450 «Adduct Gated VNPs 518»; новые датасеты ahmedberatozer/casmi26-v3-models,
+  godgod3/casmi26-scorer-train-v80-1, nakhun/casmi26-extlib2, takumuhata/casmi26-extlib), «Target LB 0.518–0.520+» — цель, не замер. ozertuu
+  «Dual-Neural & Physical Isomer» — «Target 0.515+» (LOTUS-кандидаты, `quantum-sim-linalg-cache`). mathleteutd «Gated Rank 1» (c = 0.6) — 0.509.
+- **Сборка `vt509f`** (`scripts/make_fork_vt509f.py`): vt509e + третья запись NEURAL в ярусе (v80, 0.15), как у koushikrudra v80; модель уже смонтирована.
+  Офлайн не проверить (нужен пересчёт нейросетей яруса), исход непредсказуем → сабмит в один день с vt509e: разность f − e = вклад v80.
