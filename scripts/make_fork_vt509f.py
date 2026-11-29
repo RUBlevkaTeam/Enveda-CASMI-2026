@@ -3,7 +3,7 @@
   .venv/bin/python scripts/make_fork_vt509f.py     # artifacts/kaggle/fork_ml492_vt509f_kernel
 
 Публичная линия koushikrudra «v80» (27.11): та же стопка с kmax = 1 и тремя нейросетями в ярусе; модель v80 у нас уже смонтирована
-(kernel_sources popwenman/casmi26-scorer-train-v80, «OURS BUNDLE READY» в логе), но ярус берёт только две. Единственное отличие от vt509e — третья запись NEURAL.
+(kernel_sources popwenman/casmi26-scorer-train-v80, «OURS BUNDLE READY» в логе), но ярус берёт только две. Отличия от vt509e — третья запись NEURAL и `_vt_find`, принимающий абсолютный путь (v1 упал: FileNotFoundError /kaggle/working/ours_bundle).
 """
 import json
 import shutil
@@ -11,7 +11,8 @@ from pathlib import Path
 
 K = Path(__file__).resolve().parents[1] / "artifacts/kaggle"
 A, B = K / "fork_ml492_vt509e_kernel", K / "fork_ml492_vt509f_kernel"
-EDITS = [("['casmi-scorer-x1full/**/final_model.pt', 0.375]], 'W_TF'", "['casmi-scorer-x1full/**/final_model.pt', 0.375], [os.path.join(str(globals().get('OURS_BUNDLE', '/missing_ours_bundle')), 'final_model.pt'), 0.15]], 'W_TF'")]   # as koushikrudra v80
+EDITS = [("['casmi-scorer-x1full/**/final_model.pt', 0.375]], 'W_TF'", "['casmi-scorer-x1full/**/final_model.pt', 0.375], [os.path.join(str(globals().get('OURS_BUNDLE', '/missing_ours_bundle')), 'final_model.pt'), 0.15]], 'W_TF'"),
+         ("def _vt_find(pattern):\n    hits = ", "def _vt_find(pattern):\n    if os.path.isabs(pattern) and os.path.isfile(pattern):   # kratosyan: the v80 bundle lives in /kaggle/working\n        return pattern\n    hits = ")]   # as koushikrudra v80
 
 B.mkdir(exist_ok=True)
 nb = json.loads(next(A.glob("*.ipynb")).read_text())
