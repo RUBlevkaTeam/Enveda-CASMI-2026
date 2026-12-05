@@ -10,6 +10,9 @@
      вариант ab — ещё и BUDGET_S 6000 -> 10000 (у нас 14000 дало 0.510 -> 0.516 на vt509; здесь после яруса идут оверлей, AN2, ICE+GL);
   3. последней ячейкой: молекулам с заменой лидера атласом — список из submission_pre_overlay.csv (поздние переранжировщики эту
      замену не отменяют; сам снимок — после яруса, т.е. уже с заменой).
+  n (EXPERIMENTS §215): = a + 'fill': None в VT_RULE + в последней ячейке лидер атласа ставится первым в снимок до оверлея (между
+     атласом и снимком работают aprior / uniq / npx / npf / e180x — они могли сдвинуть замену; у a / ab / c восстанавливается только снимок).
+  z (EXPERIMENTS §215): контроль — ноутбук автора без изменений под нашим id.
   c (EXPERIMENTS §214, идея по ТРИЗ): = a + «соседи-родители» в свидетельстве яруса. vt_runner: модифицированный косинус консенсусных
      спектров каждой пары молекул теста (один аддукт, [M+H]+ / [M-H]-; vc.ps_modcos), связь при cos >= 0.7 и >= 6 общих пиках; лидер соседа
      (текущий список) становится «родителем» молекулы с весом cos. vt_core.ps_evidence: строке яруса, чей родитель (pool_meta.key) — лидер
@@ -28,23 +31,32 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c")
+assert KIND in ("a", "ab", "c", "n", "z")
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
 PACK = re.compile(r"_v66ag_b64\.b85decode\('([^']*)'\)\)\nassert _v66ag_hash\.sha256\(_v66ag_body\)\.hexdigest\(\) == '([0-9a-f]{64})'")
 
-CELL_END = r'''# ── kratosyan (EXPERIMENTS §213): lists whose leader the atlas layer swapped keep the pre-overlay list ──
+CELL_END = r'''# ── kratosyan (EXPERIMENTS §213, §215): lists whose leader the atlas layer swapped keep the pre-overlay list (§215: atlas leader first) ──
+FORCE_LEAD = __FORCE__
 try:
     import os as _oe, pandas as _pde
     _w = '/kaggle/working'
     _p0, _p1, _ps = (_oe.path.join(_w, n) for n in ('submission_pre_alead.csv', 'alead/submission_alead.csv', 'submission_pre_overlay.csv'))
     if (PIPELINE_DONE or IS_RERUN) and all(_oe.path.exists(p) for p in (_p0, _p1, _ps)):
         _o = dict(_pde.read_csv(_p0, dtype=str, keep_default_na=False).iloc[:, :2].values)
-        _sw = {str(m) for m, x in _pde.read_csv(_p1, dtype=str, keep_default_na=False).iloc[:, :2].values if _o.get(m, x).split(';')[0] != x.split(';')[0]}
+        _sw = {str(m): x.split(';')[0] for m, x in _pde.read_csv(_p1, dtype=str, keep_default_na=False).iloc[:, :2].values if _o.get(m, x).split(';')[0] != x.split(';')[0]}
         _snap = dict(_pde.read_csv(_ps, dtype=str, keep_default_na=False).iloc[:, :2].values)
         _sub = _pde.read_csv(_oe.path.join(_w, 'submission.csv'), dtype=str, keep_default_na=False)
-        _new = [(_snap[str(m)] if str(m) in _sw and _snap.get(str(m)) else x) for m, x in zip(_sub.molecule_id, _sub.smiles)]
+        def _fix(m, x):
+            m = str(m)
+            if m not in _sw:
+                return x
+            if not FORCE_LEAD:
+                return _snap.get(m) or x
+            _l = [s for s in (_snap.get(m) or x).split(';') if s]     # later layers (aprior, npx, e180x...) may have moved the atlas leader
+            return ';'.join(([_sw[m]] + [s for s in _l if s != _sw[m]])[:25])
+        _new = [_fix(m, x) for m, x in zip(_sub.molecule_id, _sub.smiles)]
         _n = sum(a != b for a, b in zip(_new, _sub.smiles))
         _sub = _sub.assign(smiles=_new)
         assert all(1 <= len(v.split(';')) <= 25 for v in _sub.smiles)
@@ -116,7 +128,17 @@ def repack(src, m, body):
 
 nb = json.loads(SRC.read_text())
 cells = nb["cells"]
+CELL_END = CELL_END.replace("__FORCE__", repr(KIND == "n"))
 srcs = ["".join(c["source"]) for c in cells]
+if KIND == "z":                       # control: the author's notebook unchanged, only our private kernel id
+    DDIR.mkdir(parents=True, exist_ok=True)
+    out = DDIR / f"{SLUG}.ipynb"; out.write_text(SRC.read_text())
+    meta = json.loads((SRC.parent / "kernel-metadata.json").read_text())
+    meta = {k: v for k, v in meta.items() if k not in ("id_no",)}
+    meta.update(id=f"kratosyan/{SLUG}", title=SLUG, code_file=out.name, is_private=True, enable_internet=False)
+    (DDIR / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
+    print(out, "size", out.stat().st_size, "gpu", meta.get("enable_gpu"))
+    sys.exit(0)
 # ячейка ExtLib и ячейка яруса — по распакованному содержимому
 ext_i, vt_i = [], []
 for i, s in enumerate(srcs):
@@ -141,6 +163,10 @@ body = body.replace(a, '''    _al_sw = set()                             # krato
     print(f'[vt] atlas swaps kept from the tier: {len(_al_sw)}', flush=True)
 ''' + a, 1)
 body = body.replace(b, "        if str(mid) in _al_sw or (strat is not None and str(mid) not in strat):", 1)
+if KIND == "n":
+    c = "'fill': [3, 8], 'cmp1'"
+    assert body.count(c) == 1
+    body = body.replace(c, "'fill': None, 'cmp1'", 1)   # kratosyan (EXPERIMENTS 215): was [3, 8]
 if KIND == "ab":
     c = "VT_CFG = {'BUDGET_S': 6000,"
     assert body.count(c) == 1
