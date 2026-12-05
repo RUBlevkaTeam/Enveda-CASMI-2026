@@ -12,6 +12,7 @@
      замену не отменяют; сам снимок — после яруса, т.е. уже с заменой).
   n (EXPERIMENTS §215): = a + 'fill': None в VT_RULE + в последней ячейке лидер атласа ставится первым в снимок до оверлея (между
      атласом и снимком работают aprior / uniq / npx / npf / e180x — они могли сдвинуть замену; у a / ab / c восстанавливается только снимок).
+  nu (EXPERIMENTS §216): = n + отмена эффекта UNIQ ячейкой сразу после него (UNIQ работает и пишет снимок, список возвращается к снимку).
   z (EXPERIMENTS §215): контроль — ноутбук автора без изменений под нашим id.
   c (EXPERIMENTS §214, идея по ТРИЗ): = a + «соседи-родители» в свидетельстве яруса. vt_runner: модифицированный косинус консенсусных
      спектров каждой пары молекул теста (один аддукт, [M+H]+ / [M-H]-; vc.ps_modcos), связь при cos >= 0.7 и >= 6 общих пиках; лидер соседа
@@ -31,7 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c", "n", "z")
+assert KIND in ("a", "ab", "c", "n", "nu", "z")
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
@@ -66,6 +67,22 @@ try:
         print('ALEAD END: nothing to do', flush=True)
 except Exception as _e:
     print('ALEAD END failed -> submission kept:', repr(_e), flush=True)
+'''
+
+
+CELL_UNDO_UNIQ = r'''# ── kratosyan (EXPERIMENTS §216): UNIQ effect undone (pseudo-tests: 18 leader changes, 5 right leaders lost, 1 found; author LB 0.495 -> 0.495) ──
+try:
+    import os as _ou, json as _oj, shutil as _osh
+    _w = str(ROOT); _pu = _ou.path.join(_w, 'submission_pre_uniq.csv'); _sb = _ou.path.join(_w, 'submission.csv')
+    _st = (_oj.load(open(_ou.path.join(_w, 'uniq_audit.json'))) if _ou.path.exists(_ou.path.join(_w, 'uniq_audit.json')) else {}).get('status')
+    if _ou.path.exists(_pu) and _ou.path.exists(_sb) and _st == 'applied':
+        _a, _b = open(_pu, 'rb').read(), open(_sb, 'rb').read()
+        _osh.copyfile(_pu, _sb + '.unuq'); _ou.replace(_sb + '.unuq', _sb)
+        print(f'UNIQ UNDO: submission restored from submission_pre_uniq.csv (changed {_a != _b})', flush=True)
+    else:
+        print(f'UNIQ UNDO: nothing to do (status {_st})', flush=True)
+except Exception as _e:
+    print('UNIQ UNDO failed -> submission kept:', repr(_e), flush=True)
 '''
 
 
@@ -128,7 +145,7 @@ def repack(src, m, body):
 
 nb = json.loads(SRC.read_text())
 cells = nb["cells"]
-CELL_END = CELL_END.replace("__FORCE__", repr(KIND == "n"))
+CELL_END = CELL_END.replace("__FORCE__", repr(KIND in ("n", "nu")))
 srcs = ["".join(c["source"]) for c in cells]
 if KIND == "z":                       # control: the author's notebook unchanged, only our private kernel id
     DDIR.mkdir(parents=True, exist_ok=True)
@@ -163,7 +180,7 @@ body = body.replace(a, '''    _al_sw = set()                             # krato
     print(f'[vt] atlas swaps kept from the tier: {len(_al_sw)}', flush=True)
 ''' + a, 1)
 body = body.replace(b, "        if str(mid) in _al_sw or (strat is not None and str(mid) not in strat):", 1)
-if KIND == "n":
+if KIND in ("n", "nu"):
     c = "'fill': [3, 8], 'cmp1'"
     assert body.count(c) == 1
     body = body.replace(c, "'fill': None, 'cmp1'", 1)   # kratosyan (EXPERIMENTS 215): was [3, 8]
@@ -222,6 +239,13 @@ for s in (cell, MA.CELL_PRE, CELL_END):
 mk = lambda s: dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=s.splitlines(keepends=True))
 cells.insert(ext_i[0] + 1, mk(cell))
 cells.insert(ext_i[0] + 2, mk(MA.CELL_PRE))
+# nu: отмена эффекта UNIQ сразу после его ячейки (снимок submission_pre_uniq.csv остаётся — на него опираются STRAT и ярус)
+if KIND == "nu":
+    uq = [i for i, c in enumerate(cells) if c["cell_type"] == "code" and "".join(c["source"]).startswith("# Upstream V66AG code cell")
+          and "_v66ag_b64.b85decode" in "".join(c["source"]) and "def uniq_run" in unpack("".join(c["source"]))[0]]
+    assert len(uq) == 1, uq
+    compile(CELL_UNDO_UNIQ, "cell", "exec")
+    cells.insert(uq[0] + 1, mk(CELL_UNDO_UNIQ))
 # 3. в самом конце
 cells.append(mk(CELL_END))
 
