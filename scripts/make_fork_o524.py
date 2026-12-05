@@ -1,6 +1,6 @@
 """o524a = публичный 0.524 (omerfarukmerey «Rerank only where it helps», 04.12) + наш слой атласа (33k), как на прошлых базах (EXPERIMENTS §213).
 
-  .venv/bin/python scripts/make_fork_o524.py [a|ab]     # artifacts/kaggle/fork_o524{a,ab}_kernel
+  .venv/bin/python scripts/make_fork_o524.py [a|ab|c]     # artifacts/kaggle/fork_o524{a,ab,c}_kernel
 
 Источник: /mnt/raid/ashot/gen/pubnb_1205/om524 (kaggle kernels pull omerfarukmerey/casmi26-lb-0-524-rerank-only-where-it-helps).
 Правки (код автора не трогается, кроме указанного):
@@ -10,6 +10,10 @@
      вариант ab — ещё и BUDGET_S 6000 -> 10000 (у нас 14000 дало 0.510 -> 0.516 на vt509; здесь после яруса идут оверлей, AN2, ICE+GL);
   3. последней ячейкой: молекулам с заменой лидера атласом — список из submission_pre_overlay.csv (поздние переранжировщики эту
      замену не отменяют; сам снимок — после яруса, т.е. уже с заменой).
+  c (EXPERIMENTS §214, идея по ТРИЗ): = a + «соседи-родители» в свидетельстве яруса. vt_runner: модифицированный косинус консенсусных
+     спектров каждой пары молекул теста (один аддукт, [M+H]+ / [M-H]-; vc.ps_modcos), связь при cos >= 0.7 и >= 6 общих пиках; лидер соседа
+     (текущий список) становится «родителем» молекулы с весом cos. vt_core.ps_evidence: строке яруса, чей родитель (pool_meta.key) — лидер
+     связанного соседа, свидетельство = max(прежнее, w * cos). Как у автора PS — только порядок внутри яруса (gate False).
 """
 import base64
 import hashlib
@@ -24,7 +28,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab")
+assert KIND in ("a", "ab", "c")
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
@@ -51,6 +55,47 @@ try:
 except Exception as _e:
     print('ALEAD END failed -> submission kept:', repr(_e), flush=True)
 '''
+
+
+NBP_RUNNER = """            if PS.get('nbp'):                    # kratosyan (EXPERIMENTS 214): leaders of spectrally linked test neighbours as parents
+                _t2 = time.time(); _nc = dict(PS['nbp']); _cut = float(_nc.get('cos', 0.7)); _mm = int(_nc.get('minm', 6))
+                from casmi import chem as _ch
+                _mids = list(PSQ)
+                _lk = {}
+                for _m in _mids:
+                    _l = TOWER.get(str(_m)) or []
+                    try:
+                        _lk[_m] = _ch.score_key(_l[0]) if _l else None
+                    except Exception:
+                        _lk[_m] = None
+                _nbp = {}; _ne = 0
+                for _i, _a in enumerate(_mids):
+                    for _b in _mids[_i + 1:]:
+                        _best = 0.0
+                        for _ad, _qa in PSQ[_a].items():
+                            _qb = PSQ[_b].get(_ad)
+                            if _qb is None or isinstance(_qa, str) or isinstance(_qb, str):
+                                continue
+                            _sc, _n = vc.ps_modcos(_qa, _qb)
+                            if _n >= _mm and _sc > _best:
+                                _best = _sc
+                        if _best >= _cut:
+                            _ne += 1
+                            for _x, _y in ((_a, _b), (_b, _a)):
+                                _k = _lk.get(_y)
+                                if _k and _k != _lk.get(_x):
+                                    _d = _nbp.setdefault(_x, {}); _d[_k] = max(_d.get(_k, 0.0), float(_best))
+                _keys = {k for d in _nbp.values() for k in d}
+                _pm2 = pd.read_parquet(os.path.join(POOL_DIR, 'pool_meta.parquet'), columns=['pid', 'key'])
+                _pm2 = _pm2[_pm2.key.isin(_keys)]
+                vc._PS['nbp'] = _nbp; vc._PS['pkall'] = {int(p): k for p, k in zip(_pm2.pid.values, _pm2.key.values)}; vc._PS['w_nb'] = float(_nc.get('w', 1.0))
+                for _m in _nbp:
+                    PSQ[_m]['__mid__'] = _m      # the task tuples hold the same dicts: ps_evidence sees which molecule it scores
+                print(f'neighbour parents: {len(_mids)} molecules, {_ne} links (cos >= {_cut}, >= {_mm} peaks), {len(_nbp)} molecules with a neighbour leader, '
+                      f'{len(_keys)} leader keys, {len(vc._PS["pkall"])} pool rows, {time.time()-_t2:.0f}s', flush=True)
+                if MAXM:
+                    print('neighbour parents smoke: ok', flush=True)
+"""
 
 
 def unpack(src):
@@ -100,6 +145,42 @@ if KIND == "ab":
     c = "VT_CFG = {'BUDGET_S': 6000,"
     assert body.count(c) == 1
     body = body.replace(c, "VT_CFG = {'BUDGET_S': 10000,   # kratosyan (EXPERIMENTS 213): was 6000\n          ", 1)
+if KIND == "c":
+    import ast
+    fm = re.search(r"_VT_FILES = (\{.*?\})\n", body, re.S)
+    files = {k: base64.b64decode(v).decode() for k, v in ast.literal_eval(fm.group(1)).items()}
+    run, core = files["vt_runner.py"], files["vt_core.py"]
+    a1 = "            assert len(_pk) > 0 or not MAXM, 'smoke run: no parent with a library spectrum'\n"
+    assert run.count(a1) == 1
+    run = run.replace(a1, a1 + NBP_RUNNER, 1)
+    a2 = """    e = np.zeros(len(pids)); lib = _PS['lib']; pk = _PS['pk']; minm = int(_PS.get('minm', 4)); cache = {}
+    for j, p in enumerate(pids):
+        k = pk.get(int(p))
+        if k is None:
+            continue
+        if k not in cache:"""
+    assert core.count(a2) == 1
+    core = core.replace(a2, """    e = np.zeros(len(pids)); lib = _PS['lib']; pk = _PS['pk']; minm = int(_PS.get('minm', 4)); cache = {}
+    nb = (_PS.get('nbp') or {}).get(q.get('__mid__')) or {}; pka = _PS.get('pkall') or {}; wnb = float(_PS.get('w_nb', 1.0))   # kratosyan (EXPERIMENTS 214)
+    for j, p in enumerate(pids):
+        if nb:
+            k2 = pka.get(int(p))
+            if k2 is not None and k2 in nb:
+                e[j] = wnb * nb[k2]
+        k = pk.get(int(p))
+        if k is None:
+            continue
+        if k not in cache:""", 1)
+    a3 = "        e[j] = cache[k]\n    return e"
+    assert core.count(a3) == 1
+    core = core.replace(a3, "        e[j] = max(e[j], cache[k])\n    return e", 1)
+    compile(run, "run", "exec"); compile(core, "core", "exec")
+    files["vt_runner.py"], files["vt_core.py"] = run, core
+    enc = {k: base64.b64encode(v.encode()).decode() for k, v in files.items()}
+    body = body[:fm.start(1)] + repr(enc) + body[fm.end(1):]
+    c = "'PS': {'w': 1.0, 'minm': 4, 'gate': False}"
+    assert body.count(c) == 1
+    body = body.replace(c, "'PS': {'w': 1.0, 'minm': 4, 'gate': False, 'nbp': {'cos': 0.7, 'minm': 6, 'w': 1.0}}", 1)
 compile(body, "vt", "exec")
 new_vt = repack(srcs[vt_i[0]], m, body)
 assert unpack(new_vt)[0] == body
