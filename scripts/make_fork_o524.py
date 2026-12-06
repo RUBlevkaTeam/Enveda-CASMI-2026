@@ -32,8 +32,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c", "n", "nu", "z")
+assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk")
+PUB = ROOT / "artifacts/pubnb_1206"
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
+if KIND == "k":     # yunlong v111: та же база 0.524 + TOP_NEIGHBOURS 8 -> 12 в analog_core (публичный LB 0.525)
+    SRC = next((PUB / "casmi26-v111-v524-nb12").glob("*.ipynb"))
+if KIND in ("q", "qk"):   # ozertuu «6-Paradigm … Fusion» (публичный LB 0.526) на той же базе 0.524
+    SRC = next((PUB / "0-524-casmi26-dual-neural-physical-isomer").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
 PACK = re.compile(r"_v66ag_b64\.b85decode\('([^']*)'\)\)\nassert _v66ag_hash\.sha256\(_v66ag_body\)\.hexdigest\(\) == '([0-9a-f]{64})'")
@@ -144,6 +149,17 @@ def repack(src, m, body):
 
 
 nb = json.loads(SRC.read_text())
+if KIND == "qk":    # + analog_core из yunlong v111 (TOP_NEIGHBOURS 12): строка с упакованным analog_core.py заменяется целиком
+    _L = lambda f: [l for c in json.loads(f.read_text())["cells"] for l in "".join(c["source"]).splitlines(keepends=True)
+                    if l.startswith("for _name, (_sha, _payload) in {'analog_core.py'")]
+    _base, _k12 = _L(next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))), _L(next((PUB / "casmi26-v111-v524-nb12").glob("*.ipynb")))
+    assert len(_base) == 1 and len(_k12) == 1 and _base != _k12
+    _hit = 0
+    for c in nb["cells"]:
+        t = "".join(c["source"])
+        if _base[0] in t:
+            c["source"] = t.replace(_base[0], _k12[0]); _hit += 1
+    assert _hit == 1, _hit
 cells = nb["cells"]
 CELL_END = CELL_END.replace("__FORCE__", repr(KIND in ("n", "nu")))
 srcs = ["".join(c["source"]) for c in cells]
