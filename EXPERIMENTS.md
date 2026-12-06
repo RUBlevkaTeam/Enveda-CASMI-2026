@@ -7041,4 +7041,10 @@ PubChem формулы лидера, ответ не добавлялся; ве�
 - `scripts/make_msgpt_official.py` → кернел `casmi26-msgpt-official` (GPU, интернет: Zenodo с проверкой sha256, git MS-GPT на da4e73fc):
   тот же набор `casmi-msgpt-r1h` (32 промаха R1h + 20 контрольных, формула ЛИДЕРА), полоса порогов mist_official, max_peaks 10 (по умолчанию
   авторов), зёрна 42 и 7. Оценка — `scripts/msgpt_r1h_eval.py`. Локально Zenodo недоступен (504 / таймаут) — качает только кернел.
+- **Дополнение (просьба пользователя «может скачаем адаптер с sjtu cloud»):** ссылка авторов открыта анонимно (API pan.sjtu.edu.cn:
+  verify-extraction-code → токен доступа на 600 с → /api/v1/directory, /api/v1/file). В наборе `ms-gpt-assets/checkpoints`: mist_official
+  `mist_nplib1.pt` 289 228 396 Б (у FRIGID-варианта 90 МБ), адаптер `posterior_aligned_adapters/ms_gpt_mlm/mist_official/nplib1` (LoRA r 8,
+  2.8 МБ, task_type null, полоса 0.00094–0.955), второй декодер `ms_gpt_mlm_msg_50m` (только под MassSpecGym). Кернел теперь берёт энкодер и
+  адаптер авторов с SJTU (размеры сверяются со списком; Zenodo — запасной путь энкодера) и считает Base и адаптер; torchao удаляется до
+  установки peft (§173). Локально скачан только training_config.json (1 КБ) для проверки доступа.
 - Полоса решения: ≥ 3 нетривиальных новых ответа в первых 25 из 31 промаха, повторяющихся на втором зерне → собирать слой; иначе закрыть.
