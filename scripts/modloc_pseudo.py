@@ -25,7 +25,8 @@ TRAIN = ROOT / "data/train.parquet"
 SETS = {"h": ("artifacts/kaggle/casmi_fork_pseudo_h/fpz_test.parquet", {"": "artifacts/pseudo_h/answers.csv"}, "artifacts/pseudo_h/run2"),
         "tln": ("artifacts/kaggle/casmi_fork_pseudo/fpz_test.parquet",
                 {"r1t_": "artifacts/pseudo_e180/answers.csv", "r1l_": "artifacts/pseudo_light/answers.csv", "r1n_": "artifacts/pseudo/answers.csv"},
-                "artifacts/x1/fork_pseudo_v3_full")}
+                "artifacts/x1/fork_pseudo_v3_full"),
+        "k": ("artifacts/kaggle/casmi_fork_pseudo_k/fpz_test.parquet", {"": "artifacts/pseudo_k/answers.csv"}, "artifacts/pseudo_k/run")}
 TAU, MIN_PEAKS, TOPK, TOL = 0.6, 6, 5, 0.004
 G = {}
 
