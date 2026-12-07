@@ -32,10 +32,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk")
+assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk", "kf")
 PUB = ROOT / "artifacts/pubnb_1206"
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
-if KIND == "k":     # yunlong v111: та же база 0.524 + TOP_NEIGHBOURS 8 -> 12 в analog_core (публичный LB 0.525)
+if KIND in ("k", "kf"):     # yunlong v111: та же база 0.524 + TOP_NEIGHBOURS 8 -> 12 в analog_core (публичный LB 0.525)
     SRC = next((PUB / "casmi26-v111-v524-nb12").glob("*.ipynb"))
 if KIND in ("q", "qk"):   # ozertuu «6-Paradigm … Fusion» (публичный LB 0.526) на той же базе 0.524
     SRC = next((PUB / "0-524-casmi26-dual-neural-physical-isomer").glob("*.ipynb"))
@@ -90,6 +90,43 @@ except Exception as _e:
     print('UNIQ UNDO failed -> submission kept:', repr(_e), flush=True)
 '''
 
+
+STORE_FULL = "kratosyan/casmi-atlas-store-full"   # build_atlas_store_full.py: 33k ∪ fz_plus ∪ fz_dav, 2 374 106 ключей [M+H]+ (§220)
+CELL_PASS2 = r'''# ── kratosyan (EXPERIMENTS §220): second atlas pass on the full store (2.37 M keys), strict gap 2.0, only lists the 33k pass left alone ──
+AL2_GAP = 2.0
+try:
+    _p0 = str(ROOT / 'submission_pre_alead.csv')
+    _h2 = sorted(_gal.glob('/kaggle/input/**/atlas_store_full.npz', recursive=True), key=len)
+    if (PIPELINE_DONE or IS_RERUN) and _oal.path.exists(_p0) and _h2:
+        _sub_p, _out2 = str(ROOT / 'submission.csv'), AL_DIR + '/submission_alead2.csv'
+        _pre_p, _ev_p = str(ROOT / 'submission_pre_apex_extlib.csv'), str(ROOT / 'frozen_candidate_evidence.parquet')
+        _left = 8.7 * 3600 - (_tal.time() - NB_T0)
+        if _left < 900:
+            raise RuntimeError('no time left for pass 2')
+        _r2 = _spal.run([_sal.executable, AL_DIR + '/alead_run.py', 'apply', AL_DIR, _sub_p, _pre_p if _oal.path.exists(_pre_p) else '-',
+                         _ev_p if _oal.path.exists(_ev_p) else '-', str(COMP / 'test.parquet'), _h2[0], _out2, 'layer', str(AL2_GAP)],
+                        capture_output=True, text=True, timeout=min(2400, _left - 300), env=_AL_ENV)
+        print(_r2.stdout[-2000:], _r2.stderr[-1500:], flush=True)
+        if _r2.returncode != 0 or not _oal.path.exists(_out2):
+            raise RuntimeError('pass 2 runner failed')
+        _b0 = pd.read_csv(_p0, dtype=str, keep_default_na=False)
+        _c1 = pd.read_csv(_sub_p, dtype=str, keep_default_na=False)
+        _n2 = pd.read_csv(_out2, dtype=str, keep_default_na=False)
+        assert _b0.molecule_id.tolist() == _c1.molecule_id.tolist() == _n2.molecule_id.tolist()
+        assert all(sorted(a.split(';')) == sorted(b.split(';')) for a, b in zip(_c1.smiles, _n2.smiles))
+        _sw1 = {m for m, a, b in zip(_b0.molecule_id, _b0.smiles, _c1.smiles) if a.split(';')[0] != b.split(';')[0]}
+        _fin = [a if m in _sw1 else b for m, a, b in zip(_c1.molecule_id, _c1.smiles, _n2.smiles)]
+        _n_new = sum(a.split(';')[0] != b.split(';')[0] for a, b in zip(_c1.smiles, _fin))
+        _c1['smiles'] = _fin
+        assert _c1.smiles.str.split(';').map(len).between(1, 25).all()
+        _c1.to_csv(_sub_p + '.al2.tmp', index=False); _oal.replace(_sub_p + '.al2.tmp', _sub_p)
+        _c1.to_csv(AL_DIR + '/submission_alead.csv', index=False)      # later cells read the swaps from this file
+        print('ALEAD2 APPLIED: pass-1 swaps', len(_sw1), 'new leader swaps', _n_new, flush=True)
+    else:
+        print('ALEAD2 skipped:', 'store' if not _h2 else 'pass 1 snapshot missing / commit', flush=True)
+except Exception as _e:
+    print('ALEAD2 failed -> pass-1 result kept:', repr(_e), flush=True)
+'''
 
 NBP_RUNNER = """            if PS.get('nbp'):                    # kratosyan (EXPERIMENTS 214): leaders of spectrally linked test neighbours as parents
                 _t2 = time.time(); _nc = dict(PS['nbp']); _cut = float(_nc.get('cos', 0.7)); _mm = int(_nc.get('minm', 6))
@@ -254,7 +291,12 @@ for s in (cell, MA.CELL_PRE, CELL_END):
     compile(s, "cell", "exec")
 mk = lambda s: dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=s.splitlines(keepends=True))
 cells.insert(ext_i[0] + 1, mk(cell))
-cells.insert(ext_i[0] + 2, mk(MA.CELL_PRE))
+if KIND == "kf":
+    compile(CELL_PASS2, "cell", "exec")
+    cells.insert(ext_i[0] + 2, mk(CELL_PASS2))
+    cells.insert(ext_i[0] + 3, mk(MA.CELL_PRE))
+else:
+    cells.insert(ext_i[0] + 2, mk(MA.CELL_PRE))
 # nu: отмена эффекта UNIQ сразу после его ячейки (снимок submission_pre_uniq.csv остаётся — на него опираются STRAT и ярус)
 if KIND == "nu":
     uq = [i for i, c in enumerate(cells) if c["cell_type"] == "code" and "".join(c["source"]).startswith("# Upstream V66AG code cell")
@@ -274,6 +316,6 @@ assert out.stat().st_size < 1_048_576, out.stat().st_size
 meta = json.loads((SRC.parent / "kernel-metadata.json").read_text())
 meta = {k: v for k, v in meta.items() if k not in ("id_no",)}
 meta.update(id=f"kratosyan/{SLUG}", title=SLUG, code_file=out.name, is_private=True, enable_internet=False,
-            dataset_sources=meta["dataset_sources"] + [MA.STORE_33K])
+            dataset_sources=meta["dataset_sources"] + [MA.STORE_33K] + ([STORE_FULL] if KIND == "kf" else []))
 (DDIR / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
 print(out, "cells", len(nb["cells"]), "size", out.stat().st_size, "gpu", meta.get("enable_gpu"), meta.get("machine_shape"), meta.get("docker_image", "")[-12:])

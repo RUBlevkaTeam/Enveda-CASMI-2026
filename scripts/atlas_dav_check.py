@@ -17,7 +17,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pseudo2_profile as P  # noqa: E402
 from casmi import alead, isdb  # noqa: E402
 
-FZ = Path("/mnt/raid/ashot/gen/ext/iceberg_atlas/fz_dav")
+import os
+GAPS = [float(x) for x in os.environ.get("GAPS", "0.75").split(",")]
+FZS = [Path(x) for x in os.environ.get("FZ_DIRS", "/mnt/raid/ashot/gen/ext/iceberg_atlas/fz_dav").split(":")]   # FZ_DIRS=a:b — несколько папок
 SRC = ROOT / "artifacts/kaggle/casmi_c3ins_pseudo"
 
 
@@ -36,7 +38,7 @@ def main():
                 need.add(Chem.MolToInchiKey(m)[:14])
     ix, off, mz, w = st1.d["pos"]
     ix = dict(ix)
-    files = [p for p in sorted(FZ.glob("*.npz")) if not p.name.endswith(".part.npz")]
+    files = [p for FZ in FZS for p in sorted(FZ.glob("*.npz")) if not p.name.endswith(".part.npz")]
     nk, add_mz, add_w, add_l, seen = 0, [], [], [], set(ix)
     for p in files:
         z = np.load(p, allow_pickle=False)
@@ -54,7 +56,7 @@ def main():
                 add_w.append(b[o[i]:o[i + 1]].astype(np.float32))
     if add_l:
         st1.d["pos"] = (ix, np.concatenate([off, off[-1] + np.cumsum(add_l)]), np.concatenate([mz] + add_mz), np.concatenate([w] + add_w))
-    print(f"файлов fz_dav {len(files)}, новых ключей {nk}, из них кандидаты списков {len(add_l)}", flush=True)
+    print(f"файлов {len(files)} ({[str(x.name) for x in FZS]}), новых ключей {nk}, из них кандидаты списков {len(add_l)}", flush=True)
     for which, sub in data.items():
         ans = P.answers(P.SETS[which][1])
         test = pd.read_parquet(SRC / f"{which}_test.parquet")
@@ -64,14 +66,14 @@ def main():
         ra = P.ranks(sub, ans, kc)
         lists = {str(m): v.split(";") for m, v in zip(sub.molecule_id, sub.smiles)}
         R = {}
-        for n, st in (("33k", st0), ("33k+dav", st1)):
-            _, rep = alead.apply_layer(sub, test, st, lib, [], gap2=0.75, log=lambda *a: None)
+        for n, st, g in [("33k", st0, 0.75)] + [(f"33k+dav gap {g}", st1, g) for g in GAPS]:
+            _, rep = alead.apply_layer(sub, test, st, lib, [], gap2=g, log=lambda *a: None)
             R[n] = {r["molecule_id"]: r for r in rep["rows"]}
             sw = [r for r in rep["rows"] if r.get("swapped")]
             good = [r["molecule_id"] for r in sw if kc.get(lists[r["molecule_id"]][r["top"]]) == ans.get(r["molecule_id"])]
             lost = [r["molecule_id"] for r in sw if ra.get(r["molecule_id"]) == 1]
             print(f"[{which}] {n}: списков с ≥ 3 оценёнными {rep['scored_lists']}, замен {len(sw)} {sorted(r['molecule_id'] for r in sw)}, найдено {len(good)} {good}, потеряно {len(lost)} {lost}", flush=True)
-        up = [m for m, r in R["33k+dav"].items() if (r.get("scored") or 0) > (R["33k"].get(m, {}).get("scored") or 0)]
+        up = [m for m, r in R[f"33k+dav gap {GAPS[0]}"].items() if (r.get("scored") or 0) > (R["33k"].get(m, {}).get("scored") or 0)]
         print(f"[{which}] молекул {len(sub)}, число оценённых выросло у {len(up)}")
 
 
