@@ -33,14 +33,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk", "kf", "s")
+assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk", "kf", "s", "sf")
 PUB = ROOT / "artifacts/pubnb_1206"
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
 if KIND in ("k", "kf"):     # yunlong v111: та же база 0.524 + TOP_NEIGHBOURS 8 -> 12 в analog_core (публичный LB 0.525)
     SRC = next((PUB / "casmi26-v111-v524-nb12").glob("*.ipynb"))
 if KIND in ("q", "qk"):   # ozertuu «6-Paradigm … Fusion» (публичный LB 0.526) на той же базе 0.524
     SRC = next((PUB / "0-524-casmi26-dual-neural-physical-isomer").glob("*.ipynb"))
-if KIND == "s":    # sanpier «Neural Rank-1 Swap» (публичный LB 0.531) = ozertuu 0.526 + nb12 + экспорт состояния e160 + ячейка swap (§222)
+if KIND in ("s", "sf"):    # sanpier «Neural Rank-1 Swap» (публичный LB 0.531) = ozertuu 0.526 + nb12 + экспорт состояния e160 + ячейка swap (§222)
     SRC = next((ROOT / "artifacts/pubnb_1207b/casmi26-lb-0-531-neural-rank-1-swap").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
@@ -127,8 +127,11 @@ try:
         print('ALEAD2 APPLIED: pass-1 swaps', len(_sw1), 'new leader swaps', _n_new, flush=True)
     else:
         print('ALEAD2 skipped:', 'store' if not _h2 else 'pass 1 snapshot missing / commit', flush=True)
+        assert IS_RERUN or not PIPELINE_DONE, 'ALEAD2: full store or pass-1 snapshot missing in the commit'   # review 08.12: fail loudly in the commit
 except Exception as _e:
     print('ALEAD2 failed -> pass-1 result kept:', repr(_e), flush=True)
+    if not IS_RERUN:
+        raise                                   # commit: a broken pass 2 must stop the run; the scoring rerun keeps pass 1
 '''
 
 NBP_RUNNER = """            if PS.get('nbp'):                    # kratosyan (EXPERIMENTS 214): leaders of spectrally linked test neighbours as parents
@@ -294,7 +297,7 @@ for s in (cell, MA.CELL_PRE, CELL_END):
     compile(s, "cell", "exec")
 mk = lambda s: dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=s.splitlines(keepends=True))
 cells.insert(ext_i[0] + 1, mk(cell))
-if KIND == "kf":
+if KIND in ("kf", "sf"):    # sf = o524s + второй проход по полному хранилищу (§220)
     compile(CELL_PASS2, "cell", "exec")
     cells.insert(ext_i[0] + 2, mk(CELL_PASS2))
     cells.insert(ext_i[0] + 3, mk(MA.CELL_PRE))
@@ -319,7 +322,7 @@ assert out.stat().st_size < 1_048_576, out.stat().st_size
 meta = json.loads((SRC.parent / "kernel-metadata.json").read_text())
 meta = {k: v for k, v in meta.items() if k not in ("id_no",)}
 meta.update(id=f"kratosyan/{SLUG}", title=SLUG, code_file=out.name, is_private=True, enable_internet=False,
-            dataset_sources=meta["dataset_sources"] + [MA.STORE_33K] + ([STORE_FULL] if KIND == "kf" else []))
+            dataset_sources=meta["dataset_sources"] + [MA.STORE_33K] + ([STORE_FULL] if KIND in ("kf", "sf") else []))
 if os.environ.get("ANY_GPU"):                 # очередь T4 забита: без machine_shape Kaggle берёт свободный GPU (T4×2 / P100)
     meta.pop("machine_shape", None)
 (DDIR / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
