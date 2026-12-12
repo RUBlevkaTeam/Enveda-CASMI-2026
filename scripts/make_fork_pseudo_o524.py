@@ -101,7 +101,7 @@ def main(which):
         assert "COMP = next((p for p in (INPUT / 'competitions/enveda-CASMI26" not in s
     assert done == dict(comp=1, frozen=1), done
     last = P3.LAST.replace("_keep = [f for f in sorted(", "_keep = [f for f in sorted(set(").replace(
-        "+ _p3_glob(_w + '/vt_lists.json'))", "+ _p3_glob(_w + '/vt_lists.json') + _p3_glob(_w + '/c2*.json') + _p3_glob(_w + '/c2*.csv')))")
+        "+ _p3_glob(_w + '/vt_lists.json'))", "+ _p3_glob(_w + '/vt_lists.json') + _p3_glob(_w + '/c2*.json') + _p3_glob(_w + '/c2*.csv') + _p3_glob(_w + '/analog_cands.json')))")
     out_src = [P3.GUARD, MP.FIRST + P3.PATCH, *src, STATE, last]
     assert "c2*.json" in out_src[-1]
     for s in out_src:
