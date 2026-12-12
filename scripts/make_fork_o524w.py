@@ -1,79 +1,95 @@
-"""o524w = o524s + ярус VT в «слабой» страте блоком со 2-го места, лидер не трогается (идея 1 третьего разбора, EXPERIMENTS §232).
+"""o524w = o524s + ярус VT в «слабой» страте блоком на места 2–9, лидер не трогается (идея 1 третьего разбора, EXPERIMENTS §232).
 
   .venv/bin/python scripts/make_fork_o524w.py      # artifacts/kaggle/fork_o524w_kernel
 
-В ячейке яруса (VT_RULE strat = 'notrestpos') молекулы слабой страты (только положительные спектры, библиотека < 0.825, ExtLib не
-менял лидера) раньше получали список конвейера без изменений. Теперь для них vt_core.merge(L, d, {'mode': 'pos', 'positions':
-[2..9]}): первые 8 новых кандидатов яруса (ключа нет в списке) встают на места 2–9, лидер и порядок остальных сохраняются.
-Списки, где лидера сменил атлас, и молекулы без записи яруса не трогаются. Ошибка на молекуле — её список без изменений.
-Дальше: согласие с аналогами этих молекул не касается (merge с VT_RULE ≠ текущий список → 'outside'); STRAT отдаёт слабым
-спискам снимок submission_pre_overlay.csv, сделанный после яруса, — вставка сохраняется.
+Отдельная последняя ячейка (после всех слоёв o524s, ревью 12.12: вставка внутри ячейки яруса меняла бы входы e160 / ICE / GL и swap).
+Слабые молекулы — `_weak_group` (только положительные спектры, библиотека < 0.825, ExtLib не менял лидера). Для них из vt_lists.json
+берутся кандидаты яруса, чей ключ не среди tower_keys (список, данный ярусу; у слабых молекул ярус его не менял, дальше — только
+перестановки) и чьего SMILES нет в итоговом списке; первые 8 встают на места 2–9, лидер и порядок остальных сохраняются, длина ≤ 25.
+Списки, где лидера сменил атлас (как в ячейке §213 / §215), и молекулы без записи яруса не трогаются. В коммите (видимый тест) —
+самопроверка на всех записях яруса без записи в submission.csv (ошибка → падение коммита); в скрытом прогоне ошибка → файл без изменений.
 """
-import base64
-import hashlib
 import json
-import lzma
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "artifacts/kaggle/fork_o524s_kernel"
 OUT = ROOT / "artifacts/kaggle/fork_o524w_kernel"
-ENC = re.compile(r"_v66ag_lz\.decompress\(_v66ag_b64\.b85decode\('([^']+)'\)\)\nassert _v66ag_hash\.sha256\(_v66ag_body\)\.hexdigest\(\) == '([0-9a-f]{64})'")
-OLD = """        if str(mid) in _al_sw or (strat is not None and str(mid) not in strat):      # outside the stratum: pipeline list (a probe scores only the stratum)
-"""
-NEW = """        if WEAK_RULE and not _probe and strat is not None and str(mid) not in strat and str(mid) not in _al_sw and d is not None:
-            try:                               # kratosyan (EXPERIMENTS 232): weak stratum -> new tier candidates as a block from rank 2, leader kept
-                M = vt_core.merge(L, d, WEAK_RULE)
-                assert 1 <= len(M) <= 25 and M[0] == L[0] and all(isinstance(t, str) and t and ';' not in t for t in M), (mid, M[:3])
-            except Exception as e:
-                print('[vt-weak] merge failed', mid, repr(e), flush=True); M = L
-            weak_n += 1; weak_changed += M != L
-            new.append(';'.join(M)); continue
-        if str(mid) in _al_sw or (strat is not None and str(mid) not in strat):      # outside the stratum: pipeline list (a probe scores only the stratum)
-"""
+
+CELL = r'''# ── kratosyan (EXPERIMENTS §232): virtual-tier block at ranks 2-9 in the weak stratum (leader kept), applied after every other layer ──
+WEAK_POS = list(range(2, 10))
+def _vtw(work='/kaggle/working'):
+    import json as _j, os as _o, time as _t
+    import pandas as _p
+    t0 = _t.time()
+    rerun = bool(globals().get('IS_RERUN'))
+    sp = _o.path.join(work, 'submission.csv')
+    sub = _p.read_csv(sp, dtype=str, keep_default_na=False)
+    assert list(sub.columns) == ['molecule_id', 'smiles']
+    R = _j.load(open(_o.path.join(work, 'vt_lists.json')))
+    weak = set(_weak_group(work))
+    al = set()
+    p0, p1 = _o.path.join(work, 'submission_pre_alead.csv'), _o.path.join(work, 'alead', 'submission_alead.csv')
+    if _o.path.exists(p0) and _o.path.exists(p1):
+        o = dict(_p.read_csv(p0, dtype=str, keep_default_na=False).values)
+        al = {str(m) for m, x in _p.read_csv(p1, dtype=str, keep_default_na=False)[['molecule_id', 'smiles']].values if o.get(m, x).split(';')[0] != x.split(';')[0]}
+    def ins(L, d):
+        have = {k for k in (d.get('tower_keys') or []) if k}
+        ls = set(L)
+        new = [s for s, k in zip(d['smiles'], d['keys']) if k and k not in have and s not in ls]
+        M = list(L)
+        for p, s in zip(WEAK_POS, new):
+            M.insert(min(p - 1, len(M)), s)
+        M = M[:25]
+        assert M and M[0] == L[0] and len(set(M)) == len(M) and all(t and ';' not in t for t in M), M[:3]
+        return M
+    out, n_rec, n_ch = [], 0, 0
+    for m, x in zip(sub.molecule_id.astype(str), sub.smiles):
+        L = [t for t in x.split(';') if t][:25]
+        d = R.get(m)
+        take = (m in weak and m not in al and d is not None and L) if rerun else (d is not None and L)   # commit: self-test on every record
+        if not take:
+            out.append(x); continue
+        n_rec += 1
+        M = ins(L, d)
+        n_ch += M != L
+        out.append(';'.join(M))
+    res = sub.assign(smiles=out)
+    assert len(res) == len(sub) and (res.molecule_id == sub.molecule_id).all()
+    assert all(1 <= len(v.split(';')) <= 25 and all(v.split(';')) for v in res.smiles)
+    info = dict(rerun=rerun, weak=len(weak), atlas_kept=len(al), records=len(R), applied=n_rec, changed=n_ch, seconds=round(_t.time() - t0, 1))
+    if not rerun:
+        res.to_csv(_o.path.join(work, 'vtw_dryrun.csv'), index=False)
+        print('[vtw] commit self-test ok (submission.csv unchanged):', _j.dumps(info), flush=True)
+        return
+    sub.to_csv(_o.path.join(work, 'submission_pre_vtw.csv'), index=False)
+    res.to_csv(sp + '.vtw_tmp', index=False); _o.replace(sp + '.vtw_tmp', sp)
+    print('[vtw] applied:', _j.dumps(info), flush=True)
+
+
+try:
+    _vtw()
+except Exception:
+    import traceback
+    traceback.print_exc()
+    if not globals().get('IS_RERUN'):
+        raise
+    print('[vtw] failed in the scoring rerun: submission.csv kept', flush=True)
+'''
 
 
 def main():
     nb = json.loads(next(BASE.glob("*.ipynb")).read_text())
     meta = json.loads((BASE / "kernel-metadata.json").read_text())
-    cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
-    hit = 0
-    for c in cells:
-        s = "".join(c["source"])
-        m = ENC.search(s)
-        if not m:
-            continue
-        body = lzma.decompress(base64.b85decode(m.group(1)))
-        assert hashlib.sha256(body).hexdigest() == m.group(2)
-        t = body.decode()
-        if "VT_RULE = {" not in t or OLD not in t:
-            continue
-        assert t.count(OLD) == 1
-        t = t.replace(OLD, NEW)
-        r = "VT_RULE = {'mode': 'score', 'c': 1.0, 'c1': 1.5, 'pmin': 1, 'kmax': 1, 'strat': 'notrestpos', 'fill': [3, 8], 'cmp1': True}\n"
-        assert t.count(r) == 1
-        t = t.replace(r, r + "WEAK_RULE = {'mode': 'pos', 'positions': list(range(2, 10))}   # kratosyan (EXPERIMENTS 232); None = o524s\n")
-        a = "    new, changed, firsts, bad = [], 0, [], 0\n"
-        assert t.count(a) == 1
-        t = t.replace(a, a + "    weak_n, weak_changed = 0, 0\n")
-        p = "    print(f'VT OVERLAY {VT_RULE} molecules"
-        assert t.count(p) == 1
-        t = t.replace(p, "    print(f'[vt-weak] {WEAK_RULE}: weak molecules with a tier record {weak_n}, lists changed {weak_changed}', flush=True)\n" + p)
-        compile(t, "vt", "exec")
-        b = t.encode()
-        src = s.replace(m.group(1), base64.b85encode(lzma.compress(b)).decode()).replace(m.group(2), hashlib.sha256(b).hexdigest())
-        c["source"] = src
-        hit += 1
-    assert hit == 1, hit
-    nb["cells"] = cells
+    compile(CELL, "vtw", "exec")
+    nb["cells"].append(dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CELL))
     OUT.mkdir(parents=True, exist_ok=True)
     f = OUT / "casmi26-fork-o524w.ipynb"
     f.write_text(json.dumps(nb, ensure_ascii=False))
     assert f.stat().st_size < 1_048_576, f.stat().st_size
     meta.update(id="kratosyan/casmi26-fork-o524w", title="casmi26-fork-o524w", code_file=f.name, is_private=True)
     (OUT / "kernel-metadata.json").write_text(json.dumps(meta, indent=1))
-    print(f, f.stat().st_size, len(cells))
+    print(f, f.stat().st_size, len(nb["cells"]))
 
 
 if __name__ == "__main__":
