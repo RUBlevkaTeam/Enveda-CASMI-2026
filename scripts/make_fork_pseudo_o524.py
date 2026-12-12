@@ -39,7 +39,8 @@ if isinstance(_S, dict):
         if _k == '_audit':
             _o[_k] = {a: (b if isinstance(b, (int, float, str, bool)) or b is None else str(b)) for a, b in (_v or {}).items()}
         elif isinstance(_v, dict):
-            _o[_k] = {str(m): ({str(s): _sjf(x) for s, x in d.items()} if isinstance(d, dict) else None) for m, d in _v.items()}
+            _o[_k] = {str(m): ({str(s): _sjf(x) for s, x in d.items()} if isinstance(d, dict) else
+                              [str(s) for s in d] if isinstance(d, (list, tuple)) else None) for m, d in _v.items()}
     _sj.dump(_o, open('/kaggle/working/c2_state.json', 'w'))
     print('PSEUDO-O524 state', {k: len(v) for k, v in _o.items()}, flush=True)
 else:
@@ -99,7 +100,9 @@ def main(which):
     for s in src:
         assert "COMP = next((p for p in (INPUT / 'competitions/enveda-CASMI26" not in s
     assert done == dict(comp=1, frozen=1), done
-    out_src = [P3.GUARD, MP.FIRST + P3.PATCH, *src, STATE, P3.LAST.replace("+ _p3_glob(_w + '/vt_lists.json'))", "+ _p3_glob(_w + '/vt_lists.json') + _p3_glob(_w + '/c2*.json') + _p3_glob(_w + '/c2*.csv'))")]
+    last = P3.LAST.replace("_keep = [f for f in sorted(", "_keep = [f for f in sorted(set(").replace(
+        "+ _p3_glob(_w + '/vt_lists.json'))", "+ _p3_glob(_w + '/vt_lists.json') + _p3_glob(_w + '/c2*.json') + _p3_glob(_w + '/c2*.csv')))")
+    out_src = [P3.GUARD, MP.FIRST + P3.PATCH, *src, STATE, last]
     assert "c2*.json" in out_src[-1]
     for s in out_src:
         compile(s, "cell", "exec")
