@@ -51,7 +51,12 @@ def _vtw(work='/kaggle/working'):
         if not take:
             out.append(x); continue
         n_rec += 1
-        M = ins(L, d)
+        try:
+            M = ins(L, d)
+        except Exception as e:                 # rerun: one molecule's failure costs that molecule only; commit: raise
+            if not rerun:
+                raise
+            print('[vtw] molecule skipped', m, repr(e)[:120], flush=True); M = L
         n_ch += M != L
         out.append(';'.join(M))
     res = sub.assign(smiles=out)
