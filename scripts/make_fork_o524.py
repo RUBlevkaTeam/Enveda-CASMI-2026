@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import make_fork_alead as MA  # noqa: E402
 
 KIND = sys.argv[1] if len(sys.argv) > 1 else "a"
-assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk", "kf", "s", "sf")
+assert KIND in ("a", "ab", "c", "n", "nu", "z", "k", "q", "qk", "kf", "s", "sf", "s5")
 PUB = ROOT / "artifacts/pubnb_1206"
 SRC = next(Path("/mnt/raid/ashot/gen/pubnb_1205/om524").glob("*.ipynb"))
 if KIND in ("k", "kf"):     # yunlong v111: та же база 0.524 + TOP_NEIGHBOURS 8 -> 12 в analog_core (публичный LB 0.525)
@@ -42,6 +42,8 @@ if KIND in ("q", "qk"):   # ozertuu «6-Paradigm … Fusion» (публичны�
     SRC = next((PUB / "0-524-casmi26-dual-neural-physical-isomer").glob("*.ipynb"))
 if KIND in ("s", "sf"):    # sanpier «Neural Rank-1 Swap» (публичный LB 0.531) = ozertuu 0.526 + nb12 + экспорт состояния e160 + ячейка swap (§222)
     SRC = next((ROOT / "artifacts/pubnb_1207b/casmi26-lb-0-531-neural-rank-1-swap").glob("*.ipynb"))
+if KIND == "s5":            # cosmorin «0.532 Reproduction» (публичный LB 0.532, 10.12) = sanpier 0.531 + ячейка neon17 (ранги 2–25, KEEP1) (§224)
+    SRC = next((ROOT / "artifacts/pubnb_1212/cosmorin").glob("*.ipynb"))
 SLUG = f"casmi26-fork-o524{KIND}"
 DDIR = ROOT / "artifacts/kaggle" / f"fork_o524{KIND}_kernel"
 PACK = re.compile(r"_v66ag_b64\.b85decode\('([^']*)'\)\)\nassert _v66ag_hash\.sha256\(_v66ag_body\)\.hexdigest\(\) == '([0-9a-f]{64})'")
@@ -312,6 +314,11 @@ if KIND == "nu":
     cells.insert(uq[0] + 1, mk(CELL_UNDO_UNIQ))
 # 3. в самом конце
 cells.append(mk(CELL_END))
+if KIND == "s5":            # ревью 12.12: у neon17 проверка времени только на старте — стартовать не позже 8.35 ч (у автора 8.75; у нас ещё слой атласа);
+    _nh = [c for c in cells if c["cell_type"] == "code" and "NEON17_END_HOURS = 8.75\n" in "".join(c["source"])]   # markdown автора — про его ноутбук
+    assert len(_nh) == 1, len(_nh)
+    _nh[0]["source"] = "".join(_nh[0]["source"]).replace("NEON17_END_HOURS = 8.75\n", "NEON17_END_HOURS = 8.35   # kratosyan: was 8.75 (our atlas layer adds time)\n", 1)
+    nb["cells"] = cells = [c for c in cells if c["cell_type"] == "code"]
 
 DDIR.mkdir(parents=True, exist_ok=True)
 out = DDIR / f"{SLUG}.ipynb"
