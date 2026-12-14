@@ -7346,3 +7346,6 @@ v10-fwdfrag, v11-isomercross}` в `/mnt/raid/ashot/gen/ext/jnliang_kits` (не �
   не тронуты; «скрытый» результат = пробный построчно.
 - Ожидание (оценка): ≈ +0.001 (стенд: +4 первых в ярусе из 15 оцениваемых молекул; ответ в ярусе у ≈ 2% молекул).
 - **Правило (до счёта):** ≥ 0.539 → o524j в финал вместо o524s; 0.536–0.538 → безвредно, финалы прежние; ≤ 0.535 → откат.
+- Очередь GPU 14.12: 09:41 → старт ~19:30 UTC; коммит COMPLETE 20:21 UTC: `[vtj] commit self-test ok` (records 12, with_slots 12,
+  slots 94, with_spectra 11, scored 11, changed 11, top_slot_changed 7, ice_mols 11, gl_mols 11, 74.5 с, added_files true);
+  submission.csv коммита = o524s (400 / 400). Сабмит 14.12 20:22 UTC.
