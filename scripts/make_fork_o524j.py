@@ -31,6 +31,11 @@ def _vtj(work='/kaggle/working'):
     R = _j.load(open(_o.path.join(work, 'vt_lists.json')))
     lists = {str(m): [t for t in x.split(';') if t][:25] for m, x in zip(sub.molecule_id, sub.smiles)}
     # slots: ranks 2-25 holding a tier candidate the tier itself added (key not among the keys of the list it was given)
+    added = None                               # review: only candidates the tier cell itself put into the list (before_vt -> pre_overlay)
+    pb, pa = _o.path.join(work, 'submission_before_vt.csv'), _o.path.join(work, 'submission_pre_overlay.csv')
+    if _o.path.exists(pb) and _o.path.exists(pa):
+        b0 = {str(m): set(x.split(';')) for m, x in _p.read_csv(pb, dtype=str, keep_default_na=False).values}
+        added = {str(m): set(x.split(';')) - b0.get(str(m), set()) for m, x in _p.read_csv(pa, dtype=str, keep_default_na=False).values}
     slots, cands = {}, {}
     for m, d in R.items():
         L = lists.get(str(m))
@@ -38,6 +43,8 @@ def _vtj(work='/kaggle/working'):
             continue
         have = {k for k in (d.get('tower_keys') or []) if k}
         newset = {s for s, k in zip(d['smiles'], d['keys']) if k and k not in have}
+        if added is not None:
+            newset &= added.get(str(m), set())
         sl = [i for i, t in enumerate(L) if i >= 1 and t in newset]
         if sl:
             slots[str(m)] = sl; cands[str(m)] = list(d['smiles'][:50])
@@ -126,7 +133,9 @@ def _vtj(work='/kaggle/working'):
                 ice_mols=sum(1 for v in ice.values() if isinstance(v, dict) and any(x is not None for x in v.values())),
                 gl_mols=sum(1 for v in gl.values() if isinstance(v, dict) and any(x is not None for x in v.values())),
                 seconds=round(_t.time() - t0, 1))
+    info['added_files'] = added is not None
     if not rerun:
+        assert n_sc > 0 and info['ice_mols'] > 0 and info['gl_mols'] > 0, info   # review: the judges must really score in the commit
         res.to_csv(_o.path.join(work, 'vtj_dryrun.csv'), index=False)
         print('[vtj] commit self-test ok (submission.csv unchanged):', _j.dumps(info), flush=True)
         return
