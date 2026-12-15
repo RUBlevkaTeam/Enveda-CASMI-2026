@@ -7366,3 +7366,12 @@ v10-fwdfrag, v11-isomercross}` в `/mnt/raid/ashot/gen/ext/jnliang_kits` (не �
   случайного уровня); изомеры одной формулы (96.5% ошибок топ-25) — три семейства физических моделей (DAG фрагментации, IsoFormer,
   TreeCross); de novo — трансформер, 512 SMILES на запрос, ранжирование по PMI log p(mol|spec) − log p(mol) (+0.084 приватного);
   финальный слой — 29 параметров. Наша абдукция §226 / §227 («свой судья изомеров + свой источник для корзины “нет в списке”») — верна.
+
+## §235. Подробный разбор кода 1-го места (15.12)
+
+Пять отчётов в docs/winner_marvin/ (чтение кода без запуска, тег v13-winning-submission). Ключевое:
+- Stage A: 91M структур PubChem∪COCONUT∪LOTUS, окно ±10 ppm по нейтральной массе (формулу не предсказывает); контрастная inverse-модель (спектр-трансформер × Morgan/AtomPair/Torsion 7168); LightGBM lambdarank с query/formula-relative фичами. Популярность (pc_literature/patents/synonyms, np_likeness, organisms) В Stage A ИСПОЛЬЗУЕТСЯ — запрещён только pc_sids (rank.py:73, v8_unify/__init__.py:5); снятие 28 поп-фич стоило −.016 public (W48:95).
+- Stage B: z внутри (qid, formula), 5 движков с ручными весами: IsoFormer e2e .22, e2e_v2 .18, TreeCross rag .12, norag .08, forward-семейство .40 (fwd5 Latent-CE, fwd6b, fwd45).
+- Writer: один трансформер даёт log p(mol|spec,F) и log p(mol|F) (поток «только формула» в обучении); 512 ancestral-сэмплов с маской остатка формулы; PMI; вставка ≤50 строк и Arm2-слияние двух каналов через π-гейт на 6 признаках.
+- Валидация: SwapGuard (perm MRR ≤ .10, медиана ρ ≤ .25), панели W1/H1/NP500 + запечатанный H2, правило «доминировать v8 на всех срезах».
+- Public: v7-fix .518 → v8 .526 → v13 .529 (W48:641, W50:994).
